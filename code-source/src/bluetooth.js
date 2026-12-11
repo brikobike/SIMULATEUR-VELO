@@ -75,7 +75,7 @@ export class FtmsSource {
   }
   write(bytes) {
     // les écritures doivent se suivre, jamais en parallèle
-    this.queue = this.queue.then(() => this.cp.writeValueWithResponse(new Uint8Array(bytes))).catch((e) => console.warn('écriture FTMS', e));
+    this.queue = this.queue.then(() => (this.cp.writeValueWithResponse || this.cp.writeValue).call(this.cp, new Uint8Array(bytes))).catch((e) => console.warn('écriture FTMS', e));
     return this.queue;
   }
   parse(v) {

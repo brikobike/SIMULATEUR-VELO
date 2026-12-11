@@ -48,10 +48,13 @@ ${tp}
 </Activity></Activities></TrainingCenterDatabase>
 `;
   }
+  fileName() {
+    const d = new Date(this.pts[0][0]), pad = (n) => String(n).padStart(2, '0');
+    return `sortie-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}h${pad(d.getMinutes())}.tcx`;
+  }
   download() {
     if (!this.pts.length) return false;
-    const d = new Date(this.pts[0][0]), pad = (n) => String(n).padStart(2, '0');
-    const fn = `sortie-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}h${pad(d.getMinutes())}.tcx`;
+    const fn = this.fileName();
     const url = URL.createObjectURL(new Blob([this.toTCX()], { type: 'application/vnd.garmin.tcx+xml' }));
     const a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);

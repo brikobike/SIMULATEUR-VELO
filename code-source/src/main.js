@@ -486,6 +486,7 @@ async function prepareAndStart() {
   for (const b of document.querySelectorAll('[data-act=up],[data-act=down]')) b.hidden = src !== kbd;
   bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
   running = true;
+  keepAwake();
 }
 
 function showRide() {
@@ -493,12 +494,25 @@ function showRide() {
   $('ride').hidden = !ok; $('exp2').hidden = !ok;
   if (ok) $('ridetxt').textContent = `Dernière sortie : ${fmt(rec.meters / 1000, 1)} km en ${hms(rec.seconds)}`;
 }
-function exportRide() {
+async function exportRide() {
+  // iPhone / iPad (Safari, Bluefy) : le téléchargement direct ne marche pas toujours → menu « Partager »
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && navigator.share && rec.pts.length) {
+    const file = new File([rec.toTCX()], rec.fileName(), { type: 'application/octet-stream' });
+    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Sortie vélo' }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = "Choisissez « Enregistrer dans Fichiers », puis importez le fichier sur strava.com (ordinateur) ou envoyez-le-vous par mail."; $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+  }
   const fn = rec.download();
   if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = `Fichier « ${fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».`; $(id).hidden = false; }
 }
 $('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
 if (rec.load()) showRide();
+
+// écran allumé pendant la sortie (téléphones, tablettes)
+let wakeLock = null;
+async function keepAwake() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
 
 function showFinish() {
   rec.save(); showRide();
@@ -548,7 +562,9 @@ if (!btAvailable()) {
   $('btNote').hidden = false;
   $('btNote').textContent = window.top !== window.self
     ? "Le Bluetooth n'est pas autorisé dans l'aperçu en ligne. Pour brancher le home-trainer, ouvrez la version téléchargée (zip) dans Chrome ou Edge."
-    : "Ce navigateur ne gère pas le Bluetooth. Ouvrez le simulateur dans Google Chrome ou Microsoft Edge, Bluetooth du PC activé.";
+    : /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+      ? "Sur iPhone et iPad, Safari et Chrome ne gèrent pas le Bluetooth. Installez l'appli gratuite « Bluefy – Web BLE Browser » (App Store) et ouvrez le simulateur dedans."
+      : "Ce navigateur ne gère pas le Bluetooth. Ouvrez le simulateur dans Google Chrome ou Microsoft Edge, Bluetooth activé.";
 }
 $('btTrainer').addEventListener('click', async () => {
   if (trainer.connected) { trainer.disconnect(); src = kbd; setSt('stTrainer', 'Non connecté : puissance au clavier'); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = 'Connecter le home-trainer'; return; }
