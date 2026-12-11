@@ -6,15 +6,17 @@ import * as THREE from 'three';
 async function gunzip(b64) {
   const bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
   for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+  return gunzipBytes(u8);
+}
+async function gunzipBytes(u8) {
   const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(ds).arrayBuffer();
 }
 
-export async function loadRealData() {
-  const b64 = window.TERRAIN_B64;
-  if (!b64) return null;
-  const buf = await gunzip(b64);
-  window.TERRAIN_B64 = null;
+export async function loadRealData(gzBytes) {
+  let buf;
+  if (gzBytes) buf = await gunzipBytes(gzBytes);
+  else { const b64 = window.TERRAIN_B64; if (!b64) return null; buf = await gunzip(b64); window.TERRAIN_B64 = null; }
   const dv = new DataView(buf);
   const hl = dv.getUint32(0, true);
   const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));

@@ -40,12 +40,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .hint button{width:auto;flex:none;margin:0;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
 .hint button:hover{background:#28404a}.hint button:focus-visible{outline:2px solid var(--acc)}
 .panel{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 30% 20%,rgba(30,60,70,.55),rgba(5,10,12,.88))}
-.card{width:min(640px,100%);padding:28px 30px;max-height:100%;overflow:auto}
+.card{width:min(640px,100%);padding:28px 30px;max-height:100%;overflow:auto;position:relative}
 h1{font-size:36px;line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance}
 h1 small{display:block;font-size:16px;color:var(--acc);font-weight:600;margin-bottom:10px}
 .route{margin:18px 0;padding:14px 16px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .route b{font-size:20px;display:block}
 .route span{color:var(--mute)}
+.langsel{position:absolute;top:16px;right:18px;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.langsel select{width:auto;padding:4px 6px;margin:0}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:14px 0}
 label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#132127;border:1px solid #2b3d44;border-radius:8px;min-height:44px;padding:8px 10px}
@@ -88,13 +89,14 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 7.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 8</small>Rouler sur son parcours GPX</h1>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
+    <label class="langsel">Langue<select id="lang"></select></label>
     <p id="resume" class="resume" hidden></p>
     <div class="row">
       <label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label>
       <label>Qualité graphique
-        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option></select>
+        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
       </label>
     </div>
     <div class="devs">
@@ -129,7 +131,8 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
       <span id="mpSt" class="st">Chacun tape le même nom de groupe et choisit le même parcours.</span>
     </div>
     <label class="check"><input id="boarsOn" type="checkbox" checked> Sangliers au bord de la route</label>
-    <label>Charger un autre parcours (.gpx)<input id="gpxfile" type="file" accept=".gpx,application/gpx+xml"></label>
+    <label>Charger un autre parcours : fichier .gpx, ou pack de parcours .simvelo (décor réel préparé sur PC)<input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream"></label>
+    <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
     <div id="err"></div>
     <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
     <button id="go">Rouler</button>
@@ -184,8 +187,8 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=7.1"></script>
-<script src="data-ortho.js?v=7.1"></script>
-<script src="app.js?v=7.1"></script>
+<script src="data.js?v=8"></script>
+<script src="data-ortho.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

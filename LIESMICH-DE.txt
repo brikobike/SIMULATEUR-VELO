@@ -1,0 +1,55 @@
+RAD-SIMULATOR - VERSION 8
+=========================
+
+WO ES IHN GIBT
+- Online: https://brikobike.github.io/SIMULATEUR-VELO/
+  In Google Chrome oder Microsoft Edge öffnen (PC, Android). Auf dem iPhone:
+  die kostenlose App „Bluefy – Web BLE Browser".
+- Oder: ZIP entpacken und index.html doppelklicken (mit Chrome/Edge).
+- Sprache: oben rechts im Menü (Français, English, Deutsch, Italiano, Español).
+
+ROLLENTRAINER VERBINDEN (Tacx Neo 2T und Bluetooth-Trainer)
+1. Bluetooth einschalten. Den Trainer NICHT in den Windows- oder
+   Android-Einstellungen koppeln: das macht der Browser.
+2. Zwift, Tacx Training und alle anderen Apps schließen, die mit dem Trainer
+   verbunden sind.
+3. Kurz treten, um ihn aufzuwecken, dann im Menü „Rollentrainer verbinden",
+   ihn im Fenster auswählen und „Koppeln".
+4. Brustgurt: befeuchten, dann „Brustgurt verbinden".
+
+EINSTELLUNGEN
+- „Gefühlte Steigung": 100 % = echte Steigung; 75/50/25 % zum Abmildern.
+- „Gewicht Fahrer + Rad": für die Berechnung der Geschwindigkeit.
+- „Grafikqualität": Niedrig für ein Handy, Ultra oder Extrem für eine gute
+  Grafikkarte, „Kino" für das schönste Bild (sehr leistungsstark).
+  Wenn das Bild ruckelt, eine Stufe niedriger wählen.
+
+TRAINING
+- „FTP-Test (20 min)": 5 min Aufwärmen, 20 min Vollgas, 5 min Erholung.
+  FTP = 95 % des 20-Minuten-Durchschnitts; sie wird gespeichert.
+- Gezielte Einheiten (Grundlage, Tempo, Sweet Spot, Schwelle, VO2max…) nach
+  Ihrer FTP: der Trainer gibt die Leistung vor (ERG-Modus). Pfeile ↑ ↓:
+  ±2 % Intensität; Knopf „Nächster Schritt" zum Überspringen.
+
+GEMEINSAM FAHREN
+- Bereich „Gemeinsam fahren, live": alle geben denselben Gruppennamen ein, wählen
+  dieselbe Strecke und klicken „Gruppe beitreten".
+
+STRAVA
+- Nach der Fahrt (Menü oder Ziel): „Für Strava speichern" erzeugt eine
+  .tcx-Datei. Auf strava.com: „+" > „Aktivität hochladen" > „Datei".
+
+ANDERE STRECKEN
+- „Andere Strecke laden": eine .gpx-Datei (echte Landschaft nur rund um Cap
+  Corse) oder ein Streckenpaket .simvelo, auf dem PC mit dem Konverter
+  erstellt (echte Landschaft überall in Frankreich). Das letzte Paket wird
+  gemerkt; „Zurück zur Strecke Cap Corse" vergisst es.
+- Der Simulator merkt sich den Kilometer, an dem Sie aufgehört haben.
+
+TASTEN (ohne Rollentrainer)
+  Pfeil hoch / runter Leistung +10 / -10 W (Umschalt: 50 W)
+  1 bis 7             100 bis 600 W; 0 Freilauf; B (halten) bremsen
+  C                   Kamera: Verfolgung, Fahrersicht, Drohne, Seitenansicht
+  Leertaste           Pause; F Vollbild; M oder Esc Menü
+
+Daten: IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), Lizenz Etalab Open 2.0.

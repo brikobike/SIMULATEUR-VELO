@@ -1,0 +1,54 @@
+SIMULATORE BICI - VERSIONE 8
+============================
+
+DOVE TROVARLO
+- Online: https://brikobike.github.io/SIMULATEUR-VELO/
+  Aprilo con Google Chrome o Microsoft Edge (PC, Android). Su iPhone: l'app
+  gratuita "Bluefy – Web BLE Browser".
+- Oppure: estrai lo zip e fai doppio clic su index.html (con Chrome/Edge).
+- Lingua: in alto a destra nel menu (Français, English, Deutsch, Italiano, Español).
+
+COLLEGARE IL RULLO (Tacx Neo 2T e rulli Bluetooth)
+1. Accendi il Bluetooth. NON associare il rullo nelle impostazioni di Windows
+   o Android: lo fa il browser.
+2. Chiudi Zwift, Tacx Training e ogni altra app collegata al rullo.
+3. Pedala un po' per svegliarlo, poi "Collega il rullo" nel menu, sceglilo
+   nella finestra e "Associa".
+4. Fascia cardio: inumidiscila, poi "Collega la fascia cardio".
+
+IMPOSTAZIONI
+- "Pendenze percepite": 100 % = pendenza reale; 75/50/25 % per addolcire.
+- "Peso ciclista + bici": serve a calcolare la velocità.
+- "Qualità grafica": Bassa per un telefono, Ultra o Estrema per una buona
+  scheda grafica, "Cinema" per l'immagine più bella (molto potente).
+  Se l'immagine scatta, scendi di un livello.
+
+ALLENAMENTO
+- "Test FTP (20 min)": 5 min di riscaldamento, 20 min a tutta, 5 min di
+  recupero. FTP = 95 % della media dei 20 min; viene salvata.
+- Allenamenti mirati (resistenza, tempo, sweet spot, soglia, VO2max…) calcolati
+  sulla tua FTP: il rullo impone la potenza (modalità ERG). Frecce ↑ ↓:
+  ±2 % di intensità; pulsante "Fase successiva" per saltare una fase.
+
+PEDALARE IN GRUPPO
+- Sezione "Pedala in gruppo, in diretta": tutti scrivono lo stesso nome di gruppo,
+  scelgono lo stesso percorso e cliccano "Unisciti al gruppo".
+
+STRAVA
+- Dopo l'uscita (Menu o arrivo): "Salva per Strava" crea un file .tcx.
+  Su strava.com: "+" > "Carica attività" > "File".
+
+ALTRI PERCORSI
+- "Carica un altro percorso": un file .gpx (scenario reale solo intorno a Cap
+  Corse), oppure un pacchetto percorso .simvelo preparato sul PC con il
+  convertitore (scenario reale ovunque in Francia). L'ultimo pacchetto viene
+  ricordato; "Torna al percorso Cap Corse" lo dimentica.
+- Il simulatore ricorda il km in cui ti sei fermato.
+
+TASTI (senza rullo)
+  Freccia su / giù    potenza +10 / -10 W (Maiusc: 50 W)
+  da 1 a 7            da 100 a 600 W; 0 ruota libera; B (tenere) frenare
+  C                   telecamera: inseguimento, vista ciclista, drone, laterale
+  Spazio              pausa; F schermo intero; M o Esc menu
+
+Dati: IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licenza Etalab Open 2.0.

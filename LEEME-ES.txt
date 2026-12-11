@@ -1,0 +1,54 @@
+SIMULADOR DE BICI - VERSIÓN 8
+=============================
+
+DÓNDE ENCONTRARLO
+- En línea: https://brikobike.github.io/SIMULATEUR-VELO/
+  Ábrelo con Google Chrome o Microsoft Edge (PC, Android). En iPhone: la app
+  gratuita «Bluefy – Web BLE Browser».
+- O bien: descomprime el zip y haz doble clic en index.html (con Chrome/Edge).
+- Idioma: arriba a la derecha del menú (Français, English, Deutsch, Italiano, Español).
+
+CONECTAR EL RODILLO (Tacx Neo 2T y rodillos Bluetooth)
+1. Activa el Bluetooth. NO emparejes el rodillo en los ajustes de Windows o
+   Android: lo hace el navegador.
+2. Cierra Zwift, Tacx Training y cualquier otra app conectada al rodillo.
+3. Pedalea un poco para despertarlo, luego «Conectar el rodillo» en el menú,
+   elígelo en la ventana y «Emparejar».
+4. Banda de pulso: humedécela y luego «Conectar la banda de pulso».
+
+AJUSTES
+- «Pendientes percibidas»: 100 % = pendiente real; 75/50/25 % para suavizar.
+- «Peso ciclista + bici»: sirve para calcular la velocidad.
+- «Calidad gráfica»: Baja para un teléfono, Ultra o Extrema para una buena
+  tarjeta gráfica, «Cine» para la imagen más bonita (muy potente).
+  Si la imagen se entrecorta, baja un nivel.
+
+ENTRENAMIENTO
+- «Test FTP (20 min)»: 5 min de calentamiento, 20 min a tope, 5 min de
+  recuperación. FTP = 95 % de la media de los 20 min; se guarda.
+- Sesiones específicas (resistencia, tempo, sweet spot, umbral, VO2max…)
+  calculadas sobre tu FTP: el rodillo impone la potencia (modo ERG).
+  Flechas ↑ ↓: ±2 % de intensidad; botón «Siguiente paso» para saltar un paso.
+
+RODAR EN GRUPO
+- Sección «Rueda en grupo, en directo»: todos escriben el mismo nombre de grupo, eligen
+  el mismo recorrido y pulsan «Unirse al grupo».
+
+STRAVA
+- Después de la salida (Menú o llegada): «Guardar para Strava» genera un
+  archivo .tcx. En strava.com: «+» > «Subir actividad» > «Archivo».
+
+OTROS RECORRIDOS
+- «Cargar otro recorrido»: un archivo .gpx (paisaje real solo alrededor de
+  Cap Corse), o un paquete de recorrido .simvelo preparado en el PC con el
+  conversor (paisaje real en toda Francia). Se recuerda el último paquete;
+  «Volver a la ruta del Cap Corse» lo olvida.
+- El simulador recuerda el km donde te paraste.
+
+TECLAS (sin rodillo)
+  Flecha arriba/abajo potencia +10 / -10 W (Mayús: 50 W)
+  1 a 7               100 a 600 W; 0 rueda libre; B (mantener) frenar
+  C                   cámara: persecución, vista ciclista, dron, vista lateral
+  Espacio             pausa; F pantalla completa; M o Esc menú
+
+Datos: IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licencia Etalab Open 2.0.
