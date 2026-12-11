@@ -10,6 +10,7 @@ from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
 from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION
+from .surface import IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
 FT = 1000      # taille tuile fine (m)
 FS = 20        # pas grille fine (m)
@@ -211,7 +212,7 @@ class Builder:
             la0, lo0, la1, lo1 = bll
             b = f'{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}'
             q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
-                 f'way["natural"~"^(wood|scrub|heath)$"]({b}););out geom;')
+                 f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b}););out geom;')
             try:
                 raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
                 self.osm_ok = True
@@ -237,6 +238,7 @@ class Builder:
         toxy = lambda ring: [((F.xz(p[1], p[0])[0] - x0) / 10, (F.xz(p[1], p[0])[1] - z0) / 10) for p in ring]
         vimg = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(vimg)
         blds = []
+        lines = []
         if not outside.all():
             feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
             for f in feats:
@@ -245,6 +247,14 @@ class Builder:
                 for poly in poly_rings(f['geometry']):
                     dr.polygon(toxy(poly[0]), fill=cls)
                     for hole in poly[1:]: dr.polygon(toxy(hole), fill=0)
+            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_route', bll[1], bll[0], bll[3], bll[2], 'nature,largeur_de_chaussee,geometrie'):
+                g = f.get('geometry')
+                if not g: continue
+                parts = [g['coordinates']] if g['type'] == 'LineString' else (g['coordinates'] if g['type'] == 'MultiLineString' else [])
+                pr = f['properties']
+                w = pr.get('largeur_de_chaussee') or None
+                for part in parts:
+                    lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
             bfe = self.net.wfs_all('BDTOPO_V3:batiment', bll[1], bll[0], bll[3], bll[2],
                                    'hauteur,nombre_d_etages,usage_1,construction_legere,geometrie')
             for f in bfe:
@@ -266,8 +276,15 @@ class Builder:
                 oimg = Image.new('L', (W, H), 0); od = ImageDraw.Draw(oimg)
                 for e in els:
                     tg = e.get('tags', {}); geo = e.get('geometry')
-                    if not geo or len(geo) < 3: continue
+                    if not geo or len(geo) < 2: continue
                     ring = [(g['lat'], g['lon']) for g in geo]
+                    if 'highway' in tg:
+                        xy = [F.xz(g['lat'], g['lon']) for g in geo]
+                        u, v = int((xy[len(xy) // 2][0] - x0) / 10), int((xy[len(xy) // 2][1] - z0) / 10)
+                        if 0 <= u < W and 0 <= v < H and outside[v, u]:  # en France : BD TOPO
+                            lines.append((xy, osm_class(tg), osm_width(tg)))
+                        continue
+                    if len(geo) < 3: continue
                     if 'building' in tg:
                         xy = [F.xz(a, b) for a, b in ring]
                         cx = sum(p[0] for p in xy) / len(xy); cz = sum(p[1] for p in xy) / len(xy)
@@ -294,7 +311,7 @@ class Builder:
             cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
             if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
             res.append((cx, cz, hgt, use, ring))
-        return key, out, res
+        return key, out, res, lines
 
     # ------------------------------------------------------------------ étapes
     def run_pool(self, fn, items, p0, p1, label):
@@ -327,9 +344,9 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
-        fine, buildings = {}, []
-        for key, out, blds in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
-            fine.update(out); buildings += blds
+        fine, buildings, lines = {}, [], []
+        for key, out, blds, lns in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+            fine.update(out); buildings += blds; lines += lns
         buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
         self.log(f'Bâtiments gardés : {len(buildings)}')
 
@@ -391,6 +408,14 @@ class Builder:
                     eles[k] = float(self.cop.sample(np.array([p[0]]), np.array([p[1]]), 0)[0])
         eles = [e if e > -50 else 0.0 for e in eles]
         newpts = [[round(p[0], 6), round(p[1], 6), round(e, 1)] for p, e in zip(pts, eles)]
+        self.surface = assign_surface(np.array([F.xz(p[0], p[1]) for p in pts]), lines)
+        if self.surface:
+            cnt = collections.Counter()
+            for r, sg in enumerate(self.surface):
+                b = self.surface[r + 1][0] if r + 1 < len(self.surface) else len(pts)
+                cnt[sg[1]] += sum(math.hypot(*np.subtract(F.xz(*pts[k + 1][:2]), F.xz(*pts[k][:2]))) for k in range(sg[0], min(b, len(pts) - 1)))
+            names = ['asphalte', 'gravier', 'chemin', 'sentier', 'pavés']
+            self.log('Revêtement : ' + ', '.join(f'{names[c]} {d / 1000:.1f} km' for c, d in sorted(cnt.items())))
         self.dplus = float(np.clip(np.diff(_smooth(np.array(eles), 4)), 0, None).sum())
 
         enc_h = lambda h: np.clip(np.round((h + 20) * 10), 0, 65535).astype('<u2')
@@ -473,7 +498,7 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 
