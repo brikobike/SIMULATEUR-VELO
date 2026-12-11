@@ -401,7 +401,17 @@ function drawMap(rebuild) {
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;
+// boutons −/+ : au clavier (puissance), ou en séance ERG (intensité ±2 %) ; cachés avec le home-trainer en sortie libre
+let pbKey = '';
+function powerBtns() {
+  const erg = !!(wk && !wk.done && wk.target() != null), show = src === kbd || erg, key = show + ':' + erg;
+  if (key === pbKey) return; pbKey = key;
+  const [dn, up] = ['down', 'up'].map(a => document.querySelector(`[data-act=${a}]`));
+  dn.hidden = up.hidden = !show;
+  dn.textContent = erg ? '− 2 %' : '− 10 W'; up.textContent = erg ? '+ 2 %' : '+ 10 W';
+}
 function updateHUD(st) {
+  powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
   $('pwr').textContent = fmt(src.power);
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
@@ -527,7 +537,7 @@ async function prepareAndStart() {
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
   $('loading').hidden = true; $('hud').hidden = false;
   document.activeElement?.blur?.(); window.focus();
-  for (const b of document.querySelectorAll('[data-act=up],[data-act=down]')) b.hidden = src !== kbd;
+  powerBtns();
   bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
   running = true;
   keepAwake();
