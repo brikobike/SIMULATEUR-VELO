@@ -32,7 +32,7 @@ export class FtmsSource {
     try { svc = await server.getPrimaryService(0x1826); } catch (e) {}
     if (svc) await this.startFtms(svc);
     else await this.startFec(await server.getPrimaryService(FEC_SVC));
-    this.connected = true; this.sentGrade = null;
+    this.connected = true; this.sentGrade = null; this.ergOn = false;
     this.onchange?.('connecté');
     return this.label;
   }
@@ -93,9 +93,21 @@ export class FtmsSource {
     this.lastData = performance.now();
   }
   // pente reçue du simulateur : envoyée au home-trainer au plus une fois par seconde, si elle a changé
+  // mode ERG : puissance imposée (W) ; null = retour au mode simulation (pente)
+  setTarget(w) {
+    this.target = w;
+    if (!this.connected || !this.cp) return;
+    if (w == null) { if (this.ergOn) { this.ergOn = false; this.sentGrade = null; } return; }
+    w = Math.max(0, Math.min(2000, Math.round(w)));
+    const now = performance.now();
+    if (this.ergOn && (now - this.lastErg < 1000 || (Math.abs(w - this.sentTarget) < 3 && now - this.lastErg < 5000))) return;
+    this.ergOn = true; this.lastErg = now; this.sentTarget = w;
+    if (this.mode === 'fec') { const q = w * 4; this.fecPage([0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, q & 0xFF, q >> 8]); }
+    else this.write([0x05, w & 0xFF, (w >> 8) & 0xFF]);
+  }
   setGrade(g) {
     this.grade = g;
-    if (!this.connected || !this.cp) return;
+    if (!this.connected || !this.cp || this.ergOn) return;
     const now = performance.now(), eff = g * this.difficulty;
     if (this.sentGrade !== null && (now - this.lastSend < 1000 || Math.abs(eff - this.sentGrade) < 0.001)) return;
     this.lastSend = now; this.sentGrade = eff;

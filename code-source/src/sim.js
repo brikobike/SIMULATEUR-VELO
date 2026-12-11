@@ -13,6 +13,7 @@ export class KeyboardSource {
     // les touches sont gérées dans main.js (ACT.up / ACT.down / préréglages)
   }
   setGrade(g) { this.grade = g; } // un home-trainer réglerait ici sa résistance
+  setTarget(w) { if (w != null) this.power = Math.round(w); } // séance : la puissance suit la consigne
   update() { this.cadence = this.power > 0 ? 75 + Math.min(25, this.power / 20) : 0; }
 }
 

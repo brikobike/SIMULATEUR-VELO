@@ -8,6 +8,7 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
 import { Group } from './multiplayer.js';
+import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -445,7 +446,15 @@ function frame(now) {
   if (!route) return;
   if (running && !paused && !finished) {
     const st0 = sampleAt(route, bike.s);
-    src.setGrade(st0.grade); src.update(dt);
+    let target = null;
+    if (wk && !wk.done) {
+      const ev = wk.tick(dt * WKX, src.power);
+      if (ev) onWorkoutEvent(ev);
+      target = wk && !wk.done ? wk.target() : null;
+      if (target != null) target = Math.round(target * (1 + wkBias));
+    }
+    src.setTarget?.(target);
+    src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0));
@@ -459,6 +468,7 @@ function frame(now) {
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   if (running && !paused) boars.update(dt, route, terrain, bike.s);
   if (group.active) updateGroup(dt);
+  updateWorkoutHud(dt);
   renderer.render(scene, camera);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
@@ -470,6 +480,7 @@ async function prepareAndStart() {
   setQuality($('quality').value);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false;
   rec.start(route);
+  startWorkout();
   startUp = sampleAt(route, bike.s).up;
   $('menu').hidden = true; $('loading').hidden = false; $('finish').hidden = true;
   const st = sampleAt(route, bike.s);
@@ -533,8 +544,9 @@ addEventListener('resize', resize);
 const ACT = {
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = paused ? 'Reprendre' : 'Pause'; },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = CAMS[camMode].name; placeCamera(0, true); },
-  up(big) { if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
-  down(big) { if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
+  skip() { if (wk && !wk.done) { wk.skip(); } },
+  up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(`Intensité ${wkBias >= 0 ? '+' : ''}${Math.round(wkBias * 100)} %`); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
+  down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(`Intensité ${wkBias >= 0 ? '+' : ''}${Math.round(wkBias * 100)} %`); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
   menu() { if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = 'Pause'; },
 };
 $('ctrls').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && running) { ACT[b.dataset.act](e.shiftKey); b.blur(); } });
@@ -557,6 +569,87 @@ canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
 $('go').addEventListener('click', () => prepareAndStart());
+// ---------- test FTP et séances d'entraînement ----------
+let wk = null, wkBias = 0, wkT = 0, toastT = 0;
+const WKX = parseFloat(new URLSearchParams(location.search).get('wkx')) || 1;   // tests : accélère la séance
+const getFtp = () => Math.max(50, Math.min(600, parseInt($('ftp').value, 10) || 200));
+try { const f = localStorage.getItem('simvelo:ftp'); if (f) $('ftp').value = f; } catch (e) {}
+function ftpHistory() { try { return JSON.parse(localStorage.getItem('simvelo:ftphist') || '[]'); } catch (e) { return []; } }
+function showFtpHist() {
+  const h = ftpHistory();
+  $('ftpHist').textContent = h.length ? 'Tests : ' + h.slice(-4).map(x => `${x.ftp} W (${new Date(x.date).toLocaleDateString('fr-FR')})`).join(' · ') : 'Pas encore de test FTP : faites-le en premier pour caler les séances.';
+}
+$('prog').innerHTML = '<option value="">Sortie libre sur le parcours</option>' + WORKOUTS.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
+try { $('prog').value = localStorage.getItem('simvelo:prog') || ''; } catch (e) {}
+function drawWorkout(cv, w, ftp, tNow) {
+  const dpr = devicePixelRatio, W = cv.clientWidth * dpr, H = cv.clientHeight * dpr; if (!W) return;
+  if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+  const T = totalDur(w), maxP = 1.6; let t0 = 0;
+  for (const st of w.steps) {
+    const n = Math.max(1, Math.round(st.d / T * W / 3));
+    for (let k = 0; k < n; k++) {
+      const f = (k + 0.5) / n, pct = st.free ? 1.05 : stepPct(st, f), x = (t0 + st.d * k / n) / T * W, x2 = (t0 + st.d * (k + 1) / n) / T * W;
+      const h = Math.min(1, pct / maxP) * (H - 2);
+      g.fillStyle = st.free ? '#e8e8e8' : zoneOf(pct).color; g.fillRect(x, H - h, Math.max(1, x2 - x - 0.3), h);
+    }
+    t0 += st.d;
+  }
+  if (tNow != null) { g.fillStyle = 'rgba(8,14,20,.55)'; g.fillRect(0, 0, tNow / T * W, H); g.fillStyle = '#fff'; g.fillRect(tNow / T * W - dpr, 0, 2 * dpr, H); }
+}
+function updateProg() {
+  const w = WORKOUTS.find(x => x.id === $('prog').value);
+  $('progChart').hidden = !w;
+  if (!w) { $('progDesc').textContent = 'Roulez librement sur le parcours : la résistance suit les pentes.'; return; }
+  const m = Math.round(totalDur(w) / 60);
+  $('progDesc').textContent = `${m} min · ${w.desc}` + (w.test ? '' : ` Puissances calculées sur votre FTP (${getFtp()} W). Le home-trainer impose la puissance (mode ERG) : gardez une cadence régulière ; flèches ↑ ↓ = ±2 % d'intensité.`);
+  requestAnimationFrame(() => drawWorkout($('progChart'), w, getFtp()));
+}
+$('prog').addEventListener('change', () => { try { localStorage.setItem('simvelo:prog', $('prog').value); } catch (e) {} updateProg(); });
+$('ftp').addEventListener('change', () => { $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
+updateProg(); showFtpHist();
+function startWorkout() {
+  const w = WORKOUTS.find(x => x.id === $('prog').value);
+  wk = w ? new WorkoutRun(w, getFtp()) : null; wkBias = 0;
+  $('wk').hidden = !wk; document.querySelector('[data-act=skip]').hidden = !wk;
+  if (wk) requestAnimationFrame(() => drawWorkout($('wkChart'), wk.w, wk.ftp, 0));
+}
+const mmss = (t) => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+function toast(msg, sec = 2) { $('toast').textContent = msg; $('toast').hidden = false; toastT = sec; }
+function onWorkoutEvent(ev) {
+  if (ev === 'step' && wk && !wk.done) toast(wk.step.label + (wk.target() != null ? ` · ${wk.target()} W` : ''), 3);
+  if (ev === 'test' && wk.result) {
+    const r = wk.result;
+    $('ftpVal').textContent = r.ftp; $('ftpTxt').textContent = `Puissance moyenne sur ${Math.round(r.dur / 60)} min : ${r.avg} W. FTP = 95 % de cette moyenne. Ancienne FTP : ${getFtp()} W.`;
+    $('ftpres').hidden = false; wk.pendingFtp = r.ftp;
+  }
+  if (ev === 'done' || (ev === 'test' && wk.done)) { toast('Séance terminée ! Continuez librement, ou Menu > « Enregistrer pour Strava ».', 5); $('wk').hidden = true; document.querySelector('[data-act=skip]').hidden = true; }
+}
+$('ftpSave').addEventListener('click', () => {
+  const f = wk?.pendingFtp; $('ftpres').hidden = true; if (!f) return;
+  $('ftp').value = f; try { localStorage.setItem('simvelo:ftp', String(f)); const h = ftpHistory(); h.push({ ftp: f, date: Date.now() }); localStorage.setItem('simvelo:ftphist', JSON.stringify(h.slice(-20))); } catch (e) {}
+  showFtpHist(); updateProg(); toast(`FTP enregistrée : ${f} W`, 3);
+});
+$('ftpNo').addEventListener('click', () => { $('ftpres').hidden = true; });
+function updateWorkoutHud(dt) {
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').hidden = true; }
+  if (!wk || wk.done || !running) return;
+  wkT += dt; if (wkT < 0.25) return; wkT = 0;
+  const st = wk.step, tg = wk.target();
+  $('wkLabel').textContent = st.label + (wkBias ? ` (intensité ${wkBias > 0 ? '+' : ''}${Math.round(wkBias * 100)} %)` : '');
+  if (tg == null) {
+    $('wkTarget').textContent = st.test ? wk.testAvg() : '—';
+    $('wkZone').textContent = st.test ? 'moyenne depuis le début du test' : 'effort libre';
+    $('wkZone').style.color = '';
+  } else {
+    const z = zoneOf(tg / wk.ftp); $('wkTarget').textContent = tg; $('wkZone').textContent = `${Math.round(tg / wk.ftp * 100)} % FTP · ${z.name}`; $('wkZone').style.color = z.color;
+  }
+  $('wkLeft').textContent = mmss(wk.left);
+  const nx = wk.w.steps[wk.i + 1];
+  $('wkNext').textContent = nx ? `Ensuite : ${nx.label}${nx.free ? '' : ` · ${Math.round(stepPct(nx, 0) * wk.ftp * (1 + wkBias))} W`} (${mmss(nx.d)})` : 'Dernière étape';
+  drawWorkout($('wkChart'), wk.w, wk.ftp, wk.t);
+}
+
 // ---------- rouler à plusieurs ----------
 const group = new Group(), ghosts = new Map();
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
@@ -682,7 +775,7 @@ if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coa
 // mode test automatique : ?test=KM (ignoré en usage normal)
 const tq = new URLSearchParams(location.search);
 if (tq.has('test')) {
-  $('startkm').value = tq.get('test'); if (tq.has('q')) $('quality').value = tq.get('q');
+  $('startkm').value = tq.get('test'); if (tq.has('q')) $('quality').value = tq.get('q'); if (tq.has('prog')) $('prog').value = tq.get('prog');
   camMode = parseInt(tq.get('cam') || '0', 10);
   prepareAndStart().then(() => { src.power = parseInt(tq.get('p') || '250', 10); window.__ready = true; });
 }

@@ -72,6 +72,13 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}
 #mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 @media(max-height:500px){#mplist{top:120px;transform:scale(.75);transform-origin:top left}}
+#progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
+#wk{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:10px 16px;min-width:300px;pointer-events:none}
+#wk .wkl{font-weight:600;font-size:15px}#wk .wkrow{display:flex;justify-content:space-between;gap:24px;margin:2px 0}
+#wk .wkt{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}#wkChart{width:100%;height:46px;display:block;margin-top:6px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
+@media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
+@media(max-height:500px){#wk{bottom:auto;top:6px;transform:translateX(-50%) scale(.7);transform-origin:top center}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -81,7 +88,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 7</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 7.1</small>Rouler sur son parcours GPX</h1>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
     <div class="row">
@@ -98,6 +105,16 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
         <label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label>
       </div>
       <p id="btNote" class="note" hidden></p>
+    </div>
+    <div class="devs wkbox">
+      <b class="mptitle">Programme</b>
+      <div class="row">
+        <label>Séance<select id="prog"></select></label>
+        <label>Votre FTP (W)<input id="ftp" type="number" min="50" max="600" step="1" value="200"></label>
+      </div>
+      <p id="progDesc" class="lab"></p>
+      <canvas id="progChart" height="60"></canvas>
+      <span id="ftpHist" class="st"></span>
     </div>
     <div class="devs mp">
       <b class="mptitle">Rouler à plusieurs, en direct</b>
@@ -131,6 +148,14 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 <div id="loading" class="panel" hidden><div class="card glass"><h1>Préparation du décor…</h1><div class="bar"><div id="loadbar"></div></div></div></div>
 
 <div id="hud" hidden>
+  <div id="wk" class="glass" hidden>
+    <div class="wkl" id="wkLabel"></div>
+    <div class="wkrow"><div><div class="wkt"><span id="wkTarget">0</span><span class="u">W</span></div><div class="lab" id="wkZone"></div></div>
+      <div><div class="wkt" id="wkLeft">0:00</div><div class="lab">reste</div></div></div>
+    <div class="lab" id="wkNext"></div>
+    <canvas id="wkChart" height="46"></canvas>
+  </div>
+  <div id="toast" class="glass" hidden></div>
   <div id="mplist" class="glass" hidden></div>
   <div class="top">
     <div class="glass meter">
@@ -150,16 +175,17 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="skip" hidden>Étape suivante</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span>Profil du parcours</span></div>
     <canvas id="profile"></canvas>
   </div>
 </div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
+<div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=7"></script>
-<script src="data-ortho.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="data.js?v=7.1"></script>
+<script src="data-ortho.js?v=7.1"></script>
+<script src="app.js?v=7.1"></script>
 </body>
 </html>
