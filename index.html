@@ -67,6 +67,11 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
+.mp .mptitle{display:block;margin-bottom:6px}
+#mplist{position:fixed;left:14px;top:200px;padding:8px 12px;font-size:14px;pointer-events:none;min-width:190px}
+#mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}
+#mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+@media(max-height:500px){#mplist{top:120px;transform:scale(.75);transform-origin:top left}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -76,7 +81,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 6.2</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 7</small>Rouler sur son parcours GPX</h1>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
     <div class="row">
@@ -93,6 +98,18 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
         <label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label>
       </div>
       <p id="btNote" class="note" hidden></p>
+    </div>
+    <div class="devs mp">
+      <b class="mptitle">Rouler à plusieurs, en direct</b>
+      <div class="row">
+        <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
+        <label>Nom du groupe<input id="mpGroup" maxlength="40" placeholder="corse-samedi"></label>
+      </div>
+      <div class="row">
+        <label>Couleur du maillot<select id="mpJersey"><option value="0">Bleu et jaune</option><option value="1">Rouge</option><option value="2">Vert</option><option value="3">Orange</option><option value="4">Violet</option><option value="5">Noir</option><option value="6">Blanc</option></select></label>
+        <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev" type="button">Rejoindre le groupe</button></div>
+      </div>
+      <span id="mpSt" class="st">Chacun tape le même nom de groupe et choisit le même parcours.</span>
     </div>
     <label class="check"><input id="boarsOn" type="checkbox" checked> Sangliers au bord de la route</label>
     <label>Charger un autre parcours (.gpx)<input id="gpxfile" type="file" accept=".gpx,application/gpx+xml"></label>
@@ -114,6 +131,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 <div id="loading" class="panel" hidden><div class="card glass"><h1>Préparation du décor…</h1><div class="bar"><div id="loadbar"></div></div></div></div>
 
 <div id="hud" hidden>
+  <div id="mplist" class="glass" hidden></div>
   <div class="top">
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div></div>
@@ -140,8 +158,8 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 </div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=6.2"></script>
-<script src="data-ortho.js?v=6.2"></script>
-<script src="app.js?v=6.2"></script>
+<script src="data.js?v=7"></script>
+<script src="data-ortho.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

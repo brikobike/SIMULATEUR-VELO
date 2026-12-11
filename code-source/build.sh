@@ -1,6 +1,6 @@
 set -e
 cd "$(dirname "$0")"
-npx esbuild src/main.js --bundle --minify --format=iife --target=es2020 --outfile=dist/app.js --log-level=warning
+npx esbuild src/main.js --bundle --minify --format=iife --target=es2020 --platform=browser --outfile=dist/app.js --log-level=warning
 cp src/index.html src/manifest.webmanifest src/icon-192.png src/icon-512.png dist/
 # décor réel pré-calculé (python3 tools/prep/build.py src/defaultRoute.js data/terrain.bin)
 python3 -c "import base64;open('dist/data.js','w').write('window.TERRAIN_B64=\"'+base64.b64encode(open('data/terrain.bin','rb').read()).decode()+'\";\n')"

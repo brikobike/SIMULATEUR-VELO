@@ -6,7 +6,8 @@ import { buildBuildings, makeBuildingMaterials } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
-import { makeRider } from './rider.js';
+import { makeRider, JERSEYS } from './rider.js';
+import { Group } from './multiplayer.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -149,7 +150,7 @@ function instTrees(lists, mats, shadow) {
   return out;
 }
 let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
-const rider = makeRider(); scene.add(rider);
+let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
 // ---------- état ----------
@@ -457,6 +458,7 @@ function frame(now) {
   updateTiles(st.x, st.z, 7);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   if (running && !paused) boars.update(dt, route, terrain, bike.s);
+  if (group.active) updateGroup(dt);
   renderer.render(scene, camera);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
@@ -555,6 +557,79 @@ canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
 $('go').addEventListener('click', () => prepareAndStart());
+// ---------- rouler à plusieurs ----------
+const group = new Group(), ghosts = new Map();
+const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
+try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; } catch (e) {}
+function setJersey() {
+  const j = parseInt($('mpJersey').value, 10) || 0;
+  if (rider.userData.jersey === j) return;
+  scene.remove(rider); rider = makeRider(j); rider.userData.jersey = j; scene.add(rider);
+  if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
+}
+rider.userData.jersey = 0; setJersey();
+$('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
+group.onstatus = (t, cls) => setSt('mpSt', (cls === 'ok' ? `Groupe « ${$('mpGroup').value.trim()} » : ` : '') + t, cls);
+group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${$('mpGroup').value.trim()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}`, 'ok'); };
+$('mpJoin').addEventListener('click', () => {
+  if (group.active) {
+    group.leave(); clearGhosts(); $('mpJoin').textContent = 'Rejoindre le groupe'; $('mpJoin').classList.remove('on'); $('mplist').hidden = true;
+    setSt('mpSt', 'Vous roulez seul.'); return;
+  }
+  const name = $('mpName').value.trim(), g = $('mpGroup').value.trim();
+  if (!name || !g) { setSt('mpSt', 'Tapez un pseudo et un nom de groupe.', 'err'); return; }
+  try { localStorage.setItem('simvelo:name', name); localStorage.setItem('simvelo:group', g); } catch (e) {}
+  group.join(name, g, route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, MP_URL);
+  $('mpJoin').textContent = 'Quitter le groupe'; $('mpJoin').classList.add('on');
+});
+function clearGhosts() { for (const g of ghosts.values()) { scene.remove(g.obj); } ghosts.clear(); }
+function nameLabel(text, color) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const g = cv.getContext('2d'); g.font = 'bold 34px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.min(250, g.measureText(text).width + 28);
+  g.fillStyle = 'rgba(10,18,22,.75)'; g.beginPath(); g.roundRect(128 - w / 2, 8, w, 48, 14); g.fill();
+  g.fillStyle = color; g.fillRect(128 - w / 2 + 10, 26, 10, 12);
+  g.fillStyle = '#fff'; g.fillText(text, 134, 33);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); sp.scale.set(1.6, 0.4, 1); sp.position.y = 2.25;
+  return sp;
+}
+let listT = 0;
+function updateGroup(dt) {
+  const hrNow = hrm.value || (src === trainer ? trainer.hr : 0);
+  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running });
+  let k = 0;
+  for (const [id, p] of group.peers) {
+    k++;
+    let g = ghosts.get(id);
+    const near = Math.abs(p.shown - bike.s) < 450;
+    if (!near) { if (g) g.obj.visible = false; continue; }
+    if (!g || g.jersey !== p.jersey || g.name !== p.name) {
+      if (g) scene.remove(g.obj);
+      const obj = makeRider(p.jersey); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
+      g = { obj, jersey: p.jersey, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
+    }
+    const st = sampleAt(route, Math.max(0, Math.min(route.length, p.shown)));
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = LANE + g.lat;
+    g.obj.visible = true;
+    g.obj.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
+    g.obj.rotation.set(0, st.head, 0); g.obj.rotateX(-Math.atan(st.grade));
+    g.obj.userData.animate(dt, p.paused ? 0 : p.v, p.paused ? 0 : p.cad, st.grade, p.power);
+  }
+  for (const [id, g] of ghosts) if (!group.peers.has(id)) { scene.remove(g.obj); ghosts.delete(id); }
+  // liste des écarts (2 fois par seconde)
+  listT += dt; if (listT < 0.5) return; listT = 0;
+  const el = $('mplist');
+  if (!running) { el.hidden = true; return; }
+  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey }];
+  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused });
+  rows.sort((a, b) => b.d - a.d);
+  const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
+  el.innerHTML = (group.connected ? '' : '<div>relais déconnecté…</div>') + rows.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? 'vous' : dist(r.d)}${r.paused ? ' · pause' : ''}</span></div>`).join('');
+  el.hidden = false;
+}
+
 // ---------- home-trainer et ceinture cardio ----------
 const setSt = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + (cls || ''); };
 if (!btAvailable()) {

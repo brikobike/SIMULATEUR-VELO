@@ -90,14 +90,14 @@ const fabric = (g, w, h, a = 0.05) => {
   g.putImageData(img, 0, 0);
 };
 // tronc : u autour (0 = côté gauche, 0.25 = dos, 0.5 = côté droit, 0.75 = ventre), v du bassin (0) à la tête (1)
-const torsoTex = () => canvasTex(512, 1024, (g, w, h) => {
+const torsoTex = (J) => canvasTex(512, 1024, (g, w, h) => {
   const V_ = (v) => h * (1 - v);
   g.fillStyle = C.black; g.fillRect(0, 0, w, h);                                   // cuissard
-  g.fillStyle = C.blue; g.fillRect(0, V_(0.88), w, V_(0.2) - V_(0.88));           // maillot
-  // panneaux latéraux bleu foncé
-  g.fillStyle = C.blue2; for (const u of [0, 0.5, 1]) g.fillRect(u * w - 34, V_(0.8), 68, V_(0.2) - V_(0.8));
+  g.fillStyle = J.main; g.fillRect(0, V_(0.88), w, V_(0.2) - V_(0.88));           // maillot
+  // panneaux latéraux
+  g.fillStyle = J.dark; for (const u of [0, 0.5, 1]) g.fillRect(u * w - 34, V_(0.8), 68, V_(0.2) - V_(0.8));
   // bande jaune poitrine + dos
-  g.fillStyle = C.yellow; g.fillRect(0, V_(0.62), w, V_(0.55) - V_(0.62));
+  g.fillStyle = J.band; g.fillRect(0, V_(0.62), w, V_(0.55) - V_(0.62));
   g.fillStyle = C.white; g.fillRect(0, V_(0.55), w, 10);
   // poches dorsales (dos = u 0.25)
   g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3;
@@ -114,22 +114,22 @@ const torsoTex = () => canvasTex(512, 1024, (g, w, h) => {
   fabric(g, w, h, 0.04);
 });
 // jambe : v de la hanche (0) à la cheville (1)
-const legTex = () => canvasTex(256, 1024, (g, w, h) => {
+const legTex = (J) => canvasTex(256, 1024, (g, w, h) => {
   const Y = (v) => h * (1 - v);
   g.fillStyle = C.skin; g.fillRect(0, 0, w, h);
   const grd = g.createLinearGradient(0, 0, w, 0); grd.addColorStop(0, C.skin2); grd.addColorStop(0.5, C.skin); grd.addColorStop(1, C.skin2);
   g.fillStyle = C.black; g.fillRect(0, Y(0.47), w, h - Y(0.47));                  // cuissard
-  g.fillStyle = C.blue; g.fillRect(0, Y(0.47), w, 14);                            // bande élastique
+  g.fillStyle = J.main; g.fillRect(0, Y(0.47), w, 14);                            // bande élastique
   g.fillStyle = C.white; g.fillRect(0, 0, w, Y(0.9));                             // chaussette
-  g.fillStyle = C.blue; g.fillRect(0, Y(0.9) - 8, w, 8);
+  g.fillStyle = J.main; g.fillRect(0, Y(0.9) - 8, w, 8);
   fabric(g, w, h, 0.05);
 });
 // bras : v de l'épaule (0) au poignet (1)
-const armTex = () => canvasTex(256, 512, (g, w, h) => {
+const armTex = (J) => canvasTex(256, 512, (g, w, h) => {
   const Y = (v) => h * (1 - v);
   g.fillStyle = C.skin; g.fillRect(0, 0, w, h);
-  g.fillStyle = C.blue; g.fillRect(0, Y(0.4), w, h - Y(0.4));
-  g.fillStyle = C.yellow; g.fillRect(0, Y(0.4), w, 16);
+  g.fillStyle = J.main; g.fillRect(0, Y(0.4), w, h - Y(0.4));
+  g.fillStyle = J.band; g.fillRect(0, Y(0.4), w, 16);
   g.fillStyle = C.black; g.fillRect(0, 0, w, Y(0.95));                             // gant
   fabric(g, w, h, 0.04);
 });
@@ -162,21 +162,32 @@ const downTubeTex = (base) => canvasTex(256, 1024, (g, w, h) => {
   g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 
-export function makeRider() {
+// maillots : 0 = le vôtre ; les autres pour les cyclistes du groupe
+export const JERSEYS = [
+  { main: '#0f4f86', dark: '#0a3963', band: '#f2c230', frame: 0xb00d26 },
+  { main: '#c0392b', dark: '#8e2418', band: '#ffffff', frame: 0x1d1f22 },
+  { main: '#1e8449', dark: '#145a32', band: '#f4d03f', frame: 0xf2f2f2 },
+  { main: '#f39c12', dark: '#b9770e', band: '#1b2631', frame: 0x1f4e8c },
+  { main: '#7d3c98', dark: '#5b2c6f', band: '#f5f5f5', frame: 0x16a085 },
+  { main: '#17202a', dark: '#000000', band: '#e74c3c', frame: 0xd4ac0d },
+  { main: '#f5f5f5', dark: '#c9c9c9', band: '#2e86c1', frame: 0x922b21 },
+];
+export function makeRider(jersey = 0) {
+  const J = JERSEYS[jersey % JERSEYS.length];
   const root = new THREE.Group();      // posé au sol, suit la route
   const bike = new THREE.Group();      // inclinaison latérale du vélo en danseuse
   root.add(bike);
   const M = (c, r = 0.6, m = 0, x = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, ...x });
-  const dtTex = downTubeTex('#b00d26'); dtTex.offset.x = 0.25; dtTex.wrapS = THREE.RepeatWrapping;
+  const dtTex = downTubeTex('#' + J.frame.toString(16).padStart(6, '0')); dtTex.offset.x = 0.25; dtTex.wrapS = THREE.RepeatWrapping;
   const mat = {
-    frame: M(0xb00d26, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06 }),
+    frame: M(J.frame, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06 }),
     frameDT: M(0xffffff, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06, map: dtTex }),
     carbon: M(0x17181b, 0.35, 0.25, { clearcoat: 0.8, clearcoatRoughness: 0.15 }), tire: M(0x1b1b1b, 0.9), tape: M(0x151515, 0.95),
     alu: M(0xc3c7cc, 0.28, 1), steel: M(0x6a6e73, 0.35, 1), chain: M(0x55595e, 0.4, 1),
     rim: M(0xffffff, 0.35, 0.2, { clearcoat: 0.8, map: rimTex() }), spoke: M(0x202124, 0.4, 0.6),
-    torso: M(0xffffff, 0.75, 0, { map: torsoTex(), sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x88aacc }),
-    leg: M(0xffffff, 0.6, 0, { map: legTex(), sheen: 0.5, sheenRoughness: 0.45, sheenColor: 0x777777 }),
-    arm: M(0xffffff, 0.65, 0, { map: armTex(), sheen: 0.4, sheenColor: 0x99aabb }),
+    torso: M(0xffffff, 0.75, 0, { map: torsoTex(J), sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x88aacc }),
+    leg: M(0xffffff, 0.6, 0, { map: legTex(J), sheen: 0.5, sheenRoughness: 0.45, sheenColor: 0x777777 }),
+    arm: M(0xffffff, 0.65, 0, { map: armTex(J), sheen: 0.4, sheenColor: 0x99aabb }),
     skin: M(0xc48a64, 0.55, 0, { sheen: 0.35, sheenColor: 0xffc8a8 }), hair: M(0x3a2a1e, 0.8),
     helmet: M(0xffffff, 0.3, 0, { clearcoat: 1, clearcoatRoughness: 0.1, map: helmetTex(), side: THREE.DoubleSide }),
     lens: M(0x1a1024, 0.05, 0.9, { clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 600] }),
