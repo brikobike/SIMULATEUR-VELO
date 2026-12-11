@@ -16,6 +16,9 @@ export function makeBuildingMaterials() {
 
 function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return (n ^ (n >>> 16)) >>> 0; }
 
+// emplacements des repères (tours, phares) : le bâtiment générique y est remplacé par le repère
+let MASK = [];
+export function setBuildingMask(m) { MASK = m || []; }
 export function buildBuildings(terrain, list) {
   // un tampon par matériau
   const B = Array.from({ length: NF + 2 }, () => ({ pos: [], uv: [] }));
@@ -27,6 +30,7 @@ export function buildBuildings(terrain, list) {
     if (area < 0) pts = pts.slice().reverse();   // même sens pour tous : murs tournés vers l'extérieur
     area = Math.abs(area) / 2;
     if (area < 6) continue;
+    if (MASK.length) { let mx = 0, mz = 0; for (const [x, z] of pts) { mx += x; mz += z; } mx /= pts.length; mz /= pts.length; if (MASK.some(([x, z, r]) => Math.hypot(x - mx, z - mz) < r)) continue; }
     let ymin = Infinity, ymax = -Infinity, tooClose = false, cx = 0, cz = 0;
     for (const [x, z] of pts) {
       const s = terrain.sample(x, z);

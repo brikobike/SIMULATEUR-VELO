@@ -3,7 +3,7 @@ import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack } from './pack.js';
-import { buildBuildings, makeBuildingMaterials } from './buildings.js';
+import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
@@ -19,6 +19,8 @@ import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
 import { Recorder } from './recorder.js';
+import { Landmarks } from './landmarks.js';
+import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { strava } from './strava.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
@@ -192,6 +194,8 @@ let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
+const landmarks = new Landmarks(scene);
+let packLandmarks = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
 const tiles = new Map();
@@ -209,7 +213,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows;
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
   clouds.visible = name !== 'basse';
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -339,6 +343,8 @@ function loadRoute(gpx) {
     : t(real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
+  { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
+    setBuildingMask(landmarks.maskFor(lm, route)); landmarks.build(lm, route, terrain, q.shadows); }
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -528,6 +534,7 @@ function frame(now) {
   if (tvTx.active) tvSend();
   const dash = document.body.classList.contains('dash');
   placeRider(st); placeCamera(dt, false);
+  if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
   if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
@@ -970,7 +977,7 @@ function tvFrame(dt) {
     tvStarting = true; src = remote;
     $('startkm').value = (m.s / 1000).toFixed(3); $('quality').value = $('tvQ').value; $('prog').value = 'free';
     $('tvScreen').hidden = true;
-    prepareAndStart().then(() => { tvStarting = false; src = remote; });
+  prepareAndStart().then(() => { tvStarting = false; src = remote; });
     return;
   }
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
@@ -993,6 +1000,7 @@ async function applyPack(buf, remember) {
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
+  packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
@@ -1014,7 +1022,7 @@ $('gpxfile').addEventListener('change', async (e) => {
 });
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
