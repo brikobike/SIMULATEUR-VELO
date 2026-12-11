@@ -4,6 +4,8 @@
 //   - envoi de la pente par le « Control Point » (0x2AD9), opération 0x11 « simulation ».
 // Ceinture cardio : service standard Heart Rate (0x180D), mesure 0x2A37.
 
+const FEC_SVC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_RX = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_TX = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
+
 export const btAvailable = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 
 export class FtmsSource {
@@ -13,11 +15,29 @@ export class FtmsSource {
     this.difficulty = 1; this.onchange = null; this.queue = Promise.resolve();
   }
   async connect() {
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x1826] }], optionalServices: [0x1826, 0x180a] });
+    // Le Neo 2T n'annonce pas toujours FTMS avant connexion (surtout sur Android) : on le cherche aussi
+    // par son service Tacx « FE-C over BLE » et par son nom, puis on choisit le protocole après connexion.
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [0x1826] }, { services: [FEC_SVC] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
+      optionalServices: [0x1826, FEC_SVC, 0x180a, 0x1818],
+    });
     this.device = dev; this.label = dev.name || 'Home-trainer';
     dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.power = 0; this.cadence = 0; this.onchange?.('déconnecté'); });
-    const server = await dev.gatt.connect();
-    const svc = await server.getPrimaryService(0x1826);
+    let server = null, err = null;
+    for (let k = 0; k < 3 && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
+      try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
+    }
+    if (!server) throw err;
+    let svc = null;
+    try { svc = await server.getPrimaryService(0x1826); } catch (e) {}
+    if (svc) await this.startFtms(svc);
+    else await this.startFec(await server.getPrimaryService(FEC_SVC));
+    this.connected = true; this.sentGrade = null;
+    this.onchange?.('connecté');
+    return this.label;
+  }
+  async startFtms(svc) {
+    this.mode = 'ftms';
     const data = await svc.getCharacteristic(0x2AD2);
     data.addEventListener('characteristicvaluechanged', (e) => this.parse(e.target.value));
     await data.startNotifications();
@@ -28,9 +48,30 @@ export class FtmsSource {
       await this.write([0x00]);          // demande de contrôle
       await this.write([0x07]);          // démarrage / reprise
     } catch (e) { console.warn('pilotage de la résistance indisponible', e); this.cp = null; }
-    this.connected = true; this.sentGrade = null;
-    this.onchange?.('connecté');
-    return this.label;
+  }
+  // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
+  async startFec(svc) {
+    this.mode = 'fec';
+    const rx = await svc.getCharacteristic(FEC_RX);
+    rx.addEventListener('characteristicvaluechanged', (e) => this.parseFec(e.target.value));
+    await rx.startNotifications();
+    this.cp = await svc.getCharacteristic(FEC_TX);
+  }
+  parseFec(v) {
+    if (v.byteLength < 12 || v.getUint8(0) !== 0xA4) return;
+    const p = 4, page = v.getUint8(p);
+    if (page === 0x10) { this.speedKmh = v.getUint16(p + 4, true) / 1000 * 3.6; const hr = v.getUint8(p + 6); if (hr && hr !== 0xFF) this.hr = hr; }
+    else if (page === 0x19) {
+      const cad = v.getUint8(p + 2); this.cadence = cad === 0xFF ? 0 : cad;
+      this.power = v.getUint8(p + 5) | ((v.getUint8(p + 6) & 0x0F) << 8);
+      if (this.power === 0xFFF) this.power = 0;
+    } else return;
+    this.lastData = performance.now();
+  }
+  fecPage(page) {
+    const msg = [0xA4, 0x09, 0x4F, 0x05, ...page];
+    msg.push(msg.reduce((a, b) => a ^ b, 0));
+    this.queue = this.queue.then(() => (this.cp.writeValueWithoutResponse || this.cp.writeValue).call(this.cp, new Uint8Array(msg))).catch((e) => console.warn('écriture FE-C', e));
   }
   write(bytes) {
     // les écritures doivent se suivre, jamais en parallèle
@@ -59,6 +100,11 @@ export class FtmsSource {
     if (this.sentGrade !== null && (now - this.lastSend < 1000 || Math.abs(eff - this.sentGrade) < 0.001)) return;
     this.lastSend = now; this.sentGrade = eff;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
+    if (this.mode === 'fec') {                    // page 51 « Track Resistance » : pente en 0,01 % décalée de 200 %, Crr en 5e-5
+      const g = grade + 20000;
+      this.fecPage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, g & 0xFF, g >> 8, 80]);
+      return;
+    }
     const b = new DataView(new ArrayBuffer(7));
     b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, grade, true); b.setUint8(5, 40); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
     this.write([...new Uint8Array(b.buffer)]);

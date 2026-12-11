@@ -551,7 +551,7 @@ $('btTrainer').addEventListener('click', async () => {
   try {
     const name = await trainer.connect();
     src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
-    setSt('stTrainer', name + ' connecté' + (trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
+    setSt('stTrainer', name + ' connecté' + (trainer.mode === 'fec' ? ' (mode Tacx)' : '') + (trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
     $('btTrainer').classList.add('on'); $('btTrainer').textContent = 'Déconnecter';
   } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? 'Aucun appareil choisi' : 'Échec : ' + e.message, 'err'); }
 });

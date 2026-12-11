@@ -1,207 +1,425 @@
 // Cycliste et vélo de route en 3D, orientés vers +z (x à gauche du cycliste vu de derrière : -x = droite).
-// Animation : pédalage synchronisé sur la cadence (cinématique inverse des jambes), roues, léger
-// balancement du bassin, et danseuse (en appui sur les pédales) dans les fortes pentes à forte puissance.
+// v6 : corps « continu » (tronc, jambes, bras = surfaces lisses déformées à chaque image, sans boules
+// aux articulations), maillot / cuissard / chaussettes peints en texture, vélo à tubes profilés,
+// roues carbone à rayons, transmission complète.
+// Animation : pédalage synchronisé sur la cadence (cinématique inverse), roues, balancement du bassin,
+// danseuse dans les fortes pentes à forte puissance.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
+const UP = V(0, 1, 0), X = V(1, 0, 0);
+const TAU = Math.PI * 2;
+
+// ---------- surface balayée : tube à section elliptique variable le long d'une courbe ----------
+// keys : [[t, rx, ry], ...] avec t ∈ [0,1] en « indice de point de contrôle » (t = i/(n-1) au point i).
+// rx est mesuré selon « side » (projeté), ry selon tangente × side.
+class Sweep {
+  constructor(rings, segs, material, caps = false) {
+    this.R = rings; this.S = segs; this.caps = caps;
+    const nv = rings * (segs + 1) + (caps ? 2 : 0);
+    const g = new THREE.BufferGeometry();
+    this.pos = new Float32Array(nv * 3);
+    const uv = new Float32Array(nv * 2), idx = [];
+    for (let r = 0; r < rings; r++) for (let s = 0; s <= segs; s++) { const k = r * (segs + 1) + s; uv[2 * k] = s / segs; uv[2 * k + 1] = r / (rings - 1); }
+    for (let r = 0; r < rings - 1; r++) for (let s = 0; s < segs; s++) {
+      const a = r * (segs + 1) + s, b = a + segs + 1;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+    if (caps) {
+      const c0 = rings * (segs + 1), c1 = c0 + 1, L = (rings - 1) * (segs + 1);
+      uv[2 * c0] = 0.5; uv[2 * c1] = 0.5; uv[2 * c1 + 1] = 1;
+      for (let s = 0; s < segs; s++) { idx.push(c0, s, s + 1); idx.push(c1, L + s + 1, L + s); }
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    this.geo = g;
+    this.mesh = new THREE.Mesh(g, material); this.mesh.castShadow = true; this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.curve = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0, 1, 0)], false, 'centripetal');
+    this._c = V(0, 0, 0); this._t = V(0, 0, 0); this._n1 = V(0, 0, 0); this._n2 = V(0, 0, 0);
+  }
+  update(ctrl, keys, side = X) {
+    const { R, S, pos } = this, c = this._c, t = this._t, n1 = this._n1, n2 = this._n2;
+    this.curve.points = ctrl;
+    let ki = 0;
+    for (let r = 0; r < R; r++) {
+      const u = r / (R - 1);
+      this.curve.getPoint(u, c); this.curve.getTangent(u, t);
+      while (ki < keys.length - 2 && keys[ki + 1][0] < u) ki++;
+      const k0 = keys[ki], k1 = keys[Math.min(keys.length - 1, ki + 1)];
+      let f = k1[0] > k0[0] ? Math.min(1, Math.max(0, (u - k0[0]) / (k1[0] - k0[0]))) : 0; f = f * f * (3 - 2 * f);
+      const rx = k0[1] + (k1[1] - k0[1]) * f, ry = k0[2] + (k1[2] - k0[2]) * f;
+      n1.copy(side).addScaledVector(t, -side.dot(t)).normalize(); n2.crossVectors(t, n1);
+      for (let s = 0; s <= S; s++) {
+        const a = s / S * TAU, ca = Math.cos(a) * rx, sa = Math.sin(a) * ry, k = 3 * (r * (S + 1) + s);
+        pos[k] = c.x + n1.x * ca + n2.x * sa; pos[k + 1] = c.y + n1.y * ca + n2.y * sa; pos[k + 2] = c.z + n1.z * ca + n2.z * sa;
+      }
+    }
+    if (this.caps) {
+      const c0 = 3 * R * (S + 1);
+      this.curve.getPoint(0, c); pos[c0] = c.x; pos[c0 + 1] = c.y; pos[c0 + 2] = c.z;
+      this.curve.getPoint(1, c); pos[c0 + 3] = c.x; pos[c0 + 4] = c.y; pos[c0 + 5] = c.z;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.computeVertexNormals();
+    // couture : même normale des deux côtés
+    const nr = this.geo.attributes.normal.array;
+    for (let r = 0; r < R; r++) {
+      const a = 3 * r * (S + 1), b = a + 3 * S;
+      for (let j = 0; j < 3; j++) { const m = (nr[a + j] + nr[b + j]) / 2; nr[a + j] = nr[b + j] = m; }
+    }
+    return this;
+  }
+}
+
+// ---------- textures peintes ----------
+const canvasTex = (w, h, draw, repeatU = false) => {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (repeatU) t.wrapS = THREE.RepeatWrapping;
+  return t;
+};
+const C = { blue: '#0f4f86', blue2: '#0a3963', yellow: '#f2c230', white: '#f3f3f1', black: '#141518', skin: '#c48a64', skin2: '#b57a55' };
+// bruit léger de tissu
+const fabric = (g, w, h, a = 0.05) => {
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 255 * a; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+};
+// tronc : u autour (0 = côté gauche, 0.25 = dos, 0.5 = côté droit, 0.75 = ventre), v du bassin (0) à la tête (1)
+const torsoTex = () => canvasTex(512, 1024, (g, w, h) => {
+  const V_ = (v) => h * (1 - v);
+  g.fillStyle = C.black; g.fillRect(0, 0, w, h);                                   // cuissard
+  g.fillStyle = C.blue; g.fillRect(0, V_(0.88), w, V_(0.2) - V_(0.88));           // maillot
+  // panneaux latéraux bleu foncé
+  g.fillStyle = C.blue2; for (const u of [0, 0.5, 1]) g.fillRect(u * w - 34, V_(0.8), 68, V_(0.2) - V_(0.8));
+  // bande jaune poitrine + dos
+  g.fillStyle = C.yellow; g.fillRect(0, V_(0.62), w, V_(0.55) - V_(0.62));
+  g.fillStyle = C.white; g.fillRect(0, V_(0.55), w, 10);
+  // poches dorsales (dos = u 0.25)
+  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 3;
+  for (let k = -1; k <= 1; k++) { const x = 0.25 * w + k * 46; g.strokeRect(x - 22, V_(0.36), 44, V_(0.22) - V_(0.36)); }
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(0.25 * w - 70, V_(0.36) - 4, 140, 4);
+  // fermeture éclair (ventre = u 0.75)
+  g.fillStyle = '#bfc4c9'; g.fillRect(0.75 * w - 2, V_(0.88), 4, V_(0.22) - V_(0.88));
+  // nom « CORSICA » dans le dos
+  g.save(); g.translate(0.25 * w, V_(0.70)); g.scale(1, -1); g.fillStyle = C.white; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText('CORSICA', 0, 12); g.restore();
+  // ourlet du maillot + col
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, V_(0.2), w, 5); g.fillRect(0, V_(0.88), w, 5);
+  // peau du cou
+  g.fillStyle = C.skin; g.fillRect(0, 0, w, V_(0.88));
+  fabric(g, w, h, 0.04);
+});
+// jambe : v de la hanche (0) à la cheville (1)
+const legTex = () => canvasTex(256, 1024, (g, w, h) => {
+  const Y = (v) => h * (1 - v);
+  g.fillStyle = C.skin; g.fillRect(0, 0, w, h);
+  const grd = g.createLinearGradient(0, 0, w, 0); grd.addColorStop(0, C.skin2); grd.addColorStop(0.5, C.skin); grd.addColorStop(1, C.skin2);
+  g.fillStyle = C.black; g.fillRect(0, Y(0.47), w, h - Y(0.47));                  // cuissard
+  g.fillStyle = C.blue; g.fillRect(0, Y(0.47), w, 14);                            // bande élastique
+  g.fillStyle = C.white; g.fillRect(0, 0, w, Y(0.9));                             // chaussette
+  g.fillStyle = C.blue; g.fillRect(0, Y(0.9) - 8, w, 8);
+  fabric(g, w, h, 0.05);
+});
+// bras : v de l'épaule (0) au poignet (1)
+const armTex = () => canvasTex(256, 512, (g, w, h) => {
+  const Y = (v) => h * (1 - v);
+  g.fillStyle = C.skin; g.fillRect(0, 0, w, h);
+  g.fillStyle = C.blue; g.fillRect(0, Y(0.4), w, h - Y(0.4));
+  g.fillStyle = C.yellow; g.fillRect(0, Y(0.4), w, 16);
+  g.fillStyle = C.black; g.fillRect(0, 0, w, Y(0.95));                             // gant
+  fabric(g, w, h, 0.04);
+});
+// casque : sphère, u = longitude, v = latitude (0 = sommet)
+const helmetTex = () => canvasTex(1024, 512, (g, w, h) => {
+  g.fillStyle = C.white; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.02, w, h * 0.05);
+  // aérations : fentes avant-arrière (le long des méridiens, côté dessus)
+  g.fillStyle = '#16171a';
+  for (let k = 0; k < 14; k++) {
+    const u = (k + 0.5) / 14, len = h * (0.22 + 0.08 * Math.sin(k * 1.7));
+    g.beginPath(); g.ellipse(u * w, h * 0.33, 9, len / 2, 0, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.86, w, h * 0.14);
+});
+const rimTex = () => canvasTex(512, 512, (g, w, h) => {
+  g.fillStyle = '#17181b'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e9e9e9'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const rad = w / 2 * 0.81, txt = 'CORSICA  45  CARBON';
+  for (const base of [0, Math.PI]) {
+    let a = base - 0.75;
+    for (const ch of txt) { g.save(); g.translate(w / 2 + Math.cos(a) * rad, h / 2 + Math.sin(a) * rad); g.rotate(a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore(); a += 0.085; }
+  }
+});
+// tube diagonal : décor « CORSICA » sur les deux flancs (u = 0 et u = 0.5), v le long du tube
+const downTubeTex = (base) => canvasTex(256, 1024, (g, w, h) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  g.fillStyle = C.white; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const u of [0.25, 0.75]) { g.save(); g.translate(u * w, h * 0.5); g.rotate(-Math.PI / 2); g.fillText('CORSICA', 0, 0); g.restore(); }
+  g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
+});
 
 export function makeRider() {
   const root = new THREE.Group();      // posé au sol, suit la route
   const bike = new THREE.Group();      // inclinaison latérale du vélo en danseuse
   root.add(bike);
   const M = (c, r = 0.6, m = 0, x = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, ...x });
+  const dtTex = downTubeTex('#b00d26'); dtTex.offset.x = 0.25; dtTex.wrapS = THREE.RepeatWrapping;
   const mat = {
-    frame: M(0xb00d26, 0.35, 0.2, { clearcoat: 1, clearcoatRoughness: 0.08 }), frame2: M(0xf2f2f2, 0.35, 0.1, { clearcoat: 1, clearcoatRoughness: 0.1 }), carbon: M(0x18191c, 0.4, 0.2, { clearcoat: 0.6, clearcoatRoughness: 0.2 }), tire: M(0x141414, 0.85),
-    alu: M(0xb9bec4, 0.3, 0.85), jersey: M(0x0e5a8a, 0.8, 0, { sheen: 1, sheenRoughness: 0.5, sheenColor: 0x6fa8d0 }), jersey2: M(0xf4d35e, 0.75, 0, { sheen: 0.8, sheenColor: 0xfff0b0 }), shorts: M(0x111214, 0.55, 0, { sheen: 1, sheenRoughness: 0.35, sheenColor: 0x555a60 }),
-    skin: M(0xc98e68, 0.6, 0, { sheen: 0.4, sheenColor: 0xffc8a8 }), helmet: M(0xf4f4f4, 0.3, 0, { clearcoat: 1 }), visor: M(0x111111, 0.05, 0.8, { clearcoat: 1 }), shoe: M(0xf4f4f4, 0.5), sock: M(0xffffff, 0.9),
-    glove: M(0x202226, 0.8), saddle: M(0x1a1a1a, 0.6), bottle: M(0x2b8fd6, 0.4),
+    frame: M(0xb00d26, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06 }),
+    frameDT: M(0xffffff, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06, map: dtTex }),
+    carbon: M(0x17181b, 0.35, 0.25, { clearcoat: 0.8, clearcoatRoughness: 0.15 }), tire: M(0x1b1b1b, 0.9), tape: M(0x151515, 0.95),
+    alu: M(0xc3c7cc, 0.28, 1), steel: M(0x6a6e73, 0.35, 1), chain: M(0x55595e, 0.4, 1),
+    rim: M(0xffffff, 0.35, 0.2, { clearcoat: 0.8, map: rimTex() }), spoke: M(0x202124, 0.4, 0.6),
+    torso: M(0xffffff, 0.75, 0, { map: torsoTex(), sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x88aacc }),
+    leg: M(0xffffff, 0.6, 0, { map: legTex(), sheen: 0.5, sheenRoughness: 0.45, sheenColor: 0x777777 }),
+    arm: M(0xffffff, 0.65, 0, { map: armTex(), sheen: 0.4, sheenColor: 0x99aabb }),
+    skin: M(0xc48a64, 0.55, 0, { sheen: 0.35, sheenColor: 0xffc8a8 }), hair: M(0x3a2a1e, 0.8),
+    helmet: M(0xffffff, 0.3, 0, { clearcoat: 1, clearcoatRoughness: 0.1, map: helmetTex(), side: THREE.DoubleSide }),
+    lens: M(0x1a1024, 0.05, 0.9, { clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 600] }),
+    shoe: M(0xf5f5f3, 0.4, 0, { clearcoat: 0.6 }), sole: M(0x111111, 0.5, 0.2), glove: M(0x18191b, 0.8),
+    saddle: M(0x161616, 0.55, 0, { clearcoat: 0.3 }), bottle: M(0x2b8fd6, 0.3, 0, { transmission: 0, clearcoat: 0.5 }),
   };
-  const shadow = (o) => { o.traverse(m => { if (m.isMesh) { m.castShadow = true; } }); return o; };
-  // tube entre deux points
-  const tube = (a, b, r, m, r2 = r) => {
-    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, len, 10), m);
-    t.position.copy(a).addScaledVector(d, 0.5); t.quaternion.setFromUnitVectors(UP, d.normalize());
-    t.castShadow = true; return t;
-  };
-  // segment de membre de longueur fixe (capsule), repositionné à chaque image
-  const limb = (r, len, m, sx = 1, sz = 1, r2) => {
-    const g = new THREE.Group();
-    const geo = r2 ? new THREE.CylinderGeometry(r2, r, len, 12) : new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 4, 12);
-    const mesh = new THREE.Mesh(geo, m); mesh.scale.set(sx, 1, sz); mesh.castShadow = true; g.add(mesh);
-    g.userData.len = len; return g;
-  };
-  const placeLimb = (g, a, b) => {
-    const d = new THREE.Vector3().subVectors(b, a);
-    g.position.copy(a).addScaledVector(d, 0.5); g.quaternion.setFromUnitVectors(UP, d.normalize());
-  };
+  const shadow = (o) => { o.traverse(m => { if (m.isMesh) m.castShadow = true; }); return o; };
+  const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; return o; };
+  // tube fixe profilé
+  const ftube = (pts, keys, m, rings = 12, segs = 16, caps = true) => { const s = new Sweep(rings, segs, m, caps); s.update(pts, keys); s.mesh.frustumCulled = true; s.geo.computeBoundingSphere(); return s.mesh; };
+  const cyl = (r, h, m, seg = 16) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
 
   // ---------- vélo ----------
   const R = 0.336;
   const rearHub = V(0, R, -0.405), frontHub = V(0, R, 0.585), BB = V(0, 0.268, 0);
   const seatTop = V(0, 0.80, -0.155), headTop = V(0, 0.855, 0.405), headBot = V(0, 0.70, 0.455);
   const F = mat.frame;
-  bike.add(tube(BB, seatTop, 0.017, F), tube(BB, headBot, 0.026, F, 0.022), tube(seatTop.clone().add(V(0, -0.02, 0.01)), headTop, 0.017, mat.frame2),
-    tube(headBot, headTop, 0.022, F));
+  const tt0 = seatTop.clone().add(V(0, -0.025, 0.01));
+  bike.add(ftube([tt0, tt0.clone().lerp(headTop, 0.5).add(V(0, 0.004, 0)), headTop.clone().add(V(0, -0.02, 0))], [[0, 0.016, 0.017], [1, 0.018, 0.021]], F));   // tube horizontal
+  bike.add(ftube([BB.clone().add(V(0, 0.01, 0.01)), BB.clone().lerp(headBot, 0.5), headBot.clone().add(V(0, 0.01, -0.01))], [[0, 0.026, 0.03], [0.3, 0.021, 0.03], [1, 0.024, 0.031]], mat.frameDT, 16, 24)); // diagonal
+  bike.add(ftube([BB, BB.clone().lerp(seatTop, 0.5), seatTop], [[0, 0.024, 0.028], [0.4, 0.018, 0.026], [1, 0.017, 0.022]], F));                      // tube de selle
+  bike.add(ftube([headBot.clone().add(headBot.clone().sub(headTop).multiplyScalar(0.15)), headTop.clone().add(headTop.clone().sub(headBot).multiplyScalar(0.1))], [[0, 0.026, 0.03], [1, 0.021, 0.024]], F, 6)); // douille
+  const seatJ = BB.clone().lerp(seatTop, 0.8);
   for (const s of [-1, 1]) {
-    bike.add(tube(BB.clone().add(V(s * 0.03, 0, -0.01)), rearHub.clone().add(V(s * 0.06, 0, 0)), 0.01, F));
-    bike.add(tube(seatTop.clone().add(V(0, -0.03, -0.01)), rearHub.clone().add(V(s * 0.06, 0, 0)), 0.008, F));
-    bike.add(tube(headBot, frontHub.clone().add(V(s * 0.05, 0, 0)), 0.012, mat.carbon, 0.016));
+    const hub = rearHub.clone().add(V(s * 0.062, 0, 0));
+    bike.add(ftube([BB.clone().add(V(s * 0.03, -0.005, -0.03)), BB.clone().lerp(hub, 0.5).add(V(s * 0.04, -0.01, 0)), hub], [[0, 0.012, 0.019], [1, 0.008, 0.011]], F, 10, 12)); // bases
+    bike.add(ftube([seatJ.clone().add(V(s * 0.016, 0, -0.015)), seatJ.clone().lerp(hub, 0.5).add(V(s * 0.035, 0, 0)), hub], [[0, 0.009, 0.012], [1, 0.007, 0.009]], F, 10, 12)); // haubans
+    const fh = frontHub.clone().add(V(s * 0.05, 0, 0));
+    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0.035)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
+    // pattes
+    const drop = mesh(new THREE.BoxGeometry(0.008, 0.03, 0.03), mat.carbon); drop.position.copy(hub); bike.add(drop);
   }
+  const crown = mesh(new THREE.BoxGeometry(0.085, 0.03, 0.05), mat.carbon); crown.position.copy(headBot).add(V(0, -0.03, 0.005)); crown.rotation.x = -0.3; bike.add(crown);
+  const bbShell = cyl(0.026, 0.085, F, 20); bbShell.rotation.z = Math.PI / 2; bbShell.position.copy(BB); bike.add(bbShell);
   // tige de selle + selle
   const seatPost = seatTop.clone().add(V(0, 0.175, -0.055));
-  bike.add(tube(seatTop, seatPost, 0.0135, mat.carbon));
-  const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.2, 4, 10), mat.saddle);
-  saddle.rotation.x = Math.PI / 2; saddle.scale.set(1.25, 1, 0.45); saddle.position.copy(seatPost).add(V(0, 0.015, 0.02)); bike.add(saddle);
-  // potence + cintre (tubes courbés)
+  bike.add(ftube([seatTop.clone().add(V(0, -0.03, 0.008)), seatPost], [[0, 0.0135, 0.019], [1, 0.0135, 0.019]], mat.carbon, 4));
+  {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -0.14); sh.bezierCurveTo(0.022, -0.14, 0.02, -0.06, 0.03, -0.02); sh.bezierCurveTo(0.045, 0.03, 0.075, 0.06, 0.07, 0.115);
+    sh.bezierCurveTo(0.06, 0.135, 0.02, 0.13, 0, 0.125); sh.bezierCurveTo(-0.02, 0.13, -0.06, 0.135, -0.07, 0.115);
+    sh.bezierCurveTo(-0.075, 0.06, -0.045, 0.03, -0.03, -0.02); sh.bezierCurveTo(-0.02, -0.06, -0.022, -0.14, 0, -0.14);
+    const sg = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 4, curveSegments: 16 });
+    sg.rotateX(-Math.PI / 2);
+    // creux au centre et bec relevé
+    const p = sg.attributes.position;
+    for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setY(i, y + 0.012 * Math.max(0, z / 0.14) ** 2 * (y > 0.01 ? 1 : 0.6) - 0.006 * Math.exp(-((z + 0.03) ** 2) / 0.003)); }
+    sg.computeVertexNormals();
+    const saddle = mesh(sg, mat.saddle); saddle.position.copy(seatPost).add(V(0, 0.004, 0.02)); bike.add(saddle);
+    const rail = ftube([seatPost.clone().add(V(0, 0, -0.08)), seatPost.clone().add(V(0, 0.01, 0.09))], [[0, 0.004, 0.004], [1, 0.004, 0.004]], mat.steel, 3, 8); bike.add(rail);
+  }
+  // potence + cintre
   const stemEnd = headTop.clone().add(V(0, 0.03, 0.11));
-  bike.add(tube(headTop, stemEnd, 0.016, mat.carbon));
-  const barTop = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.4, 10), mat.carbon);
-  barTop.rotation.z = Math.PI / 2; barTop.position.copy(stemEnd); bike.add(barTop);
+  bike.add(ftube([headTop.clone().add(V(0, 0, -0.01)), stemEnd], [[0, 0.019, 0.02], [1, 0.016, 0.016]], mat.carbon, 4));
+  const spacer = cyl(0.02, 0.025, mat.carbon); spacer.position.copy(headTop).add(V(0, 0.012, -0.007)); bike.add(spacer);
+  const barTop = cyl(0.0135, 0.39, mat.tape, 12); barTop.rotation.z = Math.PI / 2; barTop.position.copy(stemEnd); bike.add(barTop);
+  const clamp = cyl(0.02, 0.045, mat.carbon, 14); clamp.rotation.z = Math.PI / 2; clamp.position.copy(stemEnd); bike.add(clamp);
   const hoods = [];
   for (const s of [-1, 1]) {
     const x = s * 0.2;
-    const path = new THREE.CatmullRomCurve3([V(x, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.005, stemEnd.z + 0.07), V(x, stemEnd.y - 0.05, stemEnd.z + 0.11),
-      V(x, stemEnd.y - 0.12, stemEnd.z + 0.08), V(x, stemEnd.y - 0.14, stemEnd.z + 0.01)]);
-    const drop = new THREE.Mesh(new THREE.TubeGeometry(path, 16, 0.0125, 8), mat.carbon); drop.castShadow = true; bike.add(drop);
-    const hood = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.05, 4, 8), mat.carbon);
-    hood.position.set(x, stemEnd.y + 0.02, stemEnd.z + 0.075); hood.rotation.x = Math.PI / 2.4; bike.add(hood);
-    hoods.push(V(x, stemEnd.y + 0.04, stemEnd.z + 0.075));
+    const path = new THREE.CatmullRomCurve3([V(s * 0.19, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.07), V(x, stemEnd.y - 0.045, stemEnd.z + 0.115),
+      V(x, stemEnd.y - 0.12, stemEnd.z + 0.085), V(x, stemEnd.y - 0.135, stemEnd.z + 0.005)]);
+    bike.add(mesh(new THREE.TubeGeometry(path, 24, 0.0125, 10), mat.tape));
+    // cocotte de frein + levier
+    const hood = new Sweep(10, 12, mat.carbon, true);
+    hood.update([V(x, stemEnd.y + 0.005, stemEnd.z + 0.06), V(x, stemEnd.y + 0.028, stemEnd.z + 0.095), V(x, stemEnd.y + 0.035, stemEnd.z + 0.13)],
+      [[0, 0.017, 0.02], [0.6, 0.016, 0.024], [1, 0.012, 0.012]]);
+    hood.mesh.frustumCulled = true; bike.add(hood.mesh);
+    const lever = new THREE.CatmullRomCurve3([V(x, stemEnd.y + 0.02, stemEnd.z + 0.13), V(x, stemEnd.y - 0.04, stemEnd.z + 0.14), V(x, stemEnd.y - 0.1, stemEnd.z + 0.11)]);
+    bike.add(mesh(new THREE.TubeGeometry(lever, 10, 0.006, 6), mat.alu));
+    hoods.push(V(x, stemEnd.y + 0.042, stemEnd.z + 0.09));
   }
-  // bidon
-  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 12), mat.bottle);
-  bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.035, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); bike.add(bottle);
-  // roues : jante haute carbone, pneu, rayons
-  const wheels = [];
+  // bidon + porte-bidon
+  const bottle = mesh(new THREE.LatheGeometry([V(0, -0.1, 0), V(0.034, -0.1, 0), V(0.036, -0.06, 0), V(0.032, 0.0, 0), V(0.036, 0.06, 0), V(0.033, 0.09, 0), V(0.012, 0.11, 0), V(0.008, 0.125, 0), V(0, 0.125, 0)], 20), mat.bottle);
+  bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.04, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); bike.add(bottle);
+  // roues
+  const wheels = [], rimGeo = new THREE.RingGeometry(R - 0.072, R - 0.024, 64, 1);
+  const spokeGeos = [];
+  for (let k = 0; k < 20; k++) {
+    const a = k / 20 * TAU, s = k % 2 ? 1 : -1;
+    const A = V(s * 0.028, Math.cos(a) * 0.022, Math.sin(a) * 0.022), B = V(s * 0.006, Math.cos(a + 0.05 * s) * (R - 0.07), Math.sin(a + 0.05 * s) * (R - 0.07));
+    const d = B.clone().sub(A), g = new THREE.CylinderGeometry(0.0011, 0.0011, d.length(), 4);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize())); g.translate(...A.clone().addScaledVector(d, 0.5).toArray());
+    spokeGeos.push(g);
+  }
+  const spokes = mergeGeometries(spokeGeos);
   for (const hub of [rearHub, frontHub]) {
     const w = new THREE.Group(); w.position.copy(hub);
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(R - 0.013, 0.013, 8, 48), mat.tire); tire.rotation.y = Math.PI / 2;
-    const rimO = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.024, R - 0.024, 0.024, 48, 1, true), mat.carbon); rimO.rotation.z = Math.PI / 2;
-    w.add(tire, rimO);
+    const tire = mesh(new THREE.TorusGeometry(R - 0.0135, 0.0135, 12, 72), mat.tire); tire.rotation.y = Math.PI / 2;
+    const rimO = mesh(new THREE.CylinderGeometry(R - 0.024, R - 0.024, 0.026, 72, 1, true), mat.carbon); rimO.rotation.z = Math.PI / 2;
+    const rimI = mesh(new THREE.CylinderGeometry(R - 0.072, R - 0.072, 0.02, 72, 1, true), mat.carbon); rimI.rotation.z = Math.PI / 2;
+    w.add(tire, rimO, rimI);
     for (const s of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.RingGeometry(R - 0.07, R - 0.024, 48), mat.carbon);
-      side.material = mat.carbon; side.position.x = s * 0.011; side.rotation.y = s * Math.PI / 2; w.add(side);
-      const label = new THREE.Mesh(new THREE.RingGeometry(R - 0.055, R - 0.04, 24, 1, 0, 1.1), mat.frame2);
-      label.position.x = s * 0.0125; label.rotation.y = s * Math.PI / 2; w.add(label);
+      const side = mesh(rimGeo, mat.rim); side.position.x = s * 0.0128; side.rotation.y = s * Math.PI / 2; if (s < 0) side.scale.x = -1; w.add(side);
     }
-    const sp = [];
-    for (let k = 0; k < 20; k++) {
-      const a = k / 20 * Math.PI * 2, s = k % 2 ? 1 : -1;
-      sp.push(s * 0.025, 0, 0, 0, Math.cos(a) * (R - 0.07), Math.sin(a) * (R - 0.07));
-    }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    w.add(new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0x9aa0a6 })));
-    const hubM = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10), mat.alu); hubM.rotation.z = Math.PI / 2; w.add(hubM);
-    bike.add(shadow(w)); wheels.push(w);
+    w.add(mesh(spokes, mat.spoke));
+    const hubM = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 14), mat.alu); hubM.rotation.z = Math.PI / 2; w.add(hubM);
+    for (const s of [-1, 1]) { const fl = mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.004, 16), mat.alu); fl.rotation.z = Math.PI / 2; fl.position.x = s * 0.028; w.add(fl); }
+    bike.add(w); wheels.push(w);
   }
-  // transmission : plateau, cassette, chaîne, manivelles, pédales
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.006, 36), mat.alu); ring.rotation.z = Math.PI / 2; ring.position.copy(BB).add(V(-0.045, 0, 0)); bike.add(ring);
-  const cas = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20), mat.alu); cas.rotation.z = Math.PI / 2; cas.position.copy(rearHub).add(V(-0.04, 0, 0)); bike.add(cas);
-  bike.add(tube(BB.clone().add(V(-0.045, 0.105, 0)), rearHub.clone().add(V(-0.04, 0.05, 0)), 0.004, mat.carbon));
-  bike.add(tube(BB.clone().add(V(-0.045, -0.105, 0)), rearHub.clone().add(V(-0.04, -0.05, 0)), 0.004, mat.carbon));
+  // freins sur jante
+  for (const [p, rx] of [[frontHub.clone().add(V(0, R + 0.012, -0.035)), 0.4], [rearHub.clone().add(V(0, R + 0.01, 0.06)), -0.3]]) {
+    const cal = mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 16, Math.PI), mat.carbon); cal.rotation.set(0, Math.PI / 2, Math.PI + rx); cal.position.copy(p).add(V(0, -0.01, 0)); bike.add(cal);
+  }
+  // transmission : plateaux dentés, cassette, chaîne, dérailleurs, manivelles, pédales
+  const gear = (r, n, depth, hole = 0) => {
+    const sh = new THREE.Shape();
+    for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * TAU, rr = i % 2 ? r - 0.004 : r; i ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    if (hole) { const h = new THREE.Path(); h.absarc(0, 0, hole, 0, TAU, true); sh.holes.push(h); }
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 4 }); g.rotateY(Math.PI / 2); g.translate(-depth / 2, 0, 0); return g;
+  };
+  const ringsG = new THREE.Group(); ringsG.position.copy(BB); bike.add(ringsG);
+  { const r1 = mesh(gear(0.105, 52, 0.004, 0.088), mat.alu); r1.position.x = -0.05; const r2 = mesh(gear(0.073, 36, 0.004, 0.06), mat.alu); r2.position.x = -0.042; ringsG.add(r1, r2); }
+  for (let k = 0; k < 4; k++) { const arm = mesh(new THREE.BoxGeometry(0.006, 0.09, 0.016), mat.carbon); arm.position.set(-0.047, 0, 0); arm.rotation.x = k / 4 * TAU; arm.geometry.translate(0, 0.045, 0); ringsG.add(arm); }
+  const cas = new THREE.Group(); cas.position.copy(rearHub); bike.add(cas);
+  for (let k = 0; k < 11; k++) { const g = mesh(gear(0.025 + k * 0.0028, 11 + k * 2, 0.0018), mat.steel); g.position.x = -0.026 - (10 - k) * 0.0038; cas.add(g); }
+  const chainX = -0.05;
+  const upPul = rearHub.clone().add(V(0, -0.05, 0.012)), loPul = rearHub.clone().add(V(0, -0.115, 0.035));
+  {
+    const pts = [];
+    const ring = (c, r, a0, a1, n) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(V(chainX, c.y + Math.sin(a) * r, c.z + Math.cos(a) * r)); } };
+    ring(BB, 0.103, Math.PI / 2, -Math.PI / 2, 10);                       // devant le grand plateau
+    pts.push(V(chainX, loPul.y - 0.012, loPul.z + 0.02));
+    ring(loPul, 0.012, -Math.PI / 2, -Math.PI * 1.4, 3);
+    ring(upPul, 0.012, Math.PI * 0.3, Math.PI * 0.75, 2);
+    ring(rearHub, 0.046, -Math.PI * 0.4, -Math.PI * 1.5, 6);            // autour du pignon (par l'arrière)
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+    bike.add(mesh(new THREE.TubeGeometry(curve, 160, 0.0035, 6, true), mat.chain));
+    const cage = mesh(new THREE.BoxGeometry(0.004, 0.09, 0.03), mat.carbon); cage.position.copy(upPul).lerp(loPul, 0.5).add(V(chainX - 0.006, 0, 0)); cage.rotation.x = -0.35; bike.add(cage);
+    for (const p of [upPul, loPul]) { const pu = cyl(0.012, 0.008, mat.carbon, 12); pu.rotation.z = Math.PI / 2; pu.position.copy(p).add(V(chainX, 0, 0)); bike.add(pu); }
+    const rdBody = mesh(new THREE.BoxGeometry(0.02, 0.035, 0.05), mat.carbon); rdBody.position.copy(rearHub).add(V(-0.07, -0.025, 0.0)); rdBody.rotation.x = 0.5; bike.add(rdBody);
+    const fd = mesh(new THREE.BoxGeometry(0.006, 0.03, 0.07), mat.carbon); fd.position.copy(BB).lerp(seatTop, 0.25).add(V(-0.05, 0.0, -0.035)); fd.rotation.x = 0.25; bike.add(fd);
+  }
   const crank = new THREE.Group(); crank.position.copy(BB); bike.add(crank);
   const CR = 0.1725, pedals = [];
   for (const s of [-1, 1]) {
     const arm = new THREE.Group(); arm.rotation.x = s < 0 ? 0 : Math.PI; crank.add(arm);
-    const a = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, CR + 0.02), mat.carbon); a.position.set(s * 0.065, 0, CR / 2); arm.add(a);
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.07), mat.carbon); p.position.set(s * 0.11, 0, CR); arm.add(p);
+    arm.add(ftube([V(s * 0.062, 0, -0.012), V(s * 0.066, 0, CR * 0.5), V(s * 0.07, 0, CR + 0.012)], [[0, 0.009, 0.02], [1, 0.007, 0.013]], mat.carbon, 8, 10));
+    const p = new THREE.Group(); p.position.set(s * 0.11, 0, CR); arm.add(p);
+    const pb = mesh(new THREE.BoxGeometry(0.065, 0.014, 0.075), mat.carbon); p.add(pb);
+    const pa = cyl(0.006, 0.04, mat.steel, 8); pa.rotation.z = Math.PI / 2; pa.position.x = -s * 0.04; p.add(pa);
     pedals.push(p);
   }
+  shadow(bike);
 
   // ---------- cycliste ----------
   const body = new THREE.Group(); root.add(body);
-  const pelvis = new THREE.Group(); body.add(pelvis);
-  const hipW = 0.085, sW = 0.19;
-  const torso = limb(0.125, 0.56, mat.jersey, 1.35, 0.85);
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.128, 0.07, 14, 1, true), mat.jersey2); stripe.scale.set(1.35, 1, 0.86); stripe.position.y = 0.05; torso.add(stripe);
-  const shortsM = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.08, 4, 12), mat.shorts); shortsM.scale.set(1.5, 1, 1.1);
-  body.add(torso, shortsM);
-  const neck = limb(0.045, 0.12, mat.skin);
-  const head = new THREE.Group();
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), mat.skin); skull.scale.set(0.9, 1.05, 1.05); head.add(skull);
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.128, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat.helmet);
-  helm.scale.set(0.95, 0.85, 1.22); helm.position.set(0, 0.03, -0.015); helm.rotation.x = -0.15; head.add(helm);
-  for (let k = -1; k <= 1; k++) { const vent = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.01, 0.18), mat.carbon); vent.position.set(k * 0.045, 0.135, -0.01); vent.rotation.x = -0.15; head.add(vent); }
-  const glasses = new THREE.Mesh(new THREE.SphereGeometry(0.104, 16, 6, Math.PI / 2 - 0.9, 1.8, Math.PI * 0.42, Math.PI * 0.14), mat.visor);
-  glasses.scale.set(1, 1, 1.07); glasses.rotation.y = 0; head.add(glasses);
-  body.add(neck, head);
-  const legs = [], arms = [];
-  for (const s of [-1, 1]) {
-    const thigh = limb(0.072, 0.44, mat.shorts, 1, 1, 0.055);
-    const shin = limb(0.05, 0.43, mat.skin, 1, 1, 0.038);
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), mat.skin);
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.042, 0.1, 10), mat.sock);
-    const shoe = new THREE.Group();
-    const sb = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.17, 4, 10), mat.shoe); sb.rotation.x = Math.PI / 2; sb.scale.set(1, 1, 0.75); sb.position.set(0, -0.02, 0.06); shoe.add(sb);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.24), mat.carbon); sole.position.set(0, -0.05, 0.06); shoe.add(sole);
-    body.add(thigh, shin, knee, sock, shoe);
-    legs.push({ s, thigh, shin, knee, sock, shoe });
-    const up = limb(0.048, 0.3, mat.jersey, 1, 1, 0.04), fore = limb(0.04, 0.28, mat.skin, 1, 1, 0.032);
-    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), mat.skin);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), mat.glove); hand.scale.set(0.8, 0.8, 1.25);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.05, 0.05, 10), mat.jersey2);
-    body.add(up, fore, elbow, hand, sleeve); arms.push({ s, up, fore, elbow, hand, sleeve });
+  const torso = new Sweep(40, 28, mat.torso), legSw = [new Sweep(40, 18, mat.leg), new Sweep(40, 18, mat.leg)], armSw = [new Sweep(30, 14, mat.arm), new Sweep(30, 14, mat.arm)];
+  body.add(torso.mesh, ...legSw.map(s => s.mesh), ...armSw.map(s => s.mesh));
+  const TK = [[0, 0.05, 0.04], [0.07, 0.15, 0.115], [0.16, 0.165, 0.12], [0.3, 0.148, 0.1], [0.45, 0.158, 0.108], [0.6, 0.178, 0.118], [0.72, 0.185, 0.098], [0.78, 0.1, 0.07], [0.86, 0.055, 0.058], [1, 0.05, 0.052]];
+  const LK = [[0, 0.06, 0.06], [0.14, 0.085, 0.085], [0.25, 0.082, 0.08], [0.4, 0.068, 0.066], [0.5, 0.054, 0.054], [0.56, 0.05, 0.052], [0.64, 0.053, 0.058], [0.72, 0.054, 0.06], [0.86, 0.039, 0.04], [0.97, 0.032, 0.033], [1, 0.012, 0.012]];
+  const AK = [[0, 0.045, 0.045], [0.12, 0.057, 0.055], [0.3, 0.046, 0.044], [0.45, 0.038, 0.036], [0.52, 0.036, 0.034], [0.62, 0.04, 0.036], [0.88, 0.028, 0.024], [0.97, 0.026, 0.022], [1, 0.015, 0.012]];
+  // tête
+  const head = new THREE.Group(); body.add(head);
+  {
+    const skull = mesh(new THREE.SphereGeometry(0.095, 24, 18), mat.skin); skull.scale.set(0.86, 1.02, 1.08); head.add(skull);
+    const jaw = mesh(new THREE.SphereGeometry(0.06, 18, 12), mat.skin); jaw.scale.set(0.92, 0.8, 1.0); jaw.position.set(0, -0.058, 0.018); head.add(jaw);
+    const nose = mesh(new THREE.ConeGeometry(0.014, 0.035, 8), mat.skin); nose.position.set(0, -0.01, 0.105); nose.rotation.x = Math.PI / 2 + 0.3; head.add(nose);
+    for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), mat.skin); ear.scale.set(0.4, 1, 0.75); ear.position.set(s * 0.083, -0.01, -0.005); head.add(ear); }
+    const hair = mesh(new THREE.SphereGeometry(0.097, 20, 12, Math.PI / 2 + 1.1, TAU - 2.2, Math.PI * 0.3, Math.PI * 0.3), mat.hair); hair.scale.set(0.88, 1.02, 1.08); head.add(hair);
+    const helm = mesh(new THREE.SphereGeometry(0.125, 40, 20, 0, TAU, 0, Math.PI * 0.56), mat.helmet);
+    helm.scale.set(0.93, 0.84, 1.18); helm.position.set(0, 0.012, -0.02); helm.rotation.x = -0.12; head.add(helm);
+    const lens = mesh(new THREE.SphereGeometry(0.104, 24, 6, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.43, Math.PI * 0.11), mat.lens); lens.scale.set(0.98, 1, 1.12); lens.position.y = -0.01; head.add(lens);
+    for (const s of [-1, 1]) {
+      const strap = new THREE.CatmullRomCurve3([V(s * 0.082, 0.0, -0.035), V(s * 0.078, -0.06, -0.015), V(s * 0.055, -0.105, 0.0), V(0, -0.115, 0.005)]);
+      head.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
+    }
   }
-  shadow(body); shadow(bike);
+  // mains (gants) et chaussures
+  const hands = [], shoes = [];
+  for (const s of [-1, 1]) {
+    const h = new THREE.Group();
+    const palm = mesh(new THREE.CapsuleGeometry(0.03, 0.05, 4, 10), mat.glove); palm.scale.set(0.75, 1, 1.15); palm.rotation.x = Math.PI / 2; palm.position.z = 0.025; h.add(palm);
+    const fingers = mesh(new THREE.CapsuleGeometry(0.02, 0.05, 4, 8), mat.glove); fingers.rotation.z = Math.PI / 2; fingers.position.set(0, -0.028, 0.05); h.add(fingers);
+    body.add(h); hands.push(h);
+    const sh = new THREE.Group();
+    const up = new Sweep(16, 16, mat.shoe, true);
+    up.update([V(0, 0.0, -0.075), V(0, 0.012, -0.02), V(0, 0.004, 0.06), V(0, -0.018, 0.155)], [[0, 0.036, 0.04], [0.3, 0.042, 0.05], [0.7, 0.042, 0.032], [1, 0.025, 0.01]]);
+    up.mesh.position.y = -0.03; up.mesh.frustumCulled = true; sh.add(up.mesh);
+    const sole = mesh(new THREE.BoxGeometry(0.074, 0.012, 0.25), mat.sole); sole.position.set(0, -0.062, 0.035); sh.add(sole);
+    const dial = cyl(0.014, 0.012, mat.sole, 12); dial.rotation.z = Math.PI / 2; dial.position.set(s * 0.04, -0.015, 0.0); sh.add(dial);
+    body.add(sh); shoes.push(sh);
+  }
+  shadow(body);
 
   // IK deux segments : renvoie la position de l'articulation intermédiaire (côté « bend »)
-  const ik = (A, C, l1, l2, bend) => {
-    const d = new THREE.Vector3().subVectors(C, A), dist = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, d.length()));
+  const ik = (A, Cc, l1, l2, bend) => {
+    const d = new THREE.Vector3().subVectors(Cc, A), dist = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, d.length()));
     const a = Math.acos(Math.min(1, Math.max(-1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))));
     const dir = d.normalize(); const p = bend.clone().addScaledVector(dir, -bend.dot(dir)).normalize();
     return A.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(p, Math.sin(a) * l1);
   };
 
-  let ang = 0, stand = 0, t = 0;
-  const tmp = new THREE.Vector3();
+  let ang = 0, stand = 0;
+  const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
-    t += dt;
-    const R0 = R;
-    for (const w of wheels) w.rotation.x += speed / R0 * dt;
+    for (const w of wheels) w.rotation.x += speed / R * dt;
     const pedaling = cadence > 0 && speed > 0.4;
-    ang += (pedaling ? cadence / 60 * 2 * Math.PI : 0) * dt;
-    crank.rotation.x = ang;
+    ang += (pedaling ? cadence / 60 * TAU : 0) * dt;
+    crank.rotation.x = ang; ringsG.rotation.x = ang;
     for (const p of pedals) p.rotation.x = -ang - p.parent.rotation.x;   // pédales à plat
     // danseuse : forte pente ET grosse puissance
     const wantStand = pedaling && grade > 0.075 && power > 300 ? 1 : 0;
     stand += (wantStand - stand) * Math.min(1, dt * 2.5);
     const roll = stand * 0.12 * Math.sin(ang);
     bike.rotation.z = roll;
-    // bassin, épaules
+    // bassin, épaules, dos voûté
     const sway = Math.sin(ang) * (0.008 + stand * 0.05);
     const hipC = V(sway * 0.5, 0.995 + stand * 0.14 + 0.005 * Math.abs(Math.cos(ang)), -0.17 + stand * 0.2);
-    const shC = V(sway * 0.3, 1.36 + stand * 0.08, 0.27 + stand * 0.07);
-    placeLimb(torso, hipC.clone().add(V(0, 0.02, 0.03)), shC);
-    torso.rotateY(sway * 2);
-    shortsM.position.copy(hipC).add(V(0, 0.02, 0.0)); shortsM.quaternion.copy(torso.quaternion);
-    const headC = shC.clone().add(V(0, 0.14, 0.13));
-    placeLimb(neck, shC.clone().add(V(0, 0.04, 0.02)), headC.clone().add(V(0, -0.06, -0.03)));
-    head.position.copy(headC); head.rotation.set(-0.15 - stand * 0.1, 0, 0);
+    const shC = V(sway * 0.3, 1.34 + stand * 0.08, 0.25 + stand * 0.07);
+    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2);
+    const d = shC.clone().sub(hipC), L = d.length(); d.normalize();
+    const back = V(0, d.z, -d.y);
+    const headC = shC.clone().add(V(0, 0.115, 0.14));
+    torso.update([
+      hipC.clone().add(V(0, -0.1, -0.03)), hipC.clone().add(V(0, 0, -0.02)),
+      hipC.clone().addScaledVector(d, 0.2 * L).addScaledVector(back, 0.035), hipC.clone().addScaledVector(d, 0.5 * L).addScaledVector(back, 0.055),
+      hipC.clone().addScaledVector(d, 0.8 * L).addScaledVector(back, 0.04), shC.clone().add(V(0, 0.015, 0.0)),
+      shC.clone().add(V(0, 0.06, 0.06)), headC.clone().add(V(0, -0.06, -0.04)),
+    ], TK, side);
+    head.position.copy(headC); head.rotation.set(-0.42 - stand * 0.1, sway * 1.5, 0);
     // jambes
-    legs.forEach((L) => {
-      const a = ang + (L.s < 0 ? 0 : Math.PI);
-      // position de la pédale dans le repère du vélo puis dans celui du corps (roulis)
-      const ped = V(L.s * 0.11, BB.y - CR * Math.sin(a), BB.z + CR * Math.cos(a));
-      tmp.copy(ped).applyAxisAngle(V(0, 0, 1), roll);
+    for (const [i, s] of [[0, -1], [1, 1]]) {
+      const a = ang + (s < 0 ? 0 : Math.PI);
+      const ped = V(s * 0.11, BB.y - CR * Math.sin(a), BB.z + CR * Math.cos(a));
+      tmp.copy(ped).applyAxisAngle(zAxis, roll);
       const ankleTilt = -0.25 + 0.3 * Math.sin(a + 0.6);
-      const ankle = tmp.clone().add(V(0, 0.065 * Math.cos(ankleTilt), -0.06 + 0.04 * Math.sin(ankleTilt)));
-      const hip = hipC.clone().add(V(L.s * hipW, 0, 0));
-      const knee = ik(hip, ankle, 0.44, 0.43, V(L.s * 0.08, 0.35, 1));
-      placeLimb(L.thigh, hip, knee); placeLimb(L.shin, knee, ankle);
-      L.knee.position.copy(knee);
-      L.sock.position.copy(ankle).add(V(0, 0.045, 0)); L.sock.quaternion.copy(L.shin.quaternion);
-      L.shoe.position.copy(ankle); L.shoe.rotation.set(ankleTilt * 0.6 + 0.12, 0, roll);
-    });
+      const ankle = tmp.clone().add(V(0, 0.07 * Math.cos(ankleTilt), -0.06 + 0.04 * Math.sin(ankleTilt)));
+      const hip = hipC.clone().add(V(s * 0.09, 0, 0));
+      const knee = ik(hip, ankle, 0.44, 0.43, V(s * 0.08, 0.35, 1));
+      legSw[i].update([hip.clone().add(V(-s * 0.02, 0.05, -0.04)), hip, hip.clone().lerp(knee, 0.5).add(V(0, 0.01, 0)), knee, knee.clone().lerp(ankle, 0.45).add(V(0, 0, -0.012)), ankle],
+        LK, side);
+      shoes[i].position.copy(tmp).add(V(0, 0.072, -0.03)); shoes[i].rotation.set(ankleTilt * 0.6 + 0.1, 0, roll);
+    }
     // bras vers les cocottes
-    arms.forEach((A) => {
-      const sh = shC.clone().add(V(A.s * sW, 0, 0));
-      const hd = hoods[A.s < 0 ? 0 : 1].clone().applyAxisAngle(V(0, 0, 1), roll);
-      const el = ik(sh, hd, 0.3, 0.28, V(A.s * 0.5, -0.6, -0.4));
-      placeLimb(A.up, sh, el); placeLimb(A.fore, el, hd);
-      A.elbow.position.copy(el); A.hand.position.copy(hd);
-      A.sleeve.position.copy(sh).lerp(el, 0.82); A.sleeve.quaternion.copy(A.up.quaternion);
-    });
+    for (const [i, s] of [[0, -1], [1, 1]]) {
+      const sh = shC.clone().add(V(s * 0.175, -0.01, 0)).applyAxisAngle(UP, sway * 2);
+      const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
+      const wrist = hd.clone().add(V(0, 0.01, -0.045));
+      const el = ik(sh, wrist, 0.3, 0.27, V(s * 0.5, -0.5, -0.5));
+      armSw[i].update([sh.clone().add(V(-s * 0.04, 0.0, -0.03)), sh, sh.clone().lerp(el, 0.5), el, el.clone().lerp(wrist, 0.5), wrist], AK, side);
+      hands[i].position.copy(hd); hands[i].rotation.set(0.25, 0, roll);
+    }
   };
   root.userData.animate(0, 0, 0);
   return root;
