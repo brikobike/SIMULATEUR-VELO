@@ -1,0 +1,63 @@
+# Fabrique le convertisseur GPX pour Windows (.exe + installeur) et le publie dans une « Release » GitHub.
+name: Convertisseur GPX Windows
+on:
+  push:
+    paths: ['convertisseur/**', '.github/workflows/convertisseur.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: convertisseur
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Version
+        run: |
+          $v = (Select-String -Path simvelo/__init__.py -Pattern "VERSION = '(.+)'").Matches[0].Groups[1].Value
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Programme (PyInstaller)
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
+            --add-data "icone.ico;." --collect-all tkinterdnd2 ConvertisseurGPX.py
+      - name: Essai réel (tracé de test à la frontière franco-italienne)
+        run: |
+          $p = Start-Process -FilePath dist\ConvertisseurGPX\ConvertisseurGPX.exe -ArgumentList '--cli','tests\test-frontiere.gpx','test.simvelo' -Wait -PassThru
+          Get-Content "$env:LOCALAPPDATA\SimulateurVelo\journal.txt" -ErrorAction SilentlyContinue
+          if (-not (Test-Path test.simvelo)) { throw "pack non créé (code $($p.ExitCode))" }
+          $b = [System.IO.File]::ReadAllBytes("$PWD\test.simvelo")
+          if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -ne 'SIMVELO1') { throw 'pack invalide' }
+          "Pack de test : $($b.Length) octets"
+      - name: Installeur (Inno Setup)
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup a échoué' }
+          Compress-Archive -Path dist\ConvertisseurGPX -DestinationPath ..\dist-installer\ConvertisseurGPX-portable.zip
+          Get-ChildItem ..\dist-installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: convertisseur-windows
+          path: dist-installer/*
+      - name: Publication (Release GitHub)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "convertisseur-v$env:APP_VERSION"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --target $env:GITHUB_SHA --title "Convertisseur GPX $env:APP_VERSION (Windows)" --notes-file LISEZ-MOI.md
+          }
+          gh release upload $tag ..\dist-installer\Installer-ConvertisseurGPX.exe ..\dist-installer\ConvertisseurGPX-portable.zip --clobber
+          $global:LASTEXITCODE = 0

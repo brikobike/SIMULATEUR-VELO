@@ -1,0 +1,454 @@
+# Fabrication d'un pack de parcours .simvelo à partir d'un tracé (voir FORMAT-PACK.md du simulateur).
+# France : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO). Ailleurs : relief Copernicus DEM 30 m,
+# photo satellite basse résolution de la Géoplateforme, bâtiments et forêts OpenStreetMap si joignable.
+import collections, datetime, gzip, io, json, math, struct, threading
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from .net import Net, ALTI, Cancelled
+from .copdem import CopDEM
+from . import VERSION
+
+FT = 1000      # taille tuile fine (m)
+FS = 20        # pas grille fine (m)
+FN = FT // FS + 1
+CS = 100       # pas grille grossière (m)
+CORRIDOR = 1600
+CMARGIN = 6000
+OT = 480       # tuile photo fine (m)
+
+VEG = {'Forêt fermée de feuillus': 1, 'Forêt fermée de conifères': 2, 'Forêt fermée mixte': 3,
+       'Forêt ouverte': 4, 'Bois': 1, 'Zone arborée': 4, 'Peupleraie': 1, 'Haie': 4,
+       'Lande ligneuse': 5, 'Lande': 5, 'Verger': 6, 'Vigne': 6}
+USE = {'Résidentiel': 1, 'Agricole': 2, 'Religieux': 3, 'Industriel': 4, 'Commercial et services': 5, 'Annexe': 6}
+OSM_USE = {'house': 1, 'residential': 1, 'apartments': 1, 'detached': 1, 'semidetached_house': 1, 'terrace': 1,
+           'farm': 2, 'barn': 2, 'farm_auxiliary': 2, 'stable': 2, 'cowshed': 2, 'greenhouse': 2,
+           'church': 3, 'chapel': 3, 'cathedral': 3, 'mosque': 3, 'temple': 3, 'synagogue': 3,
+           'industrial': 4, 'warehouse': 4, 'factory': 4, 'commercial': 5, 'retail': 5, 'office': 5,
+           'supermarket': 5, 'hotel': 5, 'school': 5, 'garage': 6, 'garages': 6, 'shed': 6, 'roof': 6, 'hut': 6}
+OSM_VEG = {('landuse', 'forest'): 3, ('natural', 'wood'): 1, ('natural', 'scrub'): 5, ('natural', 'heath'): 5,
+           ('landuse', 'orchard'): 6, ('landuse', 'vineyard'): 6}
+OVERPASS = 'https://overpass-api.de/api/interpreter'
+
+
+class Frame:
+    def __init__(self, lat0, lon0):
+        self.lat0, self.lon0 = lat0, lon0
+        self.kx = math.cos(lat0 * math.pi / 180) * 111320
+        self.kz = 110540
+
+    def xz(self, lat, lon):
+        return (lon - self.lon0) * self.kx, -(lat - self.lat0) * self.kz
+
+    def ll(self, x, z):
+        return self.lat0 - z / self.kz, self.lon0 + x / self.kx
+
+
+def bilinear(img, u, v):
+    h, w = img.shape[:2]
+    u = np.clip(u - 0.5, 0, w - 1.001); v = np.clip(v - 0.5, 0, h - 1.001)
+    i0 = np.floor(u).astype(int); j0 = np.floor(v).astype(int)
+    fu = u - i0; fv = v - j0
+    if img.ndim == 3: fu = fu[..., None]; fv = fv[..., None]
+    a = img[j0, i0]; b = img[j0, i0 + 1]; c = img[j0 + 1, i0]; d = img[j0 + 1, i0 + 1]
+    return (a * (1 - fu) + b * fu) * (1 - fv) + (c * (1 - fu) + d * fu) * fv
+
+
+def poly_rings(geom):
+    t = geom['type']; c = geom['coordinates']
+    if t == 'Polygon': return [c]
+    if t == 'MultiPolygon': return c
+    return []
+
+
+def blank_mask(arr):
+    """Pixels sans photo IGN (blanc pur renvoyé hors de France)."""
+    return (arr[..., 0] >= 254) & (arr[..., 1] >= 254) & (arr[..., 2] >= 254)
+
+
+def _num(s):
+    try:
+        return float(str(s).split()[0].replace(',', '.'))
+    except (ValueError, IndexError):
+        return None
+
+
+class Builder:
+    def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6):
+        self.name, self.pts = name, pts
+        self.net = net or Net(log=log)
+        self.progress = progress or (lambda f, t='': None)
+        self.log = log
+        self.want_ortho = ortho
+        self.workers = workers
+        self.cop = CopDEM(self.net)
+        self.osm_ok = None          # None : pas encore essayé
+        self.osm_lock = threading.Lock()
+        self.sources = set()
+        self.F = Frame(pts[0][0], pts[0][1])
+        P = np.array([self.F.xz(a, b) for a, b, _ in pts])
+        dens = [P[0]]
+        for k in range(1, len(P)):
+            a, b = P[k - 1], P[k]
+            n = max(1, int(np.hypot(*(b - a)) / 25))
+            for t in range(1, n + 1):
+                dens.append(a + (b - a) * t / n)
+        self.dens = np.array(dens)
+        self.km = float(np.hypot(*np.diff(P, axis=0).T).sum() / 1000)
+        HC = self.HC = 250
+        self.hmap = collections.defaultdict(list)
+        for k, (x, z) in enumerate(self.dens):
+            self.hmap[(int(x // HC), int(z // HC))].append(k)
+
+    # ------------------------------------------------------------------ utilitaires
+    def dist_route(self, x, z, maxd):
+        HC = self.HC
+        r = int(maxd // HC) + 1
+        ci, cj = int(x // HC), int(z // HC)
+        best = 1e18
+        for i in range(ci - r, ci + r + 1):
+            for j in range(cj - r, cj + r + 1):
+                for k in self.hmap.get((i, j), ()):
+                    d = (self.dens[k, 0] - x) ** 2 + (self.dens[k, 1] - z) ** 2
+                    if d < best: best = d
+        return math.sqrt(best)
+
+    def block_bounds(self, bi, bj, size, margin):
+        x0, z0 = bi * size - margin, bj * size - margin
+        x1, z1 = (bi + 1) * size + margin, (bj + 1) * size + margin
+        lat_max, lon_min = self.F.ll(x0, z0)
+        lat_min, lon_max = self.F.ll(x1, z1)
+        return (x0, z0, x1, z1), (lat_min, lon_min, lat_max, lon_max)
+
+    def pixel_latlon(self, bxz, w, h, px):
+        x0, z0 = bxz[0], bxz[1]
+        X, Z = np.meshgrid(x0 + (np.arange(w) + 0.5) * px, z0 + (np.arange(h) + 0.5) * px)
+        return self.F.lat0 - Z / self.F.kz, self.F.lon0 + X / self.F.kx
+
+    def fetch_raster(self, bxz, bll, px, cop_level):
+        """Relief + photo d'une emprise. Renvoie dem, photo (float), masque « hors IGN »."""
+        (x0, z0, x1, z1), (la0, lo0, la1, lo1) = bxz, bll
+        w = int(round((x1 - x0) / px)); h = int(round((z1 - z0) / px))
+        dem = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
+                                         la0, lo0, la1, lo1, w, h), '<f4').reshape(h, w).copy()
+        im = Image.open(io.BytesIO(self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', la0, lo0, la1, lo1, w, h))).convert('RGB')
+        col = np.asarray(im).astype(np.float32)
+        nod = dem < -1000
+        outside = np.zeros_like(nod)
+        if nod.any() or blank_mask(col).any():
+            blank = np.asarray(Image.fromarray(blank_mask(col).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
+            outside = blank
+            # photo de repli : la Géoplateforme sert une image satellite mondiale à ~40 m/pixel
+            span = max(x1 - x0, z1 - z0)
+            lw = max(8, min(w, int(span / 45)))
+            lh = max(8, int(lw * h / w))
+            low = Image.open(io.BytesIO(self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', la0, lo0, la1, lo1, lw, lh))).convert('RGB')
+            low = np.asarray(low.resize((w, h), Image.BILINEAR)).astype(np.float32)
+            col[blank] = low[blank]
+            if outside.any():
+                self.sources.add('world_photo')
+        if nod.any():  # hors de la couverture IGN (étranger ou mer) : Copernicus, 0 = mer
+            lat, lon = self.pixel_latlon(bxz, w, h, px)
+            c = self.cop.sample(lat[nod], lon[nod], cop_level)
+            dem[nod] = np.where(c <= 0.0, -12.0, c)
+            if (c > 0).any():
+                self.sources.add('cop')
+        if (~nod).any():
+            self.sources.add('ign')
+        dem[dem < -50] = -12  # mer
+        return dem, col, outside
+
+    # ------------------------------------------------------------------ OpenStreetMap (hors France)
+    def overpass(self, bll):
+        with self.osm_lock:
+            if self.osm_ok is False:
+                return None
+            la0, lo0, la1, lo1 = bll
+            b = f'{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}'
+            q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
+                 f'way["natural"~"^(wood|scrub|heath)$"]({b}););out geom;')
+            try:
+                raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
+                self.osm_ok = True
+                self.sources.add('osm')
+                return json.loads(raw).get('elements', [])
+            except Cancelled:
+                raise
+            except Exception as e:
+                if self.osm_ok is None:
+                    self.log('OpenStreetMap injoignable, bâtiments hors de France ignorés (%s)' % str(e)[:120])
+                self.osm_ok = False
+                return None
+
+    # ------------------------------------------------------------------ tuiles fines
+    def do_block(self, key, blocks, BT):
+        bi, bj = key
+        F = self.F
+        bxz, bll = self.block_bounds(bi, bj, BT * FT, 60)
+        dem, col, outside = self.fetch_raster(bxz, bll, 10, 0)
+        col = np.asarray(Image.fromarray(col.astype(np.uint8)).filter(ImageFilter.BoxBlur(1))).astype(np.float32)
+        x0, z0, x1, z1 = bxz
+        W, H = dem.shape[1], dem.shape[0]
+        toxy = lambda ring: [((F.xz(p[1], p[0])[0] - x0) / 10, (F.xz(p[1], p[0])[1] - z0) / 10) for p in ring]
+        vimg = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(vimg)
+        blds = []
+        if not outside.all():
+            feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
+            for f in feats:
+                cls = VEG.get(f['properties'].get('nature'), 0)
+                if not cls or not f.get('geometry'): continue
+                for poly in poly_rings(f['geometry']):
+                    dr.polygon(toxy(poly[0]), fill=cls)
+                    for hole in poly[1:]: dr.polygon(toxy(hole), fill=0)
+            bfe = self.net.wfs_all('BDTOPO_V3:batiment', bll[1], bll[0], bll[3], bll[2],
+                                   'hauteur,nombre_d_etages,usage_1,construction_legere,geometrie')
+            for f in bfe:
+                if not f.get('geometry'): continue
+                pr = f['properties']
+                for poly in poly_rings(f['geometry'])[:1]:
+                    ring = [F.xz(p[1], p[0]) for p in poly[0]]
+                    hgt = pr.get('hauteur') or ((pr.get('nombre_d_etages') or 0) * 3) or 6
+                    blds.append((ring, float(hgt), USE.get(pr.get('usage_1') or '', 0)))
+        veg = np.asarray(vimg).copy()
+        if outside.any():
+            els = self.overpass(bll)
+            if els is None:
+                # végétation devinée sur la photo : vert sombre = bois
+                r, g, b = col[..., 0], col[..., 1], col[..., 2]
+                woods = (g > r + 4) & (g >= b) & ((r + g + b) / 3 < 85)
+                veg[outside & woods] = 3
+            else:
+                oimg = Image.new('L', (W, H), 0); od = ImageDraw.Draw(oimg)
+                for e in els:
+                    tg = e.get('tags', {}); geo = e.get('geometry')
+                    if not geo or len(geo) < 3: continue
+                    ring = [(g['lat'], g['lon']) for g in geo]
+                    if 'building' in tg:
+                        xy = [F.xz(a, b) for a, b in ring]
+                        cx = sum(p[0] for p in xy) / len(xy); cz = sum(p[1] for p in xy) / len(xy)
+                        u, v = int((cx - x0) / 10), int((cz - z0) / 10)
+                        if not (0 <= u < W and 0 <= v < H and outside[v, u]): continue
+                        hgt = _num(tg.get('height')) or ((_num(tg.get('building:levels')) or 0) * 3 + 1) or 6
+                        blds.append((xy, float(hgt), OSM_USE.get(tg.get('building'), 0)))
+                    else:
+                        cls = next((c for (k, v), c in OSM_VEG.items() if tg.get(k) == v), 0)
+                        if cls: od.polygon(toxy([(b, a) for a, b in ring]), fill=cls)
+                ov = np.asarray(oimg)
+                veg[outside] = ov[outside]
+        out = {}
+        g = np.arange(FN) * FS
+        for (i, j) in blocks[key]:
+            X, Z = np.meshgrid(i * FT + g, j * FT + g)
+            u = (X - x0) / 10; v = (Z - z0) / 10
+            out[(i, j)] = (bilinear(dem, u, v), bilinear(col, u, v),
+                           veg[np.clip(v.astype(int), 0, H - 1), np.clip(u.astype(int), 0, W - 1)])
+        res = []
+        for ring, hgt, use in blds:
+            if ring[0] == ring[-1]: ring = ring[:-1]
+            if len(ring) < 3: continue
+            cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
+            if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
+            res.append((cx, cz, hgt, use, ring))
+        return key, out, res
+
+    # ------------------------------------------------------------------ étapes
+    def run_pool(self, fn, items, p0, p1, label):
+        out = []
+        n = len(items)
+        with ThreadPoolExecutor(self.workers) as ex:
+            futs = [ex.submit(fn, it) for it in items]
+            try:
+                for k, f in enumerate(futs):
+                    out.append(f.result())
+                    self.progress(p0 + (p1 - p0) * (k + 1) / max(1, n), f'{label} {k + 1}/{n}')
+            except BaseException:
+                self.net.cancel.set()  # arrête aussi les téléchargements en cours
+                for f in futs: f.cancel()
+                raise
+        return out
+
+    def build_terrain(self):
+        F, dens = self.F, self.dens
+        tiles = set()
+        for x, z in dens[::4]:
+            for i in range(int((x - CORRIDOR) // FT), int((x + CORRIDOR) // FT) + 1):
+                for j in range(int((z - CORRIDOR) // FT), int((z + CORRIDOR) // FT) + 1):
+                    dx = max(i * FT - x, 0, x - (i + 1) * FT)
+                    dz = max(j * FT - z, 0, z - (j + 1) * FT)
+                    if dx * dx + dz * dz < CORRIDOR ** 2:
+                        tiles.add((i, j))
+        BT = 4
+        blocks = collections.defaultdict(list)
+        for i, j in sorted(tiles):
+            blocks[(i // BT, j // BT)].append((i, j))
+        self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
+        fine, buildings = {}, []
+        for key, out, blds in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+            fine.update(out); buildings += blds
+        buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
+        self.log(f'Bâtiments gardés : {len(buildings)}')
+
+        # grille grossière
+        mnx, mnz = dens.min(0) - CMARGIN; mxx, mxz = dens.max(0) + CMARGIN
+        cx0, cz0 = math.floor(mnx / 1000) * 1000, math.floor(mnz / 1000) * 1000
+        cnx = int((mxx - cx0) // CS) + 2; cnz = int((mxz - cz0) // CS) + 2
+        CH = np.zeros((cnz, cnx), np.float32); CC = np.zeros((cnz, cnx, 3), np.float32)
+        CB = 16000
+        cblocks = [(bi, bj) for bi in range(int(cx0 // CB), int((cx0 + cnx * CS) // CB) + 1)
+                   for bj in range(int(cz0 // CB), int((cz0 + cnz * CS) // CB) + 1)]
+
+        def do_cblock(key):
+            bxz, bll = self.block_bounds(key[0], key[1], CB, 300)
+            dem, col, _ = self.fetch_raster(bxz, bll, 25, 1)
+            col = np.asarray(Image.fromarray(col.astype(np.uint8)).filter(ImageFilter.BoxBlur(2))).astype(np.float32)
+            return key, bxz, dem, col
+
+        for key, bxz, dem, col in self.run_pool(do_cblock, cblocks, 0.55, 0.68, 'Paysage lointain :'):
+            x0, z0 = bxz[0], bxz[1]
+            xs = cx0 + np.arange(cnx) * CS; zs = cz0 + np.arange(cnz) * CS
+            ii = np.where((xs >= key[0] * CB) & (xs < (key[0] + 1) * CB))[0]
+            jj = np.where((zs >= key[1] * CB) & (zs < (key[1] + 1) * CB))[0]
+            if not len(ii) or not len(jj): continue
+            X, Z = np.meshgrid(xs[ii], zs[jj])
+            u = (X - x0) / 25; v = (Z - z0) / 25
+            CH[np.ix_(jj, ii)] = bilinear(dem, u, v)
+            CC[np.ix_(jj, ii)] = bilinear(col, u, v)
+
+        # altitude le long du tracé : API altimétrique IGN (France), Copernicus ailleurs
+        pts = self.pts
+        chunks = [pts[k:k + 150] for k in range(0, len(pts), 150)]
+
+        def alti(chunk):
+            lats = '|'.join(f'{p[0]:.6f}' for p in chunk); lons = '|'.join(f'{p[1]:.6f}' for p in chunk)
+            try:
+                d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
+                e = np.array(d['elevations'], np.float64)
+            except Cancelled:
+                raise
+            except Exception:
+                e = np.full(len(chunk), -99999.0)
+            bad = e < -1000
+            if bad.any():
+                la = np.array([p[0] for p in chunk])[bad]; lo = np.array([p[1] for p in chunk])[bad]
+                e[bad] = self.cop.sample(la, lo, 0)
+                self.sources.add('cop')
+            return e.tolist()
+
+        eles = [e for r in self.run_pool(alti, chunks, 0.68, 0.72, 'Altitude du tracé :') for e in r]
+        eles = [e if e > -50 else 0.0 for e in eles]
+        newpts = [[round(p[0], 6), round(p[1], 6), round(e, 1)] for p, e in zip(pts, eles)]
+        self.dplus = float(np.clip(np.diff(_smooth(np.array(eles), 4)), 0, None).sum())
+
+        enc_h = lambda h: np.clip(np.round((h + 20) * 10), 0, 65535).astype('<u2')
+        enc_c = lambda c: np.clip(np.round(c), 0, 255).astype(np.uint8)
+        buf = io.BytesIO()
+
+        def sec(b):
+            buf.write(b)
+            while buf.tell() % 4: buf.write(b'\0')
+        tl = sorted(fine)
+        sec(np.array(tl, '<i2').reshape(-1, 2).tobytes())
+        sec(np.concatenate([enc_h(fine[t][0]).ravel() for t in tl]).tobytes())
+        sec(np.concatenate([enc_c(fine[t][1]).ravel() for t in tl]).tobytes())
+        sec(np.concatenate([fine[t][2].astype(np.uint8).ravel() for t in tl]).tobytes())
+        sec(enc_h(CH).tobytes()); sec(enc_c(CC).tobytes())
+        sec(np.array([len(b[4]) for b in buildings], '<u2').tobytes())
+        sec(np.array([min(255, round(b[2] * 4)) for b in buildings], np.uint8).tobytes())
+        sec(np.array([b[3] for b in buildings], np.uint8).tobytes())
+        sec(np.array([c for b in buildings for p in b[4] for c in p], '<f4').tobytes())
+        header = dict(lat0=F.lat0, lon0=F.lon0, FT=FT, FS=FS, FN=FN, ntiles=len(tl),
+                      coarse=dict(x0=cx0, z0=cz0, nx=cnx, nz=cnz, step=CS), nb=len(buildings), source=self.source_text())
+        hb = json.dumps(header, ensure_ascii=False).encode()
+        hb += b' ' * ((4 - len(hb) % 4) % 4)
+        raw = struct.pack('<I', len(hb)) + hb + buf.getvalue()
+        self.progress(0.73, 'Compression du décor…')
+        return gzip.compress(raw, 9), newpts
+
+    def build_ortho(self, res=2.0, cor=420):
+        PX = int(OT / res)
+        F = self.F
+        tiles = set()
+        for x, z in self.dens:
+            for i in range(int((x - cor) // OT), int((x + cor) // OT) + 1):
+                for j in range(int((z - cor) // OT), int((z + cor) // OT) + 1):
+                    dx = max(i * OT - x, 0, x - (i + 1) * OT); dz = max(j * OT - z, 0, z - (j + 1) * OT)
+                    if dx * dx + dz * dz < cor * cor: tiles.add((i, j))
+        tiles = sorted(tiles)
+        self.log(f'Photo aérienne fine : {len(tiles)} dalles')
+
+        def fetch(t):
+            i, j = t
+            lat_max, lon_min = F.ll(i * OT, j * OT); lat_min, lon_max = F.ll((i + 1) * OT, (j + 1) * OT)
+            raw = self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', lat_min, lon_min, lat_max, lon_max, PX * 2, PX * 2)
+            im = Image.open(io.BytesIO(raw)).convert('RGB')
+            if blank_mask(np.asarray(im)).mean() > 0.02:
+                return t, None  # hors de France : pas de photo fine
+            im = im.resize((PX, PX), Image.LANCZOS)
+            b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=5)
+            return t, b.getvalue()
+
+        got = [(t, d) for t, d in self.run_pool(fetch, tiles, 0.74, 0.98, 'Photo aérienne :') if d]
+        if not got:
+            return None
+        hdr = dict(lat0=F.lat0, lon0=F.lon0, OT=OT, PX=PX, n=len(got))
+        hb = json.dumps(hdr).encode(); hb += b' ' * ((4 - len(hb) % 4) % 4)
+        idx = np.array([t for t, _ in got], '<i2').ravel().tobytes()
+        lens = np.array([len(d) for _, d in got], '<u4').tobytes()
+        return struct.pack('<I', len(hb)) + hb + idx + lens + b''.join(d for _, d in got)
+
+    def source_text(self):
+        s = []
+        if 'ign' in self.sources or not self.sources:
+            s.append('IGN Géoplateforme : RGE ALTI, BD ORTHO, BD TOPO (licence ouverte Etalab 2.0)')
+        if 'cop' in self.sources:
+            s.append('Copernicus DEM GLO-30 (© DLR, © Airbus, programme Copernicus)')
+        if 'osm' in self.sources:
+            s.append('© contributeurs OpenStreetMap (ODbL)')
+        if 'world_photo' in self.sources:
+            s.append('Image satellite mondiale via IGN Géoplateforme')
+        return ' ; '.join(s)
+
+    def build(self):
+        self.progress(0.01, 'Préparation…')
+        terrain, newpts = self.build_terrain()
+        ortho = self.build_ortho() if self.want_ortho else None
+        self.progress(0.99, 'Écriture du pack…')
+        route = {'name': self.name, 'pts': newpts}
+        extra = dict(km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+                     generator='Convertisseur GPX Simulateur vélo ' + VERSION)
+        return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
+
+
+def _smooth(a, sigma):
+    r = int(sigma * 3)
+    k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * sigma * sigma)); k /= k.sum()
+    p = np.pad(a, r, mode='edge')
+    return np.convolve(p, k, mode='valid')
+
+
+def make_pack(route, terrain, ortho, name, source, extra=None):
+    """Assemble le fichier .simvelo (même logique que outils-pack/make_pack.py)."""
+    assert terrain[:2] == b'\x1f\x8b'
+
+    def build(offsets):
+        secs = {'terrain': {'offset': offsets[0], 'length': len(terrain)}}
+        if ortho: secs['ortho'] = {'offset': offsets[1], 'length': len(ortho)}
+        h = dict(version=1, name=name, route=route, sections=secs, source=source)
+        h.update(extra or {})
+        return json.dumps(h, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+    off = [0, 0]
+    for _ in range(8):
+        h = build(off)
+        start = 12 + len(h); start += (-start) % 4
+        new = [start, start + len(terrain) + ((-len(terrain)) % 4)]
+        if new == off: break
+        off = new
+    h = build(off)
+    b = io.BytesIO()
+    b.write(b'SIMVELO1'); b.write(struct.pack('<I', len(h))); b.write(h)
+    b.write(b'\0' * (off[0] - b.tell())); b.write(terrain)
+    if ortho:
+        b.write(b'\0' * (off[1] - b.tell())); b.write(ortho)
+    return b.getvalue()
