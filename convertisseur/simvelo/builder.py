@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
+from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION
 
 FT = 1000      # taille tuile fine (m)
@@ -62,11 +63,6 @@ def poly_rings(geom):
     return []
 
 
-def blank_mask(arr):
-    """Pixels sans photo IGN (blanc pur renvoyé hors de France)."""
-    return (arr[..., 0] >= 254) & (arr[..., 1] >= 254) & (arr[..., 2] >= 254)
-
-
 def _num(s):
     try:
         return float(str(s).split()[0].replace(',', '.'))
@@ -75,7 +71,7 @@ def _num(s):
 
 
 class Builder:
-    def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6):
+    def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6, photo_key=None):
         self.name, self.pts = name, pts
         self.net = net or Net(log=log)
         self.progress = progress or (lambda f, t='': None)
@@ -83,9 +79,13 @@ class Builder:
         self.want_ortho = ortho
         self.workers = workers
         self.cop = CopDEM(self.net)
+        self.swiss = SwissAlti(self.net)
+        self.photos = photo_sources(photo_key)
+        self.fail_lock = threading.Lock()
         self.osm_ok = None          # None : pas encore essayé
         self.osm_lock = threading.Lock()
         self.sources = set()
+        self.failures = {}
         self.F = Frame(pts[0][0], pts[0][1])
         P = np.array([self.F.xz(a, b) for a, b, _ in pts])
         dens = [P[0]]
@@ -121,43 +121,87 @@ class Builder:
         lat_min, lon_max = self.F.ll(x1, z1)
         return (x0, z0, x1, z1), (lat_min, lon_min, lat_max, lon_max)
 
-    def pixel_latlon(self, bxz, w, h, px):
-        x0, z0 = bxz[0], bxz[1]
-        X, Z = np.meshgrid(x0 + (np.arange(w) + 0.5) * px, z0 + (np.arange(h) + 0.5) * px)
-        return self.F.lat0 - Z / self.F.kz, self.F.lon0 + X / self.F.kx
+    def try_source(self, key, label, fn):
+        """Appelle une source facultative ; après 3 échecs elle est abandonnée pour ce parcours."""
+        with self.fail_lock:
+            if self.failures.get(key, 0) >= 3:
+                return None
+        try:
+            return fn()
+        except Cancelled:
+            raise
+        except Exception as e:
+            with self.fail_lock:
+                n = self.failures[key] = self.failures.get(key, 0) + 1
+            if n == 3:
+                self.log(f'Source « {label} » indisponible, on passe à la suivante ({str(e)[:100]})')
+            return None
+
+    def photo(self, bll, w, h, px, min_res=None):
+        """Mosaïque photo : chaque pixel vient de la meilleure source qui le couvre."""
+        col = np.zeros((h, w, 3), np.float32); filled = np.zeros((h, w), bool); ign = np.zeros((h, w), bool)
+        for p in self.photos:
+            if not p.covers(bll) or (min_res and p.res > min_res):
+                continue
+            r = self.try_source(p.key, p.credit, lambda: p.fetch(self.net, bll, w, h, px))
+            if r is None:
+                continue
+            a, ok = r
+            if p.key == 'ign':
+                ign = ok
+            take = ok & ~filled
+            if take.any():
+                col[take] = a[take]; filled |= take
+                self.sources.add('photo:' + p.key)
+            if filled.all():
+                break
+        return col, filled, ign
+
+    def elevation(self, bll, w, h, cop_level):
+        dem = np.full((h, w), np.nan, np.float32)
+        if intersects(FRANCE, bll):
+            d = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
+                                           *bll, w, h), '<f4').reshape(h, w).copy()
+            ok = d > -1000
+            dem[ok] = d[ok]
+            if ok.any(): self.sources.add('alti:ign')
+        LAT = LON = None
+        if np.isnan(dem).any() and cop_level == 0 and intersects(SWITZERLAND, bll):  # 4 m : seulement près du tracé
+            LAT, LON = pixel_grid(bll, w, h)
+
+            def ch():
+                self.swiss.index(bll)
+                m = np.isnan(dem)
+                v = self.swiss.sample(LAT[m], LON[m])
+                return m, v
+            r = self.try_source('alti:ch', 'swissALTI3D', ch)
+            if r is not None:
+                m, v = r
+                dem[m] = v
+                if np.isfinite(v).any(): self.sources.add('alti:ch')
+        if np.isnan(dem).any() and intersects(USA, bll):
+            d = self.try_source('alti:us', 'USGS 3DEP', lambda: usgs_dem(self.net, bll, w, h))
+            if d is not None and d.shape == dem.shape:
+                m = np.isnan(dem) & np.isfinite(d)
+                dem[m] = d[m]
+                if m.any(): self.sources.add('alti:us')
+        nod = np.isnan(dem)
+        if nod.any():  # reste du monde (et mer) : Copernicus, 0 = mer
+            if LAT is None:
+                LAT, LON = pixel_grid(bll, w, h)
+            c = self.cop.sample(LAT[nod], LON[nod], cop_level)
+            dem[nod] = np.where(c <= 0.0, -12.0, c)
+            if (c > 0).any(): self.sources.add('alti:cop')
+        dem[dem < -50] = -12  # mer
+        return dem
 
     def fetch_raster(self, bxz, bll, px, cop_level):
-        """Relief + photo d'une emprise. Renvoie dem, photo (float), masque « hors IGN »."""
-        (x0, z0, x1, z1), (la0, lo0, la1, lo1) = bxz, bll
+        """Relief + photo d'une emprise. Renvoie dem, photo (float), masque « hors IGN » (pas de BD TOPO)."""
+        (x0, z0, x1, z1) = bxz
         w = int(round((x1 - x0) / px)); h = int(round((z1 - z0) / px))
-        dem = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
-                                         la0, lo0, la1, lo1, w, h), '<f4').reshape(h, w).copy()
-        im = Image.open(io.BytesIO(self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', la0, lo0, la1, lo1, w, h))).convert('RGB')
-        col = np.asarray(im).astype(np.float32)
-        nod = dem < -1000
-        outside = np.zeros_like(nod)
-        if nod.any() or blank_mask(col).any():
-            blank = np.asarray(Image.fromarray(blank_mask(col).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
-            outside = blank
-            # photo de repli : la Géoplateforme sert une image satellite mondiale à ~40 m/pixel
-            span = max(x1 - x0, z1 - z0)
-            lw = max(8, min(w, int(span / 45)))
-            lh = max(8, int(lw * h / w))
-            low = Image.open(io.BytesIO(self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', la0, lo0, la1, lo1, lw, lh))).convert('RGB')
-            low = np.asarray(low.resize((w, h), Image.BILINEAR)).astype(np.float32)
-            col[blank] = low[blank]
-            if outside.any():
-                self.sources.add('world_photo')
-        if nod.any():  # hors de la couverture IGN (étranger ou mer) : Copernicus, 0 = mer
-            lat, lon = self.pixel_latlon(bxz, w, h, px)
-            c = self.cop.sample(lat[nod], lon[nod], cop_level)
-            dem[nod] = np.where(c <= 0.0, -12.0, c)
-            if (c > 0).any():
-                self.sources.add('cop')
-        if (~nod).any():
-            self.sources.add('ign')
-        dem[dem < -50] = -12  # mer
-        return dem, col, outside
+        dem = self.elevation(bll, w, h, cop_level)
+        col, filled, ign = self.photo(bll, w, h, px)
+        return dem, col, ~ign
 
     # ------------------------------------------------------------------ OpenStreetMap (hors France)
     def overpass(self, bll):
@@ -315,27 +359,36 @@ class Builder:
             CH[np.ix_(jj, ii)] = bilinear(dem, u, v)
             CC[np.ix_(jj, ii)] = bilinear(col, u, v)
 
-        # altitude le long du tracé : API altimétrique IGN (France), Copernicus ailleurs
+        # altitude le long du tracé : API altimétrique IGN (France), sinon relief détaillé déjà calculé
         pts = self.pts
         chunks = [pts[k:k + 150] for k in range(0, len(pts), 150)]
 
         def alti(chunk):
-            lats = '|'.join(f'{p[0]:.6f}' for p in chunk); lons = '|'.join(f'{p[1]:.6f}' for p in chunk)
-            try:
-                d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
-                e = np.array(d['elevations'], np.float64)
-            except Cancelled:
-                raise
-            except Exception:
-                e = np.full(len(chunk), -99999.0)
-            bad = e < -1000
-            if bad.any():
-                la = np.array([p[0] for p in chunk])[bad]; lo = np.array([p[1] for p in chunk])[bad]
-                e[bad] = self.cop.sample(la, lo, 0)
-                self.sources.add('cop')
+            e = np.full(len(chunk), -99999.0)
+            la = [p[0] for p in chunk]; lo = [p[1] for p in chunk]
+            if intersects(FRANCE, (min(la), min(lo), max(la), max(lo))):
+                lats = '|'.join(f'{v:.6f}' for v in la); lons = '|'.join(f'{v:.6f}' for v in lo)
+                try:
+                    d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
+                    e = np.array(d['elevations'], np.float64)
+                except Cancelled:
+                    raise
+                except Exception:
+                    pass
             return e.tolist()
 
         eles = [e for r in self.run_pool(alti, chunks, 0.68, 0.72, 'Altitude du tracé :') for e in r]
+        for k, p in enumerate(pts):
+            if eles[k] < -1000:
+                x, z = F.xz(p[0], p[1])
+                t = (int(math.floor(x / FT)), int(math.floor(z / FT)))
+                if t in fine:
+                    hgrid = fine[t][0]
+                    u = (x - t[0] * FT) / FS; v = (z - t[1] * FT) / FS
+                    i = min(FN - 2, int(u)); j = min(FN - 2, int(v)); fu = u - i; fv = v - j
+                    eles[k] = float((hgrid[j, i] * (1 - fu) + hgrid[j, i + 1] * fu) * (1 - fv) + (hgrid[j + 1, i] * (1 - fu) + hgrid[j + 1, i + 1] * fu) * fv)
+                else:
+                    eles[k] = float(self.cop.sample(np.array([p[0]]), np.array([p[1]]), 0)[0])
         eles = [e if e > -50 else 0.0 for e in eles]
         newpts = [[round(p[0], 6), round(p[1], 6), round(e, 1)] for p, e in zip(pts, eles)]
         self.dplus = float(np.clip(np.diff(_smooth(np.array(eles), 4)), 0, None).sum())
@@ -380,10 +433,10 @@ class Builder:
         def fetch(t):
             i, j = t
             lat_max, lon_min = F.ll(i * OT, j * OT); lat_min, lon_max = F.ll((i + 1) * OT, (j + 1) * OT)
-            raw = self.net.wms('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg', lat_min, lon_min, lat_max, lon_max, PX * 2, PX * 2)
-            im = Image.open(io.BytesIO(raw)).convert('RGB')
-            if blank_mask(np.asarray(im)).mean() > 0.02:
-                return t, None  # hors de France : pas de photo fine
+            col, filled, _ = self.photo((lat_min, lon_min, lat_max, lon_max), PX * 2, PX * 2, res / 2, min_res=2.5)
+            if filled.mean() < 0.98:
+                return t, None  # pas de photo détaillée ici (Sentinel-2 trop flou pour le sol proche)
+            im = Image.fromarray(col.astype(np.uint8))
             im = im.resize((PX, PX), Image.LANCZOS)
             b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=5)
             return t, b.getvalue()
@@ -398,15 +451,20 @@ class Builder:
         return struct.pack('<I', len(hb)) + hb + idx + lens + b''.join(d for _, d in got)
 
     def source_text(self):
+        names = {p.key: p.credit for p in self.photos}
         s = []
-        if 'ign' in self.sources or not self.sources:
+        if 'alti:ign' in self.sources or 'photo:ign' in self.sources:
             s.append('IGN Géoplateforme : RGE ALTI, BD ORTHO, BD TOPO (licence ouverte Etalab 2.0)')
-        if 'cop' in self.sources:
+        if 'alti:ch' in self.sources:
+            s.append('swisstopo swissALTI3D')
+        if 'alti:us' in self.sources:
+            s.append('USGS 3DEP (domaine public)')
+        if 'alti:cop' in self.sources:
             s.append('Copernicus DEM GLO-30 (© DLR, © Airbus, programme Copernicus)')
+        for k in sorted(x[6:] for x in self.sources if x.startswith('photo:') and x != 'photo:ign'):
+            s.append(names.get(k, k))
         if 'osm' in self.sources:
             s.append('© contributeurs OpenStreetMap (ODbL)')
-        if 'world_photo' in self.sources:
-            s.append('Image satellite mondiale via IGN Géoplateforme')
         return ' ; '.join(s)
 
     def build(self):

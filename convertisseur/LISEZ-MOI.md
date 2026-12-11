@@ -29,11 +29,33 @@ Le logiciel parle français, anglais, allemand, italien et espagnol (choix en ha
 
 ## D'où viennent les données
 
-- **En France** : IGN Géoplateforme (relief RGE ALTI, photo aérienne BD ORTHO 20 cm ramenée à 2 m,
-  forêts et bâtiments BD TOPO). Licence ouverte Etalab 2.0.
-- **Hors de France** : relief **Copernicus DEM** 30 m (programme européen Copernicus), photo satellite
-  mondiale moins détaillée, bâtiments et forêts **OpenStreetMap** quand le service répond
-  (sinon les bois sont devinés sur la photo). Le relief étranger est un peu moins précis.
+Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gratuite :
+
+| Où | Relief | Photo aérienne |
+|---|---|---|
+| France (métropole, DOM) | IGN RGE ALTI (1 m) | IGN BD ORTHO (20 cm) |
+| Suisse | swisstopo swissALTI3D (ramené à 4 m) | swisstopo SWISSIMAGE (10 cm) |
+| Espagne | Copernicus 30 m | IGN España PNOA (25 cm) |
+| Pays-Bas | Copernicus 30 m | PDOK (8 cm) |
+| Belgique | Copernicus 30 m | Flandre (Digitaal Vlaanderen), Wallonie (SPW) |
+| Allemagne : Bavière, Rhénanie-du-Nord-Westphalie | Copernicus 30 m | DOP des Länder (10 à 40 cm) |
+| Autriche | Copernicus 30 m | basemap.at (30 cm) |
+| États-Unis | USGS 3DEP (1 à 10 m) | USGS NAIP (60 cm) |
+| Reste du monde (Italie comprise) | Copernicus 30 m | Sentinel-2 cloudless 2024 (10 m), ou votre clé MapTiler/Mapbox |
+
+- Bâtiments et forêts : IGN BD TOPO en France, OpenStreetMap ailleurs (si le service répond ; sinon
+  les bois sont devinés sur la photo).
+- La « photo aérienne détaillée » (sol près de la route) n'existe que là où la photo est plus fine que 2,5 m :
+  partout sauf « reste du monde » sans clé.
+- **Clé MapTiler ou Mapbox (facultatif)** : pour une photo détaillée hors des pays ci-dessus, créez un compte
+  gratuit sur maptiler.com (ou mapbox.com), copiez la clé (Mapbox : jeton qui commence par `pk.`) et collez-la
+  dans le champ prévu. Usage personnel uniquement, dans la limite de leur offre gratuite ; leurs conditions
+  limitent le stockage des images, à vous de vérifier qu'elles conviennent.
+
+Licences : Etalab 2.0 (IGN), données ouvertes swisstopo, CC BY 4.0 (IGN España, PDOK, Bavière, basemap.at),
+licence ouverte flamande, SPW, dl-de/zero (NRW), domaine public (USGS), licence Copernicus (relief),
+CC BY-NC-SA 4.0 pour Sentinel-2 cloudless (EOX, usage non commercial), ODbL (OpenStreetMap).
+Les crédits des sources utilisées sont enregistrés dans chaque pack.
 
 Les téléchargements sont gardés en cache (`%LOCALAPPDATA%\SimulateurVelo\cache`) : refaire le même
 parcours est beaucoup plus rapide. Le bouton « Vider le cache » libère la place.

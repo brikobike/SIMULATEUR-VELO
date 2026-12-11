@@ -11,40 +11,40 @@ SIM_URL = 'https://brikobike.github.io/SIMULATEUR-VELO/'
 
 T = {
     'fr': dict(title='Convertisseur GPX → Simulateur vélo', drop='Glissez un fichier GPX ici\nou cliquez pour le choisir',
-               choose='Choisir un fichier GPX…', out='Pack enregistré dans :', change='Changer…', photo='Photo aérienne détaillée (France)',
+               choose='Choisir un fichier GPX…', out='Pack enregistré dans :', change='Changer…', photo='Photo aérienne détaillée près de la route (fichier plus gros)',
                go='Créer le pack', cancel='Annuler', open_folder='Ouvrir le dossier', open_sim='Ouvrir le simulateur',
                clear='Vider le cache', ready='Prêt.', done='Terminé ! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} Mo. Dans le simulateur : menu « Charger un autre parcours ».',
                cancelled='Annulé.', error='Erreur : ', working='Création du pack en cours (laissez la fenêtre ouverte)…',
                read='Parcours « {name} » : {km:.1f} km, {n} points.', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
-               lang='Langue', elapsed='Durée : {m} min {s} s', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers'),
+               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers'),
     'en': dict(title='GPX converter → Bike simulator', drop='Drop a GPX file here\nor click to choose one',
-               choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo (France)',
+               choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo near the road (bigger file)',
                go='Create pack', cancel='Cancel', open_folder='Open folder', open_sim='Open the simulator',
                clear='Clear cache', ready='Ready.', done='Done! {km:.0f} km, {dplus:.0f} m climbing, {mb:.1f} MB. In the simulator: "Load another route".',
                cancelled='Cancelled.', error='Error: ', working='Creating the pack (keep this window open)…',
                read='Route "{name}": {km:.1f} km, {n} points.', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
-               lang='Language', elapsed='Time: {m} min {s} s', gpxfiles='GPS files', allfiles='All files'),
+               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', gpxfiles='GPS files', allfiles='All files'),
     'de': dict(title='GPX-Konverter → Radsimulator', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
-               choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild (Frankreich)',
+               choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild an der Strecke (größere Datei)',
                go='Paket erstellen', cancel='Abbrechen', open_folder='Ordner öffnen', open_sim='Simulator öffnen',
                clear='Cache leeren', ready='Bereit.', done='Fertig! {km:.0f} km, {dplus:.0f} Hm, {mb:.1f} MB. Im Simulator: „Andere Strecke laden“.',
                cancelled='Abgebrochen.', error='Fehler: ', working='Paket wird erstellt (Fenster offen lassen)…',
                read='Strecke „{name}“: {km:.1f} km, {n} Punkte.', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
-               lang='Sprache', elapsed='Dauer: {m} min {s} s', gpxfiles='GPS-Dateien', allfiles='Alle Dateien'),
+               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', gpxfiles='GPS-Dateien', allfiles='Alle Dateien'),
     'it': dict(title='Convertitore GPX → Simulatore bici', drop='Trascina qui un file GPX\no clicca per sceglierlo',
-               choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata (Francia)',
+               choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata lungo la strada (file più grande)',
                go='Crea il pacchetto', cancel='Annulla', open_folder='Apri la cartella', open_sim='Apri il simulatore',
                clear='Svuota la cache', ready='Pronto.', done='Fatto! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} MB. Nel simulatore: «Carica un altro percorso».',
                cancelled='Annullato.', error='Errore: ', working='Creazione del pacchetto (lascia aperta la finestra)…',
                read='Percorso «{name}»: {km:.1f} km, {n} punti.', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
-               lang='Lingua', elapsed='Durata: {m} min {s} s', gpxfiles='File GPS', allfiles='Tutti i file'),
+               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', gpxfiles='File GPS', allfiles='Tutti i file'),
     'es': dict(title='Conversor GPX → Simulador de bici', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
-               choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada (Francia)',
+               choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada junto a la carretera (archivo más grande)',
                go='Crear el paquete', cancel='Cancelar', open_folder='Abrir la carpeta', open_sim='Abrir el simulador',
                clear='Vaciar la caché', ready='Listo.', done='¡Hecho! {km:.0f} km, {dplus:.0f} m de desnivel, {mb:.1f} MB. En el simulador: «Cargar otro recorrido».',
                cancelled='Cancelado.', error='Error: ', working='Creando el paquete (deja la ventana abierta)…',
                read='Recorrido «{name}»: {km:.1f} km, {n} puntos.', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
-               lang='Idioma', elapsed='Duración: {m} min {s} s', gpxfiles='Archivos GPS', allfiles='Todos los archivos'),
+               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', gpxfiles='Archivos GPS', allfiles='Todos los archivos'),
 }
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
@@ -73,14 +73,32 @@ def route_km(pts):
     return d / 1000
 
 
+def config_path():
+    return os.path.join(os.path.dirname(default_cache_dir()), 'reglages.json')
+
+
+def load_config():
+    try:
+        import json
+        return json.load(open(config_path(), encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_config(c):
+    import json
+    os.makedirs(os.path.dirname(config_path()), exist_ok=True)
+    json.dump(c, open(config_path(), 'w', encoding='utf-8'))
+
+
 def default_out(gpx):
     return os.path.splitext(gpx)[0] + '.simvelo'
 
 
-def convert(gpx, out, progress, log, cancel=None, ortho=True):
+def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None):
     name, pts = read_track(gpx)
     net = Net(cancel=cancel, log=log)
-    b = Builder(name, pts, net=net, progress=progress, log=log, ortho=ortho)
+    b = Builder(name, pts, net=net, progress=progress, log=log, ortho=ortho, photo_key=photo_key)
     data = b.build()
     tmp = out + '.part'
     with open(tmp, 'wb') as f:
@@ -99,7 +117,7 @@ def cli(args):
         if time.time() - last[0] > 2 or f >= 0.99:
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
-    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True))
+    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'))
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', out)
 
 
@@ -116,7 +134,7 @@ def gui(initial=None):
     lang = tk.StringVar(value=guess_lang())
     tr = lambda k: T[lang.get()][k]
     root.title(tr('title') + f'  v{VERSION}')
-    root.geometry('660x520')
+    root.geometry('680x560')
     root.minsize(560, 430)
     try:
         here = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
@@ -147,6 +165,11 @@ def gui(initial=None):
     outpath = ttk.Label(top, foreground='#555', wraplength=600); outpath.pack(fill='x', pady=(2, 6))
     photo = tk.BooleanVar(value=True)
     photochk = ttk.Checkbutton(top, variable=photo); photochk.pack(anchor='w')
+    keyrow = ttk.Frame(top); keyrow.pack(fill='x', pady=(4, 0))
+    keylbl = ttk.Label(keyrow); keylbl.pack(side='left')
+    cfg = load_config()
+    keyvar = tk.StringVar(value=cfg.get('key', ''))
+    ttk.Entry(keyrow, textvariable=keyvar, width=28, show='•').pack(side='left', padx=6, fill='x', expand=True)
     btns = ttk.Frame(top); btns.pack(fill='x', pady=8)
     gobtn = ttk.Button(btns, style='Big.TButton'); gobtn.pack(side='left')
     cancelbtn = ttk.Button(btns); cancelbtn.pack(side='left', padx=8)
@@ -166,7 +189,7 @@ def gui(initial=None):
         drop.config(text=(os.path.basename(st['gpx']) if st['gpx'] else tr('drop')))
         outlbl.config(text=tr('out')); outbtn.config(text=tr('change'))
         outpath.config(text=st['out'] or '—')
-        photochk.config(text=tr('photo'))
+        photochk.config(text=tr('photo')); keylbl.config(text=tr('key'))
         gobtn.config(text=tr('go')); cancelbtn.config(text=tr('cancel'))
         openbtn.config(text=tr('open_folder')); simbtn.config(text=tr('open_sim')); clearbtn.config(text=tr('clear'))
         busy = st['worker'] is not None
@@ -209,11 +232,15 @@ def gui(initial=None):
 
     def go():
         st['cancel'] = threading.Event(); st['t0'] = time.time()
+        cfg['key'] = keyvar.get().strip()
+        try: save_config(cfg)
+        except OSError: pass
+        key = cfg['key']
         logbox.delete('1.0', 'end'); status.config(text=tr('working'))
 
         def work():
             try:
-                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get())
+                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key)
                 q.put(('done', r))
             except Cancelled:
                 q.put(('cancelled',))

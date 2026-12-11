@@ -2,8 +2,9 @@
 # Lecture par morceaux (requêtes HTTP Range) : seules les tuiles 1024x1024 utiles sont téléchargées.
 # © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni dans le cadre du programme
 # Copernicus (licence d'utilisation libre).
-import math, struct, threading, zlib
+import threading
 import numpy as np
+from .tiffio import Tiff
 
 BASE = 'https://copernicus-dem-30m.s3.amazonaws.com'
 
@@ -13,10 +14,6 @@ def tile_name(lat, lon):
     ew = 'E' if lon >= 0 else 'W'
     n = f'Copernicus_DSM_COG_10_{ns}{abs(lat):02d}_00_{ew}{abs(lon):03d}_00_DEM'
     return f'{BASE}/{n}/{n}.tif'
-
-
-class _Level:
-    pass
 
 
 class CopTile:
@@ -31,66 +28,18 @@ class CopTile:
         if head is None:
             self.levels = None  # océan : pas de fichier
             return
-        self.head = head
-        assert head[:4] == b'II*\0', 'TIFF inattendu'
-        off = struct.unpack_from('<I', head, 4)[0]
-        self.levels = []
-        while off:
-            lv, off = self._ifd(off)
-            self.levels.append(lv)
+        self.tiff = Tiff(self._range, head)
+        self.levels = self.tiff.levels
 
     def _range(self, a, n):
         return self.net.get(self.url, headers={'Range': f'bytes={a}-{a + n - 1}'}, ok404=True)
-
-    def _bytes(self, a, n):
-        if a + n <= len(self.head):
-            return self.head[a:a + n]
-        return self._range(a, n)
-
-    def _ifd(self, off):
-        n = struct.unpack_from('<H', self._bytes(off, 2))[0]
-        raw = self._bytes(off + 2, n * 12 + 4)
-        tags = {}
-        sizes = {1: 1, 2: 1, 3: 2, 4: 4, 11: 4, 12: 8, 16: 8}
-        fmts = {1: 'B', 2: 'B', 3: 'H', 4: 'I', 11: 'f', 12: 'd', 16: 'Q'}
-        for k in range(n):
-            tag, typ, cnt = struct.unpack_from('<HHI', raw, k * 12)
-            size = sizes.get(typ, 1) * cnt
-            if size <= 4:
-                data = raw[k * 12 + 8:k * 12 + 8 + size]
-            else:
-                data = self._bytes(struct.unpack_from('<I', raw, k * 12 + 8)[0], size)
-            if typ in fmts and typ != 2:
-                tags[tag] = struct.unpack('<%d%s' % (cnt, fmts[typ]), data)
-        nxt = struct.unpack_from('<I', raw, n * 12)[0]
-        lv = _Level()
-        lv.w, lv.h = tags[256][0], tags[257][0]
-        lv.tw, lv.th = tags[322][0], tags[323][0]
-        lv.offs, lv.cnts = tags[324], tags[325]
-        lv.pred = tags.get(317, (1,))[0]
-        lv.comp = tags.get(259, (1,))[0]
-        lv.ntx = (lv.w + lv.tw - 1) // lv.tw
-        return lv, nxt
 
     def _block(self, li, tx, ty):
         key = (li, tx, ty)
         with self.lock:
             if key in self.cache:
                 return self.cache[key]
-        lv = self.levels[li]
-        k = ty * lv.ntx + tx
-        raw = self._range(lv.offs[k], lv.cnts[k])
-        if lv.comp in (8, 32946):
-            raw = zlib.decompress(raw)
-        b = np.frombuffer(raw, np.uint8).reshape(lv.th, lv.tw * 4)
-        if lv.pred == 3:  # prédicteur flottant : différences d'octets, puis plans d'octets (poids fort d'abord)
-            b = np.cumsum(b, axis=1, dtype=np.uint8)
-            b = b.reshape(lv.th, 4, lv.tw).transpose(0, 2, 1)[:, :, ::-1]
-            a = np.ascontiguousarray(b).view('<f4').reshape(lv.th, lv.tw)
-        else:
-            a = b.view('<f4').reshape(lv.th, lv.tw)
-            if lv.pred == 2:
-                raise RuntimeError('prédicteur non géré')
+        a = self.tiff.block(li, tx, ty)
         with self.lock:
             if len(self.cache) > 24:
                 self.cache.pop(next(iter(self.cache)))
