@@ -16,6 +16,11 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
+; jamais de redémarrage de Windows : le programme en cours est fermé avant la mise à jour
+AlwaysRestart=no
+RestartIfNeededByRun=no
+CloseApplications=force
+RestartApplications=no
 ShowLanguageDialog=auto
 
 [Languages]
