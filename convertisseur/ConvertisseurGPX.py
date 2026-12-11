@@ -15,36 +15,36 @@ T = {
                go='Créer le pack', cancel='Annuler', open_folder='Ouvrir le dossier', open_sim='Ouvrir le simulateur',
                clear='Vider le cache', ready='Prêt.', done='Terminé ! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} Mo. Dans le simulateur : menu « Charger un autre parcours ».',
                cancelled='Annulé.', error='Erreur : ', working='Création du pack en cours (laissez la fenêtre ouverte)…',
-               read='Parcours « {name} » : {km:.1f} km, {n} points.', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
-               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers'),
+               read='Parcours « {name} » : {km:.1f} km, {n} points.{st}', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
+               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', stages=' Il sera découpé en {n} étapes (un pack par étape).', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers'),
     'en': dict(title='GPX converter → Bike simulator', drop='Drop a GPX file here\nor click to choose one',
                choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo near the road (bigger file)',
                go='Create pack', cancel='Cancel', open_folder='Open folder', open_sim='Open the simulator',
                clear='Clear cache', ready='Ready.', done='Done! {km:.0f} km, {dplus:.0f} m climbing, {mb:.1f} MB. In the simulator: "Load another route".',
                cancelled='Cancelled.', error='Error: ', working='Creating the pack (keep this window open)…',
-               read='Route "{name}": {km:.1f} km, {n} points.', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
-               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', gpxfiles='GPS files', allfiles='All files'),
+               read='Route "{name}": {km:.1f} km, {n} points.{st}', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
+               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', stages=' It will be split into {n} stages (one pack each).', gpxfiles='GPS files', allfiles='All files'),
     'de': dict(title='GPX-Konverter → Radsimulator', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
                choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild an der Strecke (größere Datei)',
                go='Paket erstellen', cancel='Abbrechen', open_folder='Ordner öffnen', open_sim='Simulator öffnen',
                clear='Cache leeren', ready='Bereit.', done='Fertig! {km:.0f} km, {dplus:.0f} Hm, {mb:.1f} MB. Im Simulator: „Andere Strecke laden“.',
                cancelled='Abgebrochen.', error='Fehler: ', working='Paket wird erstellt (Fenster offen lassen)…',
-               read='Strecke „{name}“: {km:.1f} km, {n} Punkte.', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
-               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', gpxfiles='GPS-Dateien', allfiles='Alle Dateien'),
+               read='Strecke „{name}“: {km:.1f} km, {n} Punkte.{st}', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
+               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', stages=' Sie wird in {n} Etappen geteilt (ein Paket pro Etappe).', gpxfiles='GPS-Dateien', allfiles='Alle Dateien'),
     'it': dict(title='Convertitore GPX → Simulatore bici', drop='Trascina qui un file GPX\no clicca per sceglierlo',
                choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata lungo la strada (file più grande)',
                go='Crea il pacchetto', cancel='Annulla', open_folder='Apri la cartella', open_sim='Apri il simulatore',
                clear='Svuota la cache', ready='Pronto.', done='Fatto! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} MB. Nel simulatore: «Carica un altro percorso».',
                cancelled='Annullato.', error='Errore: ', working='Creazione del pacchetto (lascia aperta la finestra)…',
-               read='Percorso «{name}»: {km:.1f} km, {n} punti.', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
-               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', gpxfiles='File GPS', allfiles='Tutti i file'),
+               read='Percorso «{name}»: {km:.1f} km, {n} punti.{st}', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
+               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', stages=' Sarà diviso in {n} tappe (un pacchetto per tappa).', gpxfiles='File GPS', allfiles='Tutti i file'),
     'es': dict(title='Conversor GPX → Simulador de bici', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
                choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada junto a la carretera (archivo más grande)',
                go='Crear el paquete', cancel='Cancelar', open_folder='Abrir la carpeta', open_sim='Abrir el simulador',
                clear='Vaciar la caché', ready='Listo.', done='¡Hecho! {km:.0f} km, {dplus:.0f} m de desnivel, {mb:.1f} MB. En el simulador: «Cargar otro recorrido».',
                cancelled='Cancelado.', error='Error: ', working='Creando el paquete (deja la ventana abierta)…',
-               read='Recorrido «{name}»: {km:.1f} km, {n} puntos.', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
-               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', gpxfiles='Archivos GPS', allfiles='Todos los archivos'),
+               read='Recorrido «{name}»: {km:.1f} km, {n} puntos.{st}', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
+               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} etapas (un paquete por etapa).', gpxfiles='Archivos GPS', allfiles='Todos los archivos'),
 }
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
@@ -95,16 +95,62 @@ def default_out(gpx):
     return os.path.splitext(gpx)[0] + '.simvelo'
 
 
+STAGE_MAX_KM = 250   # au-delà, découpage en étapes
+STAGE_KM = 200
+
+
+def split_stages(pts):
+    """Découpe un long tracé en étapes de longueur à peu près égale (~200 km)."""
+    import math
+    total = route_km(pts)
+    if total <= STAGE_MAX_KM:
+        return [pts]
+    n = math.ceil(total / STAGE_KM)
+    target = total / n
+    stages, cur, d = [], [pts[0]], 0.0
+    for a, b in zip(pts, pts[1:]):
+        kx = math.cos(math.radians(a[0])) * 111320
+        d += math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * 110540) / 1000
+        cur.append(b)
+        if d >= target and len(stages) < n - 1:
+            stages.append(cur); cur = [b]; d = 0.0
+    if len(cur) >= 2:
+        stages.append(cur)
+    elif stages:
+        stages[-1].append(cur[-1])
+    return stages
+
+
+def stage_out(out, k, n):
+    if n == 1:
+        return out
+    base = out[:-8] if out.lower().endswith('.simvelo') else out
+    return f'{base} - etape {k} sur {n}.simvelo'
+
+
 def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None):
     name, pts = read_track(gpx)
+    stages = split_stages(pts)
+    n = len(stages)
+    if n > 1:
+        log(f'Parcours de {route_km(pts):.0f} km : découpé en {n} étapes (un pack par étape)')
     net = Net(cancel=cancel, log=log)
-    b = Builder(name, pts, net=net, progress=progress, log=log, ortho=ortho, photo_key=photo_key)
-    data = b.build()
-    tmp = out + '.part'
-    with open(tmp, 'wb') as f:
-        f.write(data)
-    os.replace(tmp, out)
-    return dict(km=b.km, dplus=b.dplus, mb=len(data) / 1e6, name=name, n=len(pts))
+    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[])
+    for k, sp in enumerate(stages, 1):
+        sname = name if n == 1 else f'{name} - étape {k}/{n}'
+        if n > 1:
+            log(f'--- Étape {k}/{n} ({route_km(sp):.0f} km)')
+        prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Étape {k}/{n} - ' if n > 1 else '') + t))
+        b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
+        data = b.build()
+        o = stage_out(out, k, n)
+        tmp = o + '.part'
+        with open(tmp, 'wb') as f:
+            f.write(data)
+        os.replace(tmp, o)
+        tot['km'] += b.km; tot['dplus'] += b.dplus; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
+    tot['stages'] = n
+    return tot
 
 
 def cli(args):
@@ -118,7 +164,7 @@ def cli(args):
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
     r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'))
-    print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', out)
+    print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
 
 
 # ---------------------------------------------------------------------------------------------- fenêtre
@@ -211,7 +257,8 @@ def gui(initial=None):
         except Exception as e:
             status.config(text=tr('error') + str(e)); return
         st['gpx'] = p; st['out'] = default_out(p)
-        status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts)))
+        ns = len(split_stages(pts))
+        status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts), st=tr('stages').format(n=ns) if ns > 1 else ''))
         pbar['value'] = 0
         refresh()
 
@@ -286,6 +333,7 @@ def gui(initial=None):
                 else:
                     st['worker'] = None
                     if m[0] == 'done':
+                        st['out'] = m[1]['files'][0]
                         pbar['value'] = 1000
                         el = int(time.time() - st['t0'])
                         status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60))
