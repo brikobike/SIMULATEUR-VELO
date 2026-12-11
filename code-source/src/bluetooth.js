@@ -32,6 +32,9 @@ export class FtmsSource {
     try { svc = await server.getPrimaryService(0x1826); } catch (e) {}
     if (svc) await this.startFtms(svc);
     else await this.startFec(await server.getPrimaryService(FEC_SVC));
+    // vibrations « Road Feel » du Neo : page Tacx 0xFC, passe par le service FE-C même quand on roule en FTMS
+    this.fecTx = this.mode === 'fec' ? this.cp : null; this.feel = null;
+    if (!this.fecTx) try { this.fecTx = await (await server.getPrimaryService(FEC_SVC)).getCharacteristic(FEC_TX); } catch (e) {}
     this.connected = true; this.sentGrade = null; this.ergOn = false;
     this.onchange?.('connecté');
     return this.label;
@@ -68,10 +71,10 @@ export class FtmsSource {
     } else return;
     this.lastData = performance.now();
   }
-  fecPage(page) {
+  fecPage(page, ch = this.cp) {
     const msg = [0xA4, 0x09, 0x4F, 0x05, ...page];
     msg.push(msg.reduce((a, b) => a ^ b, 0));
-    this.queue = this.queue.then(() => (this.cp.writeValueWithoutResponse || this.cp.writeValue).call(this.cp, new Uint8Array(msg))).catch((e) => console.warn('écriture FE-C', e));
+    this.queue = this.queue.then(() => (ch.writeValueWithoutResponse || ch.writeValue).call(ch, new Uint8Array(msg))).catch((e) => console.warn('écriture FE-C', e));
   }
   write(bytes) {
     // les écritures doivent se suivre, jamais en parallèle
@@ -109,23 +112,34 @@ export class FtmsSource {
     this.grade = g;
     if (!this.connected || !this.cp || this.ergOn) return;
     const now = performance.now(), eff = g * this.difficulty;
-    if (this.sentGrade !== null && (now - this.lastSend < 1000 || Math.abs(eff - this.sentGrade) < 0.001)) return;
-    this.lastSend = now; this.sentGrade = eff;
+    if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < 0.001 && this.crr === this.sentCrr))) return;
+    this.lastSend = now; this.sentGrade = eff; this.sentCrr = this.crr;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
     if (this.mode === 'fec') {                    // page 51 « Track Resistance » : pente en 0,01 % décalée de 200 %, Crr en 5e-5
       const g = grade + 20000;
-      this.fecPage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, g & 0xFF, g >> 8, 80]);
+      this.fecPage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, g & 0xFF, g >> 8, Math.min(254, Math.round((this.crr || 0.004) / 5e-5))]);
       return;
     }
     const b = new DataView(new ArrayBuffer(7));
-    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, grade, true); b.setUint8(5, 40); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
+    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, grade, true); b.setUint8(5, Math.min(255, Math.round((this.crr || 0.004) / 1e-4))); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
     this.write([...new Uint8Array(b.buffer)]);
+  }
+  // Road Feel (Tacx Neo) : 0 arrêt, 1 dalles béton, 3 pavés durs, 4 pavés doux, 6 tout-terrain, 7 gravier, 9 planches
+  // intensité 0-100 % (limitée à 70 % : au-delà, Tacx ne garantit rien)
+  get roadFeel() { return !!this.fecTx; }
+  setRoadFeel(pattern, intensity) {
+    if (!this.connected || !this.fecTx) return;
+    const i = pattern ? Math.max(0, Math.min(70, Math.round(intensity))) : 0, key = pattern + ':' + i, now = performance.now();
+    if (key === this.feel && now - (this.feelT || 0) < 15000) return;   // renvoyé toutes les 15 s par sécurité
+    if (key !== this.feel && now - (this.feelT || 0) < 1500 && pattern) return;
+    this.feel = key; this.feelT = now;
+    this.fecPage([0xFC, 0x00, 0x00, 0x00, 0x00, pattern, pattern ? i : 0, 0x00], this.fecTx);
   }
   update() {
     // sans données depuis 3 s (on ne pédale plus ou liaison coupée) : puissance nulle
     if (performance.now() - this.lastData > 3000) { this.power = 0; this.cadence = 0; }
   }
-  disconnect() { try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
+  disconnect() { try { if (this.fecTx && this.feel && !this.feel.startsWith('0:')) this.setRoadFeel(0, 0); this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
 }
 
 export class HeartRate {

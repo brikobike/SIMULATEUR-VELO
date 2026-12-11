@@ -39,7 +39,8 @@ function gaussSmooth(arr, sigmaSamples) {
 }
 
 export function buildRoute(gpx) {
-  let pts = gpx.pts.filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
+  const orig = [];
+  let pts = gpx.pts.filter((p, i, a) => { const k = i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]; if (k) orig.push(i); return k; });
   if (pts.length < 2) throw new Error('Le fichier GPX ne contient pas assez de points.');
   // altitudes manquantes : interpolation simple
   if (pts.some(p => !isFinite(p[2]))) {
@@ -82,6 +83,14 @@ export function buildRoute(gpx) {
     const c = Math.max(0, i - 2), d = Math.min(n - 1, i + 2);
     head[i] = Math.atan2(xs[d] - xs[c], zs[d] - zs[c]);
   }
+  // revêtement (packs) : [[indice du point d'origine, code, largeur m ?], …] → code et largeur par échantillon
+  // 0 asphalte, 1 gravier, 2 terre / piste, 3 sentier, 4 pavés
+  const surf = new Uint8Array(n), surfW = new Float32Array(n);
+  if (Array.isArray(gpx.surface) && gpx.surface.length) {
+    const segs = gpx.surface.map(q => { let k = 0; while (k < orig.length - 1 && orig[k] < q[0]) k++; return [cum[k], q[1] | 0, +q[2] || 0]; }).sort((a, b) => a[0] - b[0]);
+    let m = 0;
+    for (let i = 0; i < n; i++) { const d = i * STEP; while (m < segs.length - 1 && segs[m + 1][0] <= d) m++; if (segs[m][0] <= d || m === 0) { surf[i] = Math.min(4, segs[m][1]); surfW[i] = segs[m][2]; } }
+  }
   let up = 0, down = 0;
   for (let i = 1; i < n; i++) { const dz = es[i] - es[i - 1]; if (dz > 0) up += dz; else down -= dz; }
   const upCum = new Float32Array(n);
@@ -95,7 +104,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ },
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0),
   };
 }
 
@@ -106,5 +115,5 @@ export function sampleAt(r, s) {
   const lerp = (A) => A[i] + (A[i + 1] - A[i]) * t;
   let h0 = r.head[i], h1 = r.head[i + 1];
   let dh = h1 - h0; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI;
-  return { x: lerp(r.x), z: lerp(r.z), e: lerp(r.e), grade: lerp(r.grade), head: h0 + dh * t, up: lerp(r.upCum) };
+  return { x: lerp(r.x), z: lerp(r.z), e: lerp(r.e), grade: lerp(r.grade), head: h0 + dh * t, up: lerp(r.upCum), surf: r.surf ? r.surf[t < 0.5 ? i : i + 1] : 0 };
 }

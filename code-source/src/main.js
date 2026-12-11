@@ -18,6 +18,7 @@ import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
 import { Recorder } from './recorder.js';
+import { strava } from './strava.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
@@ -36,6 +37,15 @@ const QUALITY = {
 };
 const FTILE = 800, FSEG = 20;
 const TILE = 160, LANE = 1.6;
+let lane = LANE;   // écart au centre : voie de droite sur route, milieu de la piste en gravel / VTT
+const CRR = [0.0045, 0.008, 0.011, 0.014, 0.009];          // résistance au roulement par revêtement
+const FEEL = [0, 7, 6, 6, 3];                                // motif Road Feel du Neo : gravier, tout-terrain, tout-terrain, pavés durs
+const FEEL_I = [0, 35, 45, 55, 50];                          // intensité de base (%)
+function laneFor() {
+  const r = route, i = Math.min(r.n - 1, Math.round(bike.s / r.step)), c = r.surf[i], w = r.surfW[i];
+  if (!c) return w > 2 && w < 6.4 ? Math.min(LANE, w / 4) : LANE;
+  return c === 3 ? 0 : Math.min(0.6, (w || 3) / 5);
+}
 
 // ---------- moteur ----------
 const canvas = $('view');
@@ -421,14 +431,14 @@ function placeCamera(dt, snap) {
   const c = CAMS[camMode];
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
   const ra = [-Math.cos(a.head), Math.sin(a.head)], rb = [-Math.cos(b.head), Math.sin(b.head)];
-  const tp = new THREE.Vector3(a.x + ra[0] * LANE, a.e + c.up, a.z + ra[1] * LANE);
-  const tl = new THREE.Vector3(b.x + rb[0] * LANE, b.e + c.lookUp, b.z + rb[1] * LANE);
+  const tp = new THREE.Vector3(a.x + ra[0] * lane, a.e + c.up, a.z + ra[1] * lane);
+  const tl = new THREE.Vector3(b.x + rb[0] * lane, b.e + c.lookUp, b.z + rb[1] * lane);
   if (c.side) { const sd = c.side * (camera.aspect < 1 ? 1.6 : 1); tp.x += ra[0] * sd; tp.z += ra[1] * sd; }
   const groundHere = terrain.sample(tp.x, tp.z).h + 0.6;
   if (tp.y < groundHere) tp.y = groundHere;
   // lissage relatif au cycliste : la caméra ne « traîne » plus derrière quand on va vite
   const here = sampleAt(route, bike.s), hr = [-Math.cos(here.head), Math.sin(here.head)];
-  const ref = new THREE.Vector3(here.x + hr[0] * LANE, here.e, here.z + hr[1] * LANE);
+  const ref = new THREE.Vector3(here.x + hr[0] * lane, here.e, here.z + hr[1] * lane);
   tp.sub(ref); tl.sub(ref);
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
@@ -439,7 +449,7 @@ function placeCamera(dt, snap) {
 
 function placeRider(st) {
   const rx = -Math.cos(st.head), rz = Math.sin(st.head);
-  rider.position.set(st.x + rx * LANE, st.e + 0.06, st.z + rz * LANE);
+  rider.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
   rider.rotation.set(0, st.head, 0);
   rider.rotateX(-Math.atan(st.grade)); // inclinaison dans la pente
   sun.position.copy(rider.position).addScaledVector(SUN_DIR, 200);
@@ -472,6 +482,13 @@ function frame(now) {
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
   }
   const st = sampleAt(route, bike.s);
+  lane += (laneFor() - lane) * Math.min(1, dt * 0.8);
+  bike.crr = CRR[st.surf] || CRR[0];
+  if (src === trainer) {
+    trainer.crr = bike.crr;
+    const fi = parseFloat($('feel').value) || 0, moving = running && !paused && bike.v > 1;
+    trainer.setRoadFeel(moving && fi > 0 ? FEEL[st.surf] : 0, FEEL_I[st.surf] * fi);
+  }
   placeRider(st); placeCamera(dt, false);
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
   road.update(bike.s, q.radius + 300, 600);
@@ -497,6 +514,7 @@ async function prepareAndStart() {
   startUp = sampleAt(route, bike.s).up;
   $('menu').hidden = true; $('loading').hidden = false; $('finish').hidden = true;
   const st = sampleAt(route, bike.s);
+  lane = laneFor();
   placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   for (;;) {
@@ -517,7 +535,7 @@ async function prepareAndStart() {
 
 function showRide() {
   const ok = rec.pts.length >= 30;
-  $('ride').hidden = !ok; $('exp2').hidden = !ok;
+  $('ride').hidden = !ok; $('exp2').hidden = !ok; stvLabel?.();
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
 }
 async function exportRide() {
@@ -533,6 +551,26 @@ async function exportRide() {
   if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t('Fichier « {fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».', { fn }); $(id).hidden = false; }
 }
 $('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
+// ---------- envoi direct sur Strava ----------
+const stvRet = strava.catchReturn();
+function stvLabel() {
+  const on = strava.available && rec.pts.length >= 30;
+  for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
+}
+async function sendStrava() {
+  const msg = (txt) => { for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; } };
+  if (!strava.connected) { rec.save(); strava.connect(); return; }
+  for (const id of ['stv', 'stv2']) $(id).disabled = true;
+  try {
+    const url = await strava.upload(rec.toTCX(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
+    for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
+  } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
+  for (const id of ['stv', 'stv2']) $(id).disabled = false;
+  stvLabel();
+}
+if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
+stvLabel();
+$('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
 if (rec.load()) showRide();
 
 // écran allumé pendant la sortie (téléphones, tablettes)
@@ -778,7 +816,7 @@ async function applyPack(buf, remember) {
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
-  loadRoute(p.route);
+  loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
 }

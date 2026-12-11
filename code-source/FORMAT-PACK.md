@@ -75,3 +75,22 @@ python3 build.py parcours.json terrain.bin         # parcours.json = {"name","pt
 python3 ortho.py terrain.bin.route.json ortho.bin  # photo aérienne 2 m le long de la route
 python3 make_pack.py terrain.bin.route.json terrain.bin ortho.bin MonParcours.simvelo "Mon parcours"
 ```
+
+## Champ `surface` de l'en-tête (facultatif, convertisseur ≥ 1.3)
+
+`"surface": [[i, code], [i, code, largeur_m], …]` : tronçons triés, le premier commence à `i = 0` ;
+`i` est un indice dans `route.pts` du pack ; un tronçon va jusqu'au début du suivant (le dernier jusqu'à la fin).
+`largeur_m` (facultatif) : largeur de chaussée connue (BD TOPO `largeur_de_chaussee`, OSM `width`).
+
+| code | revêtement |
+|---|---|
+| 0 | asphalte (défaut) |
+| 1 | gravier, route empierrée |
+| 2 | chemin de terre, piste |
+| 3 | sentier (monotrace), escalier |
+| 4 | pavés |
+
+Sources : BD TOPO `troncon_de_route.nature` en France (Route empierrée → 1, Chemin → 2, Sentier/Escalier → 3),
+OpenStreetMap ailleurs (`surface`, `highway=track` + `tracktype`, `highway=path/bridleway`).
+Tronçons de moins de 60 m fusionnés avec leur voisin. Absent = tout en asphalte.
+Pack d'essai : `convertisseur/tests/test-gravel-corse.simvelo` (7,3 km : asphalte, chemin, sentier).

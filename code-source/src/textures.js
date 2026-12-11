@@ -216,3 +216,50 @@ export function groundSplats() {
   const avg = (cvs) => { const d = cvs.getContext('2d').getImageData(0, 0, 256, 256).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let q = 0; q < 3; q++) { const x = d[i + q] / 255; m[q] += x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; } return m.map(v => v / (d.length / 4)); };
   return { grass: tex(gc), rock: tex(rc), soil: tex(sc), avg: [avg(gc), avg(rc), avg(sc)] };
 }
+
+// ---------- pistes (gravel / VTT) : texture qui se répète dans le sens de la marche ----------
+// kind 1 gravier clair, 2 piste en terre (deux ornières, herbe au milieu), 3 sentier, 4 pavés
+export function trackTex(kind) {
+  const W = 256, H = 512, c = cv(W, H), g = c.getContext('2d'), r = rng(300 + kind);
+  const base = { 1: [176, 164, 138], 2: [139, 112, 80], 3: [118, 96, 70], 4: [120, 116, 110] }[kind];
+  const img = g.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, v = 0.78 + r() * 0.34;
+    d[i] = base[0] * v; d[i + 1] = base[1] * v; d[i + 2] = base[2] * v; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  if (kind === 4) {                       // pavés : rangées décalées, joints sombres
+    const bw = 32, bh = 24;
+    for (let y = 0; y < H; y += bh) for (let x = -bw; x < W; x += bw) {
+      const ox = (y / bh) % 2 ? bw / 2 : 0, t = 0.8 + r() * 0.35;
+      g.fillStyle = `rgb(${118 * t | 0},${113 * t | 0},${106 * t | 0})`;
+      g.beginPath(); g.roundRect(x + ox + 2, y + 2, bw - 4, bh - 4, 5); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x + ox + 5, y + 4, bw - 12, 3);
+    }
+    return tex(c);
+  }
+  // cailloux
+  const nS = kind === 1 ? 2600 : kind === 2 ? 900 : 500;
+  for (let k = 0; k < nS; k++) {
+    const x = r() * W, y = r() * H, rad = 0.8 + r() * (kind === 1 ? 2.4 : 3.2), t = 0.7 + r() * 0.6;
+    g.fillStyle = `rgb(${(kind === 1 ? 200 : 165) * t | 0},${(kind === 1 ? 190 : 150) * t | 0},${(kind === 1 ? 168 : 128) * t | 0})`;
+    g.beginPath(); g.ellipse(x, y, rad, rad * (0.6 + r() * 0.4), r() * 3, 0, 6.283); g.fill();
+  }
+  if (kind === 1) {                       // traces de roues plus tassées
+    g.fillStyle = 'rgba(90,80,62,.16)'; g.fillRect(W * 0.2, 0, W * 0.14, H); g.fillRect(W * 0.66, 0, W * 0.14, H);
+  }
+  if (kind === 2) {                       // ornières sombres, bande d'herbe au milieu, bords enherbés
+    g.fillStyle = 'rgba(60,44,28,.30)'; g.fillRect(W * 0.16, 0, W * 0.16, H); g.fillRect(W * 0.68, 0, W * 0.16, H);
+    for (const [x0, x1, n] of [[0.4, 0.6, 900], [0, 0.08, 500], [0.92, 1, 500]]) for (let k = 0; k < n; k++) {
+      const x = (x0 + r() * (x1 - x0)) * W, y = r() * H, t = r();
+      g.strokeStyle = t < 0.5 ? 'rgb(96,112,52)' : t < 0.8 ? 'rgb(124,128,66)' : 'rgb(150,140,90)'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y - 4 - r() * 8); g.stroke();
+    }
+  }
+  if (kind === 3) {                       // sentier : sillon central tassé, racines
+    g.fillStyle = 'rgba(70,52,34,.35)'; g.fillRect(W * 0.3, 0, W * 0.4, H);
+    g.strokeStyle = 'rgba(70,50,30,.8)'; g.lineWidth = 4;
+    for (let k = 0; k < 5; k++) { const y = r() * H; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(W * 0.3, y + (r() - 0.5) * 40, W * 0.7, y + (r() - 0.5) * 40, W, y + (r() - 0.5) * 30); g.stroke(); }
+  }
+  return tex(c);
+}
