@@ -194,6 +194,7 @@ const D = {
   'Accès à Strava refusé (ou nombre maximal d\'utilisateurs atteint). Utilisez « Enregistrer pour Strava ».': ['Strava access denied (or user limit reached). Use “Save for Strava”.', 'Strava-Zugriff verweigert (oder Nutzerlimit erreicht). „Für Strava speichern“ verwenden.', 'Accesso a Strava negato (o limite utenti raggiunto). Usa «Salva per Strava».', 'Acceso a Strava denegado (o límite de usuarios alcanzado). Usa «Guardar para Strava».'],
   'Vibrations (gravel, pavés)': ['Vibrations (gravel, cobbles)', 'Vibrationen (Schotter, Pflaster)', 'Vibrazioni (sterrato, pavé)', 'Vibraciones (grava, adoquines)'],
   'Aucune': ['None', 'Keine', 'Nessuna', 'Ninguna'], 'Légères': ['Light', 'Leicht', 'Leggere', 'Ligeras'], 'Normales': ['Normal', 'Normal', 'Normali', 'Normales'], 'Fortes': ['Strong', 'Stark', 'Forti', 'Fuertes'],
+  'Boutons': ['Buttons', 'Tasten', 'Pulsanti', 'Botones'],
   'Tempo': ['Tempo', 'Tempo', 'Tempo', 'Tempo'], 'Sweet spot': ['Sweet spot', 'Sweet Spot', 'Sweet spot', 'Sweet spot'], 'VO2max': ['VO2max', 'VO2max', 'VO2max', 'VO2max'],
   'Z1 récupération': ['Z1 recovery', 'Z1 Erholung', 'Z1 recupero', 'Z1 recuperación'], 'Z2 endurance': ['Z2 endurance', 'Z2 Grundlage', 'Z2 resistenza', 'Z2 resistencia'],
   'Z3 tempo': ['Z3 tempo', 'Z3 Tempo', 'Z3 tempo', 'Z3 tempo'], 'Z4 seuil': ['Z4 threshold', 'Z4 Schwelle', 'Z4 soglia', 'Z4 umbral'],

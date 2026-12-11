@@ -602,7 +602,14 @@ const ACT = {
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
   menu() { if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
-$('ctrls').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && running) { ACT[b.dataset.act](e.shiftKey); b.blur(); } });
+let ctrlT = 0;
+$('ctrls').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  clearTimeout(ctrlT);
+  if (b.dataset.act === 'more') { $('ctrls').classList.toggle('open'); }
+  else if (running) { ACT[b.dataset.act](e.shiftKey); b.blur(); }
+  if ($('ctrls').classList.contains('open')) ctrlT = setTimeout(() => $('ctrls').classList.remove('open'), 6000);   // se replie tout seul
+});
 // le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
 const onKey = (e) => {
   if (!running || !$('menu').hidden) return;

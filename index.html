@@ -80,6 +80,16 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
 @media(max-height:500px){#wk{bottom:auto;top:6px;transform:translateX(-50%) scale(.7);transform-origin:top center}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.hint .more{display:none}
+/* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
+@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+ .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
+ .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:56px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
+/* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
+@media(max-height:500px){.hint{left:auto;right:6px;transform:none;bottom:64px;padding:3px;gap:3px}.hint .more{display:inline-block;order:99}
+ #ctrls:not(.open) button:not(.more){display:none}.hint button{font-size:12px;padding:4px 9px;min-height:28px}
+ #profile{height:28px}.brow{font-size:11px;margin-bottom:2px}.ptitle{display:none}#hud .bottom{padding:3px 8px 4px}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -89,7 +99,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 8.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 8.2</small>Rouler sur son parcours GPX</h1>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <label class="langsel">Langue<select id="lang"></select></label>
     <p id="resume" class="resume" hidden></p>
@@ -179,17 +189,17 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="skip" hidden>Étape suivante</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="skip" hidden>Étape suivante</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
-    <div class="brow"><span><strong id="next"></strong></span><span>Profil du parcours</span></div>
+    <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
   </div>
 </div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=8.1"></script>
-<script src="data-ortho.js?v=8.1"></script>
-<script src="app.js?v=8.1"></script>
+<script src="data.js?v=8.2"></script>
+<script src="data-ortho.js?v=8.2"></script>
+<script src="app.js?v=8.2"></script>
 </body>
 </html>
