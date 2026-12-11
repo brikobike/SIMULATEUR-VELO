@@ -66,6 +66,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
+@media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -139,8 +140,8 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 </div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js"></script>
-<script src="data-ortho.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=6"></script>
+<script src="data-ortho.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

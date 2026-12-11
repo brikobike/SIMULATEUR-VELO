@@ -403,19 +403,24 @@ const CAMS = [
   { name: 'Drone', back: 28, up: 15, look: 25, lookUp: 0 },
   { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
 ];
+const tmpLook = new THREE.Vector3();
 function placeCamera(dt, snap) {
   const c = CAMS[camMode];
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
   const ra = [-Math.cos(a.head), Math.sin(a.head)], rb = [-Math.cos(b.head), Math.sin(b.head)];
   const tp = new THREE.Vector3(a.x + ra[0] * LANE, a.e + c.up, a.z + ra[1] * LANE);
   const tl = new THREE.Vector3(b.x + rb[0] * LANE, b.e + c.lookUp, b.z + rb[1] * LANE);
-  if (c.side) { tp.x += ra[0] * c.side; tp.z += ra[1] * c.side; }
+  if (c.side) { const sd = c.side * (camera.aspect < 1 ? 1.6 : 1); tp.x += ra[0] * sd; tp.z += ra[1] * sd; }
   const groundHere = terrain.sample(tp.x, tp.z).h + 0.6;
   if (tp.y < groundHere) tp.y = groundHere;
+  // lissage relatif au cycliste : la caméra ne « traîne » plus derrière quand on va vite
+  const here = sampleAt(route, bike.s), hr = [-Math.cos(here.head), Math.sin(here.head)];
+  const ref = new THREE.Vector3(here.x + hr[0] * LANE, here.e, here.z + hr[1] * LANE);
+  tp.sub(ref); tl.sub(ref);
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
-  camera.position.copy(camPos); camera.lookAt(camLook);
+  camera.position.copy(camPos).add(ref); camera.lookAt(tmpLook.copy(camLook).add(ref));
   rider.visible = camMode !== 1;
 }
 
