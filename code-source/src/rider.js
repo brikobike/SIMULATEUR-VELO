@@ -5,6 +5,7 @@
 // Animation : pédalage synchronisé sur la cadence (cinématique inverse), roues, balancement du bassin,
 // danseuse dans les fortes pentes à forte puissance.
 import * as THREE from 'three';
+import { makeBody } from './riderbody.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -346,53 +347,35 @@ export function makeRider(jersey = 0, look = {}) {
   }
   shadow(bike);
 
-  // ---------- cycliste ----------
+  // ---------- cycliste : corps MakeHuman (CC0) avec squelette ----------
   const body = new THREE.Group(); root.add(body);
-  const torso = new Sweep(40, 28, mat.torso), legSw = [new Sweep(40, 18, mat.leg), new Sweep(40, 18, mat.leg)], armSw = [new Sweep(30, 14, mat.arm), new Sweep(30, 14, mat.arm)];
-  body.add(torso.mesh, ...legSw.map(s => s.mesh), ...armSw.map(s => s.mesh));
-  const TK = fem
-    ? [[0, 0.05, 0.04], [0.07, 0.158, 0.118], [0.16, 0.17, 0.122], [0.3, 0.132, 0.094], [0.45, 0.14, 0.104], [0.6, 0.158, 0.118], [0.72, 0.163, 0.094], [0.78, 0.09, 0.066], [0.86, 0.05, 0.054], [1, 0.046, 0.05]]
-    : [[0, 0.05, 0.04], [0.07, 0.15, 0.115], [0.16, 0.165, 0.12], [0.3, 0.148, 0.1], [0.45, 0.158, 0.108], [0.6, 0.178, 0.118], [0.72, 0.185, 0.098], [0.78, 0.1, 0.07], [0.86, 0.055, 0.058], [1, 0.05, 0.052]];
-  // jambe : quadriceps, genou marqué, mollet galbé, cheville fine
-  const LK = [[0, 0.06, 0.06], [0.14, 0.085, 0.086], [0.26, 0.081, 0.083], [0.4, 0.066, 0.07], [0.48, 0.054, 0.058], [0.53, 0.047, 0.05], [0.58, 0.046, 0.051], [0.64, 0.05, 0.06], [0.71, 0.052, 0.063], [0.8, 0.042, 0.046], [0.88, 0.033, 0.035], [0.97, 0.03, 0.031], [1, 0.012, 0.012]].map(k => fem ? [k[0], k[1] * 0.95, k[2] * 0.95] : k);
-  const SH_W = fem ? 0.158 : 0.175, HIP_W = fem ? 0.095 : 0.09;
-  const AK = [[0, 0.045, 0.045], [0.12, 0.057, 0.055], [0.3, 0.046, 0.044], [0.45, 0.038, 0.036], [0.52, 0.036, 0.034], [0.62, 0.04, 0.036], [0.88, 0.028, 0.024], [0.97, 0.026, 0.022], [1, 0.015, 0.012]];
-  // tête
-  const head = new THREE.Group(); body.add(head);
+  const B = makeBody(J, fem, look.skin || 0xc48a64);
+  body.add(B.mesh);
+  const headBone = B.bones[B.bi.head];
+  // casque, lunettes, sangles : accrochés à l'os de la tête (repère de repos du crâne)
+  const hat = new THREE.Group(); headBone.add(hat);
   {
-    const skull = mesh(new THREE.SphereGeometry(0.095, 24, 18), mat.skin); skull.scale.set(0.86, 1.02, 1.08); head.add(skull);
-    const jaw = mesh(new THREE.SphereGeometry(0.06, 18, 12), mat.skin); jaw.scale.set(fem ? 0.82 : 0.92, fem ? 0.72 : 0.8, fem ? 0.92 : 1.0); jaw.position.set(0, -0.058, 0.018); head.add(jaw);
-    if (!fem) { const st = mesh(new THREE.SphereGeometry(0.0605, 18, 12, 0, TAU, Math.PI * 0.45, Math.PI * 0.4), M(0x5a4030, 0.95, 0, { transparent: true, opacity: 0.35, depthWrite: false })); st.scale.copy(jaw.scale); st.position.copy(jaw.position); head.add(st); }   // barbe de 3 jours
-    for (const s of [-1, 1]) { const brow = mesh(new THREE.CapsuleGeometry(0.004, 0.026, 3, 6), mat.hair); brow.rotation.z = Math.PI / 2 + s * 0.12; brow.position.set(s * 0.032, 0.036, 0.092); head.add(brow); }
-    const nose = mesh(new THREE.ConeGeometry(0.014, 0.035, 8), mat.skin); nose.position.set(0, -0.01, 0.105); nose.rotation.x = Math.PI / 2 + 0.3; head.add(nose);
-    for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), mat.skin); ear.scale.set(0.4, 1, 0.75); ear.position.set(s * 0.083, -0.01, -0.005); head.add(ear); }
-    const hair = mesh(new THREE.SphereGeometry(0.097, 20, 12, Math.PI / 2 + 1.1, TAU - 2.2, Math.PI * 0.3, Math.PI * 0.3), mat.hair); hair.scale.set(0.88, 1.02, 1.08); head.add(hair);
-    const helm = mesh(new THREE.SphereGeometry(0.125, 40, 20, 0, TAU, 0, Math.PI * 0.56), mat.helmet);
-    helm.scale.set(0.93, 0.84, 1.18); helm.position.set(0, 0.012, -0.02); helm.rotation.x = -0.12; head.add(helm);
-    const lens = mesh(new THREE.SphereGeometry(0.104, 24, 6, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.43, Math.PI * 0.11), mat.lens); lens.scale.set(0.98, 1, 1.12); lens.position.y = -0.01; head.add(lens);
+    const c = B.headCenter, sz = B.headSize;   // crâne au repos (largeur, hauteur, profondeur)
+    const hx = sz.x / 2 + 0.024, hy = sz.y / 2 + 0.03, hz = sz.z / 2 + 0.035;
+    const helm = mesh(new THREE.SphereGeometry(1, 40, 20, 0, TAU, 0, Math.PI * 0.55), mat.helmet);
+    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y + sz.y * 0.06, c.z - 0.012); helm.rotation.x = -0.18; hat.add(helm);
+    const lens = mesh(new THREE.SphereGeometry(1, 24, 6, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.44, Math.PI * 0.12), mat.lens);
+    lens.scale.set(sz.x / 2 + 0.012, sz.y / 2, sz.z / 2 + 0.016); lens.position.set(c.x, c.y - sz.y * 0.12, c.z + 0.004); hat.add(lens);
     for (const s of [-1, 1]) {
-      const strap = new THREE.CatmullRomCurve3([V(s * 0.082, 0.0, -0.035), V(s * 0.078, -0.06, -0.015), V(s * 0.055, -0.105, 0.0), V(0, -0.115, 0.005)]);
-      head.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
+      const strap = new THREE.CatmullRomCurve3([V(c.x + s * hx * 0.95, c.y - 0.0, c.z - 0.02), V(c.x + s * sz.x * 0.5, c.y - sz.y * 0.35, c.z + 0.0), V(c.x + s * sz.x * 0.32, c.y - sz.y * 0.62, c.z + sz.z * 0.12), V(c.x, c.y - sz.y * 0.68, c.z + sz.z * 0.2)]);
+      hat.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
     }
+    if (fem) {   // queue de cheval sous le casque, pivot à la nuque
+      const pg = new THREE.Group(); pg.position.set(c.x, c.y - sz.y * 0.12, c.z - sz.z * 0.5); hat.add(pg);
+      const pc = new THREE.CatmullRomCurve3([V(0, 0.01, 0.02), V(0, -0.03, -0.03), V(0, -0.1, -0.05), V(0, -0.17, -0.03)]);
+      const pony = new THREE.Mesh(new THREE.TubeGeometry(pc, 16, 0.024, 10), mat.hair); pony.castShadow = true; pg.add(pony);
+      hat.userData.pony = pg;
+    }
+    // cheveux visibles sous le casque (nuque)
+    const hair = mesh(new THREE.SphereGeometry(0.098, 20, 10, Math.PI / 2 + 0.9, TAU - 1.8, Math.PI * 0.42, Math.PI * 0.2), mat.hair);
+    hair.scale.set(sz.x / 0.19, sz.y / 0.2, sz.z / 0.19); hair.position.copy(c); hat.add(hair);
   }
-  // queue de cheval (cycliste femme) : sort sous le casque et balance avec le pédalage
-  const pony = fem ? new Sweep(14, 12, mat.hair, true) : null;
-  if (pony) { pony.mesh.castShadow = true; body.add(pony.mesh); }
-  // mains (gants) et chaussures
-  const hands = [], shoes = [];
-  for (const s of [-1, 1]) {
-    const h = new THREE.Group();
-    const palm = mesh(new THREE.CapsuleGeometry(0.03, 0.05, 4, 10), mat.glove); palm.scale.set(0.75, 1, 1.15); palm.rotation.x = Math.PI / 2; palm.position.z = 0.025; h.add(palm);
-    const fingers = mesh(new THREE.CapsuleGeometry(0.02, 0.05, 4, 8), mat.glove); fingers.rotation.z = Math.PI / 2; fingers.position.set(0, -0.028, 0.05); h.add(fingers);
-    body.add(h); hands.push(h);
-    const sh = new THREE.Group();
-    const up = new Sweep(16, 16, mat.shoe, true);
-    up.update([V(0, 0.0, -0.075), V(0, 0.012, -0.02), V(0, 0.004, 0.06), V(0, -0.018, 0.155)], [[0, 0.036, 0.04], [0.3, 0.042, 0.05], [0.7, 0.042, 0.032], [1, 0.025, 0.01]]);
-    up.mesh.position.y = -0.03; up.mesh.frustumCulled = true; sh.add(up.mesh);
-    const sole = mesh(new THREE.BoxGeometry(0.074, 0.012, 0.25), mat.sole); sole.position.set(0, -0.062, 0.035); sh.add(sole);
-    const dial = cyl(0.014, 0.012, mat.sole, 12); dial.rotation.z = Math.PI / 2; dial.position.set(s * 0.04, -0.015, 0.0); sh.add(dial);
-    body.add(sh); shoes.push(sh);
-  }
+  const SH_W = 0, HIP_W = 0;
   shadow(body);
 
   // IK deux segments : renvoie la position de l'articulation intermédiaire (côté « bend »)
@@ -403,7 +386,7 @@ export function makeRider(jersey = 0, look = {}) {
     return A.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(p, Math.sin(a) * l1);
   };
 
-  let ang = 0, stand = 0;
+  let ang = 0, stand = 0, climbT = 0;
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
@@ -412,53 +395,37 @@ export function makeRider(jersey = 0, look = {}) {
     crank.rotation.x = ang; ringsG.rotation.x = ang;
     for (const p of pedals) p.rotation.x = -ang - p.parent.rotation.x;   // pédales à plat
     // danseuse : forte pente ET grosse puissance
-    const wantStand = pedaling && grade > 0.075 && power > 300 ? 1 : 0;
+    // danseuse : très forte pente ; pente moyenne = par moments (15 s toutes les 45 s) ; sprint
+    climbT = grade > 0.06 ? climbT + dt : 0;
+    const ftp = root.userData.ftp || 200;
+    const wantStand = pedaling && power > 60 && (grade > 0.1 || (grade > 0.07 && climbT % 45 > 30) || power > 1.5 * ftp) ? 1 : 0;
     stand += (wantStand - stand) * Math.min(1, dt * 2.5);
     const roll = stand * 0.12 * Math.sin(ang);
     bike.rotation.z = roll;
-    // bassin, épaules, dos voûté
+    // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     const sway = Math.sin(ang) * (0.008 + stand * 0.05);
-    const hipC = V(sway * 0.5, 0.995 + stand * 0.14 + 0.005 * Math.abs(Math.cos(ang)), -0.17 + stand * 0.2);
-    const shC = V(sway * 0.3, 1.34 + stand * 0.08, 0.25 + stand * 0.07);
+    const dl = Math.max(-0.06, Math.min(0.06, 0.87 - (B.L.thigh + B.L.shin)));   // jambes plus courtes : bassin un peu plus bas
+    const hipC = V(sway * 0.5, 0.975 - dl + stand * 0.14 + 0.005 * Math.abs(Math.cos(ang)), -0.2 + stand * 0.22);
+    const shC = V(sway * 0.3, 1.3 + stand * 0.1, 0.27 + stand * 0.05);
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2);
-    const d = shC.clone().sub(hipC), L = d.length(); d.normalize();
-    const back = V(0, d.z, -d.y);
-    const headC = shC.clone().add(V(0, 0.115, 0.14));
-    torso.update([
-      hipC.clone().add(V(0, -0.1, -0.03)), hipC.clone().add(V(0, 0, -0.02)),
-      hipC.clone().addScaledVector(d, 0.2 * L).addScaledVector(back, 0.035), hipC.clone().addScaledVector(d, 0.5 * L).addScaledVector(back, 0.055),
-      hipC.clone().addScaledVector(d, 0.8 * L).addScaledVector(back, 0.04), shC.clone().add(V(0, 0.015, 0.0)),
-      shC.clone().add(V(0, 0.06, 0.06)), headC.clone().add(V(0, -0.06, -0.04)),
-    ], TK, side);
-    head.position.copy(headC); head.rotation.set(-0.42 - stand * 0.1, sway * 1.5, 0);
-    if (pony) {
-      const sw = Math.sin(ang) * 0.02 + roll * 0.15, bob = Math.abs(Math.cos(ang)) * 0.008, drag = Math.min(0.06, speed * 0.004);
-      head.updateMatrix(); const pb = V(0, -0.01, -0.13).applyMatrix4(head.matrix);   // nuque, sous le casque
-      pony.update([pb, pb.clone().add(V(sw * 0.4, 0.03 + drag * 0.2, -0.06 - drag)), pb.clone().add(V(sw, 0.05 + bob + drag * 0.4, -0.13 - drag * 1.4)), pb.clone().add(V(sw * 1.4, 0.05 + bob + drag * 0.6, -0.2 - drag * 2)), pb.clone().add(V(sw * 1.8, 0.04 + bob + drag * 0.7, -0.25 - drag * 2.4))],   // posée sur le haut du dos
-        [[0, 0.03, 0.024], [0.25, 0.034, 0.026], [0.7, 0.026, 0.02], [1, 0.006, 0.006]]);
-    }
-    // jambes
+    const tilt = 0.75 - stand * 0.35;   // bassin basculé vers l'avant (assis) / plus droit (danseuse)
+    const pelvisQ = new THREE.Quaternion().setFromAxisAngle(X, tilt).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
+    const headTop = shC.clone().add(V(0, 0.2, 0.22 + stand * 0.02));
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.07, -0.02)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
-      const ped = V(s * 0.11, BB.y - CR * Math.sin(a), BB.z + CR * Math.cos(a));
+      const ped = V(s * 0.1, BB.y - CR * Math.sin(a), BB.z + CR * Math.cos(a));
       tmp.copy(ped).applyAxisAngle(zAxis, roll);
       const ankleTilt = -0.25 + 0.3 * Math.sin(a + 0.6);
-      const ankle = tmp.clone().add(V(0, 0.07 * Math.cos(ankleTilt), -0.06 + 0.04 * Math.sin(ankleTilt)));
-      const hip = hipC.clone().add(V(s * HIP_W, 0, 0));
-      const knee = ik(hip, ankle, 0.44, 0.43, V(s * 0.08, 0.35, 1));
-      legSw[i].update([hip.clone().add(V(-s * 0.02, 0.05, -0.04)), hip, hip.clone().lerp(knee, 0.5).add(V(0, 0.01, 0)), knee, knee.clone().lerp(ankle, 0.45).add(V(0, 0, -0.012)), ankle],
-        LK, side);
-      shoes[i].position.copy(tmp).add(V(0, 0.072, -0.03)); shoes[i].rotation.set(ankleTilt * 0.6 + 0.1, 0, roll);
-    }
-    // bras vers les cocottes
-    for (const [i, s] of [[0, -1], [1, 1]]) {
-      const sh = shC.clone().add(V(s * SH_W, -0.01, 0)).applyAxisAngle(UP, sway * 2);
+      ankles.push(tmp.clone().add(V(0, 0.085 * Math.cos(ankleTilt), -0.07 + 0.04 * Math.sin(ankleTilt))));
+      toes.push(tmp.clone().add(V(0, 0.035, 0.11)));
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
-      const wrist = hd.clone().add(V(0, 0.01, -0.045));
-      const el = ik(sh, wrist, 0.3, 0.27, V(s * 0.5, -0.5, -0.5));
-      armSw[i].update([sh.clone().add(V(-s * 0.04, 0.0, -0.03)), sh, sh.clone().lerp(el, 0.5), el, el.clone().lerp(wrist, 0.5), wrist], AK, side);
-      hands[i].position.copy(hd); hands[i].rotation.set(0.25, 0, roll);
+      wrists.push(hd.clone().add(V(0, 0.035, -0.07)));
+      handsT.push(hd.clone().add(V(-s * 0.005, 0.0, 0.08)));
     }
+    B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
+    if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   root.userData.animate(0, 0, 0);
   return root;

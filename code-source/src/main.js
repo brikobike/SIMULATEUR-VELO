@@ -537,7 +537,7 @@ async function prepareAndStart() {
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
   $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false;
   document.activeElement?.blur?.(); window.focus();
-  powerBtns();
+  powerBtns(); rider.userData.ftp = getFtp();
   bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
   running = true;
   keepAwake();

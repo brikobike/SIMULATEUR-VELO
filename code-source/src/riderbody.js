@@ -1,0 +1,178 @@
+// Corps du cycliste : maillage MakeHuman (CC0) avec squelette, posé à chaque image sur le vélo.
+// Les os n'ont pas d'orientation de repos : on calcule pour chacun une rotation « depuis le repos »
+// (en coordonnées du maillage), puis on la convertit en rotation locale par rapport au parent.
+import * as THREE from 'three';
+import { RIDER_META, RIDER_BIN } from './riderdata.js';
+
+let RAW = null;
+function data() {
+  if (RAW) return RAW;
+  const bin = Uint8Array.from(atob(RIDER_BIN), c => c.charCodeAt(0)).buffer;
+  const get = (k) => {
+    const [off, dt, shape] = RIDER_META.layout[k], n = shape.reduce((a, b) => a * b, 1);
+    const T = { '<i2': Int16Array, '<u2': Uint16Array, '|u1': Uint8Array, '<f4': Float32Array }[dt];
+    return new T(bin, off, n);
+  };
+  RAW = {};
+  for (const k of Object.keys(RIDER_META.layout)) RAW[k] = get(k);
+  return RAW;
+}
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const DV = V(), _m = new THREE.Matrix4(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V();
+// rotation qui amène (dir0, ref0) sur (dir1, ref1)
+function basisQ(dir0, ref0, dir1, ref1, out) {
+  const x0 = _a.copy(dir0).normalize(), y0 = _b.copy(ref0).addScaledVector(x0, -ref0.dot(x0)).normalize(), z0 = _c.crossVectors(x0, y0);
+  const x1 = _d.copy(dir1).normalize(), y1 = _e.copy(ref1).addScaledVector(x1, -ref1.dot(x1)).normalize(), z1 = _f.crossVectors(x1, y1);
+  const m0 = new THREE.Matrix4().makeBasis(x0, y0, z0), m1 = _m.makeBasis(x1, y1, z1);
+  return out.setFromRotationMatrix(m1.multiply(m0.transpose()));
+}
+
+// couleurs des zones : 0 peau, 1 maillot, 2 côtés, 3 bande, 4 cuissard, 5 chaussette, 6 gant, 7 chaussure, 8 semelle, 9 lèvres
+export function makeBody(J, fem, skinHex = 0xc48a64) {
+  const R = data(), sex = fem ? 'f' : 'm';
+  const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) pos[i] = P[i] / 10000;
+  const zone = R.zone, col = new Float32Array(n * 3);
+  const C = (h) => new THREE.Color(h);
+  const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
+  for (let i = 0; i < n; i++) pal[zone[i]].toArray(col, i * 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(R.si), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(R.sw, x => x / 255), 4));
+  // deux matières : peau (zones 0, 9) et tissu
+  const idx = R.idx, skinT = [], clothT = [];
+  for (let t = 0; t < idx.length; t += 3) { const z = zone[idx[t]]; (z === 0 || z === 9 ? skinT : clothT).push(idx[t], idx[t + 1], idx[t + 2]); }
+  g.setIndex([...skinT, ...clothT]); g.addGroup(0, skinT.length, 0); g.addGroup(skinT.length, clothT.length, 1);
+  g.computeVertexNormals();
+  const skinMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, sheen: 0.4, sheenColor: 0xffc8a8, sheenRoughness: 0.6 });
+  const clothMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, sheen: 0.6, sheenRoughness: 0.45, sheenColor: 0x9ab0c8, clearcoat: 0.15, clearcoatRoughness: 0.5 });
+  // bande du maillot dessinée au pixel près (hauteur au repos), filet blanc dessous
+  g.setAttribute('aJ', new THREE.BufferAttribute(Float32Array.from(R.jer), 1));
+  const spY = R['bh' + sex][3 * RIDER_META.bones.indexOf('spine01') + 1];
+  clothMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uBand = { value: new THREE.Vector3(spY - 0.095, spY - 0.04, 0.009) };
+    sh.uniforms.uBandCol = { value: new THREE.Color(J.band) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; varying float vJ; varying float vRY;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vRY = position.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vRY;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vJ > 0.5) {
+          float e = fwidth(vRY) * 1.2;
+          float band = smoothstep(uBand.x - e, uBand.x + e, vRY) * (1.0 - smoothstep(uBand.y - e, uBand.y + e, vRY));
+          float line = smoothstep(uBand.x - uBand.z - e, uBand.x - uBand.z + e, vRY) * (1.0 - smoothstep(uBand.x - e, uBand.x + e, vRY));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uBandCol, band);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92), line);
+        }`);
+  };
+  const mesh = new THREE.SkinnedMesh(g, [skinMat, clothMat]);
+  mesh.castShadow = true; mesh.frustumCulled = false;
+
+  // squelette au repos
+  const names = RIDER_META.bones, par = RIDER_META.parent, H = R['bh' + sex], T = R['bt' + sex], nb = names.length;
+  const head = [], tail = [], bones = [], bi = {};
+  for (let i = 0; i < nb; i++) { head.push(V(H[3 * i], H[3 * i + 1], H[3 * i + 2])); tail.push(V(T[3 * i], T[3 * i + 1], T[3 * i + 2])); bi[names[i]] = i; }
+  for (let i = 0; i < nb; i++) {
+    const b = new THREE.Bone(); b.name = names[i];
+    if (par[i] < 0) { b.position.copy(head[i]); mesh.add(b); } else { b.position.copy(head[i]).sub(head[par[i]]); bones[par[i]].add(b); }
+    bones.push(b);
+  }
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  const len = (a) => head[bi[a]].distanceTo(tail[bi[a]]);
+  const off = head.map((h, i) => par[i] < 0 ? h.clone() : h.clone().sub(head[par[i]]));
+  const restDir = head.map((h, i) => tail[i].clone().sub(h).normalize());
+
+  // état de pose (coordonnées du maillage)
+  const gP = head.map(h => h.clone()), gQ = head.map(() => new THREE.Quaternion()), tgt = new Array(nb).fill(null), refs = new Array(nb).fill(null), extra = new Array(nb).fill(null);
+  const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
+  const qi = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
+  function solveFrom(i) {   // calcule l'os i à partir de son parent (gP/gQ du parent déjà à jour)
+    const p = par[i];
+    if (p >= 0) gP[i].copy(off[i]).applyQuaternion(gQ[p]).add(gP[p]);
+    if (tgt[i]) basisQ(restDir[i], refs[i][0], DV.copy(tgt[i]).sub(gP[i]), refs[i][1], gQ[i]);
+    else gQ[i].copy(p >= 0 ? gQ[p] : qi);
+    if (extra[i]) gQ[i].multiply(extra[i]);
+  }
+  const order = [...Array(nb).keys()];   // déjà parent avant enfant
+  function apply() {
+    for (let i = 0; i < nb; i++) {
+      const b = bones[i], p = par[i];
+      if (p < 0) { b.position.copy(gP[i]); b.quaternion.copy(gQ[i]); }
+      else b.quaternion.copy(qi.copy(gQ[p]).invert().multiply(gQ[i]));
+    }
+    qi.identity();
+  }
+  // IK deux segments (comme l'ancien cycliste)
+  const ik = (A, Cc, l1, l2, bend) => {
+    const d = Cc.clone().sub(A), dist = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, d.length()));
+    const a = Math.acos(Math.min(1, Math.max(-1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))));
+    const dir = d.normalize(), pp = bend.clone().addScaledVector(dir, -bend.dot(dir)).normalize();
+    return A.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(pp, Math.sin(a) * l1);
+  };
+  const L = {
+    thigh: len('upperleg01.L') + len('upperleg02.L'), shin: len('lowerleg01.L') + len('lowerleg02.L'),
+    upper: len('upperarm01.L') + len('upperarm02.L'), fore: len('lowerarm01.L') + len('lowerarm02.L'),
+  };
+  // courbure des doigts (poignée des cocottes)
+  for (const s of ['L', 'R']) for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) {
+    const i = bi[`finger${f}-${k}.${s}`]; if (i == null) continue;
+    const ax = V().crossVectors(restDir[i], V(0, -1, 0.2)).normalize();
+    extra[i] = new THREE.Quaternion().setFromAxisAngle(ax, f === 1 ? 0.35 : (k === 1 ? 0.9 : 0.75));
+  }
+  // repère de la tête (pour accrocher le casque) : centre et taille du crâne au repos
+  const hb = bi.head; const hc = V(), cnt = [0];
+  { const si = R.si, mn = V(1e9, 1e9, 1e9), mx = V(-1e9, -1e9, -1e9);
+    for (let i = 0; i < n; i++) if (si[4 * i] === hb && pos[3 * i + 1] > head[hb].y + 0.02) { _a.fromArray(pos, 3 * i); mn.min(_a); mx.max(_a); }
+    hc.copy(mn).add(mx).multiplyScalar(0.5); cnt[0] = mx.clone().sub(mn); }
+
+  /* pose : { root, side, spine:[points du bassin aux épaules], neckBase, headDir, hips:[ankle L,R], toes:[...], wrists:[...], handDir:[...] } */
+  function pose(o) {
+    // bassin
+    gP[0].copy(o.root); tgt[0] = null; gQ[0].copy(o.pelvisQ);
+    // colonne : chaque vertèbre vise le point suivant de la courbe
+    const spine = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01', 'neck01', 'neck02', 'neck03', 'head'];
+    let total = 0; for (const s of spine) total += len(s);
+    let acc = 0;
+    for (const s of spine) {
+      const i = bi[s]; acc += len(s);
+      tgt[i] = o.curve.getPoint(Math.min(1, acc / total)); refs[i] = [X, o.side];
+    }
+    // jambes
+    for (const [k, s] of [[0, 'R'], [1, 'L']]) {
+      const ul1 = bi['upperleg01.' + s], ul2 = bi['upperleg02.' + s], ll1 = bi['lowerleg01.' + s], ll2 = bi['lowerleg02.' + s], ft = bi['foot.' + s];
+      tgt[ul1] = tgt[ul2] = tgt[ll1] = tgt[ll2] = tgt[ft] = null;
+      // on résout d'abord jusqu'à la hanche pour connaître sa position
+      o._legs = o._legs || [];
+      o._legs[k] = { ul1, ul2, ll1, ll2, ft, ankle: o.ankles[k], toe: o.toes[k] };
+    }
+    for (const [k, s] of [[0, 'R'], [1, 'L']]) {
+      const ua1 = bi['upperarm01.' + s], ua2 = bi['upperarm02.' + s], la1 = bi['lowerarm01.' + s], la2 = bi['lowerarm02.' + s], wr = bi['wrist.' + s];
+      o._arms = o._arms || []; o._arms[k] = { ua1, ua2, la1, la2, wr, wrist: o.wrists[k], hand: o.hands[k] };
+    }
+    // passe FK, en traitant les membres quand on atteint leur racine
+    for (const i of order) {
+      for (const lg of o._legs) if (i === lg.ul1) {
+        const hip = _a.copy(off[i]).applyQuaternion(gQ[par[i]]).add(gP[par[i]]).clone();
+        const knee = ik(hip, lg.ankle, L.thigh, L.shin, V(0, 0.3, 1));
+        const f1 = len(names[lg.ul1]) / L.thigh, f2 = len(names[lg.ll1]) / L.shin;
+        tgt[lg.ul1] = hip.clone().lerp(knee, f1); tgt[lg.ul2] = knee; tgt[lg.ll1] = knee.clone().lerp(lg.ankle, f2); tgt[lg.ll2] = lg.ankle.clone(); tgt[lg.ft] = lg.toe;
+        for (const j of [lg.ul1, lg.ul2, lg.ll1, lg.ll2, lg.ft]) refs[j] = [X, o.side];
+      }
+      for (const am of o._arms) if (i === am.ua1) {
+        const sh = _a.copy(off[i]).applyQuaternion(gQ[par[i]]).add(gP[par[i]]).clone();
+        const s = Math.sign(sh.x) || 1;
+        const el = ik(sh, am.wrist, L.upper, L.fore, V(s * 0.6, -0.4, -0.5));
+        const f1 = len(names[am.ua1]) / L.upper, f2 = len(names[am.la1]) / L.fore;
+        tgt[am.ua1] = sh.clone().lerp(el, f1); tgt[am.ua2] = el; tgt[am.la1] = el.clone().lerp(am.wrist, f2); tgt[am.la2] = am.wrist.clone(); tgt[am.wr] = am.hand;
+        for (const j of [am.ua1, am.ua2, am.la1, am.la2]) refs[j] = [Z, V(-s * 0.4, 1, 0)];
+        refs[am.wr] = [Z, V(0, 1, 0)];
+      }
+      if (i !== 0) solveFrom(i);
+    }
+    apply();
+  }
+  return { mesh, pose, L, bones, bi, headCenter: hc.sub(head[hb]), headSize: cnt[0], restHead: head };
+}
