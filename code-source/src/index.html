@@ -102,6 +102,11 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
 .sossms{background:#1c6fd1!important}.sosno{margin-top:10px}
 @media(max-width:560px){.keys{display:none}.tabs{flex-wrap:wrap;overflow:visible}.tabs button{padding:7px 9px;font-size:14px}.langsel{position:static!important;justify-content:flex-end;margin:-6px 0 6px}}
 @media(max-height:500px){.sosaddr b{font-size:17px}.tabs button{padding:6px 10px;font-size:14px}}
+.tvurl{font-size:20px;font-weight:700;word-break:break-all;margin:4px 0 8px;color:#9fd0ff}.tvcodeshow{font-size:54px;font-weight:800;letter-spacing:12px;margin:0 0 6px;text-align:center}
+.tvcodein{font-size:56px!important;text-align:center;letter-spacing:14px;width:7ch;margin:10px auto;display:block;font-weight:800}
+#tvBadge{position:fixed;left:50%;top:34%;text-align:center;max-width:70vw;transform:translate(-50%,-50%);padding:14px 20px;font-size:18px;font-weight:700;z-index:5}
+body.dash #view{visibility:hidden}body.dash{background:#0b1418}
+body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -111,7 +116,7 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 9.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -160,6 +165,10 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
     </div>
     </section>
     <section class="tab" data-tab="reglages" hidden>
+      <div class="devs"><b class="mptitle">Télévision</b>
+        <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
+        <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
+      </div>
       <div class="row"><label>Qualité graphique
         <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
       </label><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label></div>
@@ -217,7 +226,7 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="skip" hidden>Étape suivante</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="skip" hidden>Étape suivante</button><button data-act="tv" class="tvb">TV</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
@@ -233,9 +242,38 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
   <button id="sosNo" type="button" class="sosno">Annuler</button></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
+<div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
+  <h1><small>Télévision</small>Afficher sur la TV</h1>
+  <div class="devs"><b class="mptitle">1. Écran TV (meilleure image, conseillé)</b>
+    <p class="lab">Sur la TV (Google TV, Android TV, TV connectée avec navigateur Internet), ouvrez cette adresse :</p>
+    <p class="tvurl" id="tvUrl"></p>
+    <p class="lab">puis tapez ce code sur la TV :</p>
+    <p class="tvcodeshow" id="tvCodeShow"></p>
+    <span id="tvTxSt" class="st"></span>
+    <label class="check"><input id="tv3d" type="checkbox"> Garder aussi la route en 3D sur le téléphone (consomme plus de batterie)</label>
+    <div class="devrow"><button id="tvTxGo" class="dev" type="button">Arrêter l'envoi vers la TV</button></div>
+  </div>
+  <div class="devs"><b class="mptitle">2. Recopie d'écran (sans rien installer sur la TV)</b>
+    <p class="lab"><b>Android :</b> glissez deux fois depuis le haut de l'écran, touchez « Smart View » (Samsung) ou « Caster l'écran », puis choisissez la TV.</p>
+    <p class="lab"><b>iPhone :</b> ouvrez le Centre de contrôle, touchez « Recopie de l'écran », puis choisissez l'Apple TV ou la TV AirPlay.</p>
+    <p class="lab"><b>PC Windows :</b> touches Windows + K, puis choisissez la TV, ou branchez un câble HDMI.</p>
+    <p class="lab">La TV et le téléphone doivent être sur le même Wi-Fi. La TV montre alors exactement l'écran du téléphone.</p>
+  </div>
+  <button id="tvClose" type="button">Fermer</button>
+</div></div>
+<div id="tvScreen" class="panel" hidden><div class="card glass" style="text-align:center">
+  <h1><small>Simulateur vélo</small>Écran TV</h1>
+  <p class="mid" id="tvMsg">Sur le téléphone : Menu, puis Réglages, puis « Afficher sur la TV ». Tapez ici le code qu'il affiche.</p>
+  <input id="tvCode" class="tvcodein" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+  <div class="row" style="text-align:left"><label>Qualité graphique (baissez si l'image saccade)<select id="tvQ"><option value="basse">Basse (TV ou boîtier modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute</option><option value="ultra">Ultra</option></select></label></div>
+  <button id="tvGo" type="button">Relier au téléphone</button>
+  <p class="mid" id="tvSt"></p>
+  <button id="tvQuit" class="dev" type="button">Quitter le mode TV</button>
+</div></div>
+<div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=9.1"></script>
-<script src="data-ortho.js?v=9.1"></script>
-<script src="app.js?v=9.1"></script>
+<script src="data.js?v=10"></script>
+<script src="data-ortho.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

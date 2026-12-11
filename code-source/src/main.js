@@ -9,6 +9,7 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
 import { Group } from './multiplayer.js';
+import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
@@ -178,6 +179,9 @@ let route, terrain, road, q = QUALITY.moyenne;
 const tiles = new Map();
 const kbd = new KeyboardSource();
 let src = kbd;                           // remplacé par le home-trainer une fois connecté
+// écran TV : la puissance vient du téléphone
+const remote = { power: 0, cadence: 0, hr: 0, grade: 0, label: 'Téléphone', setGrade() {}, update() {}, setTarget() {} };
+let tvMode = false, tvState = null, tvStarting = false;
 const rec = new Recorder();
 const trainer = new FtmsSource(), hrm = new HeartRate();       // étape 3 : remplacé par FTMS / ANT+
 const bike = new BikePhysics();
@@ -416,7 +420,7 @@ function updateHUD(st) {
   $('pwr').textContent = fmt(src.power);
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
   $('cad').textContent = fmt(src.cadence);
-  const bpm = hrm.value || (src === trainer ? trainer.hr : 0);
+  const bpm = hrm.value || (src === trainer ? trainer.hr : src === remote ? remote.hr : 0);
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
   $('dist').textContent = fmt(bike.s / 1000, 2); if (running && src.power > 0) savePos();
   $('rem').textContent = fmt(Math.max(0, route.length - bike.s) / 1000, 1);
@@ -426,7 +430,7 @@ function updateHUD(st) {
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) });
-  $('src').textContent = src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
 }
 
 // ---------- caméra ----------
@@ -475,7 +479,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!route) return;
-  if (running && !paused && !finished) {
+  if (tvMode) tvFrame(dt);
+  else if (running && !paused && !finished) {
     const st0 = sampleAt(route, bike.s);
     let target = null;
     if (wk && !wk.done) {
@@ -499,16 +504,21 @@ function frame(now) {
     const fi = parseFloat($('feel').value) || 0, moving = running && !paused && bike.v > 1;
     trainer.setRoadFeel(moving && fi > 0 ? FEEL[st.surf] : 0, FEEL_I[st.surf] * fi);
   }
+  if (tvTx.active) tvSend();
+  const dash = document.body.classList.contains('dash');
   placeRider(st); placeCamera(dt, false);
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
+  if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
   updateTiles(st.x, st.z, 7);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
+  }
   if (running && !paused) boars.update(dt, route, terrain, bike.s);
   if (group.active) updateGroup(dt);
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
-  if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
+  if (dash) {}
+  else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
@@ -639,6 +649,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 { let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
+  tv() { openTvPanel(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
@@ -656,7 +667,7 @@ $('ctrls').addEventListener('click', (e) => {
 });
 // le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
 const onKey = (e) => {
-  if (!running || !$('menu').hidden) return;
+  if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
@@ -861,6 +872,95 @@ $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFlo
 $('mass').addEventListener('change', () => { const v = parseFloat($('mass').value); if (v >= 40 && v <= 180) bike.mass = v; });
 $('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
 // ---------- packs de parcours (.simvelo) ----------
+
+// ---------- télévision ----------
+const TV_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
+const tvTx = new TvSender(), tvRx = new TvReceiver();
+const routeKey = () => route ? route.name + ':' + Math.round(route.length) : '';
+function tvCode() { let c = null; try { c = localStorage.getItem('simvelo:tvcode'); } catch (e) {} if (!/^\d{4}$/.test(c || '')) { c = newCode(); try { localStorage.setItem('simvelo:tvcode', c); } catch (e) {} } return c; }
+function tvTxStatus() {
+  if (!tvTx.active) { setSt('tvTxSt', t('Envoi vers la TV arrêté.')); $('tvTxGo').textContent = t('Envoyer vers la TV'); return; }
+  $('tvTxGo').textContent = t("Arrêter l'envoi vers la TV");
+  if (!tvTx.connected) setSt('tvTxSt', t('Connexion au relais…'));
+  else if (tvTx.peerAlive) setSt('tvTxSt', t('TV reliée'), 'ok');
+  else setSt('tvTxSt', t('En attente de la TV…'));
+}
+function startTx() { tvTx.start(tvCode(), TV_URL); try { localStorage.setItem('simvelo:tvon', '1'); } catch (e) {} tvTxStatus(); }
+function openTvPanel() {
+  $('tvUrl').textContent = location.host + location.pathname + '?tv';
+  $('tvCodeShow').textContent = tvCode();
+  if (!tvTx.active) startTx();
+  tvTxStatus(); $('tvPanel').hidden = false;
+}
+tvTx.onstatus = (m) => { if (m === 'echec') setSt('tvTxSt', t('Impossible de joindre le relais (réseau ?)'), 'err'); else tvTxStatus(); };
+$('tvOpen').addEventListener('click', openTvPanel);
+$('tvClose').addEventListener('click', () => { $('tvPanel').hidden = true; });
+$('tvTxGo').addEventListener('click', () => { if (tvTx.active) { tvTx.stop(); try { localStorage.removeItem('simvelo:tvon'); } catch (e) {} document.body.classList.remove('dash'); $('tvBadge').hidden = true; } else startTx(); tvTxStatus(); });
+try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; if (localStorage.getItem('simvelo:tvon') === '1') startTx(); } catch (e) {}
+$('tv3d').addEventListener('change', () => { try { localStorage.setItem('simvelo:tv3d', $('tv3d').checked ? '1' : '0'); } catch (e) {} });
+let tvUiT = 0;
+function tvSend() {
+  const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
+  tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
+    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), z: paused ? 1 : 0, f: finished ? 1 : 0,
+    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w });
+  const now = performance.now();
+  if (now - tvUiT > 500) {
+    tvUiT = now;
+    const on = running && tvTx.peerAlive && !$('tv3d').checked;
+    document.body.classList.toggle('dash', on); $('tvBadge').hidden = !on;
+    if (!$('tvPanel').hidden) tvTxStatus();
+  }
+}
+// côté TV
+function enterTv() {
+  tvMode = true; document.body.classList.add('tvmode');
+  $('menu').hidden = true; $('tvScreen').hidden = false;
+  try { const c = localStorage.getItem('simvelo:tvlast'); if (c) $('tvCode').value = c; const tq = localStorage.getItem('simvelo:tvq'); if (tq) $('tvQ').value = tq; } catch (e) {}
+  if (/^\d{4}$/.test($('tvCode').value)) linkTv(); else $('tvCode').focus();
+}
+function linkTv() {
+  const c = $('tvCode').value.replace(/\D/g, '');
+  if (!/^\d{4}$/.test(c)) { $('tvSt').textContent = t('Le code a 4 chiffres.'); return; }
+  try { localStorage.setItem('simvelo:tvlast', c); localStorage.setItem('simvelo:tvq', $('tvQ').value); } catch (e) {}
+  tvState = null; tvRx.start(c, TV_URL); $('tvSt').textContent = t('Connexion au relais…');
+}
+tvRx.onstatus = (m) => { $('tvSt').textContent = m === 'echec' ? t('Impossible de joindre le relais (réseau ?)') : m === 'relais' ? t('Relié. En attente du téléphone : appuyez sur « Rouler ».') : t('Connexion au relais…'); };
+tvRx.onmsg = (m) => { if (typeof m.s !== 'number') return; m.at = performance.now(); tvState = m; };
+$('tvBe').addEventListener('click', enterTv);
+$('tvGo').addEventListener('click', linkTv);
+$('tvCode').addEventListener('input', () => { if (/^\d{4}$/.test($('tvCode').value)) linkTv(); });
+$('tvQuit').addEventListener('click', () => { tvRx.stop(); tvMode = false; document.body.classList.remove('tvmode'); $('tvScreen').hidden = true; $('menu').hidden = false; src = kbd; });
+function tvStop(msg) {
+  running = false; paused = false; $('hud').hidden = true; $('wk').hidden = true; $('pause').hidden = true;
+  $('tvScreen').hidden = false; $('tvSt').textContent = msg;
+}
+function tvFrame(dt) {
+  const m = tvState, now = performance.now();
+  if (!m) return;
+  const stale = now - m.at > 15000;
+  if (!running) {
+    if (tvStarting || !m.r || stale) return;
+    if (m.k !== routeKey()) { $('tvSt').textContent = t('Le téléphone roule sur un autre parcours. La TV ne connaît que le parcours Cap Corse ou le dernier pack chargé sur elle.'); return; }
+    tvStarting = true; src = remote;
+    $('startkm').value = (m.s / 1000).toFixed(3); $('quality').value = $('tvQ').value; $('prog').value = 'free';
+    $('tvScreen').hidden = true;
+    prepareAndStart().then(() => { tvStarting = false; src = remote; });
+    return;
+  }
+  if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
+  if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
+  remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0;
+  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0;
+  const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
+  if (Math.abs(target - bike.s) > 300) bike.s = target;
+  else bike.s = Math.max(0, Math.min(route.length, bike.s + (paused ? 0 : (m.v || 0) * dt) + (target - bike.s) * Math.min(1, dt * 2)));
+  bike.v = m.v || 0;
+  if ((m.m | 0) !== camMode && CAMS[m.m | 0]) { camMode = m.m | 0; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); }
+  if ($('sex').value !== m.x || String(m.j | 0) !== $('mpJersey').value) { $('sex').value = m.x === 'f' ? 'f' : 'm'; $('mpJersey').value = String(m.j | 0); setJersey(); }
+  if (m.w) { $('wk').hidden = false; $('wkChart').hidden = true; [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] = m.w; }
+  else $('wk').hidden = true;
+}
 let defaultReal = null, defaultOrtho = null;
 async function applyPack(buf, remember) {
   const p = parsePack(buf);
@@ -902,6 +1002,7 @@ requestAnimationFrame(frame);
 $('boot').hidden = true; $('menu').hidden = false;
 // téléphone / tablette : qualité basse par défaut
 if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
+if (new URLSearchParams(location.search).has('tv')) { $('tvQ').value = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'basse' : $('tvQ').value; enterTv(); }
 // mode test automatique : ?test=KM (ignoré en usage normal)
 const tq = new URLSearchParams(location.search);
 if (tq.has('test')) {
