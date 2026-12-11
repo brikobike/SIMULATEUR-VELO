@@ -186,7 +186,7 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
       for (const am of o._arms) if (i === am.ua1) {
         const sh = _a.copy(off[i]).applyQuaternion(gQ[par[i]]).add(gP[par[i]]).clone();
         const s = Math.sign(sh.x) || 1;
-        const el = ik(sh, am.wrist, L.upper, L.fore, V(s * 0.6, -0.4, -0.5));
+        const el = ik(sh, am.wrist, L.upper, L.fore, V(s * 0.4, -0.7, -0.25));
         const f1 = len(names[am.ua1]) / L.upper, f2 = len(names[am.la1]) / L.fore;
         tgt[am.ua1] = sh.clone().lerp(el, f1); tgt[am.ua2] = el; tgt[am.la1] = el.clone().lerp(am.wrist, f2); tgt[am.la2] = am.wrist.clone(); tgt[am.wr] = am.hand;
         for (const j of [am.ua1, am.ua2, am.la1, am.la2]) refs[j] = [Z, V(-s * 0.4, 1, 0)];

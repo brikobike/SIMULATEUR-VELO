@@ -252,12 +252,12 @@ export function makeRider(jersey = 0, look = {}) {
   const stemEnd = headTop.clone().add(V(0, 0.03, 0.11));
   bike.add(ftube([headTop.clone().add(V(0, 0, -0.01)), stemEnd], [[0, 0.019, 0.02], [1, 0.016, 0.016]], mat.carbon, 4));
   const spacer = cyl(0.02, 0.025, mat.carbon); spacer.position.copy(headTop).add(V(0, 0.012, -0.007)); bike.add(spacer);
-  const barTop = cyl(0.0135, 0.39, mat.tape, 12); barTop.rotation.z = Math.PI / 2; barTop.position.copy(stemEnd); bike.add(barTop);
+  const barTop = cyl(0.0135, 0.44, mat.tape, 12); barTop.rotation.z = Math.PI / 2; barTop.position.copy(stemEnd); bike.add(barTop);
   const clamp = cyl(0.02, 0.045, mat.carbon, 14); clamp.rotation.z = Math.PI / 2; clamp.position.copy(stemEnd); bike.add(clamp);
   const hoods = [];
   for (const s of [-1, 1]) {
-    const x = s * 0.2;
-    const path = new THREE.CatmullRomCurve3([V(s * 0.19, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.07), V(x, stemEnd.y - 0.045, stemEnd.z + 0.115),
+    const x = s * 0.225;
+    const path = new THREE.CatmullRomCurve3([V(s * 0.215, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.07), V(x, stemEnd.y - 0.045, stemEnd.z + 0.115),
       V(x, stemEnd.y - 0.12, stemEnd.z + 0.085), V(x, stemEnd.y - 0.135, stemEnd.z + 0.005)]);
     bike.add(mesh(new THREE.TubeGeometry(path, 24, 0.0125, 10), mat.tape));
     // cocotte de frein + levier
@@ -427,7 +427,7 @@ export function makeRider(jersey = 0, look = {}) {
       ankles.push(tmp.clone().add(V(0, 0.085 * Math.cos(ankleTilt), -0.07 + 0.04 * Math.sin(ankleTilt))));
       toes.push(tmp.clone().add(V(0, 0.035, 0.11)));
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
-      wrists.push(hd.clone().add(V(0, 0.035, -0.07)));
+      wrists.push(hd.clone().add(V(s * 0.012, 0.035, -0.07)));
       handsT.push(hd.clone().add(V(-s * 0.005, 0.0, 0.08)));
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });

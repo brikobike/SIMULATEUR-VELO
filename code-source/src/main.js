@@ -139,6 +139,24 @@ const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
+// apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
+const fadeU = { uNow: { value: 0 } };
+let bornAt = -100;   // pendant le chargement initial : pas de fondu
+function addFade(mt, key) {
+  const prev = mt.onBeforeCompile;
+  mt.onBeforeCompile = (sh, r) => {
+    prev?.call(mt, sh, r);
+    Object.assign(sh.uniforms, fadeU);
+    sh.vertexShader = 'attribute float aBorn; varying float vBorn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBorn = aBorn;');
+    sh.fragmentShader = 'uniform float uNow; varying float vBorn;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n { float fd = clamp((uNow - vBorn) / 1.2, 0.0, 1.0); if (fd < 1.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > fd) discard; }');
+  };
+  const pk = mt.customProgramCacheKey?.bind(mt);
+  mt.customProgramCacheKey = () => (pk ? pk() : '') + 'fade' + key;
+  return mt;
+}
+treeMats.forEach((m, i) => addFade(m, 't' + i));
+(Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m, i) => addFade(m, 'b' + i));
+const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
 const treeFarMats = FOL.map((t) => {
   const mt = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9 });
@@ -207,17 +225,19 @@ function setQuality(name) {
 
 function disposeTile(t) {
   scene.remove(t.mesh); t.mesh.geometry.dispose();
-  if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); }
+  if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); if (m.geometry.attributes.aBorn) m.geometry.dispose(); }
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
 }
 
+let aheadPts = [];   // points de la route devant le cycliste : le détail s'étend plus loin dans le sens de la marche
 function wantedTiles(x, z) {
-  const R = q.radius, out = [];
+  const R = q.radius, out = [], D = q.treeDist;
   const i0 = Math.floor((x - R) / TILE), i1 = Math.floor((x + R) / TILE);
   const j0 = Math.floor((z - R) / TILE), j1 = Math.floor((z + R) / TILE);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    const cx = (i + 0.5) * TILE, cz = (j + 0.5) * TILE, d = Math.max(0, Math.hypot(cx - x, cz - z) - TILE * 0.7);
+    const cx = (i + 0.5) * TILE, cz = (j + 0.5) * TILE; let d = Math.max(0, Math.hypot(cx - x, cz - z) - TILE * 0.7);
     if (d > R) continue;
+    for (const [ax, az, k] of aheadPts) d = Math.min(d, Math.max(0, Math.hypot(cx - ax, cz - az) - TILE * 0.7) + k * D);
     const seg = d < 260 ? (q.nearSeg || 40) : d < 650 ? (q.nearSeg ? 24 : 16) : d < 1200 && q.nearSeg ? 12 : 8;
     out.push({ key: i + ',' + j, i, j, d, seg });
   }
@@ -240,7 +260,8 @@ function makeTile(w, otex) {
     lists.forEach((list, kind) => {
       const n = list.length / 5;
       if (!n) return;
-      const im = new THREE.InstancedMesh(TREE_KINDS[kind], treeMats[kind], n);
+      const tg = TREE_KINDS[kind].clone(); tg.setAttribute('aBorn', bornAttr(n));
+      const im = new THREE.InstancedMesh(tg, treeMats[kind], n);
       const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
       for (let k = 0; k < n; k++) {
         p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
@@ -256,7 +277,7 @@ function makeTile(w, otex) {
   }
   if (realOn && w.d < q.bldDist) {
     const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
-    if (g) { blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
   }
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
@@ -510,7 +531,10 @@ function frame(now) {
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
   if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
-  updateTiles(st.x, st.z, 7);
+  fadeU.uNow.value = performance.now() / 1000;
+  { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
+  bornAt = performance.now() / 1000;
+  updateTiles(st.x, st.z, 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
   if (running && !paused) boars.update(dt, route, terrain, bike.s);
@@ -538,6 +562,7 @@ async function prepareAndStart() {
   placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   for (;;) {
+    bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
     const r = updateTiles(st.x, st.z, 40);
     const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
