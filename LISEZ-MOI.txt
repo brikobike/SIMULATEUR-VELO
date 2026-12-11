@@ -1,0 +1,78 @@
+SIMULATEUR VÉLO - VERSION 5 (kilomètres et reprise)
+==============================================
+
+INSTALLATION (rien à installer)
+1. Clic droit sur « simulateur-velo-v5.zip » > « Extraire tout… » > « Extraire ».
+2. Dans le dossier extrait, double-cliquez sur « index.html ».
+   IMPORTANT : ouvrez-le avec Google Chrome ou Microsoft Edge (pas Firefox),
+   sinon le Bluetooth ne marche pas. Si un autre navigateur s'ouvre :
+   clic droit sur index.html > « Ouvrir avec » > Chrome ou Edge.
+   L'aperçu en ligne sur claude.ai ne peut pas utiliser le Bluetooth : pour
+   rouler avec le home-trainer, utilisez toujours ce dossier.
+
+BRANCHER LE TACX NEO 2T (Bluetooth)
+1. Allumez le Bluetooth du PC (Paramètres Windows > Bluetooth et appareils).
+   Ne jumelez PAS le Neo dans les paramètres Windows : c'est le navigateur
+   qui s'en charge. S'il est déjà jumelé dans Windows, supprimez-le de la liste.
+2. Fermez Zwift, l'appli Tacx Training et toute appli sur le téléphone qui
+   pourrait être connectée au Neo : il n'accepte qu'une seule appli à la fois
+   pour piloter la résistance.
+3. Branchez le Neo sur le secteur et donnez quelques coups de pédale pour le
+   réveiller (la lumière sous le Neo s'allume).
+4. Dans le menu du simulateur, cliquez « Connecter le home-trainer ».
+   Une petite fenêtre du navigateur s'ouvre : choisissez « Tacx Neo 2T … »
+   puis « Associer ». L'état passe à « connecté ».
+5. Cliquez « Rouler ». Le décor avance à votre vraie vitesse (calculée avec
+   votre puissance, votre poids et la pente) et le Neo durcit ou s'allège
+   selon la pente du parcours. Les touches flèches ne servent plus.
+
+BRANCHER LA CEINTURE CARDIO (Bluetooth)
+1. Humidifiez les électrodes de la ceinture et mettez-la : elle s'allume
+   seule au contact de la peau.
+2. Fermez les applis du téléphone qui l'utilisent (certaines ceintures
+   n'acceptent qu'une connexion).
+3. Dans le menu, cliquez « Connecter la ceinture cardio » et choisissez-la.
+   Le cœur et les battements par minute s'affichent en haut à gauche.
+   Si le Neo ou la ceinture n'apparaît pas : rapprochez le PC, attendez
+   10 secondes et recommencez. Si le PC n'a pas de Bluetooth, une petite clé
+   Bluetooth USB (environ 15 €) suffit.
+
+RÉGLAGES DANS LE MENU
+- « Pentes ressenties » : 100 % = la vraie pente. 75 %, 50 % ou 25 % pour
+  adoucir les montées (comme le réglage de difficulté des autres simulateurs).
+- « Poids cycliste + vélo » : sert à calculer la vitesse (83 kg par défaut).
+- « Sangliers » : à décocher pour les retirer.
+
+NOUVEAU DANS LA VERSION 5
+- Enregistrement de la sortie (position, vitesse, puissance, cadence, cardio).
+  Après la sortie (bouton Menu ou arrivée), cliquez « Enregistrer pour Strava » :
+  un fichier .tcx arrive dans Téléchargements. Sur strava.com : bouton « + »
+  en haut à droite > « Importer une activité » > « Fichier » > choisissez le
+  fichier. Dans Strava, vous pouvez changer le type en « Vélo virtuel ».
+- Kilomètres affichés sur le profil du bas, et étiquette jaune « km … » qui
+  suit votre position.
+- Le simulateur retient où vous vous êtes arrêté (bouton Menu ou fermeture) :
+  la prochaine fois, « Départ au km » est déjà réglé à cet endroit.
+  Mettez 0 pour repartir du début.
+- Affichage adapté aux téléphones et tablettes.
+
+DÉJÀ DANS LA VERSION 4
+- Home-trainer Bluetooth (norme FTMS : Tacx Neo 2T et la plupart des
+  home-trainers récents) et ceinture cardio Bluetooth.
+- Touches réparées, et boutons à l'écran en bas (puissance, caméra, pause, menu).
+- Sangliers au bord de la route, qui traversent parfois devant vous.
+- Qualité « Extrême » pour une carte graphique très puissante (plus loin,
+  plus de végétation, ombres plus fines). Si ça saccade, revenez à « Ultra ».
+- Pas encore d'ANT+ : le Bluetooth suffit pour le Neo 2T.
+
+TOUCHES (sans home-trainer)
+  Flèche haut / bas   puissance +10 W / -10 W (avec Maj : 50 W)
+  1 à 7               puissance directe 100 à 600 W ; 0 roue libre
+  B (maintenir)       freiner
+  C                   caméra : poursuite, vue cycliste, drone, vue de côté
+  Espace              pause ; F plein écran ; M ou Échap menu
+
+LIMITE
+Le décor réel est préparé pour ce parcours (Cap Corse).
+
+Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab 2.0.

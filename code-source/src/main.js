@@ -1,0 +1,593 @@
+import * as THREE from 'three';
+import { parseGPX, buildRoute, sampleAt } from './route.js';
+import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
+import { loadRealData } from './realdata.js';
+import { buildBuildings, makeBuildingMaterials } from './buildings.js';
+import { Road, ROAD_HALF } from './road.js';
+import { KeyboardSource, BikePhysics } from './sim.js';
+import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
+import { makeRider } from './rider.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
+import { Ortho } from './ortho.js';
+import { GroundCover } from './groundcover.js';
+import { Boars } from './boars.js';
+import { Recorder } from './recorder.js';
+import { DEFAULT_GPX } from './defaultRoute.js';
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const QUALITY = {
+  basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
+  moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
+  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
+  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
+  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
+};
+const FTILE = 800, FSEG = 20;
+const TILE = 160, LANE = 1.6;
+
+// ---------- moteur ----------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const HORIZON = new THREE.Color(0xa9c0d6);
+scene.fog = new THREE.Fog(HORIZON, 250, 9000);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
+
+// ciel physique (diffusion atmosphérique) + éclairage d'ambiance tiré du ciel
+const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 38), THREE.MathUtils.degToRad(215));
+const sky = new Sky(); sky.scale.setScalar(15000);
+Object.assign(sky.material.uniforms, {});
+sky.material.uniforms.turbidity.value = 1.2; sky.material.uniforms.rayleigh.value = 3.2;
+sky.material.uniforms.mieCoefficient.value = 0.003; sky.material.uniforms.mieDirectionalG.value = 0.8;
+sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * vec3(0.5, 0.56, 0.66), 1.0 );');
+scene.add(sky);
+{
+  const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), s2 = new Sky();
+  s2.scale.setScalar(1000); s2.material.uniforms.sunPosition.value.copy(SUN_DIR);
+  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) s2.material.uniforms[k].value = sky.material.uniforms[k].value;
+  envScene.add(s2);
+  scene.environment = pm.fromScene(envScene, 0, 0.1, 2000).texture;
+  scene.environmentIntensity = 0.3;
+}
+scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x5a4a30, 0.9));
+const sun = new THREE.DirectionalLight(0xfff0d8, 4.8);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 500 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+scene.add(sun, sun.target);
+
+// mer : surface réfléchissante animée
+const waterNorm = waterNormals(); waterNorm.repeat.set(900, 900);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({
+  color: 0x0f3d57, roughness: 0.06, metalness: 0.0, normalMap: waterNorm, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.0 }));
+water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = true; scene.add(water);
+
+// sol : couleurs de sommet (loin) ou photo aérienne fine (près), + grain de détail en coordonnées monde
+const detailTex = groundDetail();
+const SPL = groundSplats();
+function groundShader(mat, withMap) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      uDetail: { value: detailTex }, uG: { value: SPL.grass }, uR: { value: SPL.rock }, uS: { value: SPL.soil },
+      uGa: { value: new THREE.Vector3(...SPL.avg[0]) }, uRa: { value: new THREE.Vector3(...SPL.avg[1]) }, uSa: { value: new THREE.Vector3(...SPL.avg[2]) },
+    });
+    sh.vertexShader = 'varying vec3 vWp; varying float vWn; attribute float ow; varying float vOw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;' + (withMap ? 'vOw = ow;' : ''));
+    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', withMap ? 'diffuseColor.rgb = mix(vColor.rgb, diffuseColor.rgb, vOw);' : '#include <color_fragment>')
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+      { float camD = distance(vWp, cameraPosition), fade = 1.0 - smoothstep(70.0, 450.0, camD);
+        vec3 base = diffuseColor.rgb;
+        float slope = 1.0 - vWn, wr = smoothstep(0.22, 0.5, slope);
+        float green = clamp((base.g - max(base.r, base.b)) * 30.0 + 0.45, 0.0, 1.0);
+        vec3 G = texture2D(uG, vWp.xz / 3.5).rgb / uGa;
+        vec3 S = texture2D(uS, vWp.xz / 2.5).rgb / uSa;
+        vec3 Rk = 0.5 * (texture2D(uR, vWp.xy / 5.0).rgb + texture2D(uR, vWp.zy / 5.0).rgb) / uRa;
+        vec3 det = mix(mix(S, G, green), Rk, wr);
+        float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;
+        base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
+        diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
+  };
+  mat.customProgramCacheKey = () => 'ground3' + withMap;
+  return mat;
+}
+const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
+const orthoMats = new Map();
+function orthoMat(tex) {
+  let m = orthoMats.get(tex);
+  if (!m) { m = groundShader(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), true); orthoMats.set(tex, m); }
+  return m;
+}
+// relief lointain : grandes tuiles grossières, masquées là où les tuiles détaillées existent
+const farUni = { uC: { value: new THREE.Vector2() }, uR: { value: 0 } };
+const terrainFarMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 });
+terrainFarMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, farUni);
+  sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = 'varying vec3 vWp; uniform vec2 uC; uniform float uR;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;');
+};
+const farTiles = new Map();
+const FOL = foliage();
+const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
+const bldMats = makeBuildingMaterials();
+// bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
+const treeFarMats = FOL.map((t) => {
+  const mt = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9 });
+  mt.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, farUni);
+    sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWp; uniform vec2 uC; uniform float uR;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;');
+  };
+  mt.customProgramCacheKey = () => 'farTree';
+  return mt;
+});
+function instTrees(lists, mats, shadow) {
+  const out = [], col = new THREE.Color();
+  const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  lists.forEach((list, kind) => {
+    const n = list.length / 5;
+    if (!n) return;
+    const im = new THREE.InstancedMesh(TREE_KINDS[kind], mats[kind], n);
+    for (let k = 0; k < n; k++) {
+      p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
+      const s = list[k * 5 + 3]; sc.set(s, s * (0.85 + (k % 5) * 0.08), s);
+      qq.setFromAxisAngle(up, list[k * 5 + 4]);
+      im.setMatrixAt(k, m.compose(p, qq, sc));
+      const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500;
+      im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
+    }
+    im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere();
+    scene.add(im); out.push(im);
+  });
+  return out;
+}
+let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
+const rider = makeRider(); scene.add(rider);
+const cover = new GroundCover(scene, FOL[2]);
+const boars = new Boars(scene);
+// ---------- état ----------
+let route, terrain, road, q = QUALITY.moyenne;
+const tiles = new Map();
+const kbd = new KeyboardSource();
+let src = kbd;                           // remplacé par le home-trainer une fois connecté
+const rec = new Recorder();
+const trainer = new FtmsSource(), hrm = new HeartRate();       // étape 3 : remplacé par FTMS / ANT+
+const bike = new BikePhysics();
+let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+
+function setQuality(name) {
+  q = QUALITY[name] || QUALITY.moyenne;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows;
+  if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
+  cover.setAA(q.aa); cover.clear();
+  scene.fog.far = q.far * 1.6; scene.fog.near = 300;
+  { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
+  for (const t of tiles.values()) disposeTile(t);
+  tiles.clear();
+  for (const t of farTiles.values()) disposeTile(t);
+  farTiles.clear(); resize();
+}
+
+function disposeTile(t) {
+  scene.remove(t.mesh); t.mesh.geometry.dispose();
+  if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); }
+  if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
+}
+
+function wantedTiles(x, z) {
+  const R = q.radius, out = [];
+  const i0 = Math.floor((x - R) / TILE), i1 = Math.floor((x + R) / TILE);
+  const j0 = Math.floor((z - R) / TILE), j1 = Math.floor((z + R) / TILE);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const cx = (i + 0.5) * TILE, cz = (j + 0.5) * TILE, d = Math.max(0, Math.hypot(cx - x, cz - z) - TILE * 0.7);
+    if (d > R) continue;
+    const seg = d < 260 ? (q.nearSeg || 40) : d < 650 ? (q.nearSeg ? 24 : 16) : d < 1200 && q.nearSeg ? 12 : 8;
+    out.push({ key: i + ',' + j, i, j, d, seg });
+  }
+  return out.sort((a, b) => a.d - b.d);
+}
+
+function makeTile(w, otex) {
+  const ox = w.i * TILE, oz = w.j * TILE;
+  const OT = ortho ? ortho.OT : 1;
+  const oinfo = otex ? { x0: Math.floor((ox + 1) / OT) * OT, z0: Math.floor((oz + 1) / OT) * OT, size: OT } : null;
+  const t = buildTile(terrain, ox, oz, TILE, w.seg, oinfo);
+  const mesh = new THREE.Mesh(t.geo, otex ? orthoMat(otex) : terrainMat);
+  mesh.receiveShadow = true; scene.add(mesh);
+  let trees = null, blds = null;
+  const clumps = !(w.d < q.treeDist) && w.d < q.clumpDist && realOn;
+  if (w.d < q.treeDist || clumps) {
+    trees = [];
+    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12) : scatterTrees(t, ox, oz, TILE, q.trees);
+    const col = new THREE.Color();
+    lists.forEach((list, kind) => {
+      const n = list.length / 5;
+      if (!n) return;
+      const im = new THREE.InstancedMesh(TREE_KINDS[kind], treeMats[kind], n);
+      const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+      for (let k = 0; k < n; k++) {
+        p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
+        const s = list[k * 5 + 3]; sc.set(s, s * (0.85 + (k % 5) * 0.08), s);
+        qq.setFromAxisAngle(up, list[k * 5 + 4]);
+        im.setMatrixAt(k, m.compose(p, qq, sc));
+        const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500;
+        im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
+      }
+      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
+      scene.add(im); trees.push(im);
+    });
+  }
+  if (realOn && w.d < q.bldDist) {
+    const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
+    if (g) { blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+  }
+  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
+}
+
+function updateTiles(x, z, budgetMs) {
+  const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
+  let pending = 0;
+  for (const w of want) {
+    keep.add(w.key);
+    const cur = tiles.get(w.key);
+    // photo aérienne fine disponible pour cette tuile ?
+    let otex = null, waitO = false;
+    if (orthoOn) {
+      const cx = w.i * TILE + 1, cz = w.j * TILE + 1;
+      if (ortho.has(cx, cz)) { usedO.add(ortho.keyOf(cx, cz)); otex = ortho.get(cx, cz); waitO = !otex; }
+    }
+    const ok = cur && cur.seg === w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
+    if (ok) continue;
+    if (waitO && !cur) { pending++; continue; }
+    if (waitO) continue;
+    if (performance.now() - t0 > budgetMs) { pending++; continue; }
+    const nt = makeTile(w, otex);
+    if (cur) disposeTile(cur);
+    tiles.set(w.key, nt);
+  }
+  for (const [k, t] of tiles) if (!keep.has(k)) { disposeTile(t); tiles.delete(k); }
+  if (orthoOn) {
+    if (++releaseN % 60 === 0) { for (const [tex, m] of orthoMats) if (![...tiles.values()].some(t => t.otex === tex)) { m.dispose(); orthoMats.delete(tex); } ortho.release(usedO); }
+  }
+  // tuiles lointaines
+  farUni.uC.value.set(x, z); farUni.uR.value = q.radius - 220;
+  const R = q.far, keepF = new Set(), fw = [];
+  for (let i = Math.floor((x - R) / FTILE); i <= Math.floor((x + R) / FTILE); i++)
+    for (let j = Math.floor((z - R) / FTILE); j <= Math.floor((z + R) / FTILE); j++) {
+      const d = Math.hypot((i + 0.5) * FTILE - x, (j + 0.5) * FTILE - z);
+      if (d - FTILE * 0.71 > R || d + FTILE * 0.71 < q.radius - 220) continue;
+      keepF.add(i + ',' + j); if (!farTiles.has(i + ',' + j)) fw.push({ i, j, d });
+    }
+  fw.sort((a, b) => a.d - b.d);
+  for (const w of fw) {
+    if (performance.now() - t0 > budgetMs) { pending++; continue; }
+    const t = buildTile(terrain, w.i * FTILE, w.j * FTILE, FTILE, FSEG);
+    const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
+    const trees = realOn && w.d - FTILE * 0.7 < q.clumpDist ? instTrees(scatterClumps(t, w.i * FTILE, w.j * FTILE, FTILE, 16), treeFarMats, false) : null;
+    farTiles.set(w.i + ',' + w.j, { mesh, trees });
+  }
+  for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
+  return { pending, total: want.length + keepF.size };
+}
+
+// ---------- chargement d'un parcours ----------
+function loadRoute(gpx) {
+  route = buildRoute(gpx);
+  realOn = !!(real && real.bind(route));
+  orthoOn = !!(realOn && ortho && ortho.matches(route));
+  terrain = new Terrain(route, realOn ? real : null);
+  $('realnote').textContent = realOn
+    ? (real.coverage > 0.9 ? 'Décor réel : relief IGN, photo aérienne, forêts et bâtiments autour du parcours.' : 'Décor réel partiel : ce parcours sort en partie de la zone téléchargée ; le relief y est moins précis.')
+    : (real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
+  if (road) for (const g of road.chunks.values()) scene.remove(g);
+  road = new Road(route, scene);
+  for (const t of tiles.values()) disposeTile(t); tiles.clear();
+  for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
+  cover.clear();
+  $('rname').textContent = route.name;
+  $('rstats').textContent = `${fmt(route.length / 1000, 1)} km · ${fmt(route.up)} m de dénivelé positif · altitude max ${fmt(route.maxE)} m`;
+  $('startkm').max = Math.floor(route.length / 1000);
+  drawProfile(true); drawMap(true); restorePos();
+}
+
+// ---------- tableau de bord ----------
+const prof = $('profile'), pctx = prof.getContext('2d'), mapc = $('map'), mctx = mapc.getContext('2d');
+let profCache = null, mapCache = null;
+const gradeColor = (g) => g < -0.02 ? '#6fa8c9' : g < 0.03 ? '#7cc06b' : g < 0.06 ? '#e8c547' : g < 0.09 ? '#ee8a35' : '#d94436';
+function drawProfile(rebuild) {
+  const W = prof.clientWidth * devicePixelRatio, H = prof.clientHeight * devicePixelRatio;
+  if (!W || !route) return;
+  if (rebuild || !profCache || profCache.width !== W) {
+    prof.width = W; prof.height = H;
+    profCache = document.createElement('canvas'); profCache.width = W; profCache.height = H;
+    const c = profCache.getContext('2d'), pad = 6 * devicePixelRatio, span = route.maxE - route.minE || 1;
+    const X = (i) => i / (route.n - 1) * W, Y = (e) => H - pad - (e - route.minE) / span * (H - 2 * pad);
+    const stepI = Math.max(1, Math.floor(route.n / W));
+    for (let i = 0; i < route.n - stepI; i += stepI) {
+      c.fillStyle = gradeColor(route.grade[i]);
+      c.fillRect(X(i), Y(route.e[i]), Math.max(1, X(i + stepI) - X(i)) + 0.5, H);
+    }
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.2 * devicePixelRatio; c.beginPath();
+    for (let i = 0; i < route.n; i += stepI) i ? c.lineTo(X(i), Y(route.e[i])) : c.moveTo(X(i), Y(route.e[i]));
+    c.stroke();
+    // repères kilométriques
+    const dpr = devicePixelRatio, km = route.length / 1000;
+    let step = 1; for (const st of [1, 2, 5, 10, 20, 25, 50, 100]) { step = st; if (W / (km / st) >= 70 * dpr) break; }
+    c.font = `${11 * dpr}px system-ui,sans-serif`; c.textBaseline = 'top';
+    for (let k = step; k < km - step * 0.3; k += step) {
+      const x = k / km * W;
+      c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(x, 0, Math.max(1, dpr * 0.8), H);
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * dpr;
+      c.fillText(String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
+    }
+  }
+  pctx.clearRect(0, 0, W, H); pctx.drawImage(profCache, 0, 0);
+  const x = bike.s / route.length * W;
+  pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
+  pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
+  // étiquette « km actuel » à côté du curseur
+  const dpr = devicePixelRatio, txt = `km ${fmt(bike.s / 1000, 1)}`;
+  pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'bottom';
+  const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
+  pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
+  pctx.fillStyle = '#0c1418'; pctx.fillText(txt, tx + 5 * dpr, H - 5 * dpr);
+}
+// ---------- mémoire de la dernière position ----------
+const posKey = () => 'simvelo:pos:' + route.name + ':' + Math.round(route.length);
+let lastSave = 0;
+function savePos(force) {
+  const now = performance.now(); if (!force && now - lastSave < 5000) return; lastSave = now;
+  try { localStorage.setItem(posKey(), String(Math.round(bike.s))); } catch (e) {}
+}
+function restorePos() {
+  let s = 0; try { s = parseFloat(localStorage.getItem(posKey())) || 0; } catch (e) {}
+  const el = $('resume');
+  if (s > 300 && s < route.length - 300) {
+    const k = Math.floor(s / 100) / 10;
+    $('startkm').value = k; el.textContent = `Dernière sortie arrêtée au km ${fmt(k, 1)} : départ réglé là. Mettez 0 pour repartir du début.`; el.hidden = false;
+  } else el.hidden = true;
+}
+function drawMap(rebuild) {
+  const S = mapc.clientWidth * devicePixelRatio;
+  if (!S || !route) return;
+  const b = route.bounds, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1, pad = 10 * devicePixelRatio;
+  const P = (x, z) => [pad + (x - b.minX) / span * (S - 2 * pad), pad + (z - b.minZ) / span * (S - 2 * pad)];
+  if (rebuild || !mapCache || mapCache.width !== S) {
+    mapc.width = mapc.height = S;
+    mapCache = document.createElement('canvas'); mapCache.width = mapCache.height = S;
+    const c = mapCache.getContext('2d');
+    if (realOn) { c.globalAlpha = 0.9; c.drawImage(real.mapImage(b.minX - pad / (S - 2 * pad) * span, b.minZ - pad / (S - 2 * pad) * span, span * S / (S - 2 * pad), Math.min(S, 360)), 0, 0, S, S); c.globalAlpha = 1; }
+    c.strokeStyle = '#f4d35e'; c.lineWidth = 2 * devicePixelRatio; c.lineJoin = 'round'; c.beginPath();
+    for (let i = 0; i < route.n; i += 20) { const [u, v] = P(route.x[i], route.z[i]); i ? c.lineTo(u, v) : c.moveTo(u, v); }
+    c.stroke();
+  }
+  mctx.clearRect(0, 0, S, S); mctx.drawImage(mapCache, 0, 0);
+  const st = sampleAt(route, bike.s), [u, v] = P(st.x, st.z);
+  mctx.fillStyle = '#ff4f6d'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2 * devicePixelRatio;
+  mctx.beginPath(); mctx.arc(u, v, 5 * devicePixelRatio, 0, 7); mctx.fill(); mctx.stroke();
+}
+function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
+let hudT = 0, startUp = 0;
+function updateHUD(st) {
+  $('spd').textContent = fmt(bike.v * 3.6, 1);
+  $('pwr').textContent = fmt(src.power);
+  $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
+  $('cad').textContent = fmt(src.cadence);
+  const bpm = hrm.value || (src === trainer ? trainer.hr : 0);
+  $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
+  $('dist').textContent = fmt(bike.s / 1000, 2); if (running && src.power > 0) savePos();
+  $('rem').textContent = fmt(Math.max(0, route.length - bike.s) / 1000, 1);
+  $('alt').textContent = fmt(st.e);
+  $('dplus').textContent = fmt(Math.max(0, st.up - startUp));
+  $('time').textContent = hms(elapsed);
+  const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
+  const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
+  $('next').textContent = `Prochain km : ${g >= 0 ? '+' : ''}${fmt(g * 100, 1)} %`;
+  $('src').textContent = src === trainer ? `${src.label} · pente envoyée ${fmt(src.grade * trainer.difficulty * 100, 1)} %` : 'Clavier (pas de home-trainer)';
+}
+
+// ---------- caméra ----------
+const CAMS = [
+  { name: 'Poursuite', back: 6, up: 2.1, look: 14, lookUp: 1.0 },
+  { name: 'Vue cycliste', back: -0.45, up: 1.62, look: 30, lookUp: 1.2 },
+  { name: 'Drone', back: 28, up: 15, look: 25, lookUp: 0 },
+  { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
+];
+function placeCamera(dt, snap) {
+  const c = CAMS[camMode];
+  const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
+  const ra = [-Math.cos(a.head), Math.sin(a.head)], rb = [-Math.cos(b.head), Math.sin(b.head)];
+  const tp = new THREE.Vector3(a.x + ra[0] * LANE, a.e + c.up, a.z + ra[1] * LANE);
+  const tl = new THREE.Vector3(b.x + rb[0] * LANE, b.e + c.lookUp, b.z + rb[1] * LANE);
+  if (c.side) { tp.x += ra[0] * c.side; tp.z += ra[1] * c.side; }
+  const groundHere = terrain.sample(tp.x, tp.z).h + 0.6;
+  if (tp.y < groundHere) tp.y = groundHere;
+  const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : 4));
+  camPos.lerp(tp, k); camLook.lerp(tl, k);
+  if (snap) { camPos.copy(tp); camLook.copy(tl); }
+  camera.position.copy(camPos); camera.lookAt(camLook);
+  rider.visible = camMode !== 1;
+}
+
+function placeRider(st) {
+  const rx = -Math.cos(st.head), rz = Math.sin(st.head);
+  rider.position.set(st.x + rx * LANE, st.e + 0.06, st.z + rz * LANE);
+  rider.rotation.set(0, st.head, 0);
+  rider.rotateX(-Math.atan(st.grade)); // inclinaison dans la pente
+  sun.position.copy(rider.position).addScaledVector(SUN_DIR, 200);
+  sun.target.position.copy(rider.position);
+  sky.position.copy(camera.position);
+  waterNorm.offset.set(performance.now() * 2e-6, performance.now() * 1.3e-6);
+  water.position.x = rider.position.x; water.position.z = rider.position.z;
+}
+
+// ---------- boucle ----------
+let last = performance.now(), fpsN = 0, fpsT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!route) return;
+  if (running && !paused && !finished) {
+    const st0 = sampleAt(route, bike.s);
+    src.setGrade(st0.grade); src.update(dt);
+    bike.step(dt, src.power, st0.grade);
+    elapsed += dt;
+    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0));
+    if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
+  }
+  const st = sampleAt(route, bike.s);
+  placeRider(st); placeCamera(dt, false);
+  rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
+  road.update(bike.s, q.radius + 300, 600);
+  updateTiles(st.x, st.z, 7);
+  cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
+  if (running && !paused) boars.update(dt, route, terrain, bike.s);
+  renderer.render(scene, camera);
+  hudT += dt; fpsN++; fpsT += dt;
+  if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
+  if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
+}
+
+async function prepareAndStart() {
+  const km = Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
+  setQuality($('quality').value);
+  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false;
+  rec.start(route);
+  startUp = sampleAt(route, bike.s).up;
+  $('menu').hidden = true; $('loading').hidden = false; $('finish').hidden = true;
+  const st = sampleAt(route, bike.s);
+  placeRider(st); placeCamera(0, true);
+  road.update(bike.s, q.radius + 300, 600);
+  for (;;) {
+    const r = updateTiles(st.x, st.z, 40);
+    const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
+    $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
+    if (!r.pending) break;
+    await new Promise(requestAnimationFrame);
+  }
+  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
+  $('loading').hidden = true; $('hud').hidden = false;
+  document.activeElement?.blur?.(); window.focus();
+  for (const b of document.querySelectorAll('[data-act=up],[data-act=down]')) b.hidden = src !== kbd;
+  bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
+  running = true;
+}
+
+function showRide() {
+  const ok = rec.pts.length >= 30;
+  $('ride').hidden = !ok; $('exp2').hidden = !ok;
+  if (ok) $('ridetxt').textContent = `Dernière sortie : ${fmt(rec.meters / 1000, 1)} km en ${hms(rec.seconds)}`;
+}
+function exportRide() {
+  const fn = rec.download();
+  if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = `Fichier « ${fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».`; $(id).hidden = false; }
+}
+$('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
+if (rec.load()) showRide();
+
+function showFinish() {
+  rec.save(); showRide();
+  $('fintxt').textContent = `${fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1)} km en ${hms(elapsed)}`;
+  $('finish').hidden = false;
+}
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  drawProfile(true); drawMap(true);
+}
+addEventListener('resize', resize);
+
+// ---------- commandes (clavier et boutons à l'écran) ----------
+const ACT = {
+  pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = paused ? 'Reprendre' : 'Pause'; },
+  cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = CAMS[camMode].name; placeCamera(0, true); },
+  up(big) { if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
+  down(big) { if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
+  menu() { if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = 'Pause'; },
+};
+$('ctrls').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && running) { ACT[b.dataset.act](e.shiftKey); b.blur(); } });
+// le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
+const onKey = (e) => {
+  if (!running || !$('menu').hidden) return;
+  const k = e.code || e.key;
+  if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
+  else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
+  else if (k === 'ArrowUp') { ACT.up(e.shiftKey); e.preventDefault(); }
+  else if (k === 'ArrowDown') { ACT.down(e.shiftKey); e.preventDefault(); }
+  else if (k === 'KeyB') bike.brake = true;
+  else if (k === 'KeyF') document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (k === 'Escape' || k === 'KeyM') ACT.menu();
+  else { const presets = { Digit0: 0, Digit1: 100, Digit2: 150, Digit3: 200, Digit4: 250, Digit5: 300, Digit6: 400, Digit7: 600, Numpad0: 0, Numpad1: 100, Numpad2: 150, Numpad3: 200, Numpad4: 250, Numpad5: 300, Numpad6: 400, Numpad7: 600 };
+    if (k in presets && src === kbd) kbd.power = presets[k]; }
+};
+addEventListener('keydown', onKey, true);
+canvas.addEventListener('pointerdown', () => { window.focus(); });
+addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
+
+$('go').addEventListener('click', () => prepareAndStart());
+// ---------- home-trainer et ceinture cardio ----------
+const setSt = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + (cls || ''); };
+if (!btAvailable()) {
+  $('btTrainer').disabled = $('btHr').disabled = true;
+  $('btNote').hidden = false;
+  $('btNote').textContent = window.top !== window.self
+    ? "Le Bluetooth n'est pas autorisé dans l'aperçu en ligne. Pour brancher le home-trainer, ouvrez la version téléchargée (zip) dans Chrome ou Edge."
+    : "Ce navigateur ne gère pas le Bluetooth. Ouvrez le simulateur dans Google Chrome ou Microsoft Edge, Bluetooth du PC activé.";
+}
+$('btTrainer').addEventListener('click', async () => {
+  if (trainer.connected) { trainer.disconnect(); src = kbd; setSt('stTrainer', 'Non connecté : puissance au clavier'); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = 'Connecter le home-trainer'; return; }
+  setSt('stTrainer', 'Recherche… choisissez votre home-trainer dans la fenêtre');
+  try {
+    const name = await trainer.connect();
+    src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
+    setSt('stTrainer', name + ' connecté' + (trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
+    $('btTrainer').classList.add('on'); $('btTrainer').textContent = 'Déconnecter';
+  } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? 'Aucun appareil choisi' : 'Échec : ' + e.message, 'err'); }
+});
+trainer.onchange = (s) => { if (s === 'déconnecté') { setSt('stTrainer', 'Liaison perdue : reconnectez-le (puissance au clavier en attendant)', 'err'); src = kbd; $('btTrainer').classList.remove('on'); $('btTrainer').textContent = 'Connecter le home-trainer'; } };
+$('btHr').addEventListener('click', async () => {
+  if (hrm.connected) { hrm.disconnect(); setSt('stHr', 'Non connectée'); $('btHr').classList.remove('on'); $('btHr').textContent = 'Connecter la ceinture cardio'; return; }
+  setSt('stHr', 'Recherche… mouillez la ceinture et choisissez-la dans la fenêtre');
+  try { const n = await hrm.connect(); setSt('stHr', n + ' connectée', 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = 'Déconnecter'; }
+  catch (e) { setSt('stHr', e.name === 'NotFoundError' ? 'Aucune ceinture choisie' : 'Échec : ' + e.message, 'err'); }
+});
+hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', 'Liaison perdue', 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = 'Connecter la ceinture cardio'; } };
+$('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
+$('mass').addEventListener('change', () => { const v = parseFloat($('mass').value); if (v >= 40 && v <= 180) bike.mass = v; });
+$('again').addEventListener('click', () => { $('finish').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
+$('gpxfile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { loadRoute(parseGPX(await f.text())); $('err').textContent = ''; $('startkm').value = 0; }
+  catch (err) { $('err').textContent = 'Impossible de lire ce fichier : ' + err.message; }
+});
+
+// ---------- démarrage ----------
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src };
+(async () => {
+try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
+try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
+loadRoute(DEFAULT_GPX);
+resize();
+requestAnimationFrame(frame);
+$('boot').hidden = true; $('menu').hidden = false;
+// téléphone / tablette : qualité basse par défaut
+if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
+// mode test automatique : ?test=KM (ignoré en usage normal)
+const tq = new URLSearchParams(location.search);
+if (tq.has('test')) {
+  $('startkm').value = tq.get('test'); if (tq.has('q')) $('quality').value = tq.get('q');
+  camMode = parseInt(tq.get('cam') || '0', 10);
+  prepareAndStart().then(() => { src.power = parseInt(tq.get('p') || '250', 10); window.__ready = true; });
+}
+})();

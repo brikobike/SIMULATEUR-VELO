@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0c1418">
+<link rel="icon" href="icon-192.png">
+<title>Simulateur vélo</title>
+<meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
+<style>
+/* VOICE: tableau de bord de cycliste, net et lisible d'un coup d'œil pendant l'effort
+   IDEA: le compteur GPS au guidon : gros chiffres, unités discrètes, profil de l'étape
+   PICTURE: le décor 3D plein écran est l'image ; les instruments flottent par-dessus
+   COLOUR and TYPE: vitres sombres #0c1418, blanc, accent jaune maillot #f4d35e ; Segoe UI / system-ui
+   LAYOUT: compteur en haut à gauche, parcours en haut à droite, profil en bas sur toute la largeur */
+:root{color-scheme:dark;--glass:rgba(10,18,22,.72);--ink:#f3f5f2;--mute:#a9b6b8;--acc:#f4d35e;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--ink);font:16px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+.glass{background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px}
+#hud .top{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;pointer-events:none}
+.meter{display:grid;grid-template-columns:auto auto;gap:4px 22px;padding:14px 18px}
+.big{font-size:52px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.mid{font-size:28px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
+.lab{font-size:13px;color:var(--mute)}
+.pw .mid{color:var(--acc)}
+.side{display:flex;gap:12px;align-items:flex-start}
+.stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
+.stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+#map{width:170px;height:170px;display:block}
+.mapbox{padding:4px}
+#hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
+.brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
+.brow strong{color:var(--ink);font-weight:600}
+#profile{width:100%;height:84px;display:block;border-radius:8px}
+.hint{position:fixed;left:50%;transform:translateX(-50%);bottom:142px;width:max-content;font-size:13px;color:var(--mute);padding:5px;white-space:nowrap;display:flex;gap:5px;pointer-events:auto;z-index:5}
+.hint button{width:auto;flex:none;margin:0;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
+.hint button:hover{background:#28404a}.hint button:focus-visible{outline:2px solid var(--acc)}
+.panel{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 30% 20%,rgba(30,60,70,.55),rgba(5,10,12,.88))}
+.card{width:min(640px,100%);padding:28px 30px;max-height:100%;overflow:auto}
+h1{font-size:36px;line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h1 small{display:block;font-size:16px;color:var(--acc);font-weight:600;margin-bottom:10px}
+.route{margin:18px 0;padding:14px 16px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.route b{font-size:20px;display:block}
+.route span{color:var(--mute)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:14px 0}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#132127;border:1px solid #2b3d44;border-radius:8px;min-height:44px;padding:8px 10px}
+input[type=file]{padding:9px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{font:inherit;font-weight:600;font-size:18px;min-height:52px;width:100%;border:0;border-radius:10px;background:var(--acc);color:#1b1a10;cursor:pointer;margin-top:8px}
+button:hover{filter:brightness(1.06)}
+.check{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-size:15px}.check input{width:20px;height:20px;accent-color:var(--acc)}
+.devs{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 12px}.devrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+button.dev{width:auto;min-height:40px;font-size:15px;margin:0;padding:0 14px;background:#1d2e35;color:var(--ink);border:1px solid #34474f}button.dev.on{border-color:#7cc06b;color:#bfe8b4}.st{font-size:14px;color:var(--mute)}.st.ok{color:#9fdc8f}.st.err{color:#ff9a8a}.hrv{color:#ff7b8a;font-size:15px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;color:var(--mute);margin-top:18px}
+kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-bottom-width:2px;border-radius:5px;padding:4px 7px;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+#err{color:#ff8f8f;font-size:14px}
+.bar{height:8px;border-radius:4px;background:#1d2e35;overflow:hidden;margin-top:14px}
+#loadbar{height:100%;width:0;background:var(--acc);transition:width .2s}
+@media(max-width:760px){.big{font-size:38px}.mid{font-size:22px}#map{width:120px;height:120px}.stats b{font-size:16px}.hint{bottom:118px}.hint button{padding:10px 12px;font-size:14px}}
+@media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
+.ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
+.resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
+@media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="boot" class="panel"><div class="card glass"><h1>Chargement du relief IGN…</h1></div></div>
+
+<div id="menu" class="panel" hidden>
+  <div class="card glass">
+    <h1><small>Simulateur vélo · version 5</small>Rouler sur son parcours GPX</h1>
+    <div class="route"><b id="rname"></b><span id="rstats"></span></div>
+    <p id="resume" class="resume" hidden></p>
+    <div class="row">
+      <label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label>
+      <label>Qualité graphique
+        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option></select>
+      </label>
+    </div>
+    <div class="devs">
+      <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
+      <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
+      <div class="row">
+        <label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label>
+        <label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label>
+      </div>
+      <p id="btNote" class="note" hidden></p>
+    </div>
+    <label class="check"><input id="boarsOn" type="checkbox" checked> Sangliers au bord de la route</label>
+    <label>Charger un autre parcours (.gpx)<input id="gpxfile" type="file" accept=".gpx,application/gpx+xml"></label>
+    <div id="err"></div>
+    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
+    <button id="go">Rouler</button>
+    <div class="keys">
+      <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
+      <span><kbd>1</kbd> à <kbd>7</kbd></span><span>puissance directe : 100, 150, 200, 250, 300, 400, 600 W (<kbd>0</kbd> roue libre)</span>
+      <span><kbd>B</kbd></span><span>freiner (maintenir)</span>
+      <span><kbd>C</kbd></span><span>changer de caméra</span>
+      <span><kbd>Espace</kbd></span><span>pause</span>
+      <span><kbd>F</kbd> · <kbd>M</kbd></span><span>plein écran · retour au menu</span>
+    </div>
+    <p class="note"><span id="realnote"></span> La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p>
+  </div>
+</div>
+
+<div id="loading" class="panel" hidden><div class="card glass"><h1>Préparation du décor…</h1><div class="bar"><div id="loadbar"></div></div></div></div>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="glass meter">
+      <div><div class="big" id="spd">0</div><div class="lab">km/h</div></div>
+      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div>
+        <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
+      <div class="lab" style="grid-column:1/-1"><span id="cad">0</span> tr/min<span id="hrbox" hidden> · <b id="hr" class="hrv">0</b> bpm</span> · <span id="src"></span></div>
+    </div>
+    <div class="side">
+      <div class="glass stats">
+        <span class="lab">Au km</span><b><span id="dist">0</span><span class="u">km</span></b>
+        <span class="lab">Reste</span><b><span id="rem">0</span><span class="u">km</span></b>
+        <span class="lab">Altitude</span><b><span id="alt">0</span><span class="u">m</span></b>
+        <span class="lab">D+</span><b><span id="dplus">0</span><span class="u">m</span></b>
+        <span class="lab">Temps</span><b id="time">0:00:00</b>
+      </div>
+      <div class="glass mapbox"><canvas id="map"></canvas></div>
+    </div>
+  </div>
+  <div class="glass hint" id="ctrls"><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="menu">Menu</button></div>
+  <div class="glass bottom">
+    <div class="brow"><span><strong id="next"></strong></span><span>Profil du parcours</span></div>
+    <canvas id="profile"></canvas>
+  </div>
+</div>
+<div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
+<div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<script src="data.js"></script>
+<script src="data-ortho.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

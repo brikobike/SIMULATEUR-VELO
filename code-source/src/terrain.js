@@ -1,0 +1,335 @@
+// Décor généré : relief autour de la route + arbres.
+// Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
+// suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
+import * as THREE from 'three';
+
+// ---------- bruit ----------
+function hash2(ix, iz) {
+  let h = (ix * 374761393 + iz * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+export function fbm(x, z, oct = 5) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, z * f); f *= 2.03; a *= 0.5; }
+  return s;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---------- index spatial des points de route ----------
+export class RouteIndex {
+  constructor(r, cell, stride) {
+    this.r = r; this.cell = cell; this.stride = stride; this.map = new Map();
+    for (let i = 0; i < r.n; i += stride) {
+      const k = this.key(Math.floor(r.x[i] / cell), Math.floor(r.z[i] / cell));
+      let a = this.map.get(k); if (!a) this.map.set(k, a = []);
+      a.push(i);
+    }
+  }
+  key(i, j) { return i * 100003 + j; }
+  near(x, z, rings) {
+    const ci = Math.floor(x / this.cell), cj = Math.floor(z / this.cell), out = [];
+    for (let i = ci - rings; i <= ci + rings; i++)
+      for (let j = cj - rings; j <= cj + rings; j++) {
+        const a = this.map.get(this.key(i, j)); if (a) for (const v of a) out.push(v);
+      }
+    return out;
+  }
+}
+
+export class Terrain {
+  constructor(route, real) {
+    this.r = route; this.real = real || null;
+    this.fine = new RouteIndex(route, 40, 1);    // près de la route : tous les 5 m
+    this.coarse = new RouteIndex(route, 500, 20); // loin : tous les 100 m
+    this.meanE = (route.minE + route.maxE) / 2;
+    this.rough = Math.min(1.6, 0.5 + (route.maxE - route.minE) / 800);
+  }
+  // renvoie {h, d} : hauteur du sol et distance à la route
+  sample(x, z) {
+    const r = this.r;
+    // 1) proche : altitude de la route (pondération forte), distance mini
+    let dmin2 = Infinity, sw = 0, se = 0;
+    for (const i of this.fine.near(x, z, 1)) {
+      const dx = r.x[i] - x, dz = r.z[i] - z, d2 = dx * dx + dz * dz;
+      if (d2 < dmin2) dmin2 = d2;
+      const w = 1 / (d2 * d2 + 1);
+      sw += w; se += w * r.e[i];
+    }
+    // 2) loin : moyenne pondérée des altitudes de route alentour + relief inventé
+    // poids qui s'annule en douceur à 2 km : pas de marche quand le voisinage change
+    let fw = 1e-7, fe = 1e-7 * this.meanE, cmin2 = 1e12;
+    for (const i of this.coarse.near(x, z, 4)) {
+      const dx = r.x[i] - x, dz = r.z[i] - z, d2 = dx * dx + dz * dz;
+      if (d2 < cmin2) cmin2 = d2;
+      if (d2 >= 4e6) continue;
+      const f = 1 - Math.sqrt(d2) / 2000, w = f * f / (d2 + 400);
+      fw += w; fe += w * r.e[i];
+    }
+    const dfar = Math.min(1200, Math.sqrt(Math.min(dmin2, cmin2)));
+    if (this.real) {
+      // relief réel IGN ; près de la route, raccord en douceur sur l'altitude de la chaussée
+      let far = this.real.sample(x, z, this.wantCol);
+      this.veg = this.real.lastVeg;
+      if (far > 1.5) far += fbm(x / 45, z / 45, 2) * 0.7 * smooth(15, 60, dfar);
+      if (sw === 0) return { h: far, d: dfar };
+      const d = Math.sqrt(dmin2), nearE = se / sw - 0.45;
+      const t = smooth(4.5, 24, d);
+      return { h: nearE + (far - nearE) * t, d };
+    }
+    const base = fe / fw;
+    const n = fbm(x / 900, z / 900, 5);
+    const amp = Math.min(260, 35 + 0.4 * Math.max(0, base)) * this.rough * 0.8 * Math.pow(smooth(8, 450, dfar), 1.3);
+    const far = base + n * amp + Math.max(0, fbm(x / 230 + 7, z / 230, 3)) * 25 * smooth(30, 300, dfar);
+    if (sw === 0) return { h: far, d: dfar };
+    const d = Math.sqrt(dmin2);
+    const nearE = se / sw - 0.45;
+    const t = smooth(5.5, 45, d);
+    return { h: nearE + (far - nearE) * t, d };
+  }
+}
+
+// ---------- tuiles de terrain ----------
+// corrige le voile bleuté de la photo aérienne (mêmes réglages que le shader du sol)
+export function dehaze(c) {
+  let r = Math.max(0, c.r - 0.012) * 1.75, g = Math.max(0, c.g - 0.013) * 1.8, b = Math.max(0, c.b - 0.024) * 1.55;
+  const l = r * 0.3 + g * 0.55 + b * 0.15;
+  r = Math.max(0, l + (r - l) * 1.7); g = Math.max(0, l + (g - l) * 1.7); b = Math.max(0, l + (b - l) * 1.7);
+  return c.setRGB(r * 1.3 / (1 + r * 1.1), g * 1.3 / (1 + g * 1.1), b * 1.3 / (1 + b * 1.1));
+}
+const COL = {
+  sand: new THREE.Color(0xd8c9a0), grass: new THREE.Color(0x6f8f3e), maquis: new THREE.Color(0x4f6b2c),
+  dry: new THREE.Color(0x9a9a5a), rock: new THREE.Color(0x8d8a82), verge: new THREE.Color(0x7b8a4a), verge2: new THREE.Color(0x8a8068), cut: new THREE.Color(0x7a6f5e),
+};
+
+export function buildTile(terrain, ox, oz, size, seg, ortho) {
+  const N = seg + 1, st = size / seg, B = N + 2;
+  const H = new Float32Array(B * B), D = new Float32Array(B * B);
+  const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null;
+  const tc = new THREE.Color();
+  terrain.wantCol = real ? tc : null;
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+    const s = terrain.sample(ox + (i - 1) * st, oz + (j - 1) * st), q = j * B + i;
+    H[q] = s.h; D[q] = s.d;
+    if (real) { RC[q * 3] = tc.r; RC[q * 3 + 1] = tc.g; RC[q * 3 + 2] = tc.b; V[q] = terrain.veg; }
+  }
+  terrain.wantCol = null;
+  const vcount = N * N + 4 * N; // grille + jupes
+  const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
+  const uvs = ortho ? new Float32Array(vcount * 2) : null, ow = ortho ? new Float32Array(vcount) : null;
+  const c = new THREE.Color();
+  let v = 0;
+  const put = (i, j, drop) => {
+    const h = H[(j + 1) * B + (i + 1)], d = D[(j + 1) * B + (i + 1)];
+    const x = ox + i * st, z = oz + j * st;
+    pos[v * 3] = x; pos[v * 3 + 1] = h - drop; pos[v * 3 + 2] = z;
+    const hx = H[(j + 1) * B + i + 2] - H[(j + 1) * B + i], hz = H[(j + 2) * B + i + 1] - H[j * B + i + 1];
+    const nx = -hx, ny = 2 * st, nz = -hz, l = Math.hypot(nx, ny, nz);
+    nor[v * 3] = nx / l; nor[v * 3 + 1] = ny / l; nor[v * 3 + 2] = nz / l;
+    const slope = 1 - ny / l;
+    const q = (j + 1) * B + (i + 1);
+    if (ortho) {
+      uvs[v * 2] = (x - ortho.x0) / ortho.size; uvs[v * 2 + 1] = (z - ortho.z0) / ortho.size;
+      // couleur de repli (talus, pentes raides, abords de la route) : la photo y serait étirée
+      dehaze(c.setRGB(RC[q * 3], RC[q * 3 + 1], RC[q * 3 + 2]));
+      c.lerp(COL.maquis, 0.45).lerp(COL.dry, smooth(0.0, 0.6, fbm(x / 30, z / 30, 2)) * 0.35);
+      c.lerp(COL.cut, smooth(0.35, 0.75, slope) * 0.75);
+      if (d < 7) c.lerp(COL.verge2, 0.6 * (1 - d / 7));
+      const k = 0.9 + 0.2 * hash2(Math.round(x * 3), Math.round(z * 3));
+      col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
+      ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope));
+      v++; return;
+    }
+    if (real) {
+      dehaze(c.setRGB(RC[q * 3], RC[q * 3 + 1], RC[q * 3 + 2]));
+      if (d < 9) c.lerp(COL.verge, 0.35);
+      const k = 0.92 + 0.16 * hash2(Math.round(x), Math.round(z));
+      col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
+      v++; return;
+    }
+    const m = fbm(x / 120, z / 120, 3);
+    if (h < 2.2) c.copy(COL.sand);
+    else c.copy(COL.grass).lerp(COL.maquis, smooth(-0.2, 0.4, m)).lerp(COL.dry, smooth(0.25, 0.7, fbm(x / 400 + 3, z / 400, 2)) * 0.7);
+    if (d < 9) c.lerp(COL.verge, 0.5);
+    c.lerp(COL.rock, smooth(0.25, 0.55, slope));
+    const k = 0.9 + 0.2 * hash2(Math.round(x), Math.round(z));
+    col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
+    v++;
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) put(i, j, 0);
+  const sk = [];
+  const edges = [[0, 0, 1, 0], [N - 1, 0, 0, 1], [N - 1, N - 1, -1, 0], [0, N - 1, 0, -1]];
+  for (const [i0, j0, di, dj] of edges) { const start = v; for (let k = 0; k < N; k++) put(i0 + di * k, j0 + dj * k, 12); sk.push([start, i0, j0, di, dj]); }
+  const idx = [];
+  for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) {
+    const a = j * N + i, b = a + 1, cc = a + N, d = cc + 1;
+    idx.push(a, cc, b, b, cc, d);
+  }
+  for (const [start, i0, j0, di, dj] of sk) for (let k = 0; k < seg; k++) {
+    const g0 = (j0 + dj * k) * N + (i0 + di * k), g1 = (j0 + dj * (k + 1)) * N + (i0 + di * (k + 1));
+    const s0 = start + k, s1 = start + k + 1;
+    idx.push(g0, g1, s0, s0, g1, s1, g0, s0, g1, g1, s0, s1); // deux faces
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  if (uvs) { g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setAttribute('ow', new THREE.BufferAttribute(ow, 1)); }
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return { geo: g, H, D, B, st, RC, V };
+}
+
+// ---------- arbres (pins, chênes verts, maquis) ----------
+function mergeParts(parts) {
+  let total = 0; for (const p of parts) total += p.attributes.position.count;
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let o = 0;
+  for (const p of parts) {
+    pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3);
+    o += p.attributes.position.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+function paint(geo, hex, jitter = 0) {
+  geo = geo.index ? geo.toNonIndexed() : geo;
+  // bosselage léger pour casser l'aspect géométrique
+  const p = geo.attributes.position;
+  if (jitter) for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + jitter * vnoise(x * 3.1 + y * 1.7, z * 3.3 - y);
+    p.setXYZ(i, x * n, y, z * n);
+  }
+  geo.computeVertexNormals();
+  const cc = new THREE.Color(hex), n = p.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const k = 0.85 + 0.3 * ((i * 7919) % 13) / 13; a[i * 3] = cc.r * k; a[i * 3 + 1] = cc.g * k; a[i * 3 + 2] = cc.b * k; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
+function pineGeometry() {
+  const trunk = new THREE.CylinderGeometry(0.16, 0.3, 6.5, 6); trunk.translate(0, 3.25, 0);
+  const parts = [paint(trunk, 0x6a4a32)];
+  // pin maritime / laricio : houppier en parasol étagé
+  for (const [y, r, h] of [[5.2, 2.2, 1.6], [6.3, 1.9, 1.5], [7.3, 1.3, 1.3]]) {
+    const c = new THREE.SphereGeometry(r, 9, 5); c.scale(1, h / r * 0.55, 1); c.translate(0, y, 0);
+    parts.push(paint(c, 0x2d4a24, 0.18));
+  }
+  return mergeParts(parts);
+}
+function broadGeometry() {
+  const trunk = new THREE.CylinderGeometry(0.17, 0.3, 2.6, 6); trunk.translate(0, 1.3, 0);
+  const parts = [paint(trunk, 0x5a4330)];
+  for (const [x, y, z, r] of [[0, 3.6, 0, 2.1], [0.9, 3.1, 0.4, 1.4], [-0.8, 3.3, -0.5, 1.5], [0.2, 4.6, -0.2, 1.3]]) {
+    const c = new THREE.IcosahedronGeometry(r, 1); c.translate(x, y, z);
+    parts.push(paint(c, 0x3c5a2a, 0.15));
+  }
+  return mergeParts(parts);
+}
+function bushGeometry() {
+  const parts = [];
+  for (const [x, y, z, r] of [[0, 0.55, 0, 0.8], [0.6, 0.45, 0.3, 0.55], [-0.5, 0.4, -0.2, 0.6]]) {
+    const c = new THREE.IcosahedronGeometry(r, 1); c.scale(1, 0.75, 1); c.translate(x, y, z);
+    parts.push(paint(c, 0x4d6230, 0.2));
+  }
+  return mergeParts(parts);
+}
+// arbres « réalistes » : plans croisés portant une image de feuillage détourée
+function crossQuads(w, h, planes = 3) {
+  const pos = [], nor = [], uv = [];
+  for (let p = 0; p < planes; p++) {
+    const a = p / planes * Math.PI, cx = Math.cos(a), cz = Math.sin(a), nx = -cz, nz = cx;
+    const P = [[-w / 2 * cx, 0, -w / 2 * cz, 0, 0], [w / 2 * cx, 0, w / 2 * cz, 1, 0], [w / 2 * cx, h, w / 2 * cz, 1, 1], [-w / 2 * cx, h, -w / 2 * cz, 0, 1]];
+    for (const side of [1, -1]) {
+      const order = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      const n = new THREE.Vector3(nx * side * 0.45, 1, nz * side * 0.45).normalize();
+      for (const k of order) { pos.push(P[k][0], P[k][1], P[k][2]); uv.push(P[k][3], P[k][4]); nor.push(n.x, n.y, n.z); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+export const TREE_KINDS = [crossQuads(7, 14), crossQuads(5.5, 11), crossQuads(3, 3, 2)];
+export const TREE_KINDS_LOWPOLY = [pineGeometry(), broadGeometry(), bushGeometry()];
+
+// densité (arbres pour 100 m²) et répartition [pin, feuillu, buisson] selon la végétation BD TOPO
+const VEGD = {
+  1: [1.0, [0.1, 0.9, 0.0]], 2: [1.0, [0.9, 0.1, 0.0]], 3: [1.0, [0.5, 0.5, 0.0]], 4: [0.35, [0.3, 0.5, 0.2]],
+  5: [0.9, [0.03, 0.12, 0.85]], 6: [0.25, [0.0, 1.0, 0.0]],
+};
+
+// hauteur exacte de la surface affichée (mêmes triangles que le maillage : diagonale b-c)
+export function heightOnMesh(tile, u, w) {
+  const { H, B, st } = tile, n = B - 3;
+  const gu = Math.min(n - 1e-4, Math.max(0, u / st)), gw = Math.min(n - 1e-4, Math.max(0, w / st));
+  const i = Math.floor(gu), j = Math.floor(gw), fx = gu - i, fz = gw - j;
+  const a = H[(j + 1) * B + i + 1], b = H[(j + 1) * B + i + 2], c = H[(j + 2) * B + i + 1], d = H[(j + 2) * B + i + 2];
+  return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+}
+
+export function scatterTrees(tile, ox, oz, size, density) {
+  const { H, D, B, st, RC, V } = tile, out = [[], [], []];
+  const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
+  let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
+  for (let k = 0; k < tries; k++) {
+    const u = rnd() * size, w = rnd() * size;
+    const x = ox + u, z = oz + w;
+    const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
+    const q = j * B + i, d = D[q], h = H[q];
+    if (d < 9 || h < 2) continue;
+    const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
+    if (slope > 1.1) continue;
+    let kind;
+    if (V) {
+      let dens, mix;
+      const vg = V[q];
+      if (vg) [dens, mix] = VEGD[vg];
+      else {
+        // hors zones BD TOPO : on lit la photo aérienne (vert sombre = maquis / bois)
+        const r = RC[q * 3], g = RC[q * 3 + 1], b = RC[q * 3 + 2], l = r + g + b;
+        const green = g > r * 0.95 && g > b * 1.05;
+        dens = !green ? 0.02 : l < 0.09 ? 0.75 : l < 0.16 ? 0.4 : 0.1;
+        mix = l < 0.09 ? [0.15, 0.35, 0.5] : [0.05, 0.15, 0.8];
+      }
+      if (rnd() > dens) continue;
+      const t = rnd(); kind = t < mix[0] ? 0 : t < mix[0] + mix[1] ? 1 : 2;
+    } else {
+      const forest = fbm(x / 260 + 11, z / 260 - 4, 3);
+      if (forest < -0.05 + rnd() * 0.25) continue;
+      kind = rnd() < 0.6 ? 0 : 1;
+    }
+    out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, 0.7 + rnd() * 0.7, rnd() * 6.28);
+  }
+  return out;
+}
+
+// bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
+export function scatterClumps(tile, ox, oz, size, step) {
+  const { H, D, B, st, RC, V } = tile, out = [[], [], []];
+  if (!RC) return out;
+  let seed = Math.floor(ox * 3.17 + oz * 5.29) | 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
+  for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
+    const u = a + rnd() * step, w = b + rnd() * step;
+    const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
+    if (D[q] < 12 || H[q] < 2) continue;
+    const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
+    let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : 0.03;
+    if (rnd() > p) continue;
+    const kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1;
+    out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rnd() * 6.28);
+  }
+  return out;
+}

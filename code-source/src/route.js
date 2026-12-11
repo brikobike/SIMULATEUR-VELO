@@ -1,0 +1,110 @@
+// Préparation du parcours : lecture GPX -> « pack de parcours »
+// (points rééchantillonnés tous les STEP mètres, altitude lissée, pente, cap).
+// Ce module ne dépend pas du moteur 3D : la même logique sera reprise dans Unity.
+
+export const STEP = 5; // m entre deux échantillons
+
+export function parseGPX(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  let nodes = [...doc.getElementsByTagName('trkpt')];
+  if (!nodes.length) nodes = [...doc.getElementsByTagName('rtept')];
+  const pts = [];
+  for (const n of nodes) {
+    const lat = parseFloat(n.getAttribute('lat'));
+    const lon = parseFloat(n.getAttribute('lon'));
+    const e = n.getElementsByTagName('ele')[0];
+    const ele = e ? parseFloat(e.textContent) : NaN;
+    if (isFinite(lat) && isFinite(lon)) pts.push([lat, lon, ele]);
+  }
+  const nameEl = doc.getElementsByTagName('name')[0];
+  return { name: nameEl ? nameEl.textContent.trim() : 'Parcours', pts };
+}
+
+function gaussSmooth(arr, sigmaSamples) {
+  if (sigmaSamples <= 0) return Float64Array.from(arr);
+  const r = Math.ceil(sigmaSamples * 3), n = arr.length;
+  const k = [];
+  for (let i = -r; i <= r; i++) k.push(Math.exp(-(i * i) / (2 * sigmaSamples * sigmaSamples)));
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0, w = 0;
+    for (let j = -r; j <= r; j++) {
+      const idx = i + j;
+      if (idx < 0 || idx >= n) continue;
+      s += arr[idx] * k[j + r]; w += k[j + r];
+    }
+    out[i] = s / w;
+  }
+  return out;
+}
+
+export function buildRoute(gpx) {
+  let pts = gpx.pts.filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]);
+  if (pts.length < 2) throw new Error('Le fichier GPX ne contient pas assez de points.');
+  // altitudes manquantes : interpolation simple
+  if (pts.some(p => !isFinite(p[2]))) {
+    const known = pts.map((p, i) => [i, p[2]]).filter(q => isFinite(q[1]));
+    pts = pts.map((p, i) => {
+      if (isFinite(p[2])) return p;
+      if (!known.length) return [p[0], p[1], 0];
+      let a = known[0], b = known[known.length - 1];
+      for (const q of known) { if (q[0] <= i) a = q; if (q[0] >= i) { b = q; break; } }
+      const t = b[0] === a[0] ? 0 : (i - a[0]) / (b[0] - a[0]);
+      return [p[0], p[1], a[1] + (b[1] - a[1]) * t];
+    });
+  }
+  const lat0 = pts[0][0], lon0 = pts[0][1];
+  const kx = Math.cos(lat0 * Math.PI / 180) * 111320, kz = 110540;
+  // coordonnées locales en mètres : x = est, z = -nord (repère three.js)
+  const raw = pts.map(p => [(p[1] - lon0) * kx, -(p[0] - lat0) * kz, p[2]]);
+  const cum = [0];
+  for (let i = 1; i < raw.length; i++) cum.push(cum[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  const total = cum[cum.length - 1];
+  const n = Math.floor(total / STEP) + 1;
+  const X = new Float64Array(n), Z = new Float64Array(n), E = new Float64Array(n);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const d = i * STEP;
+    while (j < raw.length - 2 && cum[j + 1] < d) j++;
+    const seg = cum[j + 1] - cum[j] || 1, t = Math.min(1, Math.max(0, (d - cum[j]) / seg));
+    X[i] = raw[j][0] + (raw[j + 1][0] - raw[j][0]) * t;
+    Z[i] = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * t;
+    E[i] = raw[j][2] + (raw[j + 1][2] - raw[j][2]) * t;
+  }
+  // lissage : tracé léger (on garde les virages), altitude plus fort (bruit GPS/MNT)
+  const xs = gaussSmooth(X, 2.4), zs = gaussSmooth(Z, 2.4);
+  const es = gaussSmooth(E, 20 / STEP);
+  const grade = new Float32Array(n), head = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
+    const dist = (b - a) * STEP || 1;
+    grade[i] = Math.max(-0.2, Math.min(0.2, (es[b] - es[a]) / dist));
+    const c = Math.max(0, i - 2), d = Math.min(n - 1, i + 2);
+    head[i] = Math.atan2(xs[d] - xs[c], zs[d] - zs[c]);
+  }
+  let up = 0, down = 0;
+  for (let i = 1; i < n; i++) { const dz = es[i] - es[i - 1]; if (dz > 0) up += dz; else down -= dz; }
+  const upCum = new Float32Array(n);
+  for (let i = 1; i < n; i++) upCum[i] = upCum[i - 1] + Math.max(0, es[i] - es[i - 1]);
+  let minE = Infinity, maxE = -Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    minE = Math.min(minE, es[i]); maxE = Math.max(maxE, es[i]);
+    minX = Math.min(minX, xs[i]); maxX = Math.max(maxX, xs[i]);
+    minZ = Math.min(minZ, zs[i]); maxZ = Math.max(maxZ, zs[i]);
+  }
+  return {
+    name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
+    x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ },
+  };
+}
+
+// État interpolé à une distance s (m) du départ
+export function sampleAt(r, s) {
+  const f = Math.max(0, Math.min(r.n - 1.0001, s / r.step));
+  const i = Math.floor(f), t = f - i;
+  const lerp = (A) => A[i] + (A[i + 1] - A[i]) * t;
+  let h0 = r.head[i], h1 = r.head[i + 1];
+  let dh = h1 - h0; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI;
+  return { x: lerp(r.x), z: lerp(r.z), e: lerp(r.e), grade: lerp(r.grade), head: h0 + dh * t, up: lerp(r.upCum) };
+}
