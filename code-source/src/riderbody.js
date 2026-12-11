@@ -29,6 +29,7 @@ function basisQ(dir0, ref0, dir1, ref1, out) {
 }
 
 // couleurs des zones : 0 peau, 1 maillot, 2 côtés, 3 bande, 4 cuissard, 5 chaussette, 6 gant, 7 chaussure, 8 semelle, 9 lèvres
+const GLUTE = 0.75;
 export function makeBody(J, fem, skinHex = 0xc48a64) {
   const R = data(), sex = fem ? 'f' : 'm';
   const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
@@ -40,8 +41,29 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(R.si), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(R.sw, x => x / 255), 4));
+  // entrejambe : au milieu du bassin, la peau suit le bassin et non les cuisses
+  // (sinon, cuisses levées, l'entrejambe pend comme une jupe jusque sur le cadre)
+  const SI = Uint16Array.from(R.si), SW = Float32Array.from(R.sw, x => x / 255);
+  { const BN = RIDER_META.bones, bh = R['bh' + sex], legB = new Set(['upperleg01.L', 'upperleg01.R', 'upperleg02.L', 'upperleg02.R'].map(b => BN.indexOf(b)));
+    const hl = BN.indexOf('upperleg01.L'), hipX = Math.abs(bh[3 * hl]), hipY = bh[3 * hl + 1], hipZ = bh[3 * hl + 2];
+    let crY = 1e9; for (let i = 0; i < n; i++) if (Math.abs(pos[3 * i]) < 0.012 && pos[3 * i + 1] > hipY - 0.3 && pos[3 * i + 1] < hipY) crY = Math.min(crY, pos[3 * i + 1]);
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < n; i++) {
+      const x = Math.abs(pos[3 * i]), y = pos[3 * i + 1];
+      if (y > hipY + 0.06 || y < crY - 0.06) continue;
+      const vert = ss(crY - 0.06, crY + 0.03, y);
+      // fesses (derrière la hanche) : elles restent attachées au bassin, posées sur la selle
+      const cut = Math.max((1 - ss(0.25, 0.9, x / hipX)) * ss(crY - 0.04, crY + 0.03, y), GLUTE * ss(0.0, 0.07, hipZ - pos[3 * i + 2]) * vert * (1 - ss(1.2, 1.7, x / hipX)));
+      if (cut <= 0) continue;
+      let moved = 0;
+      for (let k = 0; k < 4; k++) if (legB.has(SI[4 * i + k])) { const d = SW[4 * i + k] * cut; SW[4 * i + k] -= d; moved += d; }
+      if (!moved) continue;
+      let slot = -1; for (let k = 0; k < 4; k++) if (SI[4 * i + k] === 0 && SW[4 * i + k] > 0) slot = k;
+      if (slot < 0) { let mn = 9; for (let k = 0; k < 4; k++) if (SW[4 * i + k] < mn) { mn = SW[4 * i + k]; slot = k; } moved += SW[4 * i + slot]; SW[4 * i + slot] = 0; SI[4 * i + slot] = 0; }
+      SW[4 * i + slot] += moved;
+    } }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   // deux matières : peau (zones 0, 9) et tissu
   const idx = R.idx, skinT = [], clothT = [];
   for (let t = 0; t < idx.length; t += 3) { const z = zone[idx[t]]; (z === 0 || z === 9 ? skinT : clothT).push(idx[t], idx[t + 1], idx[t + 2]); }
@@ -174,5 +196,6 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
     }
     apply();
   }
-  return { mesh, pose, L, bones, bi, headCenter: hc.sub(head[hb]), headSize: cnt[0], restHead: head };
+  const hipOff = head[bi['upperleg01.L']].clone().add(head[bi['upperleg01.R']]).multiplyScalar(0.5).sub(head[0]);
+  return { mesh, pose, L, hipOff, bones, bi, headCenter: hc.sub(head[hb]), headSize: cnt[0], restHead: head };
 }

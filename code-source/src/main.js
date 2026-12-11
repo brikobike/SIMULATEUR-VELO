@@ -614,8 +614,29 @@ $('sos').addEventListener('click', () => {
   const n = ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
   $('sosTxt').textContent = t('Appeler le numéro d\'urgence ?'); $('sosShow').textContent = n;
   $('sosCall').href = 'tel:' + n; $('sosCall').hidden = !phone; $('sosPc').hidden = phone;
+  // adresse en grand + SMS pré-rempli à un proche
+  const addr = ($('sosAddr').value || '').trim(), kin = ($('sosKin').value || '').replace(/[^0-9+]/g, '');
+  $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
+  const msg = t('ALERTE : malaise pendant ma séance de vélo. J\'ai besoin d\'aide.') + (addr ? ' ' + t('Adresse : {a}', { a: addr.replace(/\s*\n\s*/g, ', ') }) : '');
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('sosSms').href = 'sms:' + kin + (ios ? '&' : '?') + 'body=' + encodeURIComponent(msg);
+  $('sosSms').hidden = !(phone && kin);
+  $('sosKinPc').hidden = phone || !kin; $('sosKinPc').textContent = kin ? t('Proche à prévenir : {n}', { n: kin }) : '';
   $('sosPanel').hidden = false;
 });
+for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosAddr']]) {
+  try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
+  $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
+}
+// ---------- menu en onglets ----------
+function showTab(name) {
+  if (!document.querySelector(`section.tab[data-tab="${name}"]`)) name = 'parcours';
+  for (const b of document.querySelectorAll('.tabs button')) { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
+  for (const sec of document.querySelectorAll('section.tab')) sec.hidden = sec.dataset.tab !== name;
+  try { localStorage.setItem('simvelo:tab', name); } catch (e) {}
+}
+for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+{ let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },

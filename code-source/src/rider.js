@@ -203,8 +203,14 @@ export function makeRider(jersey = 0, look = {}) {
   const ftube = (pts, keys, m, rings = 12, segs = 16, caps = true) => { const s = new Sweep(rings, segs, m, caps); s.update(pts, keys); s.mesh.frustumCulled = true; s.geo.computeBoundingSphere(); return s.mesh; };
   const cyl = (r, h, m, seg = 16) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
 
+  // ---------- corps d'abord : la hauteur de selle dépend de la longueur des jambes ----------
+  const B = makeBody(J, fem, look.skin || 0xc48a64);
+  const legLen = B.L.thigh + B.L.shin;
+  // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale
+  const HIP_Z = -0.165, ANK_Y = 0.18, ANK_Z = -0.07;
+  const hipY = ANK_Y + Math.sqrt((0.955 * legLen) ** 2 - (HIP_Z - ANK_Z) ** 2);
   // ---------- vélo ----------
-  const R = 0.336;
+  const R = 0.336, SADDLE_DROP = 0.105, SADDLE_BACK = -0.03;
   const rearHub = V(0, R, -0.405), frontHub = V(0, R, 0.585), BB = V(0, 0.268, 0);
   const seatTop = V(0, 0.80, -0.155), headTop = V(0, 0.855, 0.405), headBot = V(0, 0.70, 0.455);
   const F = mat.frame;
@@ -226,7 +232,7 @@ export function makeRider(jersey = 0, look = {}) {
   const crown = mesh(new THREE.BoxGeometry(0.085, 0.03, 0.05), mat.carbon); crown.position.copy(headBot).add(V(0, -0.03, 0.005)); crown.rotation.x = -0.3; bike.add(crown);
   const bbShell = cyl(0.026, 0.085, F, 20); bbShell.rotation.z = Math.PI / 2; bbShell.position.copy(BB); bike.add(bbShell);
   // tige de selle + selle
-  const seatPost = seatTop.clone().add(V(0, 0.175, -0.055));
+  const seatPost = V(0, hipY - SADDLE_DROP, HIP_Z + SADDLE_BACK);   // selle réglée à la taille du cycliste
   bike.add(ftube([seatTop.clone().add(V(0, -0.03, 0.008)), seatPost], [[0, 0.0135, 0.019], [1, 0.0135, 0.019]], mat.carbon, 4));
   {
     const sh = new THREE.Shape();
@@ -349,7 +355,6 @@ export function makeRider(jersey = 0, look = {}) {
 
   // ---------- cycliste : corps MakeHuman (CC0) avec squelette ----------
   const body = new THREE.Group(); root.add(body);
-  const B = makeBody(J, fem, look.skin || 0xc48a64);
   body.add(B.mesh);
   const headBone = B.bones[B.bi.head];
   // casque, lunettes, sangles : accrochés à l'os de la tête (repère de repos du crâne)
@@ -404,12 +409,13 @@ export function makeRider(jersey = 0, look = {}) {
     bike.rotation.z = roll;
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     const sway = Math.sin(ang) * (0.008 + stand * 0.05);
-    const dl = Math.max(-0.06, Math.min(0.06, 0.87 - (B.L.thigh + B.L.shin)));   // jambes plus courtes : bassin un peu plus bas
-    const hipC = V(sway * 0.5, 0.975 - dl + stand * 0.14 + 0.005 * Math.abs(Math.cos(ang)), -0.2 + stand * 0.22);
+    const tilt0 = 0.75 - stand * 0.35;
+    const pq0 = new THREE.Quaternion().setFromAxisAngle(X, tilt0);
+    const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * 0.2);
+    const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
     const shC = V(sway * 0.3, 1.3 + stand * 0.1, 0.27 + stand * 0.05);
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2);
-    const tilt = 0.75 - stand * 0.35;   // bassin basculé vers l'avant (assis) / plus droit (danseuse)
-    const pelvisQ = new THREE.Quaternion().setFromAxisAngle(X, tilt).premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
+    const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.2, 0.22 + stand * 0.02));
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.07, -0.02)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];

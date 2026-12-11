@@ -93,6 +93,15 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #sos{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:20;width:auto;margin:0;padding:12px 14px;border-radius:12px;border:2px solid #fff;background:#d01818;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer;pointer-events:auto}
 .sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
 @media(max-height:500px){#sos{padding:8px 10px;font-size:13px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 4px;border-bottom:1px solid var(--line);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;width:auto;margin:0;padding:9px 13px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--mute);font-size:15px;font-weight:600;cursor:pointer}
+.tabs button.on{color:inherit;border-bottom-color:#4da3ff;background:rgba(255,255,255,.06)}.tabs .tabsos{color:#ff7b7b}.tabs .tabsos.on{border-bottom-color:#d01818}
+section.tab{min-height:120px;padding-top:6px}section.tab .note{margin-top:10px}
+textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2b3d44;background:#132127;color:var(--ink);font-size:16px;resize:vertical;margin-top:4px}
+.sosaddr{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.1)}.sosaddr b{display:block;font-size:22px;line-height:1.25;margin-top:2px;white-space:pre-line}
+.sossms{background:#1c6fd1!important}.sosno{margin-top:10px}
+@media(max-width:560px){.keys{display:none}.tabs{flex-wrap:wrap;overflow:visible}.tabs button{padding:7px 9px;font-size:14px}.langsel{position:static!important;justify-content:flex-end;margin:-6px 0 6px}}
+@media(max-height:500px){.sosaddr b{font-size:17px}.tabs button{padding:6px 10px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -102,29 +111,22 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 9</small>Rouler sur son parcours GPX</h1>
-    <div class="route"><b id="rname"></b><span id="rstats"></span></div>
+    <h1><small>Simulateur vélo · version 9.1</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
+    <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
-    <div class="row">
-      <label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label>
-      <label>Qualité graphique
-        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
-      </label>
+    <div class="tabs" role="tablist">
+      <button type="button" data-tab="parcours" role="tab">Parcours</button><button type="button" data-tab="entrainement" role="tab">Entraînement</button><button type="button" data-tab="appareils" role="tab">Appareils</button><button type="button" data-tab="groupe" role="tab">Groupe</button><button type="button" data-tab="reglages" role="tab">Réglages</button><button type="button" data-tab="urgence" role="tab" class="tabsos">Urgence</button>
     </div>
-    <div class="devs">
-      <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
-      <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
-      <div class="row">
-        <label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label>
-        <label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label>
-        <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
-        <label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label>
-        <label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label>
-      </div>
-      <p id="btNote" class="note" hidden></p>
-    </div>
-    <div class="devs wkbox">
+    <section class="tab" data-tab="parcours">
+      <div class="row"><label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label></div>
+      <label>Charger un autre parcours : fichier .gpx, ou pack de parcours .simvelo (décor réel préparé sur PC)<input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream"></label>
+      <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
+      <label class="check"><input id="boarsOn" type="checkbox" checked> Sangliers au bord de la route</label>
+      <p class="note"><span id="realnote"></span> La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p>
+    </section>
+    <section class="tab" data-tab="entrainement" hidden>
+      <div class="devs wkbox">
       <b class="mptitle">Programme</b>
       <div class="row">
         <label>Séance<select id="prog"></select></label>
@@ -134,7 +136,17 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <canvas id="progChart" height="60"></canvas>
       <span id="ftpHist" class="st"></span>
     </div>
-    <div class="devs mp">
+    </section>
+    <section class="tab" data-tab="appareils" hidden>
+      <div class="devs">
+      <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
+      <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
+      <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label><label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label></div>
+      <p id="btNote" class="note" hidden></p>
+      </div>
+    </section>
+    <section class="tab" data-tab="groupe" hidden>
+      <div class="devs mp">
       <b class="mptitle">Rouler à plusieurs, en direct</b>
       <div class="row">
         <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
@@ -146,13 +158,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       </div>
       <span id="mpSt" class="st">Chacun tape le même nom de groupe et choisit le même parcours.</span>
     </div>
-    <label class="check"><input id="boarsOn" type="checkbox" checked> Sangliers au bord de la route</label>
-    <label>Charger un autre parcours : fichier .gpx, ou pack de parcours .simvelo (décor réel préparé sur PC)<input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream"></label>
-    <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
-    <div id="err"></div>
-    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
-    <button id="go">Rouler</button>
-    <div class="keys">
+    </section>
+    <section class="tab" data-tab="reglages" hidden>
+      <div class="row"><label>Qualité graphique
+        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
+      </label><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label></div>
+      <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
       <span><kbd>1</kbd> à <kbd>7</kbd></span><span>puissance directe : 100, 150, 200, 250, 300, 400, 600 W (<kbd>0</kbd> roue libre)</span>
       <span><kbd>B</kbd></span><span>freiner (maintenir)</span>
@@ -160,7 +171,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <span><kbd>Espace</kbd></span><span>pause</span>
       <span><kbd>F</kbd> · <kbd>M</kbd></span><span>plein écran · retour au menu</span>
     </div>
-    <p class="note"><span id="realnote"></span> La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p>
+    </section>
+    <section class="tab" data-tab="urgence" hidden>
+      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie. En cas de malaise : il met tout en pause et propose d'appeler les secours ou d'envoyer un SMS à un proche.</p>
+      <div class="row">
+        <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
+        <label>Téléphone d'un proche (SMS)<input id="sosKin" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
+      </div>
+      <label>Adresse où vous roulez (affichée en grand en cas d'urgence)<textarea id="sosAddr" rows="2" maxlength="200" placeholder="12 rue des Oliviers, 20200 Bastia"></textarea></label>
+      <p class="lab">Ces informations restent sur cet appareil.</p>
+    </section>
+    <div id="err"></div>
+    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
+    <button id="go">Rouler</button>
   </div>
 </div>
 
@@ -204,12 +227,15 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <div id="sosPanel" class="panel" hidden style="z-index:30;background:rgba(60,0,0,.55)"><div class="card glass" style="width:min(420px,100%);text-align:center">
   <h1 style="color:#ff6b6b">Urgence</h1><p class="mid" id="sosTxt"></p><p class="big" id="sosShow" style="margin:12px 0"></p>
   <p class="lab" id="sosPc" hidden>Composez ce numéro sur votre téléphone.</p>
-  <div class="sosrow"><a id="sosCall" class="sosbig" href="tel:112">Appeler</a><button id="sosNo" type="button">Annuler</button></div></div></div>
+  <div id="sosAddrBox" class="sosaddr" hidden><span class="lab">Adresse</span><b id="sosAddrShow"></b></div>
+  <div class="sosrow"><a id="sosCall" class="sosbig" href="tel:112">Appeler</a><a id="sosSms" class="sosbig sossms" href="sms:" hidden>SMS à un proche</a></div>
+  <p class="lab" id="sosKinPc" hidden></p>
+  <button id="sosNo" type="button" class="sosno">Annuler</button></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=9"></script>
-<script src="data-ortho.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="data.js?v=9.1"></script>
+<script src="data-ortho.js?v=9.1"></script>
+<script src="app.js?v=9.1"></script>
 </body>
 </html>
