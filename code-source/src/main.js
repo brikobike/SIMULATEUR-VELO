@@ -535,7 +535,7 @@ async function prepareAndStart() {
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
-  $('loading').hidden = true; $('hud').hidden = false;
+  $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false;
   document.activeElement?.blur?.(); window.focus();
   powerBtns();
   bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
@@ -604,13 +604,26 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---------- commandes (clavier et boutons à l'écran) ----------
+// ---------- bouton URGENCE : pause, résistance relâchée, appel du numéro choisi ----------
+try { $('sosNum').value = localStorage.getItem('simvelo:sos') || '112'; } catch (e) {}
+$('sosNum').addEventListener('change', () => { const v = $('sosNum').value.replace(/[^0-9+]/g, ''); $('sosNum').value = v || '112'; try { localStorage.setItem('simvelo:sos', $('sosNum').value); } catch (e) {} });
+const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('sos').addEventListener('click', () => {
+  if (running && !paused) ACT.pause();
+  if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
+  const n = ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
+  $('sosTxt').textContent = t('Appeler le numéro d\'urgence ?'); $('sosShow').textContent = n;
+  $('sosCall').href = 'tel:' + n; $('sosCall').hidden = !phone; $('sosPc').hidden = phone;
+  $('sosPanel').hidden = false;
+});
+$('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { $('sos').hidden = true; if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0;
 $('ctrls').addEventListener('click', (e) => {
@@ -723,14 +736,15 @@ function updateWorkoutHud(dt) {
 // ---------- rouler à plusieurs ----------
 const group = new Group(), ghosts = new Map();
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
-try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; } catch (e) {}
+try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
 function setJersey() {
-  const j = parseInt($('mpJersey').value, 10) || 0;
-  if (rider.userData.jersey === j) return;
-  scene.remove(rider); rider = makeRider(j); rider.userData.jersey = j; scene.add(rider);
+  const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
+  if (rider.userData.jersey === j && rider.userData.sex === sx) return;
+  scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
+$('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
 group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: $('mpGroup').value.trim() }) : '') + t(m), cls);
 group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${$('mpGroup').value.trim()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}`, 'ok'); };
@@ -767,10 +781,10 @@ function updateGroup(dt) {
     let g = ghosts.get(id);
     const near = Math.abs(p.shown - bike.s) < 450;
     if (!near) { if (g) g.obj.visible = false; continue; }
-    if (!g || g.jersey !== p.jersey || g.name !== p.name) {
+    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex) {
       if (g) scene.remove(g.obj);
-      const obj = makeRider(p.jersey); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
-      g = { obj, jersey: p.jersey, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
+      const obj = makeRider(p.jersey, { sex: p.sex }); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
+      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
     }
     const st = sampleAt(route, Math.max(0, Math.min(route.length, p.shown)));
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = LANE + g.lat;
@@ -824,7 +838,7 @@ $('btHr').addEventListener('click', async () => {
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
 $('mass').addEventListener('change', () => { const v = parseFloat($('mass').value); if (v >= 40 && v <= 180) bike.mass = v; });
-$('again').addEventListener('click', () => { $('finish').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
+$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
 // ---------- packs de parcours (.simvelo) ----------
 let defaultReal = null, defaultOrtho = null;
 async function applyPack(buf, remember) {

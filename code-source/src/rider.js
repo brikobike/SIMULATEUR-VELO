@@ -172,8 +172,9 @@ export const JERSEYS = [
   { main: '#17202a', dark: '#000000', band: '#e74c3c', frame: 0xd4ac0d },
   { main: '#f5f5f5', dark: '#c9c9c9', band: '#2e86c1', frame: 0x922b21 },
 ];
-export function makeRider(jersey = 0) {
-  const J = JERSEYS[jersey % JERSEYS.length];
+// look : { sex: 'm' | 'f' } (silhouette, visage, cheveux)
+export function makeRider(jersey = 0, look = {}) {
+  const J = JERSEYS[jersey % JERSEYS.length], fem = look.sex === 'f';
   const root = new THREE.Group();      // posé au sol, suit la route
   const bike = new THREE.Group();      // inclinaison latérale du vélo en danseuse
   root.add(bike);
@@ -188,7 +189,8 @@ export function makeRider(jersey = 0) {
     torso: M(0xffffff, 0.75, 0, { map: torsoTex(J), sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x88aacc }),
     leg: M(0xffffff, 0.6, 0, { map: legTex(J), sheen: 0.5, sheenRoughness: 0.45, sheenColor: 0x777777 }),
     arm: M(0xffffff, 0.65, 0, { map: armTex(J), sheen: 0.4, sheenColor: 0x99aabb }),
-    skin: M(0xc48a64, 0.55, 0, { sheen: 0.35, sheenColor: 0xffc8a8 }), hair: M(0x3a2a1e, 0.8),
+    skin: M(0xc48a64, 0.55, 0, { sheen: 0.35, sheenColor: 0xffc8a8 }), hair: M(fem ? 0x6b4428 : 0x3a2a1e, 0.75, 0, { sheen: 0.8, sheenRoughness: 0.35, sheenColor: 0xc89a6a }), cable: M(0x101113, 0.5, 0, { clearcoat: 0.4 }),
+    screen: M(0x0d1a14, 0.15, 0, { emissive: 0x1d3b2c, emissiveIntensity: 0.6, clearcoat: 1 }),
     helmet: M(0xffffff, 0.3, 0, { clearcoat: 1, clearcoatRoughness: 0.1, map: helmetTex(), side: THREE.DoubleSide }),
     lens: M(0x1a1024, 0.05, 0.9, { clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 600] }),
     shoe: M(0xf5f5f3, 0.4, 0, { clearcoat: 0.6 }), sole: M(0x111111, 0.5, 0.2), glove: M(0x18191b, 0.8),
@@ -260,9 +262,20 @@ export function makeRider(jersey = 0) {
     bike.add(mesh(new THREE.TubeGeometry(lever, 10, 0.006, 6), mat.alu));
     hoods.push(V(x, stemEnd.y + 0.042, stemEnd.z + 0.09));
   }
+  // gaines de frein / dérailleur : des cocottes vers le cadre
+  for (const s of [-1, 1]) {
+    const c = new THREE.CatmullRomCurve3([V(s * 0.19, stemEnd.y + 0.01, stemEnd.z + 0.08), V(s * 0.12, stemEnd.y - 0.02, stemEnd.z + 0.02), V(s * 0.03, headTop.y - 0.02, headTop.z + 0.06), V(s * 0.02, headBot.y - 0.0, headBot.z - 0.03), V(s * 0.016, headBot.y - 0.04, headBot.z - 0.07)]);
+    bike.add(mesh(new THREE.TubeGeometry(c, 24, 0.0025, 5), mat.cable));
+  }
+  // compteur GPS sur support déporté devant le cintre
+  { const mount = mesh(new THREE.BoxGeometry(0.02, 0.008, 0.06), mat.carbon); mount.position.copy(stemEnd).add(V(0, 0.012, 0.04)); bike.add(mount);
+    const gps = mesh(new THREE.BoxGeometry(0.05, 0.016, 0.075), mat.carbon); gps.position.copy(stemEnd).add(V(0, 0.026, 0.07)); gps.rotation.x = -0.18; bike.add(gps);
+    const scr = mesh(new THREE.PlaneGeometry(0.04, 0.055), mat.screen); scr.rotation.x = -Math.PI / 2 - 0.18; scr.position.copy(gps.position).add(V(0, 0.0085, 0.0)); bike.add(scr); }
   // bidon + porte-bidon
   const bottle = mesh(new THREE.LatheGeometry([V(0, -0.1, 0), V(0.034, -0.1, 0), V(0.036, -0.06, 0), V(0.032, 0.0, 0), V(0.036, 0.06, 0), V(0.033, 0.09, 0), V(0.012, 0.11, 0), V(0.008, 0.125, 0), V(0, 0.125, 0)], 20), mat.bottle);
   bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.04, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); bike.add(bottle);
+  { const b2 = bottle.clone(); b2.material = M(0xf2f2f0, 0.35, 0, { clearcoat: 0.5 }); b2.position.copy(BB).lerp(seatTop, 0.42).add(V(0, 0, 0.045)); b2.quaternion.setFromUnitVectors(UP, seatTop.clone().sub(BB).normalize()); bike.add(b2);
+    for (const [b, p] of [[bottle, 0], [b2, 1]]) { const cage = mesh(new THREE.TorusGeometry(0.037, 0.003, 4, 16, Math.PI * 1.2), mat.carbon); cage.position.copy(b.position); cage.quaternion.copy(b.quaternion); cage.rotateX(Math.PI / 2); cage.rotateZ(p ? Math.PI * 0.9 : -Math.PI * 0.1); bike.add(cage); } }
   // roues
   const wheels = [], rimGeo = new THREE.RingGeometry(R - 0.072, R - 0.024, 64, 1);
   const spokeGeos = [];
@@ -337,14 +350,20 @@ export function makeRider(jersey = 0) {
   const body = new THREE.Group(); root.add(body);
   const torso = new Sweep(40, 28, mat.torso), legSw = [new Sweep(40, 18, mat.leg), new Sweep(40, 18, mat.leg)], armSw = [new Sweep(30, 14, mat.arm), new Sweep(30, 14, mat.arm)];
   body.add(torso.mesh, ...legSw.map(s => s.mesh), ...armSw.map(s => s.mesh));
-  const TK = [[0, 0.05, 0.04], [0.07, 0.15, 0.115], [0.16, 0.165, 0.12], [0.3, 0.148, 0.1], [0.45, 0.158, 0.108], [0.6, 0.178, 0.118], [0.72, 0.185, 0.098], [0.78, 0.1, 0.07], [0.86, 0.055, 0.058], [1, 0.05, 0.052]];
-  const LK = [[0, 0.06, 0.06], [0.14, 0.085, 0.085], [0.25, 0.082, 0.08], [0.4, 0.068, 0.066], [0.5, 0.054, 0.054], [0.56, 0.05, 0.052], [0.64, 0.053, 0.058], [0.72, 0.054, 0.06], [0.86, 0.039, 0.04], [0.97, 0.032, 0.033], [1, 0.012, 0.012]];
+  const TK = fem
+    ? [[0, 0.05, 0.04], [0.07, 0.158, 0.118], [0.16, 0.17, 0.122], [0.3, 0.132, 0.094], [0.45, 0.14, 0.104], [0.6, 0.158, 0.118], [0.72, 0.163, 0.094], [0.78, 0.09, 0.066], [0.86, 0.05, 0.054], [1, 0.046, 0.05]]
+    : [[0, 0.05, 0.04], [0.07, 0.15, 0.115], [0.16, 0.165, 0.12], [0.3, 0.148, 0.1], [0.45, 0.158, 0.108], [0.6, 0.178, 0.118], [0.72, 0.185, 0.098], [0.78, 0.1, 0.07], [0.86, 0.055, 0.058], [1, 0.05, 0.052]];
+  // jambe : quadriceps, genou marqué, mollet galbé, cheville fine
+  const LK = [[0, 0.06, 0.06], [0.14, 0.085, 0.086], [0.26, 0.081, 0.083], [0.4, 0.066, 0.07], [0.48, 0.054, 0.058], [0.53, 0.047, 0.05], [0.58, 0.046, 0.051], [0.64, 0.05, 0.06], [0.71, 0.052, 0.063], [0.8, 0.042, 0.046], [0.88, 0.033, 0.035], [0.97, 0.03, 0.031], [1, 0.012, 0.012]].map(k => fem ? [k[0], k[1] * 0.95, k[2] * 0.95] : k);
+  const SH_W = fem ? 0.158 : 0.175, HIP_W = fem ? 0.095 : 0.09;
   const AK = [[0, 0.045, 0.045], [0.12, 0.057, 0.055], [0.3, 0.046, 0.044], [0.45, 0.038, 0.036], [0.52, 0.036, 0.034], [0.62, 0.04, 0.036], [0.88, 0.028, 0.024], [0.97, 0.026, 0.022], [1, 0.015, 0.012]];
   // tête
   const head = new THREE.Group(); body.add(head);
   {
     const skull = mesh(new THREE.SphereGeometry(0.095, 24, 18), mat.skin); skull.scale.set(0.86, 1.02, 1.08); head.add(skull);
-    const jaw = mesh(new THREE.SphereGeometry(0.06, 18, 12), mat.skin); jaw.scale.set(0.92, 0.8, 1.0); jaw.position.set(0, -0.058, 0.018); head.add(jaw);
+    const jaw = mesh(new THREE.SphereGeometry(0.06, 18, 12), mat.skin); jaw.scale.set(fem ? 0.82 : 0.92, fem ? 0.72 : 0.8, fem ? 0.92 : 1.0); jaw.position.set(0, -0.058, 0.018); head.add(jaw);
+    if (!fem) { const st = mesh(new THREE.SphereGeometry(0.0605, 18, 12, 0, TAU, Math.PI * 0.45, Math.PI * 0.4), M(0x5a4030, 0.95, 0, { transparent: true, opacity: 0.35, depthWrite: false })); st.scale.copy(jaw.scale); st.position.copy(jaw.position); head.add(st); }   // barbe de 3 jours
+    for (const s of [-1, 1]) { const brow = mesh(new THREE.CapsuleGeometry(0.004, 0.026, 3, 6), mat.hair); brow.rotation.z = Math.PI / 2 + s * 0.12; brow.position.set(s * 0.032, 0.036, 0.092); head.add(brow); }
     const nose = mesh(new THREE.ConeGeometry(0.014, 0.035, 8), mat.skin); nose.position.set(0, -0.01, 0.105); nose.rotation.x = Math.PI / 2 + 0.3; head.add(nose);
     for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.022, 10, 8), mat.skin); ear.scale.set(0.4, 1, 0.75); ear.position.set(s * 0.083, -0.01, -0.005); head.add(ear); }
     const hair = mesh(new THREE.SphereGeometry(0.097, 20, 12, Math.PI / 2 + 1.1, TAU - 2.2, Math.PI * 0.3, Math.PI * 0.3), mat.hair); hair.scale.set(0.88, 1.02, 1.08); head.add(hair);
@@ -356,6 +375,9 @@ export function makeRider(jersey = 0) {
       head.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
     }
   }
+  // queue de cheval (cycliste femme) : sort sous le casque et balance avec le pédalage
+  const pony = fem ? new Sweep(14, 12, mat.hair, true) : null;
+  if (pony) { pony.mesh.castShadow = true; body.add(pony.mesh); }
   // mains (gants) et chaussures
   const hands = [], shoes = [];
   for (const s of [-1, 1]) {
@@ -409,6 +431,12 @@ export function makeRider(jersey = 0) {
       shC.clone().add(V(0, 0.06, 0.06)), headC.clone().add(V(0, -0.06, -0.04)),
     ], TK, side);
     head.position.copy(headC); head.rotation.set(-0.42 - stand * 0.1, sway * 1.5, 0);
+    if (pony) {
+      const sw = Math.sin(ang) * 0.02 + roll * 0.15, bob = Math.abs(Math.cos(ang)) * 0.008, drag = Math.min(0.06, speed * 0.004);
+      head.updateMatrix(); const pb = V(0, -0.01, -0.13).applyMatrix4(head.matrix);   // nuque, sous le casque
+      pony.update([pb, pb.clone().add(V(sw * 0.4, 0.03 + drag * 0.2, -0.06 - drag)), pb.clone().add(V(sw, 0.05 + bob + drag * 0.4, -0.13 - drag * 1.4)), pb.clone().add(V(sw * 1.4, 0.05 + bob + drag * 0.6, -0.2 - drag * 2)), pb.clone().add(V(sw * 1.8, 0.04 + bob + drag * 0.7, -0.25 - drag * 2.4))],   // posée sur le haut du dos
+        [[0, 0.03, 0.024], [0.25, 0.034, 0.026], [0.7, 0.026, 0.02], [1, 0.006, 0.006]]);
+    }
     // jambes
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
@@ -416,7 +444,7 @@ export function makeRider(jersey = 0) {
       tmp.copy(ped).applyAxisAngle(zAxis, roll);
       const ankleTilt = -0.25 + 0.3 * Math.sin(a + 0.6);
       const ankle = tmp.clone().add(V(0, 0.07 * Math.cos(ankleTilt), -0.06 + 0.04 * Math.sin(ankleTilt)));
-      const hip = hipC.clone().add(V(s * 0.09, 0, 0));
+      const hip = hipC.clone().add(V(s * HIP_W, 0, 0));
       const knee = ik(hip, ankle, 0.44, 0.43, V(s * 0.08, 0.35, 1));
       legSw[i].update([hip.clone().add(V(-s * 0.02, 0.05, -0.04)), hip, hip.clone().lerp(knee, 0.5).add(V(0, 0.01, 0)), knee, knee.clone().lerp(ankle, 0.45).add(V(0, 0, -0.012)), ankle],
         LK, side);
@@ -424,7 +452,7 @@ export function makeRider(jersey = 0) {
     }
     // bras vers les cocottes
     for (const [i, s] of [[0, -1], [1, 1]]) {
-      const sh = shC.clone().add(V(s * 0.175, -0.01, 0)).applyAxisAngle(UP, sway * 2);
+      const sh = shC.clone().add(V(s * SH_W, -0.01, 0)).applyAxisAngle(UP, sway * 2);
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
       const wrist = hd.clone().add(V(0, 0.01, -0.045));
       const el = ik(sh, wrist, 0.3, 0.27, V(s * 0.5, -0.5, -0.5));

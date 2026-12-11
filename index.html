@@ -90,6 +90,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-height:500px){.hint{left:auto;right:6px;transform:none;bottom:64px;padding:3px;gap:3px}.hint .more{display:inline-block;order:99}
  #ctrls:not(.open) button:not(.more){display:none}.hint button{font-size:12px;padding:4px 9px;min-height:28px}
  #profile{height:28px}.brow{font-size:11px;margin-bottom:2px}.ptitle{display:none}#hud .bottom{padding:3px 8px 4px}}
+#sos{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:20;width:auto;margin:0;padding:12px 14px;border-radius:12px;border:2px solid #fff;background:#d01818;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer;pointer-events:auto}
+.sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
+@media(max-height:500px){#sos{padding:8px 10px;font-size:13px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -99,7 +102,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 8.3</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 8.5</small>Rouler sur son parcours GPX</h1>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <label class="langsel">Langue<select id="lang"></select></label>
     <p id="resume" class="resume" hidden></p>
@@ -115,6 +118,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <div class="row">
         <label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label>
         <label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label>
+        <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
+        <label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label>
         <label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label>
       </div>
       <p id="btNote" class="note" hidden></p>
@@ -195,11 +200,16 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <canvas id="profile"></canvas>
   </div>
 </div>
+<button id="sos" type="button" hidden>URGENCE</button>
+<div id="sosPanel" class="panel" hidden style="z-index:30;background:rgba(60,0,0,.55)"><div class="card glass" style="width:min(420px,100%);text-align:center">
+  <h1 style="color:#ff6b6b">Urgence</h1><p class="mid" id="sosTxt"></p><p class="big" id="sosShow" style="margin:12px 0"></p>
+  <p class="lab" id="sosPc" hidden>Composez ce numéro sur votre téléphone.</p>
+  <div class="sosrow"><a id="sosCall" class="sosbig" href="tel:112">Appeler</a><button id="sosNo" type="button">Annuler</button></div></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=8.3"></script>
-<script src="data-ortho.js?v=8.3"></script>
-<script src="app.js?v=8.3"></script>
+<script src="data.js?v=8.5"></script>
+<script src="data-ortho.js?v=8.5"></script>
+<script src="app.js?v=8.5"></script>
 </body>
 </html>
