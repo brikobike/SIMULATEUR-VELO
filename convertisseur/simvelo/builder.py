@@ -212,7 +212,8 @@ class Builder:
             la0, lo0, la1, lo1 = bll
             b = f'{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}'
             q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
-                 f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b}););out geom;')
+                 f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b});nwr["historic"="tower"]({b});'
+                 f'nwr["man_made"="lighthouse"]({b});nwr["man_made"="tower"]["tower:type"="defensive"]({b}););out geom;')
             try:
                 raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
                 self.osm_ok = True
@@ -239,6 +240,7 @@ class Builder:
         vimg = Image.new('L', (W, H), 0); dr = ImageDraw.Draw(vimg)
         blds = []
         lines = []
+        marks = []
         if not outside.all():
             feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
             for f in feats:
@@ -255,11 +257,26 @@ class Builder:
                 w = pr.get('largeur_de_chaussee') or None
                 for part in parts:
                     lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
+            for f in self.net.wfs_all('BDTOPO_V3:construction_ponctuelle', bll[1], bll[0], bll[3], bll[2], 'nature,hauteur,geometrie'):
+                g = f.get('geometry')
+                if f['properties'].get('nature') == 'Phare' and g:
+                    c = g['coordinates']
+                    while isinstance(c[0], list): c = c[0]
+                    marks.append([round(c[1], 6), round(c[0], 6), 2, round(float(f['properties'].get('hauteur') or 20), 1), 3.0])
             bfe = self.net.wfs_all('BDTOPO_V3:batiment', bll[1], bll[0], bll[3], bll[2],
-                                   'hauteur,nombre_d_etages,usage_1,construction_legere,geometrie')
+                                   'hauteur,nombre_d_etages,usage_1,construction_legere,nature,geometrie')
             for f in bfe:
                 if not f.get('geometry'): continue
                 pr = f['properties']
+                if pr.get('nature') == 'Tour, donjon':
+                    rings = poly_rings(f['geometry'])
+                    if rings:
+                        ll = rings[0][0]
+                        lo = sum(p[0] for p in ll) / len(ll); la = sum(p[1] for p in ll) / len(ll)
+                        xy = [F.xz(p[1], p[0]) for p in ll]
+                        area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(xy, xy[1:] + xy[:1]))) / 2
+                        hgt = min(20.0, max(7.0, float(pr.get('hauteur') or 12)))
+                        marks.append([round(la, 6), round(lo, 6), 1, round(hgt, 1), round(min(12.0, max(2.5, math.sqrt(area / math.pi))), 1)])
                 for poly in poly_rings(f['geometry'])[:1]:
                     ring = [F.xz(p[1], p[0]) for p in poly[0]]
                     hgt = pr.get('hauteur') or ((pr.get('nombre_d_etages') or 0) * 3) or 6
@@ -276,6 +293,21 @@ class Builder:
                 oimg = Image.new('L', (W, H), 0); od = ImageDraw.Draw(oimg)
                 for e in els:
                     tg = e.get('tags', {}); geo = e.get('geometry')
+                    lm = 2 if tg.get('man_made') == 'lighthouse' else (1 if tg.get('historic') == 'tower' or (tg.get('man_made') == 'tower' and tg.get('tower:type') == 'defensive') else 0)
+                    if lm:
+                        if e.get('type') == 'node':
+                            la, lo = e.get('lat'), e.get('lon')
+                        elif geo:
+                            la = sum(g['lat'] for g in geo) / len(geo); lo = sum(g['lon'] for g in geo) / len(geo)
+                        else:
+                            la = None
+                        if la is not None:
+                            x, z = F.xz(la, lo); u, v = int((x - x0) / 10), int((z - z0) / 10)
+                            if 0 <= u < W and 0 <= v < H and outside[v, u]:
+                                h = _num(tg.get('height'))
+                                marks.append([round(la, 6), round(lo, 6), lm, round(min(40.0, h), 1) if h else (20.0 if lm == 2 else 12.0), 3.0 if lm == 2 else 4.0])
+                        if e.get('type') == 'node' or 'building' not in tg:
+                            continue
                     if not geo or len(geo) < 2: continue
                     ring = [(g['lat'], g['lon']) for g in geo]
                     if 'highway' in tg:
@@ -311,7 +343,7 @@ class Builder:
             cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
             if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
             res.append((cx, cz, hgt, use, ring))
-        return key, out, res, lines
+        return key, out, res, lines, marks
 
     # ------------------------------------------------------------------ étapes
     def run_pool(self, fn, items, p0, p1, label):
@@ -344,9 +376,13 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
-        fine, buildings, lines = {}, [], []
-        for key, out, blds, lns in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+        fine, buildings, lines, marks = {}, [], [], {}
+        for key, out, blds, lns, mks in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
             fine.update(out); buildings += blds; lines += lns
+            for m in mks: marks[(m[0], m[1], m[2])] = m  # doublons entre blocs voisins
+        self.landmarks = [m for m in marks.values() if self.dist_route(*F.xz(m[0], m[1]), 6000) < 6000]
+        if self.landmarks:
+            self.log(f'Repères : {sum(m[2] == 1 for m in self.landmarks)} tours, {sum(m[2] == 2 for m in self.landmarks)} phares')
         buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
         self.log(f'Bâtiments gardés : {len(buildings)}')
 
@@ -498,7 +534,7 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 

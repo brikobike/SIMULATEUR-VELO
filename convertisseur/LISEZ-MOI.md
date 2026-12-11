@@ -50,6 +50,8 @@ Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gra
 - Gravel et VTT : le type de chemin est noté le long du tracé (asphalte, gravier, chemin de terre, sentier,
   pavés) d'après la BD TOPO en France et OpenStreetMap ailleurs ; le simulateur s'en sert pour dessiner
   la piste et faire vibrer le home-trainer.
+- Tours (génoises, de défense) et phares : repérés pour être dessinés avec leur vrai modèle
+  (BD TOPO en France, OpenStreetMap ailleurs).
 - Bâtiments et forêts : IGN BD TOPO en France, OpenStreetMap ailleurs (si le service répond ; sinon
   les bois sont devinés sur la photo).
 - La « photo aérienne détaillée » (sol près de la route) n'existe que là où la photo est plus fine que 2,5 m :
