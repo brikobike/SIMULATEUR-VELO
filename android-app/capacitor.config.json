@@ -1,0 +1,13 @@
+{
+  "appId": "com.brikobike.simulateurvelo",
+  "appName": "Simulateur vélo",
+  "webDir": "www",
+  "server": {
+    "url": "https://brikobike.github.io/SIMULATEUR-VELO/",
+    "errorPath": "index.html",
+    "allowNavigation": ["brikobike.github.io", "*.strava.com", "strava.com", "*.briko-bike.com", "*.workers.dev"]
+  },
+  "android": {
+    "backgroundColor": "#10202c"
+  }
+}
