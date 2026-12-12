@@ -33,6 +33,7 @@ import { SideRoads, decodeRoads } from './roads.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava } from './strava.js';
+import { ZwiftRideCtl } from './zwiftride.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
@@ -661,7 +662,7 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '') : t('Clavier (pas de home-trainer)');
 }
 
 // ---------- caméra ----------
@@ -927,6 +928,7 @@ const ACT = {
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
+  camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
@@ -1223,6 +1225,38 @@ $('btHr').addEventListener('click', async () => {
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
+// ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
+const zr = new ZwiftRideCtl(); window.__zr = zr;
+const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
+function shift(d) {
+  if (src === kbd && running) { kbd.power = Math.max(0, Math.min(1500, kbd.power + 10 * d)); toast(t('{w} W', { w: kbd.power })); return; }
+  gear = Math.max(1, Math.min(GEARS, gear + d)); trainer.gearOff = (gear - GEAR0) * 0.01; trainer.sentGrade = null;
+  toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
+}
+zr.onpress = (k) => {
+  if (tvMode) return;
+  if (!running || !$('menu').hidden) { if (k === 'a') $('go').click(); return; }
+  switch (k) {
+    case 'shiftUpR': case 'shiftDnR': shift(+1); break;
+    case 'shiftUpL': case 'shiftDnL': shift(-1); break;
+    case 'a': case 'powerL': case 'powerR': ACT.pause(); break;
+    case 'b': ACT.menu(); break;
+    case 'y': case 'right': ACT.cam(); break;
+    case 'left': ACT.camPrev(); break;
+    case 'up': ACT.up(false); break;
+    case 'down': ACT.down(false); break;
+    case 'z': if (wk && !wk.done) ACT.skip(); else ACT.snd(); break;
+  }
+};
+zr.onpaddle = (ps) => { const on = ps.filter(p => Math.abs(p.val) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
+$('btZr').addEventListener('click', async () => {
+  if (zr.connected) { zr.disconnect(); setSt('stZr', t('Non connectées')); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
+  setSt('stZr', t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
+  try { const n = await zr.connect(); setSt('stZr', t('{name} connectées', { name: n }) + (zr.battery != null ? t(' (batterie {b} %)', { b: zr.battery }) : ''), 'ok'); $('btZr').classList.add('on'); $('btZr').textContent = t('Déconnecter'); }
+  catch (e) { setSt('stZr', e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+});
+zr.onchange = (s) => { if (s === 'déconnectée') { setSt('stZr', t('Liaison perdue'), 'err'); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); } };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }

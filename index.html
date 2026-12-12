@@ -156,7 +156,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.15.2</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.16</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -197,6 +197,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="devs"><b class="mptitle">Capteurs Bluetooth</b>
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
+      <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><span id="stZr" class="st">Non connectées</span></div>
+      <details class="more"><summary>Boutons des manettes</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (12 vitesses virtuelles, la pente ressentie change de 1 % par vitesse ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details>
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
       <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
@@ -376,8 +378,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.15.2"></script>
-<script src="data-ortho.js?v=10.15.2"></script>
-<script src="app.js?v=10.15.2"></script>
+<script src="data.js?v=10.16"></script>
+<script src="data-ortho.js?v=10.16"></script>
+<script src="app.js?v=10.16"></script>
 </body>
 </html>
