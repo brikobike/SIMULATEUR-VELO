@@ -17,7 +17,7 @@ FS = 20        # pas grille fine (m)
 FN = FT // FS + 1
 CS = 100       # pas grille grossière (m)
 CORRIDOR = 1600
-CMARGIN = 6000
+CMARGIN = 14000   # paysage lointain : vue jusqu'à 14 km en qualité Cinéma
 OT = 480       # tuile photo fine (m)
 
 VEG = {'Forêt fermée de feuillus': 1, 'Forêt fermée de conifères': 2, 'Forêt fermée mixte': 3,

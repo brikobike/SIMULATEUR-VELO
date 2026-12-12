@@ -71,6 +71,12 @@ Les crédits des sources utilisées sont enregistrés dans chaque pack.
 Les téléchargements sont gardés en cache (`%LOCALAPPDATA%\SimulateurVelo\cache`) : refaire le même
 parcours est beaucoup plus rapide. Le bouton « Vider le cache » libère la place.
 
+## Packs chiffrés
+
+Depuis la version 1.6, les packs sont chiffrés (format « SIMVELO2 ») : seul le simulateur sait les ouvrir,
+et un pack modifié est refusé. Pour revenir à l'ancien format lisible : ligne de commande `--format 1`,
+ou `"format": 1` dans `%LOCALAPPDATA%\SimulateurVelo\reglages.json`.
+
 ## En ligne de commande (facultatif)
 
 `ConvertisseurGPX.exe --cli parcours.gpx [sortie.simvelo]` (journal dans `%LOCALAPPDATA%\SimulateurVelo\journal.txt`).

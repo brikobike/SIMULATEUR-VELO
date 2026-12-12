@@ -36,7 +36,7 @@ jobs:
           Get-Content "$env:LOCALAPPDATA\SimulateurVelo\journal.txt" -ErrorAction SilentlyContinue
           if (-not (Test-Path test.simvelo)) { throw "pack non créé (code $($p.ExitCode))" }
           $b = [System.IO.File]::ReadAllBytes("$PWD\test.simvelo")
-          if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -ne 'SIMVELO1') { throw 'pack invalide' }
+          if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -notin @('SIMVELO1','SIMVELO2')) { throw 'pack invalide' }
           "Pack de test : $($b.Length) octets"
       - name: Installeur (Inno Setup)
         run: |

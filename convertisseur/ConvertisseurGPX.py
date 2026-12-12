@@ -6,6 +6,9 @@ from simvelo import VERSION
 from simvelo.gpxread import read_track
 from simvelo.builder import Builder
 from simvelo.net import Net, Cancelled, default_cache_dir
+from simvelo.packcrypt import encrypt_pack
+
+PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (retour en arrière)
 
 SIM_URL = 'https://brikobike.github.io/SIMULATEUR-VELO/'
 
@@ -128,7 +131,7 @@ def stage_out(out, k, n):
     return f'{base} - etape {k} sur {n}.simvelo'
 
 
-def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None):
+def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None):
     name, pts = read_track(gpx)
     stages = split_stages(pts)
     n = len(stages)
@@ -143,6 +146,8 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None):
         prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Étape {k}/{n} - ' if n > 1 else '') + t))
         b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
         data = b.build()
+        if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
+            data = encrypt_pack(data)
         o = stage_out(out, k, n)
         tmp = o + '.part'
         with open(tmp, 'wb') as f:
@@ -154,6 +159,9 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None):
 
 
 def cli(args):
+    fmt = None
+    if '--format' in args:
+        i = args.index('--format'); fmt = int(args[i + 1]); args = args[:i] + args[i + 2:]
     gpx = args[0]
     out = args[1] if len(args) > 1 else default_out(gpx)
     t0 = time.time()
@@ -163,7 +171,7 @@ def cli(args):
         if time.time() - last[0] > 2 or f >= 0.99:
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
-    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'))
+    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt)
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
 
 
