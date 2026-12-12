@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -919,7 +919,7 @@ const ACT = {
   tv() { openTvPanel(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
-  cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); },
+  cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
@@ -1306,21 +1306,87 @@ async function applyPack(buf, remember) {
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
 }
-$('packReset').addEventListener('click', async () => {
+// ---------- « Mes parcours » ----------
+let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
+function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
+function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; loadRoute(DEFAULT_GPX); $('packRow').hidden = true; $('startkm').value = 0; await forgetPack();
-});
+  real = defaultReal; ortho = defaultOrtho; packLandmarks = packPlaces = packLakes = packRoads = null;
+  if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
+}
+async function openLib(id) {
+  if (id === 'corse') { backToCorse(); forgetPack(); }
+  else {
+    const e = (await libList()).find(x => x.id === id), data = await libGet(id);
+    if (!e || !data) throw new Error(t('parcours introuvable'));
+    if (e.kind === 'pack') { $('err').textContent = t('Chargement du pack…'); await applyPack(data, false); }
+    else { backToCorse(false); loadRoute(parseGPX(data)); }
+    libTouch(id);
+  }
+  setCur(id); $('err').textContent = ''; restorePos(); drawLib();
+}
+async function drawLib() {
+  const box = $('lib'); if (!box) return;
+  const list = await libList();
+  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 204.6, kind: 'pack' }, ...list];
+  box.textContent = '';
+  for (const e of rows) {
+    const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
+    const nm = document.createElement('span'); nm.className = 'libname';
+    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.kind === 'gpx' ? ' · GPX' : '');
+    row.append(nm);
+    if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = t('chargé'); row.append(c); }
+    else {
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('Charger');
+      go.onclick = async () => { go.disabled = true; try { await openLib(e.id); } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); go.disabled = false; } };
+      row.append(go);
+    }
+    if (e.id !== 'corse') {
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
+      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; await libDel(e.id); if (e.id === curLib) await openLib('corse'); else drawLib(); };
+      row.append(del);
+    }
+    box.append(row);
+  }
+}
+$('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const buf = await f.arrayBuffer();
+    let id;
     if (isPack(buf)) {
-      $('err').textContent = t('Chargement du pack…'); await applyPack(buf, true);
-    } else { loadRoute(parseGPX(new TextDecoder().decode(buf))); }
-    $('err').textContent = ''; $('startkm').value = 0; restorePos();
+      $('err').textContent = t('Chargement du pack…'); await applyPack(buf, false);
+      id = await libAdd(route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, route.length / 1000);
+    } else {
+      const txt = new TextDecoder().decode(buf); backToCorse(false); loadRoute(parseGPX(txt));
+      id = await libAdd(route.name || f.name.replace(/\.gpx$/i, ''), 'gpx', txt, route.length / 1000);
+    }
+    setCur(id); forgetPack();
+    $('err').textContent = ''; $('startkm').value = 0; restorePos(); drawLib();
   }
   catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
+  e.target.value = '';
 });
+
+// ---------- réglages retenus d'une sortie à l'autre ----------
+const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'quality'];
+function saveUI() {
+  const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
+  o.cam = camMode;
+  try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); } catch (e) {}
+}
+function restoreUI() {
+  let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
+  if (!o) return;
+  for (const id of KEEP) {
+    const el = $(id); if (!el || !(id in o)) continue;
+    if (el.type === 'checkbox') el.checked = !!o[id]; else el.value = o[id];
+    el.dispatchEvent(new Event('change'));
+  }
+  if (CAMS[o.cam | 0]) { camMode = o.cam | 0; $('cam').textContent = t(CAMS[camMode].name); }
+}
+for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
@@ -1330,12 +1396,21 @@ try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) 
 defaultReal = real; defaultOrtho = ortho;
 loadRoute(DEFAULT_GPX);
 // dernier pack chargé : on le reprend
-if (!new URLSearchParams(location.search).has('test')) { const saved = await loadSavedPack(); if (saved) { try { await applyPack(saved, false); } catch (e) { console.warn('pack mémorisé illisible', e); } } }
+if (!new URLSearchParams(location.search).has('test')) {
+  if (curLib !== 'corse') { try { await openLib(curLib); } catch (e) { console.warn('parcours mémorisé illisible', e); setCur('corse'); } }
+  else {
+    // ancienne mémoire (un seul pack) : on la range dans « Mes parcours »
+    const saved = await loadSavedPack();
+    if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
+  }
+  drawLib();
+}
 resize();
 requestAnimationFrame(frame);
 $('boot').hidden = true; $('menu').hidden = false;
 // téléphone / tablette : qualité basse par défaut
 if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
+if (!new URLSearchParams(location.search).has('test')) restoreUI();
 if (new URLSearchParams(location.search).has('tv')) { $('tvQ').value = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'basse' : $('tvQ').value; enterTv(); }
 // mode test automatique : ?test=KM (ignoré en usage normal)
 const tq = new URLSearchParams(location.search);

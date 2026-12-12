@@ -47,3 +47,22 @@ const open = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); 
 export async function savePack(buf) { try { const db = await open(); await new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(buf, 'last'); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { console.warn('pack non mémorisé', e); } }
 export async function loadSavedPack() { try { const db = await open(); return await new Promise((res) => { const r = db.transaction(ST).objectStore(ST).get('last'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } }
 export async function forgetPack() { try { const db = await open(); db.transaction(ST, 'readwrite').objectStore(ST).delete('last'); } catch (e) {} }
+
+// ---------- « Mes parcours » : packs et GPX gardés sur l'appareil ----------
+// index (métadonnées) sous la clé 'libindex' ; contenu sous 'lib:<id>' (ArrayBuffer du pack, ou texte du GPX)
+const idbGet = async (k) => { const db = await open(); return new Promise((res) => { const r = db.transaction(ST).objectStore(ST).get(k); r.onsuccess = () => res(r.result ?? null); r.onerror = () => res(null); }); };
+const idbPut = async (k, v) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+const idbDel = async (k) => { const db = await open(); return new Promise((res) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); };
+export async function libList() { try { return (await idbGet('libindex')) || []; } catch (e) { return []; } }
+export async function libAdd(name, kind, data, km) {
+  const list = await libList();
+  const old = list.find(e => e.name === name && e.kind === kind);
+  const id = old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await idbPut('lib:' + id, data);
+  const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now() };
+  await idbPut('libindex', [meta, ...list.filter(e => e.id !== id)]);
+  return id;
+}
+export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
+export async function libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
+export async function libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }

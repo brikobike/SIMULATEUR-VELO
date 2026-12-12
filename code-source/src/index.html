@@ -84,6 +84,9 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:900px){#turn{top:200px;left:50%}}
 @media(max-width:520px) and (orientation:portrait){#turn{top:235px;font-size:15px}#turnArr{font-size:32px}}
 @media(max-height:500px){#turn{top:4px;transform:translateX(-50%) scale(.75);transform-origin:top center}}
+.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
+.librow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.06)}.librow.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
+.libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
 @media(max-height:500px){#wk{bottom:auto;top:6px;transform:translateX(-50%) scale(.7);transform-origin:top center}}
@@ -132,7 +135,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.10.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.11</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -142,6 +145,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
     <section class="tab" data-tab="parcours">
       <div class="row"><label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label></div>
       <label>Charger un autre parcours : fichier .gpx, ou pack de parcours .simvelo (décor réel préparé sur PC)<input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream"></label>
+      <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
       <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
@@ -317,8 +321,8 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.10.1"></script>
-<script src="data-ortho.js?v=10.10.1"></script>
-<script src="app.js?v=10.10.1"></script>
+<script src="data.js?v=10.11"></script>
+<script src="data-ortho.js?v=10.11"></script>
+<script src="app.js?v=10.11"></script>
 </body>
 </html>
