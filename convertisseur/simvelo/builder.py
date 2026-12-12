@@ -10,6 +10,7 @@ from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
 from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION
+from .lakes import simplify, area as poly_area, stitch
 from .surface import IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
 FT = 1000      # taille tuile fine (m)
@@ -214,7 +215,7 @@ class Builder:
             q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
                  f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b});nwr["historic"="tower"]({b});'
                  f'nwr["man_made"="lighthouse"]({b});nwr["man_made"="tower"]["tower:type"="defensive"]({b});'
-                 f'node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
+                 f'way["natural"="water"]({b});relation["natural"="water"]({b});node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
             try:
                 raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
                 self.osm_ok = True
@@ -243,6 +244,7 @@ class Builder:
         lines = []
         marks = []
         places = []
+        lakes = []   # (clé, anneau lat/lon, liste d'altitudes de l'eau)
         if not outside.all():
             feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
             for f in feats:
@@ -265,6 +267,11 @@ class Builder:
                     c = g['coordinates']
                     while isinstance(c[0], list): c = c[0]
                     marks.append([round(c[1], 6), round(c[0], 6), 2, round(float(f['properties'].get('hauteur') or 20), 1), 3.0])
+            for f in self.net.wfs_all('BDTOPO_V3:plan_d_eau', bll[1], bll[0], bll[3], bll[2], 'cleabs,nature,geometrie'):
+                g = f.get('geometry')
+                if not g or f['properties'].get('nature') in ('Marais', 'Lagune'): continue
+                for k, poly in enumerate(poly_rings(g)):
+                    lakes.append(((f['properties'].get('cleabs'), k), [(p[1], p[0]) for p in poly[0]]))
             for f in self.net.wfs_all('BDTOPO_V3:zone_d_habitation', bll[1], bll[0], bll[3], bll[2], 'nature,toponyme,importance,geometrie'):
                 pr = f['properties']; g = f.get('geometry')
                 try: imp = int(pr.get('importance') or 9)
@@ -323,6 +330,17 @@ class Builder:
                             elif tg.get('natural') == 'cape':
                                 places.append([round(e['lat'], 6), round(e['lon'], 6), tg['name'], 4, 2])
                         continue
+                    if tg.get('natural') == 'water' and tg.get('water', 'lake') in ('lake', 'reservoir', 'pond', 'basin', 'lagoon', 'oxbow'):
+                        if e.get('type') == 'relation':
+                            parts = [[(g['lat'], g['lon']) for g in m.get('geometry', [])] for m in e.get('members', []) if m.get('role') == 'outer']
+                            rings = stitch(parts)
+                        else:
+                            rings = [[(g['lat'], g['lon']) for g in geo]] if geo else []
+                        for k, r in enumerate(rings):
+                            x, z = F.xz(*r[0]); u, v = int((x - x0) / 10), int((z - z0) / 10)
+                            if not (0 <= u < W and 0 <= v < H) or outside[v, u]:
+                                lakes.append((('osm', e.get('id'), k), r))
+                        continue
                     lm = 2 if tg.get('man_made') == 'lighthouse' else (1 if tg.get('historic') == 'tower' or (tg.get('man_made') == 'tower' and tg.get('tower:type') == 'defensive') else 0)
                     if lm:
                         if e.get('type') == 'node':
@@ -359,6 +377,13 @@ class Builder:
                         if cls: od.polygon(toxy([(b, a) for a, b in ring]), fill=cls)
                 ov = np.asarray(oimg)
                 veg[outside] = ov[outside]
+        lake_out = []
+        for key_l, ring in lakes:
+            xy = [F.xz(a, b) for a, b in ring]
+            limg = Image.new('L', (W, H), 0)
+            ImageDraw.Draw(limg).polygon([((x - x0) / 10, (z - z0) / 10) for x, z in xy], fill=1)
+            m = (np.asarray(limg) > 0) & (dem > -11)
+            lake_out.append((key_l, ring, xy, dem[m] if m.sum() >= 3 else np.zeros(0)))
         out = {}
         g = np.arange(FN) * FS
         for (i, j) in blocks[key]:
@@ -373,7 +398,7 @@ class Builder:
             cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
             if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
             res.append((cx, cz, hgt, use, ring))
-        return key, out, res, lines, marks, places
+        return key, out, res, lines, marks, places, lake_out
 
     # ------------------------------------------------------------------ étapes
     def run_pool(self, fn, items, p0, p1, label):
@@ -406,11 +431,25 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
-        fine, buildings, lines, marks, places = {}, [], [], {}, {}
-        for key, out, blds, lns, mks, pls in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+        fine, buildings, lines, marks, places, lakes = {}, [], [], {}, {}, {}
+        for key, out, blds, lns, mks, pls, lks in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
             fine.update(out); buildings += blds; lines += lns
             for m in mks: marks[(m[0], m[1], m[2])] = m  # doublons entre blocs voisins
             for p in pls: places[(p[2], p[4], round(p[0], 3), round(p[1], 3))] = p
+            for kl, ring, xy, hs in lks:
+                L = lakes.setdefault(kl, [ring, xy, []]); L[2].append(hs)
+        self.lakes = []
+        for ring, xy, hs in lakes.values():
+            if len(ring) < 4 or poly_area(xy) < 10000: continue
+            step = max(1, len(xy) // 200)
+            if min(self.dist_route(x, z, 4000) for x, z in xy[::step]) >= 4000: continue
+            h = np.concatenate(hs) if hs else np.zeros(0)
+            if not len(h): continue
+            idx = simplify(xy, 6.0)
+            if len(idx) > 3000: idx = idx[::int(np.ceil(len(idx) / 3000))]
+            self.lakes.append([round(float(np.median(h)), 1), [[round(ring[i][0], 6), round(ring[i][1], 6)] for i in idx if i < len(ring)]])
+        if self.lakes:
+            self.log(f'Lacs près du parcours : {len(self.lakes)}')
         lim = {0: 400, 1: 250, 2: 700, 3: 400}
         self.places = sorted((p for p in places.values() if self.dist_route(*F.xz(p[0], p[1]), lim[p[4]]) < lim[p[4]]), key=lambda p: (p[3], p[2]))
         self.log(f'Lieux nommés le long du tracé : {len(self.places)}')
@@ -568,7 +607,7 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 

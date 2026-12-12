@@ -54,6 +54,8 @@ Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gra
   (BD TOPO en France, OpenStreetMap ailleurs).
 - Noms des villages, hameaux, cols et caps traversés (affichés sur le profil et en « Prochain lieu ») :
   BD TOPO en France, OpenStreetMap ailleurs.
+- Lacs et retenues à moins de 4 km (le simulateur y fait naviguer des bateaux) : BD TOPO en France,
+  OpenStreetMap ailleurs.
 - Bâtiments et forêts : IGN BD TOPO en France, OpenStreetMap ailleurs (si le service répond ; sinon
   les bois sont devinés sur la photo).
 - La « photo aérienne détaillée » (sol près de la route) n'existe que là où la photo est plus fine que 2,5 m :

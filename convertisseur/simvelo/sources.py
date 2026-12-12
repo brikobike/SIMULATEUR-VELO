@@ -122,7 +122,7 @@ class PhotoSource:
 
 def photo_sources(user_key=None):
     S = [
-        PhotoSource('ign', 'IGN BD ORTHO (Etalab 2.0)', FRANCE, 0.2, 'wms13', IGN_WMS, 'ORTHOIMAGERY.ORTHOPHOTOS', max_px=15),
+        PhotoSource('ign', 'IGN BD ORTHO (Etalab 2.0)', FRANCE, 0.2, 'wms13', IGN_WMS, 'ORTHOIMAGERY.ORTHOPHOTOS', max_px=20),
         PhotoSource('ch', 'swisstopo SWISSIMAGE', SWITZERLAND, 0.1, 'xyz',
                     'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg', zmax=19),
         PhotoSource('es', 'IGN España PNOA (CC BY 4.0)', [(-18.3, 27.5, 4.5, 44.0)], 0.25, 'wms13',
