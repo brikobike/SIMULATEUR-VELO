@@ -53,7 +53,7 @@ export function bikeLights(rider, withLights) {
     front.emissiveIntensity = 3 * on; rear.emissiveIntensity = 2 * on;
     if (spot) { spot.intensity = 900 * on; red.intensity = 1.5 * on; }
     const h = frontal ? on : 0;
-    if (hl) hl.lensM.emissiveIntensity = 3 * h;
+    if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }
     if (head) head.intensity = 500 * h;
   };
 }

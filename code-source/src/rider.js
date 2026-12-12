@@ -136,15 +136,18 @@ const armTex = (J) => canvasTex(256, 512, (g, w, h) => {
 });
 // casque : sphère, u = longitude, v = latitude (0 = sommet)
 const helmetTex = () => canvasTex(1024, 512, (g, w, h) => {
+  // coque blanche, filet rouge, larges aérations sombres en arêtes avant-arrière, bord inférieur gris foncé (polystyrène)
   g.fillStyle = C.white; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.02, w, h * 0.05);
-  // aérations : fentes avant-arrière (le long des méridiens, côté dessus)
+  const lg = g.createLinearGradient(0, h * 0.35, 0, h); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(40,45,55,.18)'); g.fillStyle = lg; g.fillRect(0, 0, w, h);
   g.fillStyle = '#16171a';
-  for (let k = 0; k < 14; k++) {
-    const u = (k + 0.5) / 14, len = h * (0.22 + 0.08 * Math.sin(k * 1.7));
-    g.beginPath(); g.ellipse(u * w, h * 0.33, 9, len / 2, 0, 0, TAU); g.fill();
+  for (let k = 0; k < 18; k++) {
+    const u = (k + 0.5) / 18, front = Math.cos(u * TAU - Math.PI / 2);   // u = 0.25 : avant (z +)
+    const len = h * (0.2 + 0.12 * Math.max(0, front)), y = h * (0.3 + 0.06 * Math.sin(k * 2.3));
+    g.beginPath(); g.ellipse(u * w, y, 11, len / 2, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(u * w - 13, y - len / 2, 2, len); g.fillStyle = '#16171a';   // arête claire
   }
-  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.86, w, h * 0.14);
+  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.74, w, h * 0.05);
+  g.fillStyle = '#2b2e33'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 const rimTex = () => canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#17181b'; g.fillRect(0, 0, w, h);
@@ -361,11 +364,24 @@ export function makeRider(jersey = 0, look = {}) {
   const hat = new THREE.Group(); headBone.add(hat);
   {
     const c = B.headCenter, sz = B.headSize;   // crâne au repos (largeur, hauteur, profondeur)
-    const hx = sz.x / 2 + 0.024, hy = sz.y / 2 + 0.03, hz = sz.z / 2 + 0.035;
-    const helm = mesh(new THREE.SphereGeometry(1, 40, 20, 0, TAU, 0, Math.PI * 0.55), mat.helmet);
-    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y + sz.y * 0.06, c.z - 0.012); helm.rotation.x = -0.18; hat.add(helm);
+    const hx = sz.x / 2 + 0.014, hy = sz.y / 2 + 0.012, hz = sz.z / 2 + 0.022;
+    // coque profilée : allongée, arrière plongeant sur la nuque, flancs plus bas au-dessus des oreilles
+    const hg = new THREE.SphereGeometry(1, 56, 28, 0, TAU, 0, Math.PI * 0.56);
+    { const p = hg.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const back = Math.max(0, -z), side = Math.abs(x);
+        z *= 1.1 + 0.08 * back;                  // un peu plus long, surtout vers l'arrière
+        y -= 0.12 * back * back * (1 - y);       // l'arrière descend vers la nuque
+        y -= 0.04 * side * side * (1 - y);       // flancs un peu plus bas
+        x *= 1 - 0.06 * back;                    // arrière légèrement effilé
+        p.setXYZ(i, x, y, z);
+      }
+      hg.computeVertexNormals(); }
+    const helm = mesh(hg, mat.helmet);
+    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y - sz.y * 0.05, c.z - 0.004); helm.rotation.x = 0.12; hat.add(helm);
     const lens = mesh(new THREE.SphereGeometry(1, 24, 6, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.44, Math.PI * 0.12), mat.lens);
-    lens.scale.set(sz.x / 2 + 0.012, sz.y / 2, sz.z / 2 + 0.016); lens.position.set(c.x, c.y - sz.y * 0.12, c.z + 0.004); hat.add(lens);
+    lens.scale.set(sz.x / 2 + 0.012, sz.y / 2, sz.z / 2 + 0.016); lens.position.set(c.x, c.y - sz.y * 0.36, c.z + 0.006); hat.add(lens);
     for (const s of [-1, 1]) {
       const strap = new THREE.CatmullRomCurve3([V(c.x + s * hx * 0.95, c.y - 0.0, c.z - 0.02), V(c.x + s * sz.x * 0.5, c.y - sz.y * 0.35, c.z + 0.0), V(c.x + s * sz.x * 0.32, c.y - sz.y * 0.62, c.z + sz.z * 0.12), V(c.x, c.y - sz.y * 0.68, c.z + sz.z * 0.2)]);
       hat.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
@@ -377,10 +393,11 @@ export function makeRider(jersey = 0, look = {}) {
       hat.userData.pony = pg;
     }
     // cheveux visibles sous le casque (nuque)
-    const hair = mesh(new THREE.SphereGeometry(0.098, 20, 10, Math.PI / 2 + 0.9, TAU - 1.8, Math.PI * 0.42, Math.PI * 0.2), mat.hair);
-    hair.scale.set(sz.x / 0.19, sz.y / 0.2, sz.z / 0.19); hair.position.copy(c); hat.add(hair);
+    // cheveux courts visibles sous le casque : tempes, au-dessus des oreilles, nuque
+    const hair = mesh(new THREE.SphereGeometry(0.098, 32, 14, Math.PI / 2 + 0.75, TAU - 1.5, Math.PI * 0.3, Math.PI * 0.32), mat.hair);
+    hair.scale.set(sz.x / 0.182, sz.y / 0.19, sz.z / 0.182); hair.position.copy(c); hat.add(hair);
   }
-  const SH_W = 0, HIP_W = 0;
+  const SH_W = 0, HIP_W = 0, HEAD_UP = -0.5;
   shadow(body);
 
   // IK deux segments : renvoie la position de l'articulation intermédiaire (côté « bend »)
@@ -433,7 +450,8 @@ export function makeRider(jersey = 0, look = {}) {
     const box = mesh(new THREE.BoxGeometry(0.05, 0.032, 0.03), mat.sole); lamp.add(box);
     const lensM = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff6e0, emissiveIntensity: 0 });
     const ln = new THREE.Mesh(new THREE.CircleGeometry(0.011, 14), lensM); ln.position.z = 0.0155; lamp.add(ln);
-    root.userData.headlamp = { anchor: lamp, lensM };
+    box.visible = ln.visible = false;   // la frontale n'apparaît que la nuit (voir nightlights.js)
+    root.userData.headlamp = { anchor: lamp, lensM, parts: [box, ln] };
   }
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
@@ -458,7 +476,7 @@ export function makeRider(jersey = 0, look = {}) {
     const shC = V(sway * 0.3, 1.3 + stand * 0.1, 0.27 + stand * 0.05);
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2);
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
-    const headTop = shC.clone().add(V(0, 0.2, 0.22 + stand * 0.02));
+    const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.07, -0.02)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
@@ -473,6 +491,7 @@ export function makeRider(jersey = 0, look = {}) {
       handsT.push(hd.clone().add(V(-s * 0.005, 0.0, 0.08)));
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
+    headBone.rotateX(HEAD_UP);   // le cou se tend, la tête se relève : le regard porte loin devant
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   root.userData.animate(0, 0, 0);
