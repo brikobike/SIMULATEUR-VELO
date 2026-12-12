@@ -7,7 +7,7 @@
 import json, os, time
 import commun as C
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 
 
 def _ip(environ):
@@ -79,10 +79,15 @@ def _creer(environ, start):
     if km > C.KM_MAX:
         _effacer(d)
         return _json(start, environ, '400 Bad Request', {'erreur': f'parcours trop long ({km:.0f} km, maximum {C.KM_MAX:.0f})'})
+    # Estimation sur le terrain réellement couvert (une boucle parcourue 10 fois ne compte qu'une fois)
+    import math
+    cases = {(round(la * 111.32), round(lo * 111.32 * math.cos(math.radians(la)))) for la, lo, *_ in pts}
+    km_uniques = min(km, len(cases) * 0.9)
+    estimation = round(4 + 0.22 * km_uniques)
     nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
-                            km=round(km, 1), avancement=0.0, texte='', essais=0, fichiers=[]))
-    return _json(start, environ, '202 Accepted', {'id': job, 'nom': nom, 'km': round(km, 1)})
+                            km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[]))
+    return _json(start, environ, '202 Accepted', {'id': job, 'nom': nom, 'km': round(km, 1), 'estimation_min': estimation})
 
 
 def _effacer(d):
@@ -94,7 +99,7 @@ def _etat(environ, start, job):
     e = C.lire_etat(job)
     if not e:
         return _json(start, environ, '404 Not Found', {'erreur': 'inconnu ou effacé'})
-    r = {k: e.get(k) for k in ('etat', 'nom', 'km', 'avancement', 'texte', 'erreur', 'alerte')}
+    r = {k: e.get(k) for k in ('etat', 'nom', 'km', 'estimation_min', 'avancement', 'texte', 'erreur', 'alerte')}
     r['fichiers'] = [dict(n=i, nom=f['nom'], octets=f['octets']) for i, f in enumerate(e.get('fichiers', []))]
     if e['etat'] == 'attente':
         r['place'] = 1 + sum(1 for _, x in C.tous_les_travaux()
