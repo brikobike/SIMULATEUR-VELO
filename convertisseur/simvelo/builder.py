@@ -11,7 +11,7 @@ from .copdem import CopDEM
 from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION
 from .lakes import simplify, area as poly_area, stitch
-from .surface import IGN_NATURE, osm_class, osm_width, assign as assign_surface
+from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
 FT = 1000      # taille tuile fine (m)
 FS = 20        # pas grille fine (m)
@@ -245,6 +245,7 @@ class Builder:
         marks = []
         places = []
         lakes = []   # (clé, anneau lat/lon, liste d'altitudes de l'eau)
+        roads = []   # (clé, type, largeur, [(lat, lon)…]) : routes voisines (croisements, ronds-points)
         if not outside.all():
             feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
             for f in feats:
@@ -253,14 +254,17 @@ class Builder:
                 for poly in poly_rings(f['geometry']):
                     dr.polygon(toxy(poly[0]), fill=cls)
                     for hole in poly[1:]: dr.polygon(toxy(hole), fill=0)
-            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_route', bll[1], bll[0], bll[3], bll[2], 'nature,largeur_de_chaussee,geometrie'):
+            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_route', bll[1], bll[0], bll[3], bll[2], 'cleabs,nature,largeur_de_chaussee,position_par_rapport_au_sol,geometrie'):
                 g = f.get('geometry')
                 if not g: continue
                 parts = [g['coordinates']] if g['type'] == 'LineString' else (g['coordinates'] if g['type'] == 'MultiLineString' else [])
                 pr = f['properties']
                 w = pr.get('largeur_de_chaussee') or None
-                for part in parts:
+                rt = ROAD_TYPE_IGN.get(pr.get('nature'))
+                for k, part in enumerate(parts):
                     lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
+                    if rt is not None and str(pr.get('position_par_rapport_au_sol') or '0') == '0':
+                        roads.append(((pr.get('cleabs'), k), rt, w or 0, [(p[1], p[0]) for p in part]))
             for f in self.net.wfs_all('BDTOPO_V3:construction_ponctuelle', bll[1], bll[0], bll[3], bll[2], 'nature,hauteur,geometrie'):
                 g = f.get('geometry')
                 if f['properties'].get('nature') == 'Phare' and g:
@@ -363,6 +367,9 @@ class Builder:
                         u, v = int((xy[len(xy) // 2][0] - x0) / 10), int((xy[len(xy) // 2][1] - z0) / 10)
                         if 0 <= u < W and 0 <= v < H and outside[v, u]:  # en France : BD TOPO
                             lines.append((xy, osm_class(tg), osm_width(tg)))
+                            rt = osm_road_type(tg)
+                            if rt is not None:
+                                roads.append((('osm', e.get('id')), rt, osm_width(tg) or 0, [(g['lat'], g['lon']) for g in geo]))
                         continue
                     if len(geo) < 3: continue
                     if 'building' in tg:
@@ -398,7 +405,31 @@ class Builder:
             cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
             if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
             res.append((cx, cz, hgt, use, ring))
-        return key, out, res, lines, marks, places, lake_out
+        return key, out, res, lines, marks, places, lake_out, roads
+
+    def near_roads(self, roads):
+        """Tronçons voisins du parcours, coupés à 450 m (220 m pour les chemins), simplifiés à ~1 m."""
+        F = self.F; out = []
+        for _, rt, w, ll in roads:
+            lim = 220 if rt == 5 else 450
+            xy = [F.xz(a, b) for a, b in ll]
+            # densification à ~20 m pour couper proprement
+            pts = [(ll[0], xy[0])]
+            for (la, xa), (lb, xb) in zip(zip(ll, xy), zip(ll[1:], xy[1:])):
+                n = max(1, int(math.hypot(xb[0] - xa[0], xb[1] - xa[1]) / 20))
+                for t in range(1, n + 1):
+                    f = t / n
+                    pts.append(((la[0] + (lb[0] - la[0]) * f, la[1] + (lb[1] - la[1]) * f), (xa[0] + (xb[0] - xa[0]) * f, xa[1] + (xb[1] - xa[1]) * f)) if t < n else (lb, xb))
+            ok = [self.dist_route(p[1][0], p[1][1], lim) < lim for p in pts]
+            run = []
+            for p, o in zip(pts + [None], ok + [False]):
+                if o:
+                    run.append(p); continue
+                if len(run) >= 2:
+                    idx = simplify([q[1] for q in run], 1.2)
+                    out.append([rt, round(float(w), 1), [[round(run[i][0][0], 5), round(run[i][0][1], 5)] for i in idx]])
+                run = []
+        return out
 
     # ------------------------------------------------------------------ étapes
     def run_pool(self, fn, items, p0, p1, label):
@@ -431,11 +462,12 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
-        fine, buildings, lines, marks, places, lakes = {}, [], [], {}, {}, {}
-        for key, out, blds, lns, mks, pls, lks in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+        fine, buildings, lines, marks, places, lakes, roads = {}, [], [], {}, {}, {}, {}
+        for key, out, blds, lns, mks, pls, lks, rds in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
             fine.update(out); buildings += blds; lines += lns
             for m in mks: marks[(m[0], m[1], m[2])] = m  # doublons entre blocs voisins
             for p in pls: places[(p[2], p[4], round(p[0], 3), round(p[1], 3))] = p
+            for r in rds: roads[r[0]] = r
             for kl, ring, xy, hs in lks:
                 L = lakes.setdefault(kl, [ring, xy, []]); L[2].append(hs)
         self.lakes = []
@@ -450,6 +482,8 @@ class Builder:
             self.lakes.append([round(float(np.median(h)), 1), [[round(ring[i][0], 6), round(ring[i][1], 6)] for i in idx if i < len(ring)]])
         if self.lakes:
             self.log(f'Lacs près du parcours : {len(self.lakes)}')
+        self.roads = self.near_roads(roads.values())
+        self.log(f'Routes et chemins voisins : {len(self.roads)} tronçons')
         lim = {0: 400, 1: 250, 2: 700, 3: 400}
         self.places = sorted((p for p in places.values() if self.dist_route(*F.xz(p[0], p[1]), lim[p[4]]) < lim[p[4]]), key=lambda p: (p[3], p[2]))
         self.log(f'Lieux nommés le long du tracé : {len(self.places)}')
@@ -607,7 +641,7 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 

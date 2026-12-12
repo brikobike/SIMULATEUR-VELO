@@ -2,6 +2,25 @@
 import collections, math
 import numpy as np
 
+ROAD_TYPE_IGN = {'Route à 2 chaussées': 0, 'Route à 1 chaussée': 1, 'Rond-point': 2, 'Bretelle': 3,
+                 'Route empierrée': 4, 'Chemin': 5, 'Type autoroutier': 6}
+
+
+def osm_road_type(tags):
+    """Type « roads » du simulateur pour une voie OSM (None = ignorée)."""
+    if tags.get('bridge') not in (None, 'no') or tags.get('tunnel') not in (None, 'no'):
+        return None
+    hw = tags.get('highway', '')
+    if tags.get('junction') in ('roundabout', 'circular'): return 2
+    if hw == 'motorway': return 6
+    if hw.endswith('_link'): return 3
+    if hw in ('trunk', 'primary') and tags.get('oneway') == 'yes': return 0
+    if hw in ('trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service'): return 1
+    if hw == 'track': return 4
+    if hw in ('path', 'footway', 'cycleway', 'bridleway'): return 5
+    return None
+
+
 IGN_NATURE = {'Route empierrée': 1, 'Chemin': 2, 'Sentier': 3, 'Escalier': 3}
 PAVED = {'asphalt', 'paved', 'concrete', 'concrete:plates', 'concrete:lanes', 'chipseal', 'metal', 'wood'}
 COBBLES = {'sett', 'cobblestone', 'unhewn_cobblestone', 'paving_stones', 'cobblestone:flattened'}
