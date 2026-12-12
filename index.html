@@ -35,7 +35,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 #hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
 .brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
 .brow strong{color:var(--ink);font-weight:600}
-#profile{width:100%;height:84px;display:block;border-radius:8px}
+#profile{width:100%;height:84px;display:block;border-radius:8px;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .hint{position:fixed;left:50%;transform:translateX(-50%);bottom:142px;width:max-content;font-size:13px;color:var(--mute);padding:5px;white-space:nowrap;display:flex;gap:5px;pointer-events:auto;z-index:5}
 .hint button{width:auto;flex:none;margin:0;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
 .hint button:hover{background:#28404a}.hint button:focus-visible{outline:2px solid var(--acc)}
@@ -107,6 +107,14 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-r
 #tvBadge{position:fixed;left:50%;top:34%;text-align:center;max-width:70vw;transform:translate(-50%,-50%);padding:14px 20px;font-size:18px;font-weight:700;z-index:5}
 body.dash #view{visibility:hidden}body.dash{background:#0b1418}
 body.tvmode #ctrls,body.tvmode #sos{display:none!important}
+.cadv{transition:color .4s}
+.sum .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin:8px 0}
+.sum .sgrid>div{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px;display:grid}
+.sum .sgrid b{font-size:22px;font-variant-numeric:tabular-nums}.sum .sgrid .u{font-size:12px;margin-left:3px;color:var(--mute)}
+.zones{display:grid;gap:4px}.zrow{display:grid;grid-template-columns:120px 1fr 52px;gap:8px;align-items:center;font-size:13px}
+.zb{height:12px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden;display:block}.zb i{display:block;height:100%}.zt{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.verdict{margin:10px 0 12px;padding-left:20px;font-size:15px;line-height:1.4}.verdict li{margin:3px 0}
+@media(max-width:520px){.zrow{grid-template-columns:96px 1fr 46px;font-size:12px}.sum .sgrid{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 </style>
 </head>
@@ -116,7 +124,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.2</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.4</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -162,6 +170,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
         <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev" type="button">Rejoindre le groupe</button></div>
       </div>
       <span id="mpSt" class="st">Chacun tape le même nom de groupe et choisit le même parcours.</span>
+      <label class="check"><input id="mpAll" type="checkbox"> Me montrer aux autres cyclistes de ce parcours et les voir (même sans groupe) : pratique pour retrouver un ami</label>
     </div>
     </section>
     <section class="tab" data-tab="reglages" hidden>
@@ -191,7 +200,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <p class="lab">Ces informations restent sur cet appareil.</p>
     </section>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
+    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
     <button id="go">Rouler</button>
   </div>
 </div>
@@ -210,10 +219,11 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
   <div id="mplist" class="glass" hidden></div>
   <div class="top">
     <div class="glass meter">
-      <div><div class="big" id="spd">0</div><div class="lab">km/h</div></div>
+      <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
+        <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
       <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
-      <div class="lab" style="grid-column:1/-1"><span id="cad">0</span> tr/min<span id="hrbox" hidden> · <b id="hr" class="hrv">0</b> bpm</span> · <span id="src"></span></div>
+      <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
     </div>
     <div class="side">
       <div class="glass stats">
@@ -242,6 +252,11 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
   <button id="sosNo" type="button" class="sosno">Annuler</button></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
+<div id="sumPanel" class="panel" hidden style="z-index:24"><div class="card glass">
+  <h1><small>Récapitulatif</small>Votre sortie</h1>
+  <div id="sumMenu" class="sum"></div>
+  <button id="sumClose" type="button">Continuer</button>
+</div></div>
 <div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Télévision</small>Afficher sur la TV</h1>
   <div class="devs"><b class="mptitle">1. Écran TV (meilleure image, conseillé)</b>
@@ -271,9 +286,9 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
   <button id="tvQuit" class="dev" type="button">Quitter le mode TV</button>
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
-<div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.2"></script>
-<script src="data-ortho.js?v=10.2"></script>
-<script src="app.js?v=10.2"></script>
+<div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<script src="data.js?v=10.4"></script>
+<script src="data-ortho.js?v=10.4"></script>
+<script src="app.js?v=10.4"></script>
 </body>
 </html>

@@ -6,6 +6,8 @@ export class Recorder {
     this.route = route; this.name = route.name; this.pts = []; this.acc = 1; this.t0 = Date.now();
     this.kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; this.kz = 110540; this.s0 = null;
   }
+  // saut ailleurs sur le parcours : la distance enregistrée ne compte que ce qui a été roulé
+  jump(ds) { if (this.s0 !== null) this.s0 += ds; }
   // appelé à chaque image pendant que l'on roule
   tick(dt, st, s, v, power, cad, hr) {
     this.acc += dt; if (this.acc < 1) return; this.acc = 0;

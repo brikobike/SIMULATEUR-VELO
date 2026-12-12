@@ -19,8 +19,10 @@ import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
 import { Recorder } from './recorder.js';
+import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
+import { CORSE_PLACES } from './placesCorse.js';
 import { strava } from './strava.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
@@ -195,7 +197,7 @@ let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
 const landmarks = new Landmarks(scene);
-let packLandmarks = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
+let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
 const tiles = new Map();
@@ -345,6 +347,7 @@ function loadRoute(gpx) {
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
     setBuildingMask(landmarks.maskFor(lm, route)); landmarks.build(lm, route, terrain, q.shadows); }
+  route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -358,6 +361,22 @@ function loadRoute(gpx) {
 const prof = $('profile'), pctx = prof.getContext('2d'), mapc = $('map'), mctx = mapc.getContext('2d');
 let profCache = null, mapCache = null;
 const gradeColor = (g) => g < -0.02 ? '#6fa8c9' : g < 0.03 ? '#7cc06b' : g < 0.06 ? '#e8c547' : g < 0.09 ? '#ee8a35' : '#d94436';
+// lieux traversés : [lat, lon, nom, importance 1..6, type 0 lieu / 1 col / 2 cap / 3 sommet] → position le long du parcours
+function placesOnRoute(list) {
+  if (!list || !list.length) return [];
+  const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540, out = [];
+  const stp = Math.max(1, Math.round(20 / route.step));
+  for (const [lat, lon, name, imp, typ] of list) {
+    const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz, lim = typ === 1 ? 250 : typ === 2 ? 700 : 400;
+    let b = Infinity, bi = 0;
+    for (let i = 0; i < route.n; i += stp) { const d = (route.x[i] - x) ** 2 + (route.z[i] - z) ** 2; if (d < b) { b = d; bi = i; } }
+    if (Math.sqrt(b) > lim) continue;
+    out.push({ s: bi * route.step, name: String(name).slice(0, 40), imp: imp || 6, typ: typ | 0 });
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+const placeLabel = (p) => (p.typ === 1 ? '▲ ' : '') + p.name;
+let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
 function drawProfile(rebuild) {
   const W = prof.clientWidth * devicePixelRatio, H = prof.clientHeight * devicePixelRatio;
   if (!W || !route) return;
@@ -384,6 +403,25 @@ function drawProfile(rebuild) {
       c.fillStyle = 'rgba(255,255,255,.9)'; c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * dpr;
       c.fillText(String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
     }
+    // noms des lieux : les plus importants d'abord, sans chevauchement (2 lignes)
+    if (route.places?.length && H >= 40 * dpr) {
+      const fs = (H >= 70 * dpr ? 11 : 10) * dpr, rows = H >= 70 * dpr ? [H - 4 * dpr, H - 4 * dpr - fs * 1.25] : [H - 4 * dpr];
+      c.font = `600 ${fs}px system-ui,sans-serif`; c.textBaseline = 'bottom';
+      const taken = rows.map(() => []), order = route.places.slice().sort((a, b) => (a.typ === 1 ? a.imp - 1.5 : a.imp) - (b.typ === 1 ? b.imp - 1.5 : b.imp));
+      for (const p of order) {
+        const x = p.s / route.length * W, txt = placeLabel(p), w = c.measureText(txt).width;
+        const x0 = Math.min(W - w - 2 * dpr, Math.max(2 * dpr, x - w / 2)), x1 = x0 + w;
+        const r = taken.findIndex(t => t.every(([a, b]) => x1 + 8 * dpr < a || x0 > b + 8 * dpr));
+        if (r < 0) continue;
+        taken[r].push([x0, x1]);
+        const i = Math.min(route.n - 1, Math.round(p.s / route.step)), yl = Y(route.e[i]);
+        c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(x - 0.5 * dpr, yl, dpr, Math.max(0, rows[r] - fs - yl));
+        c.beginPath(); c.arc(x, yl, 2.2 * dpr, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(10,18,22,.6)'; c.fillRect(x0 - 3 * dpr, rows[r] - fs - 1 * dpr, w + 6 * dpr, fs + 3 * dpr);
+        c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 2 * dpr; c.fillStyle = p.typ === 1 ? '#ffe08a' : '#fff';
+        c.fillText(txt, x0, rows[r]); c.shadowBlur = 0;
+      }
+    }
   }
   pctx.clearRect(0, 0, W, H); pctx.drawImage(profCache, 0, 0);
   const x = bike.s / route.length * W;
@@ -395,6 +433,74 @@ function drawProfile(rebuild) {
   const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
   pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
   pctx.fillStyle = '#0c1418'; pctx.fillText(txt, tx + 5 * dpr, H - 5 * dpr);
+  if (group.active && group.peers.size) {   // copains du groupe : pastille couleur maillot + pseudo
+    pctx.font = `700 ${11 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
+    const pad = 6 * dpr, span = route.maxE - route.minE || 1, used = [];
+    for (const p of group.peers.values()) {
+      const s = Math.max(0, Math.min(route.length, p.shown)), gx = s / route.length * W;
+      const e = route.e[Math.min(route.n - 1, Math.round(s / route.step))], gy = H - pad - (e - route.minE) / span * (H - 2 * pad);
+      const col = (JERSEYS[p.jersey] || JERSEYS[0]).main;
+      pctx.fillStyle = col; pctx.strokeStyle = '#fff'; pctx.lineWidth = 1.5 * dpr;
+      pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
+      const w = pctx.measureText(p.name).width + 8 * dpr; let y = 22 * dpr;
+      const x0 = Math.min(W - w, Math.max(0, gx - w / 2));
+      while (used.some(([a, b, yy]) => yy === y && !(x0 + w < a || x0 > b))) y += 15 * dpr;
+      used.push([x0, x0 + w, y]);
+      pctx.fillStyle = 'rgba(10,18,22,.8)'; pctx.fillRect(x0, y, w, 14 * dpr);
+      pctx.fillStyle = col; pctx.fillRect(x0, y, 3 * dpr, 14 * dpr);
+      pctx.fillStyle = '#fff'; pctx.fillText(p.name, x0 + 5 * dpr, y + 1.5 * dpr);
+    }
+  }
+  if (profDrag != null) {   // curseur que l'on déplace
+    const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
+    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(profDrag / 1000, 1)}` + (near ? ' · ' + placeLabel(near) : '');
+    pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
+    pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
+    const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
+    pctx.fillStyle = 'rgba(20,90,170,.95)'; pctx.fillRect(x2, 2 * dpr, w2, 20 * dpr);
+    pctx.fillStyle = '#fff'; pctx.fillText(lab, x2 + 6 * dpr, 5 * dpr);
+  }
+}
+function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
+function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && p.imp <= 4) return p; return null; }
+// glisser sur le profil pour aller ailleurs sur le parcours (souris, doigt)
+{
+  let down = null;
+  const sAt = (e) => { const r = prof.getBoundingClientRect(); return Math.max(0, Math.min(route.length - 1, (e.clientX - r.left) / r.width * route.length)); };
+  prof.addEventListener('pointerdown', (e) => { if (!running || tvMode) return; down = { x: e.clientX, t: performance.now() }; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
+  const snap = (s) => { if (!group.active) return s; const tol = route.length * 0.015; let b = null; for (const p of group.peers.values()) if (Math.abs(p.shown - s) < tol && (!b || Math.abs(p.shown - s) < Math.abs(b.shown - s))) b = p; profFriend = b; return b ? Math.max(0, b.shown - 12) : s; };
+  prof.addEventListener('pointermove', (e) => { if (down) { profDrag = snap(sAt(e)); drawProfile(false); } });
+  const end = (e, cancel) => {
+    if (!down) return;
+    const moved = Math.abs(e.clientX - down.x) > 8 || performance.now() - down.t > 350, target = profDrag;
+    const fr = profFriend; down = null; profDrag = null; profFriend = null; drawProfile(false);
+    if (cancel) return;
+    if (!moved) { toast(t('Glissez le curseur sur le profil pour changer d\'endroit.'), 3); return; }
+    jumpTo(target, fr);
+  };
+  prof.addEventListener('pointerup', (e) => end(e, false));
+  prof.addEventListener('pointercancel', (e) => end(e, true));
+}
+async function jumpTo(s, friend) {
+  if (!running || Math.abs(s - bike.s) < 20) return;
+  const wasPaused = paused; paused = true;
+  startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
+  rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false;
+  const st = sampleAt(route, s);
+  placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
+  $('loadbar').style.width = '0%'; $('loading').hidden = false;
+  for (let k = 0; k < 600; k++) {
+    bornAt = -100; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * q.treeDist)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; });
+    const r = updateTiles(st.x, st.z, 40), rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0;
+    r.pending += rc; r.total += rc;
+    $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
+    if (!r.pending) break;
+    await new Promise(requestAnimationFrame);
+  }
+  boars.reset(bike.s); savePos(true);
+  $('loading').hidden = true; paused = wasPaused;
+  const p = nearestPlace(s, 1500);
+  toast(friend ? t('Vous êtes avec {n}', { n: friend.name }) : t('Vous êtes au km {k}', { k: fmt(s / 1000, 1) }) + (p ? ' · ' + placeLabel(p) : ''), 3);
 }
 // ---------- mémoire de la dernière position ----------
 const posKey = () => 'simvelo:pos:' + route.name + ':' + Math.round(route.length);
@@ -447,6 +553,8 @@ function updateHUD(st) {
   $('pwr').textContent = fmt(src.power);
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
   $('cad').textContent = fmt(src.cadence);
+  { const c = src.cadence, el = $('cadv'); el.textContent = fmt(c);
+    el.parentElement.style.color = c <= 0 ? '' : c < 60 ? '#ff6b5a' : c < 75 ? '#ffa24a' : c <= 100 ? '#62d26f' : '#5fb4ff'; }
   const bpm = hrm.value || (src === trainer ? trainer.hr : src === remote ? remote.hr : 0);
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
   $('dist').textContent = fmt(bike.s / 1000, 2); if (running && src.power > 0) savePos();
@@ -456,7 +564,8 @@ function updateHUD(st) {
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
-  $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) });
+  const np = nextPlace(bike.s);
+  $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
 }
 
@@ -583,6 +692,11 @@ async function prepareAndStart() {
   bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
   running = true;
   keepAwake();
+  // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
+  if ($('mpAll').checked && !group.active && !tvMode) {
+    group.join($('mpName').value.trim() || 'Cycliste', 'tous', route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, MP_URL);
+    group.openRoom = true;
+  }
 }
 
 function showRide() {
@@ -630,8 +744,15 @@ let wakeLock = null;
 async function keepAwake() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) keepAwake(); });
 
+function showSummary(el) {
+  const a = analyse(rec.pts, getFtp());
+  renderSummary(el, a, { t, fmt, hms, zoneName: (n) => t(n) });
+  return !!a;
+}
+$('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
+$('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
 function showFinish() {
-  rec.save(); showRide();
+  rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   $('finish').hidden = false;
 }
@@ -687,7 +808,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { $('sos').hidden = true; if (running) { savePos(true); restorePos(); rec.save(); showRide(); } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { $('sos').hidden = true; if (running) { savePos(true); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0;
 $('ctrls').addEventListener('click', (e) => {
@@ -810,9 +931,13 @@ function setJersey() {
 rider.userData.jersey = 0; setJersey();
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
-group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: $('mpGroup').value.trim() }) : '') + t(m), cls);
-group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${$('mpGroup').value.trim()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}`, 'ok'); };
+const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();
+group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: gName() }) : '') + t(m), cls);
+group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${gName()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}`, 'ok'); };
+try { $('mpAll').checked = localStorage.getItem('simvelo:mpAll') === '1'; } catch (e) {}
+$('mpAll').addEventListener('change', () => { try { localStorage.setItem('simvelo:mpAll', $('mpAll').checked ? '1' : '0'); } catch (e) {} if (!$('mpAll').checked && group.openRoom) { group.leave(); group.openRoom = false; clearGhosts(); $('mplist').hidden = true; } });
 $('mpJoin').addEventListener('click', () => {
+  if (group.openRoom) { group.leave(); group.openRoom = false; clearGhosts(); }
   if (group.active) {
     group.leave(); clearGhosts(); $('mpJoin').textContent = t('Rejoindre le groupe'); $('mpJoin').classList.remove('on'); $('mplist').hidden = true;
     setSt('mpSt', 'Vous roulez seul.'); return;
@@ -1001,6 +1126,7 @@ async function applyPack(buf, remember) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
+  packPlaces = Array.isArray(p.header.places) ? p.header.places : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
@@ -1022,7 +1148,7 @@ $('gpxfile').addEventListener('change', async (e) => {
 });
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src, rec, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
