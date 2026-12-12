@@ -76,14 +76,14 @@ def convertir(job, e):
         nom = base + (f' - etape {k} sur {n}' if n > 1 else '') + '.simvelo'
         fichiers.append(dict(nom=nom, disque=os.path.basename(p), octets=os.path.getsize(p)))
     import signature
-    if os.path.exists(C.CLE_SIGNATURE):
+    # Signature seulement en mode payant : les anciennes versions de l'appli ne savent pas lire les packs signés.
+    if C.reglages().get('payant') and os.path.exists(C.CLE_SIGNATURE):
         for f in fichiers:
             signature.signer_fichier(os.path.join(d, f['disque']), e.get('compte'))
             f['octets'] = os.path.getsize(os.path.join(d, f['disque']))
     elif C.reglages().get('payant'):
         raise RuntimeError('clé de signature absente sur le serveur')
-    else:
-        log(job[:8], 'pack non signé (clé de signature absente)')
+
     e.update(etat='fini', avancement=1.0, texte='Terminé', fichiers=fichiers,
              km=round(r['km'], 1), dplus=round(r['dplus']), alerte=bool(r.get('warn')))
     C.ecrire_etat(job, e)
