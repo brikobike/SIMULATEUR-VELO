@@ -7,6 +7,10 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 CONV = os.environ.get('SIMVELO_CONVERTISSEUR') or os.path.join(os.path.dirname(ICI), 'convertisseur')
 if CONV not in sys.path:
     sys.path.insert(0, CONV)
+# Modules déjà prêts (numpy, pillow…) livrés dans ../libs : aucune installation « pip » nécessaire.
+LIBS = os.path.join(os.path.dirname(ICI), 'libs')
+if os.path.isdir(LIBS) and LIBS not in sys.path:
+    sys.path.insert(0, LIBS)
 
 DONNEES = os.environ.get('SIMVELO_DONNEES') or os.path.join(os.path.expanduser('~'), 'simvelo-serveur')
 TRAVAUX = os.path.join(DONNEES, 'travaux')
