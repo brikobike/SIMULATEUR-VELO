@@ -1046,7 +1046,7 @@ function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
   if (rider.userData.jersey === j && rider.userData.sex === sx) return;
   scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
-  bikeLightFn = null; rider.userData.setBags?.(bagsKg());
+  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg());
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
