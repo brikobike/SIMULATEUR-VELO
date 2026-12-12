@@ -968,6 +968,34 @@ $('sndMode').addEventListener('change', () => { amb.unlock(); amb.mode = $('sndM
 $('sndNat').addEventListener('input', () => { amb.natureVol = +$('sndNat').value; amb.save(); });
 $('sndMus').addEventListener('input', () => { amb.musicVol = +$('sndMus').value; amb.save(); });
 $('sndPick').addEventListener('click', () => { amb.unlock(); $('sndFiles').click(); });
+// applis de musique installées : Android = intent (paquet), iPhone = lien de l'appli, PC = lecteur web
+const MUSIC_APPS = {
+  spotify: { pkg: 'com.spotify.music', ios: 'spotify://', web: 'https://open.spotify.com' },
+  deezer: { pkg: 'deezer.android.app', ios: 'deezer://', web: 'https://www.deezer.com' },
+  ytm: { pkg: 'com.google.android.apps.youtube.music', ios: 'youtubemusic://', web: 'https://music.youtube.com' },
+  apple: { pkg: 'com.apple.android.music', ios: 'music://', web: 'https://music.apple.com' },
+};
+// retour depuis l'appli de musique : une page web ne peut pas se remettre seule au premier plan,
+// alors on prépare tout pour repartir d'un geste (bouton Rouler mis en avant)
+let musicAway = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !musicAway || Date.now() - musicAway > 20 * 60000) return;
+  musicAway = 0;
+  const n = $('musBack'); n.hidden = false; $('go').classList.add('pulse');
+  setTimeout(() => { n.hidden = true; $('go').classList.remove('pulse'); }, 15000);
+});
+for (const b of document.querySelectorAll('.mapp')) b.addEventListener('click', () => {
+  const a = MUSIC_APPS[b.dataset.app]; if (!a) return;
+  musicAway = Date.now(); try { localStorage.setItem('simvelo:mapp', b.dataset.app); } catch (e) {}
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${a.pkg};S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + a.pkg)};end`;
+  } else if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    // si l'appli n'est pas installée, la page reste visible : on ouvre alors le lecteur web
+    const t0 = Date.now(); location.href = a.ios;
+    setTimeout(() => { if (!document.hidden && Date.now() - t0 < 2500) window.open(a.web, '_blank'); }, 1600);
+  } else window.open(a.web, '_blank', 'noopener');
+});
 $('sndFiles').addEventListener('change', async () => {
   const f = [...$('sndFiles').files]; $('sndFiles').value = ''; if (!f.length) return;
   await amb.addFiles(f); if (amb.mode === 'nature' || amb.mode === 'off') amb.mode = 'both'; amb.muted = false; amb.save(); sndUi();
