@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -1120,7 +1120,7 @@ function tvFrame(dt) {
 }
 let defaultReal = null, defaultOrtho = null;
 async function applyPack(buf, remember) {
-  const p = parsePack(buf);
+  const p = parsePack(await unwrapPack(buf));
   const r = await loadRealData(p.terrain);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
@@ -1139,7 +1139,7 @@ $('gpxfile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const buf = await f.arrayBuffer();
-    if (new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(8, buf.byteLength))) === 'SIMVELO1') {
+    if (isPack(buf)) {
       $('err').textContent = t('Chargement du pack…'); await applyPack(buf, true);
     } else { loadRoute(parseGPX(new TextDecoder().decode(buf))); }
     $('err').textContent = ''; $('startkm').value = 0; restorePos();

@@ -7,6 +7,29 @@
 //             sections: { terrain: { offset, length }, ortho?: { offset, length } } }
 // terrain = fichier « terrain.bin » (gzip) de tools/prep/build.py ; ortho = « ortho.bin » de tools/prep/ortho.py.
 const MAGIC = 'SIMVELO1';
+// ---- packs protégés « SIMVELO2 » : seul le convertisseur officiel sait les fabriquer ----
+// 8 octets « SIMVELO2 », 12 octets nonce, puis le pack SIMVELO1 complet chiffré en AES-256-GCM
+// (étiquette de 16 octets à la fin, sans données associées). Format défini avec le convertisseur 1.6.
+// Transition : ACCEPT_PLAIN = true accepte encore les anciens packs SIMVELO1 (mettre false pour les refuser).
+export const ACCEPT_PLAIN = true;
+const KM = 'afda0f8a02c8912b52b0a979e4796fe6ccafa99206e251f6b6b71fd38f420649', KA = '57aaa5cea071e3013d9223d8a86354051e92ce9e919204804effa334df2d3b94';
+const hex = (h) => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+function keyBytes() { const m = hex(KM), x = hex(KA); return m.map((v, i) => v ^ x[i]); }
+export const packMagic = (buf) => new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)));
+export const isPack = (buf) => { const m = packMagic(buf); return m === 'SIMVELO2' || m === 'SIMVELO1'; };
+// rend le pack SIMVELO1 en clair (ou lève une erreur compréhensible)
+export async function unwrapPack(buf) {
+  const m = packMagic(buf);
+  if (m === 'SIMVELO1') { if (ACCEPT_PLAIN) return buf; throw new Error("Ce pack n'a pas été fabriqué par le convertisseur officiel : refaites-le avec la dernière version du convertisseur."); }
+  if (m !== 'SIMVELO2') throw new Error("Ce fichier n'est pas un pack de parcours (.simvelo).");
+  const u8 = new Uint8Array(buf);
+  if (!crypto?.subtle) throw new Error('Ce navigateur ne sait pas ouvrir les packs protégés (ouvrez la page en https).');
+  const key = await crypto.subtle.importKey('raw', keyBytes(), 'AES-GCM', false, ['decrypt']);
+  try {
+    return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(8, 20) }, key, u8.subarray(20));
+  } catch (e) { throw new Error('Pack abîmé ou non officiel : impossible de l\'ouvrir.'); }
+}
+
 
 export function parsePack(buf) {
   const u8 = new Uint8Array(buf);
