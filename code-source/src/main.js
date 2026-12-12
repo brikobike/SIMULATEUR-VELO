@@ -20,6 +20,9 @@ import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
+import { Daylight, NIGHT, sunEvent } from './daylight.js';
+import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
+import { WEATHER, Rain } from './weather.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
@@ -75,15 +78,13 @@ sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
 sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * vec3(0.5, 0.56, 0.66), 1.0 );');
 scene.add(sky);
 const clouds = new Clouds(SUN_DIR, HORIZON); scene.add(clouds.mesh);
-{
-  const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), s2 = new Sky();
-  s2.scale.setScalar(1000); s2.material.uniforms.sunPosition.value.copy(SUN_DIR);
-  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) s2.material.uniforms[k].value = sky.material.uniforms[k].value;
-  envScene.add(s2);
-  scene.environment = pm.fromScene(envScene, 0, 0.1, 2000).texture;
-  scene.environmentIntensity = 0.3;
-}
-scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x5a4a30, 0.9));
+const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
+envSky.scale.setScalar(1000); envSky.material.uniforms.sunPosition.value.copy(SUN_DIR);
+for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) envSky.material.uniforms[k].value = sky.material.uniforms[k].value;
+envScene.add(envSky);
+scene.environment = pmrem.fromScene(envScene, 0, 0.1, 2000).texture;
+scene.environmentIntensity = 0.3;
+const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x5a4a30, 0.9); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 4.8);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 500 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
@@ -145,6 +146,7 @@ const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
+bldMats.slice(0, -2).forEach((m, i) => litWindows(m, i));
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
 const fadeU = { uNow: { value: 0 } };
 let bornAt = -100;   // pendant le chargement initial : pas de fondu
@@ -199,6 +201,62 @@ let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
+// ---------- heure, jour / nuit, météo ----------
+const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, sun, hemi, clouds, sunDir: SUN_DIR, horizon: HORIZON });
+const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
+const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
+let bikeLightFn = null, rideClock0 = null, dayT = 0, wxKey = 'sun', thunderT = 20, flash = 0;
+let remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone
+function routeLatLon(x, z) { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return [route.lat0 - z / 110540, route.lon0 + x / kx]; }
+function todBase() {
+  const mode = $('tod').value, now = new Date();
+  if (mode === 'real' || !route) return now;
+  const [lat, lon] = routeLatLon(0, 0), d = new Date(now);
+  const at = (h, m) => { d.setHours(h, m, 0, 0); return d; };
+  if (mode === 'custom') { const [h, m] = ($('todTime').value || '20:00').split(':').map(Number); return at(h || 0, m || 0); }
+  if (mode === 'dawn') { const r = sunEvent(now, lat, lon, 'rise'); return r ? new Date(r.getTime() - 20 * 60000) : at(7, 0); }
+  if (mode === 'morning') return at(9, 30);
+  if (mode === 'noon') return at(13, 30);
+  if (mode === 'evening') { const r = sunEvent(now, lat, lon, 'set'); return r ? new Date(r.getTime() - 110 * 60000) : at(17, 0); }
+  if (mode === 'sunset') { const r = sunEvent(now, lat, lon, 'set'); return r ? new Date(r.getTime() - 40 * 60000) : at(18, 0); }
+  if (mode === 'night') return at(22, 30);
+  return now;
+}
+// heure de la sortie : heure de départ (réelle ou choisie) + temps roulé
+function simDate() {
+  if (tvMode && remoteClock) return new Date(remoteClock);
+  if ($('tod').value === 'real') return new Date();
+  if (!rideClock0) rideClock0 = todBase();
+  return new Date(rideClock0.getTime() + (running ? elapsed : 0) * 1000);
+}
+function todNote() {
+  if (!route) return;
+  const [lat, lon] = routeLatLon(0, 0), now = new Date(), f = (d) => d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '—';
+  $('todNote').textContent = t('Aujourd\'hui sur ce parcours : lever {r}, coucher {s}. Départ à {d}.', { r: f(sunEvent(now, lat, lon, 'rise')), s: f(sunEvent(now, lat, lon, 'set')), d: f(simDate()) });
+}
+function applyDayWeather(st, dt) {
+  const W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
+  const [lat, lon] = routeLatLon(st.x, st.z);
+  sky.material.uniforms.turbidity.value = envSky.material.uniforms.turbidity.value = 1.2 + 9 * W.grey;
+  sky.material.uniforms.rayleigh.value = envSky.material.uniforms.rayleigh.value = 3.2 * (1 - 0.55 * W.grey);
+  const d = daylight.update(simDate(), lat, lon, camera);
+  sun.intensity *= W.sun; hemi.intensity *= W.sky;
+  const g = HORIZON.r * 0.3 + HORIZON.g * 0.55 + HORIZON.b * 0.15;
+  HORIZON.lerp(new THREE.Color(g, g, g * 1.02), W.grey); scene.fog.color.copy(HORIZON);
+  clouds.uniforms.uHorizon.value.copy(HORIZON).multiplyScalar(1.6);
+  clouds.uniforms.uCover.value = W.cover; clouds.uniforms.uLit.value.multiplyScalar(0.45 + 0.55 * W.sun);
+  const far = q.far * 1.6;
+  if (W.fog) { scene.fog.far = Math.min(far, W.fog * (1 - 0.4 * d.night)); scene.fog.near = W.fog < 1000 ? 8 : 150; } else { scene.fog.far = far; scene.fog.near = 300; }
+  const thick = W.fog && W.fog < 1000; sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
+  renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
+  road.mat.roughness = 0.88 - 0.62 * W.wet; road.mat.color.setScalar(1 - 0.38 * W.wet); road.mat.envMapIntensity = 1 + 1.5 * W.wet;
+  if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
+  // orage : éclairs et tonnerre
+  if (W.thunder) { thunderT -= dt; if (thunderT < 0) { thunderT = 15 + Math.random() * 40; flash = 0.35; setTimeout(() => amb.thunder?.(), 600 + Math.random() * 2500); } }
+  if (flash > 0) { flash -= dt; hemi.intensity += (Math.sin(flash * 60) > 0 ? 3 : 0.5) * (flash / 0.35); }
+  return { night: d.night, W };
+}
 boars.onCross = () => amb.grunt();
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
@@ -356,6 +414,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
+  lamps.setRoute(route, terrain); rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -610,7 +669,7 @@ function placeRider(st) {
   rider.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
   rider.rotation.set(0, st.head, 0);
   rider.rotateX(-Math.atan(st.grade)); // inclinaison dans la pente
-  sun.position.copy(rider.position).addScaledVector(SUN_DIR, 200);
+  sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
   sun.target.position.copy(rider.position);
   sky.position.copy(camera.position);
   waterNorm.offset.set(performance.now() * 2e-6, performance.now() * 1.3e-6);
@@ -673,6 +732,14 @@ function frame(now) {
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
     for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going) c === 'gull' ? amb.gull() : amb.hawk();
   }
+  { const st1 = sampleAt(route, bike.s);
+    if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
+    const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
+    if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked);
+    if (!dash) { lamps.update(bike.s, camera.position, night); rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    amb.rain = W.rain;
+  }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
   if (group.active) updateGroup(dt);
   updateWorkoutHud(dt);
@@ -688,7 +755,7 @@ function frame(now) {
 async function prepareAndStart() {
   const km = Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
-  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false;
+  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
@@ -709,7 +776,7 @@ async function prepareAndStart() {
   $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false;
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
-  bike.mass = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83));
+  applyMass();
   running = true;
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
@@ -881,6 +948,15 @@ $('sndFiles').addEventListener('change', async () => {
 $('sndNext').addEventListener('click', () => { amb.unlock(); amb.playNext(); if (!running) amb.audio?.pause(); });
 $('sndClear').addEventListener('click', () => amb.clearTracks());
 amb.loadTracks().then(sndUi); sndUi();
+{ let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
+  const qs = new URLSearchParams(location.search);
+  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; wxKey = $('wx').value;
+  const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
+  for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
+  $('wx').addEventListener('change', () => { wxKey = $('wx').value; saveTod(); });
+  $('todTimeRow').hidden = $('tod').value !== 'custom';
+  setTimeout(todNote, 500);
+}
 // ---------- test FTP et séances d'entraînement ----------
 let wk = null, wkBias = 0, wkT = 0, toastT = 0;
 const WKX = parseFloat(new URLSearchParams(location.search).get('wkx')) || 1;   // tests : accélère la séance
@@ -970,6 +1046,7 @@ function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
   if (rider.userData.jersey === j && rider.userData.sex === sx) return;
   scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
+  bikeLightFn = null; rider.userData.setBags?.(bagsKg());
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
@@ -1085,7 +1162,17 @@ $('btHr').addEventListener('click', async () => {
 });
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
-$('mass').addEventListener('change', () => { const v = parseFloat($('mass').value); if (v >= 40 && v <= 180) bike.mass = v; });
+// poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
+function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }
+function applyMass() {
+  const m = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83)), b = bagsKg();
+  bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
+  rider.userData.setBags?.(b);
+  try { localStorage.setItem('simvelo:bags', String(b)); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
+}
+try { const b = localStorage.getItem('simvelo:bags'); if (b) $('bags').value = b; $('frontal').checked = localStorage.getItem('simvelo:frontal') !== '0'; } catch (e) {}
+for (const id of ['mass', 'bags', 'frontal']) $(id).addEventListener('change', applyMass);
+applyMass();
 $('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
 // ---------- packs de parcours (.simvelo) ----------
 
@@ -1119,7 +1206,7 @@ function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
     p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), z: paused ? 1 : 0, f: finished ? 1 : 0,
-    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w });
+    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey });
   const now = performance.now();
   if (now - tvUiT > 500) {
     tvUiT = now;
@@ -1166,7 +1253,7 @@ function tvFrame(dt) {
   }
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
-  remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0;
+  remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
   paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0;
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;

@@ -48,7 +48,13 @@ export class Ambience {
       this.waveF = c.createBiquadFilter(); this.waveF.type = 'lowpass'; this.waveF.frequency.value = 600;
       this.waveG = c.createGain(); this.waveG.gain.value = 0;
       this.wave.connect(this.waveF).connect(this.waveG).connect(this.nat); this.wave.start();
-      this.white = white;
+      this.white = white; this.brown = brown;
+      // pluie : bruit blanc filtré (crépitement) + couche grave
+      this.rainS = c.createBufferSource(); this.rainS.buffer = white; this.rainS.loop = true;
+      const rh = c.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 700;
+      const rl = c.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 7000;
+      this.rainG = c.createGain(); this.rainG.gain.value = 0;
+      this.rainS.connect(rh).connect(rl).connect(this.rainG).connect(this.nat); this.rainS.start();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   }
@@ -63,6 +69,7 @@ export class Ambience {
       this.windG.gain.setTargetAtTime(0.025 + 0.32 * sp * sp, t, 0.4);
       this.windF.frequency.setTargetAtTime(250 + 700 * sp, t, 0.5);
       this.leafG.gain.setTargetAtTime(0.008 * (1 - sea * 0.7), t, 1);
+      this.rainG.gain.setTargetAtTime(Math.min(1.6, this.rain || 0) * 0.16, t, 0.8);
       this.wavePh += dt * (0.13 + 0.03 * Math.sin(t * 0.07));
       const swell = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(this.wavePh * Math.PI * 2), 2.2);
       this.waveG.gain.setTargetAtTime(sea * 0.5 * swell, t, 0.25);
@@ -117,6 +124,14 @@ export class Ambience {
     o.frequency.setValueAtTime(2300, t); o.frequency.exponentialRampToValueAtTime(1300, t + 1.1);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.2);
     o.connect(g).connect(out); o.start(t); o.stop(t + 1.3);
+  }
+  thunder() {   // tonnerre : grondement grave qui roule
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, t = c.currentTime + 0.02, s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.35;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.4, t + 0.08); g.gain.linearRampToValueAtTime(0.5, t + 0.6);
+    g.gain.linearRampToValueAtTime(0.9, t + 1.1); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);
+    s.connect(f).connect(g).connect(this.pan(Math.random() - 0.5)); s.start(t, Math.random() * 3); s.stop(t + 4.6);
   }
   grunt() {     // sanglier : grognements graves
     if (!this.ctx || !this.natureOn) return;

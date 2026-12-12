@@ -125,7 +125,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.7.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.8</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -157,6 +157,9 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
       <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label><label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label></div>
+      <div class="row"><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
+      <label class="check"><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
+      <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
       <span id="btDiag" class="st"></span>
@@ -184,6 +187,13 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
         <div class="row"><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
         <div class="devrow"><button id="sndPick" class="dev" type="button">Choisir mes musiques</button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
         <span id="sndSt" class="st">Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
+      </div>
+      <div class="devs"><b class="mptitle">Heure et météo</b>
+        <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du téléphone)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
+        <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option></select></label></div>
+        <div class="row" id="todTimeRow" hidden><label>Heure de départ<input id="todTime" type="time" value="21:00"></label></div>
+        <span id="todNote" class="st"></span>
+        <span class="st">Le soleil suit l'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.</span>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
@@ -299,8 +309,8 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.7.1"></script>
-<script src="data-ortho.js?v=10.7.1"></script>
-<script src="app.js?v=10.7.1"></script>
+<script src="data.js?v=10.8"></script>
+<script src="data-ortho.js?v=10.8"></script>
+<script src="app.js?v=10.8"></script>
 </body>
 </html>

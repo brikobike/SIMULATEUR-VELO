@@ -393,6 +393,48 @@ export function makeRider(jersey = 0, look = {}) {
 
   let ang = 0, stand = 0, climbT = 0;
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
+  // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
+  {
+    const bagM = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.85 });
+    const bagM2 = new THREE.MeshStandardMaterial({ color: 0x4a5a3a, roughness: 0.85 });
+    const strapM = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
+    const bags = new THREE.Group(); bags.visible = false; bike.add(bags);
+    // selle : fuseau qui part sous la selle vers l'arrière, un peu relevé
+    const sb = new THREE.Group(); sb.position.copy(seatPost).add(V(0, -0.075, -0.03)); sb.rotation.x = -0.12; bags.add(sb);
+    const sbg = new THREE.CylinderGeometry(0.04, 0.085, 0.38, 16, 4); sbg.rotateX(-Math.PI / 2); sbg.translate(0, 0, -0.17);
+    { const p = sbg.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setY(i, (y > 0 ? y * 0.45 : y * 0.95) - z * 0.15); } sbg.computeVertexNormals(); }
+    sb.add(mesh(sbg, bagM));
+    { const cl = mesh(new THREE.BoxGeometry(0.03, 0.05, 0.05), strapM); cl.position.set(0, 0.035, 0.0); sb.add(cl); }   // attache à la tige de selle
+    // cadre : prisme qui remplit le triangle avant
+    const sh = new THREE.Shape(), P = (v) => [v.z, v.y];
+    const a = seatTop.clone().lerp(BB, 0.12).add(V(0, -0.03, 0.03)), b = headTop.clone().lerp(headBot, 0.25).add(V(0, -0.035, -0.035));
+    const c = BB.clone().lerp(headBot, 0.62).add(V(0, 0.04, -0.02)), d = BB.clone().lerp(seatTop, 0.42).add(V(0, 0, 0.035));
+    sh.moveTo(...P(a)); sh.lineTo(...P(b)); sh.lineTo(...P(c)); sh.lineTo(...P(d)); sh.closePath();
+    const fg = new THREE.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
+    fg.rotateY(-Math.PI / 2); fg.translate(0.0275, 0, 0);
+    const fb = mesh(fg, bagM); bags.add(fb);
+    // cintre : rouleau sous le cintre, sangles
+    const hb = new THREE.Group(); hb.position.copy(stemEnd).add(V(0, -0.075, 0.05)); bags.add(hb);
+    const roll = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.36, 18), bagM2); roll.rotation.z = Math.PI / 2; hb.add(roll);
+    for (const x of [-0.19, 0.19]) { const cap = mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 18), bagM2); cap.rotation.z = Math.PI / 2; cap.position.x = x; hb.add(cap); }
+    for (const x of [-0.08, 0.08]) { const st = mesh(new THREE.TorusGeometry(0.077, 0.006, 4, 20), strapM); st.rotation.y = Math.PI / 2; st.position.x = x; hb.add(st); }
+    // petite sacoche de tube horizontal
+    const tb = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.17), bagM); tb.position.copy(headTop).add(V(0, 0.02, -0.12)); tb.rotation.x = 0.1; bags.add(tb);
+    root.userData.setBags = (kg) => {
+      bags.visible = kg > 0;
+      const f = Math.max(0.7, Math.min(1.25, 0.65 + kg / 16));
+      sb.scale.set(f, f, 0.8 + 0.2 * f); hb.scale.set(1, f, f); fb.scale.set(1, 1, 1);
+    };
+  }
+  // ---------- lampe frontale sur le casque ----------
+  {
+    const c = B.headCenter, sz = B.headSize;
+    const lamp = new THREE.Group(); lamp.position.set(c.x, c.y + sz.y * 0.38, c.z + sz.z * 0.5 + 0.01); lamp.rotation.x = 0.35; hat.add(lamp);
+    const box = mesh(new THREE.BoxGeometry(0.05, 0.032, 0.03), mat.sole); lamp.add(box);
+    const lensM = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff6e0, emissiveIntensity: 0 });
+    const ln = new THREE.Mesh(new THREE.CircleGeometry(0.011, 14), lensM); ln.position.z = 0.0155; lamp.add(ln);
+    root.userData.headlamp = { anchor: lamp, lensM };
+  }
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
     const pedaling = cadence > 0 && speed > 0.4;

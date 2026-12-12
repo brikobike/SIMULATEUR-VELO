@@ -113,7 +113,7 @@ export class FtmsSource {
   setGrade(g) {
     this.grade = g;
     if (!this.connected || !this.cp || this.ergOn) return;
-    const now = performance.now(), eff = g * this.difficulty;
+    const now = performance.now(), eff = g * this.difficulty * (this.load || 1);   // load : (cycliste + vélo + sacoches) / (cycliste + vélo)
     if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < 0.001 && this.crr === this.sentCrr))) return;
     this.lastSend = now; this.sentGrade = eff; this.sentCrr = this.crr;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
