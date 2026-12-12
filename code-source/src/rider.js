@@ -228,7 +228,7 @@ export function makeRider(jersey = 0, look = {}) {
     bike.add(ftube([BB.clone().add(V(s * 0.03, -0.005, -0.03)), BB.clone().lerp(hub, 0.5).add(V(s * 0.04, -0.01, 0)), hub], [[0, 0.012, 0.019], [1, 0.008, 0.011]], F, 10, 12)); // bases
     bike.add(ftube([seatJ.clone().add(V(s * 0.016, 0, -0.015)), seatJ.clone().lerp(hub, 0.5).add(V(s * 0.035, 0, 0)), hub], [[0, 0.009, 0.012], [1, 0.007, 0.009]], F, 10, 12)); // haubans
     const fh = frontHub.clone().add(V(s * 0.05, 0, 0));
-    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0.035)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
+    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
     // pattes
     const drop = mesh(new THREE.BoxGeometry(0.008, 0.03, 0.03), mat.carbon); drop.position.copy(hub); bike.add(drop);
   }
@@ -493,16 +493,16 @@ export function makeRider(jersey = 0, look = {}) {
     // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
     effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
     const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012);
-    const tilt0 = 0.75 - stand * 0.35;
+    const tilt0 = 0.88 - stand * 0.45;   // bassin basculé vers l'avant : dos plat
     const pq0 = new THREE.Quaternion().setFromAxisAngle(X, tilt0);
     const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * 0.2);
     const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
     const pump = effort * (1 - stand);   // en selle : épaules qui plongent, assis la tête reste stable
-    const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.3 + stand * 0.1 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.27 + stand * 0.05 + effort * 0.008);
+    const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.275 + stand * 0.12 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.29 + stand * 0.03 + effort * 0.008);
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
-    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.07, -0.02)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.015 + stand * 0.03, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
