@@ -139,6 +139,19 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           float knit = sin(q.x + sin(q.y * 0.5)) * sin(q.y * 1.3) * 0.5 + 0.5;
           diffuseColor.rgb *= 0.95 + 0.07 * knit;
         }
+        // plis du tissu : maillot froissé au ventre et au bas du dos (buste penché), pli de l'aine sur le cuissard
+        {
+          vec3 nn = normalize(vRN);
+          float yHip = uTh.x;
+          float waist = smoothstep(yHip + 0.03, yHip + 0.10, vRP.y) * (1.0 - smoothstep(uSp.x - 0.10, uSp.x - 0.01, vRP.y));
+          float fw = waist * (vJ > 0.5 ? 1.0 : 0.0) * (0.55 + 0.45 * abs(nn.z));
+          float wv = sin(vRP.y * 210.0 + sin(vRP.x * 38.0) * 1.8 + abs(vRP.x) * 9.0);
+          float fold = fw * (smoothstep(0.3, 1.0, wv) * -0.2 + smoothstep(0.5, 1.0, -wv) * 0.08);
+          float groin = (1.0 - smoothstep(0.0, 0.07, abs(vRP.y - yHip + 0.02 - abs(vRP.x) * 0.35))) * step(0.15, nn.z) * (vJ > 0.5 ? 0.0 : 1.0);
+          float gv = sin((vRP.y + abs(vRP.x) * 0.55) * 170.0);
+          fold += groin * (smoothstep(0.4, 1.0, gv) * -0.22 + smoothstep(0.6, 1.0, -gv) * 0.08);
+          diffuseColor.rgb *= 1.0 + fold;
+        }
         {
           float a = 0.0;
           vec3 nn = normalize(vRN);
