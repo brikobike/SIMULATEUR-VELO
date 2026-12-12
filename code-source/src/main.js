@@ -209,7 +209,7 @@ const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, s
 const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
-const sideRoads = new SideRoads(scene, IS_MOB ? 380 : 650);
+const sideRoads = new SideRoads(scene, 250);   // au-delà, le relief affiché est trop grossier : les routes y flotteraient
 let corseRoads = null, packRoads = null;
 let bikeLightFn = null, rideClock0 = null, dayT = 0, wxKey = 'sun', thunderT = 20, flash = 0;
 let remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone

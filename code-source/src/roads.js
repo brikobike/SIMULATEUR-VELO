@@ -34,8 +34,8 @@ export class SideRoads {
     this.mats = {
       big: new THREE.MeshStandardMaterial({ map: marks, roughness: 0.9, ...po }),
       small: new THREE.MeshStandardMaterial({ map: plain, roughness: 0.9, ...po }),
-      gravel: new THREE.MeshStandardMaterial({ map: trackTex(1), roughness: 1, ...po }),
-      dirt: new THREE.MeshStandardMaterial({ map: trackTex(2), roughness: 1, ...po }),
+      gravel: new THREE.MeshStandardMaterial({ map: trackTex(1), roughness: 1, vertexColors: true, transparent: true, depthWrite: false, ...po }),
+      dirt: new THREE.MeshStandardMaterial({ map: trackTex(2), roughness: 1, vertexColors: true, transparent: true, depthWrite: false, ...po }),
       grass: new THREE.MeshStandardMaterial({ color: 0x5d7a3a, roughness: 1, ...po }),
       curb: new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8, side: THREE.DoubleSide }),
     };
@@ -120,6 +120,7 @@ export class SideRoads {
           run = { k, w, pts: [], ends: [] };
           if (i > 0 && info[i - 1].cut) { run.pts.push(this.attach(info[i - 1], R[i])); run.ends.push({ ri: info[i - 1].i, at: 0, x: R[i] }); }
         }
+        if (inf.d < 24) { R[i][2] = inf.d; R[i][3] = route.e[inf.i] + (route.e[Math.min(route.n - 1, inf.i + 1)] - route.e[inf.i]) * inf.t; }
         run.pts.push(R[i]);
       }
       flush(null);
@@ -182,9 +183,9 @@ export class SideRoads {
   // point de raccord : sur le bord de la chaussée du parcours, en face du bout du tronçon
   attach(inf, toward) {
     const nx = toward[0] - inf.px, nz = toward[1] - inf.pz, l = Math.hypot(nx, nz);
-    if (l < 0.01) return [inf.px, inf.pz];
-    const H = ROAD_HALF - 0.3;
-    return [inf.px + nx / l * H, inf.pz + nz / l * H];
+    if (l < 0.01) { const r = this.route; return [inf.px, inf.pz, 0, r.e[inf.i]]; }
+    const H = ROAD_HALF - 0.3, r = this.route, e = r.e[inf.i] + (r.e[Math.min(r.n - 1, inf.i + 1)] - r.e[inf.i]) * inf.t;
+    return [inf.px + nx / l * H, inf.pz + nz / l * H, H, e];
   }
   clearance(x, z) {
     const ci = Math.floor(x / 40), cj = Math.floor(z / 40); let best = Infinity;
@@ -204,7 +205,7 @@ export class SideRoads {
   nextEvent(s, maxD) { for (const e of this.events) if (e.s > s - 5 && e.s < s + maxD) return e; return null; }
   update(x, z) {
     if (!ACTIVE || ACTIVE !== this) return;
-    if (Math.hypot(x - this.cx, z - this.cz) < this.R * 0.35) return;
+    if (Math.hypot(x - this.cx, z - this.cz) < this.R * 0.25) return;
     this.clear(); this.cx = x; this.cz = z;
     const T = this.terrain, R = this.R, R2 = (R + 60) ** 2;
     const buf = { big: [], small: [], gravel: [], dirt: [], grass: [], curb: [] };
@@ -227,22 +228,31 @@ export class SideRoads {
     this.group = g; this.scene.add(g);
   }
   ribbon(pts, l, buf, y) {
-    const n = pts.length, hw = l.w / 2, pos = [], uv = [], idx = [];
+    const n = pts.length, hw = l.w / 2, pos = [], uv = [], idx = [], col = [];
+    const soft = l.k === 4 || l.k === 5;          // pistes et chemins : bords fondus dans le sol
+    const bias = l.k === 0 || l.k === 6 ? 0.02 : l.k <= 3 ? 0.01 : 0;   // pas de scintillement entre deux routes qui se croisent
+    const across = soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : [[1, 1], [-1, 1]];
+    const m = across.length;
     let s = 0;
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
       if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      const px = -dz, pz = dx, [cx, cz] = pts[i];
-      const lx = cx + px * hw, lz = cz + pz * hw, rx = cx - px * hw, rz = cz - pz * hw;
-      // les deux bords suivent le relief, sans s'écarter de plus de 40 cm du centre
-      const yc = y(cx, cz), yl = Math.max(yc - 0.4, Math.min(yc + 0.4, y(lx, lz))), yr = Math.max(yc - 0.4, Math.min(yc + 0.4, y(rx, rz)));
-      pos.push(lx, Math.max(yl, yc - 0.05), lz, rx, Math.max(yr, yc - 0.05), rz);
-      const v = s / (l.k >= 4 ? hw * 4 : 12); uv.push(0, v, 1, v);
-      if (i < n - 1) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+      const px = -dz, pz = dx, P = pts[i], cx = P[0], cz = P[1];
+      // près du parcours : la chaussée voisine rejoint le niveau de la route (au-dessus de l'accotement, sous l'enrobé)
+      const dR = P[2], wR = dR === undefined ? 0 : 1 - Math.min(1, Math.max(0, (dR - 5) / 9)), yR = P[3] + 0.03;
+      const v = s / (soft ? hw * 4 : 12);
+      for (const [f, al] of across) {
+        const x = cx + px * hw * f, z = cz + pz * hw * f;
+        // chaque bord suit le relief (pente en travers comprise)
+        let yy = y(x, z) + bias;
+        if (wR > 0) yy = yy * (1 - wR) + yR * wR;
+        pos.push(x, yy, z); uv.push(f > 0 ? 0 : 1, v); col.push(1, 1, 1, al);
+      }
+      if (i < n - 1) for (let c = 0; c < m - 1; c++) { const q = i * m + c; idx.push(q, q + m, q + 1, q + 1, q + m, q + m + 1); }
     }
     const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : (l.k === 0 || l.k === 6 || l.w >= 5.5) ? 'big' : 'small';
-    buf[key].push({ pos, uv, idx });
+    buf[key].push({ pos, uv, idx, col });
   }
   island(r, buf, y) {
     const ri = Math.min(r.r - 3.6, r.dr - ROAD_HALF - 1.5); if (ri < 1.5) return;   // le tracé GPS coupe parfois l'anneau : terre-plein réduit
@@ -265,10 +275,11 @@ export class SideRoads {
 
 function merge(parts) {
   let nv = 0, ni = 0; for (const p of parts) { nv += p.pos.length / 3; ni += p.idx.length; }
-  const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
+  const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni), hasCol = parts.every(p => p.col), col = hasCol ? new Float32Array(nv * 4) : null;
   let ov = 0, oi = 0;
-  for (const p of parts) { pos.set(p.pos, ov * 3); uv.set(p.uv, ov * 2); for (let i = 0; i < p.idx.length; i++) idx[oi + i] = p.idx[i] + ov; ov += p.pos.length / 3; oi += p.idx.length; }
+  for (const p of parts) { pos.set(p.pos, ov * 3); uv.set(p.uv, ov * 2); if (hasCol) col.set(p.col, ov * 4); for (let i = 0; i < p.idx.length; i++) idx[oi + i] = p.idx[i] + ov; ov += p.pos.length / 3; oi += p.idx.length; }
   const g = new THREE.BufferGeometry();
+  if (hasCol) g.setAttribute('color', new THREE.BufferAttribute(col, 4));
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
