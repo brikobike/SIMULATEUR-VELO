@@ -7,7 +7,7 @@ android {
         applicationId "com.brikobike.simulateurvelo"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (project.findProperty("versionCodeCi") ?: "1").toInteger()
+        versionCode = Integer.parseInt((project.findProperty("versionCodeCi") ?: "1").toString())
         versionName "1.0-test"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
