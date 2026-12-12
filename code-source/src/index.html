@@ -138,7 +138,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 #menu .mfoot{flex:0 0 auto;padding-top:10px;border-top:1px solid var(--line)}#menu .mfoot #go{margin-top:6px}
 .tabs{gap:0!important;overflow:hidden!important}.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px!important;flex:1 1 0!important;min-width:0;font-size:13px!important}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-style:normal;font-size:19px;line-height:1}
 details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}details.keysbox .keys{margin-top:8px}
-.addfile{display:block;text-align:center;margin:8px 0 12px;cursor:pointer}
+.addfile{display:block;text-align:center;margin:8px 0 12px;cursor:pointer}.addfile.conv{margin-top:-4px}#convBox .bar{margin:6px 0}#convBox .st{display:block;margin-bottom:6px}#convBar{height:100%;width:0;background:var(--acc);transition:width .5s}
 @media(max-width:560px),(max-height:500px){
  #menu{padding:0;place-items:stretch}#menu .card{width:100%;max-height:none;height:100%;border-radius:0;padding:12px 14px calc(10px + env(safe-area-inset-bottom))}
  #menu h1{font-size:17px;margin:0}#menu h1 small{font-size:12px;margin-bottom:2px}#menu .route{margin:8px 0;padding:8px 10px}#menu .route b{font-size:16px}#menu .route span{font-size:13px}
@@ -155,7 +155,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.12.1</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.13</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -167,6 +167,14 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
       <label class="dev addfile" for="gpxfile">＋ Ajouter un parcours (.gpx ou pack .simvelo)</label>
       <input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
+      <label class="dev addfile conv" for="convFile">☁️ Convertir un GPX en ligne (décor réel, sans PC)</label>
+      <input id="convFile" type="file" accept=".gpx,application/gpx+xml" hidden>
+      <div id="convBox" class="devs" hidden><b class="mptitle">Conversion en ligne</b>
+        <div class="bar"><div id="convBar"></div></div>
+        <span id="convTxt" class="st"></span>
+        <span class="st">Vous pouvez fermer l'appli : la conversion continue sur le serveur et reprendra ici à la prochaine ouverture.</span>
+        <div class="devrow"><button id="convStop" class="dev" type="button">Arrêter de suivre</button></div>
+      </div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
       <div class="row"><label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label></div>
       <p class="note"><span id="realnote"></span></p>
@@ -249,6 +257,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
         <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
       </div>
+      <details class="more"><summary>Serveur de conversion en ligne</summary>
+        <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
+        <span class="st">Laisser vide pour le serveur habituel.</span>
+      </details>
       <details class="more keysbox"><summary>Touches du clavier (PC)</summary>
       <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
@@ -363,8 +375,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.12.1"></script>
-<script src="data-ortho.js?v=10.12.1"></script>
-<script src="app.js?v=10.12.1"></script>
+<script src="data.js?v=10.13"></script>
+<script src="data-ortho.js?v=10.13"></script>
+<script src="app.js?v=10.13"></script>
 </body>
 </html>

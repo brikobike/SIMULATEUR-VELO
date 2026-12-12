@@ -30,6 +30,7 @@ import { Landmarks } from './landmarks.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads } from './roads.js';
+import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava } from './strava.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
@@ -1397,6 +1398,49 @@ $('gpxfile').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+// ---------- conversion en ligne (serveur de Patrick) : GPX → pack(s) .simvelo, rangés dans « Mes parcours » ----------
+let convCtl = null;
+const convSrv = () => { const v = ($('convSrv').value || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; };
+try { $('convSrv').value = localStorage.getItem('simvelo:convSrv') || ''; } catch (e) {}
+$('convSrv').addEventListener('change', () => { try { localStorage.setItem('simvelo:convSrv', $('convSrv').value.trim()); } catch (e) {} });
+function convShow(e, km) {
+  $('convBox').hidden = false;
+  $('convBar').style.width = Math.round((e.avancement || 0) * 100) + '%';
+  const eta = km ? t(' (compter environ {m} min)', { m: Math.round(4 + 0.22 * km) }) : '';
+  $('convTxt').textContent =
+    e.etat === 'envoi' ? t('Envoi du fichier…') :
+    e.etat === 'attente' ? t('En file d\'attente{p}', { p: e.place ? t(' : place {n}', { n: e.place }) : '' }) + eta :
+    e.etat === 'encours' ? t('Préparation du décor : {p} %', { p: Math.round((e.avancement || 0) * 100) }) + (e.texte ? ' · ' + e.texte : '') + eta :
+    e.etat === 'telechargement' ? t('Téléchargement du pack…') : e.etat === 'fini' ? t('Prêt !') : (e.texte || '');
+}
+const packKm = (p) => { let d = 0; const P = p.route.pts; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], la = (a[0] + b[0]) / 2 * Math.PI / 180; d += Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos(la)); } return d / 1000; };
+async function convFinish(packs) {
+  let first = null;
+  for (const pk of packs) {
+    const p = parsePack(await unwrapPack(pk.donnees));
+    const id = await libAdd(p.header.name || p.route.name || pk.nom, 'pack', pk.donnees, packKm(p));
+    first ||= id;
+  }
+  if (first) await openLib(first);
+  $('convTxt').textContent = packs.length > 1 ? t('Prêt ! {n} étapes ajoutées à Mes parcours.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
+  $('convBar').style.width = '100%'; $('convStop').hidden = true;
+  if (packs[0]?.alerte) $('convTxt').textContent += ' ' + packs[0].alerte;
+}
+async function convRun(promiseFn, km) {
+  convCtl?.abort(); convCtl = new AbortController(); $('convStop').hidden = false;
+  try { const packs = await promiseFn(convCtl.signal, (e) => convShow(e, km)); if (packs) await convFinish(packs); }
+  catch (err) { if (!convCtl.signal.aborted) { $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message }); $('convStop').hidden = true; } }
+}
+$('convFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let km = 0; try { const r = buildRoute(parseGPX(await f.text())); km = r.length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
+  convShow({ etat: 'envoi', avancement: 0 }, km);
+  convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
+});
+$('convStop').addEventListener('click', () => { convCtl?.abort(); try { localStorage.removeItem('simvelo-conversion-en-cours'); } catch (e) {} $('convBox').hidden = true; });
+// conversion lancée avant la fermeture de l'appli : on la reprend
+const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
+
 // ---------- réglages retenus d'une sortie à l'autre ----------
 const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'quality'];
 function saveUI() {
@@ -1431,7 +1475,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
-  drawLib();
+  drawLib(); convResume();
 }
 resize();
 requestAnimationFrame(frame);
