@@ -88,6 +88,9 @@ class Builder:
         self.osm_lock = threading.Lock()
         self.sources = set()
         self.failures = {}
+        self.skips = {}
+        self.errors = 0
+        self.ortho_warn = False
         self.F = Frame(pts[0][0], pts[0][1])
         P = np.array([self.F.xz(a, b) for a, b, _ in pts])
         dens = [P[0]]
@@ -124,20 +127,30 @@ class Builder:
         return (x0, z0, x1, z1), (lat_min, lon_min, lat_max, lon_max)
 
     def try_source(self, key, label, fn):
-        """Appelle une source facultative ; après 3 échecs elle est abandonnée pour ce parcours."""
+        """Appelle une source facultative. Après 3 échecs de suite elle est mise de côté,
+        mais on la réessaie de temps en temps (un serveur lent ou saturé revient souvent)."""
         with self.fail_lock:
-            if self.failures.get(key, 0) >= 3:
-                return None
+            n = self.failures.get(key, 0)
+            if n >= 3:
+                self.skips[key] = self.skips.get(key, 0) + 1
+                if self.skips[key] % 12:
+                    return None
         try:
-            return fn()
+            r = fn()
         except Cancelled:
             raise
         except Exception as e:
             with self.fail_lock:
                 n = self.failures[key] = self.failures.get(key, 0) + 1
+                self.errors += 1
             if n == 3:
-                self.log(f'Source « {label} » indisponible, on passe à la suivante ({str(e)[:100]})')
+                self.log(f'Source « {label} » ne répond pas bien, on prend la suivante en attendant ({str(e)[:100]})')
             return None
+        with self.fail_lock:
+            if self.failures.get(key, 0) >= 3:
+                self.log(f'Source « {label} » de nouveau disponible')
+            self.failures[key] = 0
+        return r
 
     def photo(self, bll, w, h, px, min_res=None):
         """Mosaïque photo : chaque pixel vient de la meilleure source qui le couvre."""
@@ -609,7 +622,23 @@ class Builder:
             b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=5)
             return t, b.getvalue()
 
-        got = [(t, d) for t, d in self.run_pool(fetch, tiles, 0.74, 0.98, 'Photo aérienne :') if d]
+        res_ = self.run_pool(fetch, tiles, 0.74, 0.94, 'Photo aérienne :')
+        got = [(t, d) for t, d in res_ if d]
+        miss = [t for t, d in res_ if not d]
+        if miss:
+            # 2e passage : un serveur lent a pu faire échouer des dalles (ce qui est déjà
+            # téléchargé vient du cache, seules les dalles manquantes sont redemandées)
+            with self.fail_lock:
+                self.failures.clear(); self.skips.clear(); e0 = self.errors
+            self.log(f'Photo aérienne : nouvel essai pour {len(miss)} dalles manquantes')
+            got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.94, 0.98, 'Photo aérienne (2e essai) :') if d]
+            if self.errors > e0:
+                self.ortho_warn = True
+                self.log('ATTENTION : le serveur de photos a mal répondu, certaines dalles détaillées manquent. '
+                         'Relancez la conversion plus tard : ce qui est déjà téléchargé est gardé, seul le manquant est redemandé.')
+            got.sort()
+        self.ortho_stats = (len(got), len(tiles))
+        self.log(f'Photo aérienne fine : {len(got)}/{len(tiles)} dalles en 2 m')
         if not got:
             return None
         hdr = dict(lat0=F.lat0, lon0=F.lon0, OT=OT, PX=PX, n=len(got))
