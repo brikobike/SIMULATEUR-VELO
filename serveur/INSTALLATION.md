@@ -23,6 +23,7 @@ Dans ce guide, `convertir.briko-bike.com` est le sous-domaine choisi ; remplace-
    - Application Entry point : `application`
 3. **Create**.
 4. En bas, dans **Configuration files**, tape `requirements.txt`, clique **Add**, puis **Run Pip Install**. Attends la fin (1 à 3 minutes).
+   - Si une erreur rouge apparaît : dans **Exécuter un script python**, tape `installer.py` puis **Exécuter le script**. Le détail s'écrit dans `simvelo/serveur/installation.txt` (la dernière ligne doit dire `RESULTAT : OK`).
 5. En haut de la page, recopie la ligne qui commence par `source /home/...` : elle donne le chemin du Python de l'application, par exemple
    `/home/ton-identifiant/virtualenv/simvelo/serveur/3.11/bin/python`.
 
