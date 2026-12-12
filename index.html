@@ -116,6 +116,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 .verdict{margin:10px 0 12px;padding-left:20px;font-size:15px;line-height:1.4}.verdict li{margin:3px 0}
 @media(max-width:520px){.zrow{grid-template-columns:96px 1fr 46px;font-size:12px}.sum .sgrid{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
+.note.warn { background: rgba(242,194,48,.15); border: 1px solid rgba(242,194,48,.5); color: #f6d77a; padding: 8px 10px; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -124,7 +125,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.7</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.7.1</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
@@ -156,7 +157,10 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
       <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label><label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label></div>
-      <p id="btNote" class="note" hidden></p>
+      <p id="btNote" class="note warn" hidden></p>
+      <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
+      <span id="btDiag" class="st"></span>
+      <pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre>
       </div>
     </section>
     <section class="tab" data-tab="groupe" hidden>
@@ -270,6 +274,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
     <p class="lab">Sur la TV (Google TV, Android TV, TV connectée avec navigateur Internet), ouvrez cette adresse :</p>
     <p class="tvurl" id="tvUrl"></p>
     <p class="lab">puis tapez ce code sur la TV :</p>
+    <p class="lab">L'Apple TV n'a pas de navigateur Internet : avec une Apple TV, utilisez la recopie d'écran (point 2).</p>
     <p class="tvcodeshow" id="tvCodeShow"></p>
     <span id="tvTxSt" class="st"></span>
     <label class="check"><input id="tv3d" type="checkbox"> Garder aussi la route en 3D sur le téléphone (consomme plus de batterie)</label>
@@ -294,8 +299,8 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.7"></script>
-<script src="data-ortho.js?v=10.7"></script>
-<script src="app.js?v=10.7"></script>
+<script src="data.js?v=10.7.1"></script>
+<script src="data-ortho.js?v=10.7.1"></script>
+<script src="app.js?v=10.7.1"></script>
 </body>
 </html>

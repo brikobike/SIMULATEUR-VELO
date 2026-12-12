@@ -619,8 +619,11 @@ function placeRider(st) {
 
 // ---------- boucle ----------
 let last = performance.now(), fpsN = 0, fpsT = 0;
+let menuDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
+  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!route) return;
   if (tvMode) tvFrame(dt);
@@ -1039,31 +1042,46 @@ function updateGroup(dt) {
 
 // ---------- home-trainer et ceinture cardio ----------
 const setSt = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + (cls || ''); };
-if (!btAvailable()) {
-  $('btTrainer').disabled = $('btHr').disabled = true;
-  $('btNote').hidden = false;
-  $('btNote').textContent = t(window.top !== window.self
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function btHelp() {
+  return t(window.top !== window.self
     ? "Le Bluetooth n'est pas autorisé dans l'aperçu en ligne. Pour brancher le home-trainer, ouvrez la version téléchargée (zip) dans Chrome ou Edge."
-    : /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-      ? "Sur iPhone et iPad, Safari et Chrome ne gèrent pas le Bluetooth. Installez l'appli gratuite « Bluefy – Web BLE Browser » (App Store) et ouvrez le simulateur dedans."
+    : IOS
+      ? (/Bluefy/i.test(navigator.userAgent) ? "Bluefy n'a pas donné accès au Bluetooth. Sur l'iPhone : Réglages > Bluefy > activez Bluetooth ; vérifiez aussi que le Bluetooth de l'iPhone est allumé, puis rechargez la page."
+        : "Sur iPhone et iPad, Safari et Chrome ne gèrent pas le Bluetooth. Installez l'appli gratuite « Bluefy – Web BLE Browser » (App Store) et ouvrez le simulateur dedans.")
       : "Ce navigateur ne gère pas le Bluetooth. Ouvrez le simulateur dans Google Chrome ou Microsoft Edge, Bluetooth activé.");
 }
+// Bluefy (iPhone) ajoute le Bluetooth à la page un peu après son ouverture : on ne grise jamais les boutons,
+// on vérifie au moment du clic (en attendant jusqu'à 3 s), et on explique sinon.
+async function btReady() { const t0 = performance.now(); while (!btAvailable() && performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 150)); return btAvailable(); }
+function btNoteUpdate() {
+  const ok = btAvailable(), ua = navigator.userAgent, iosV = (/OS (\d+)_(\d+)/.exec(ua) || []).slice(1).join('.');
+  $('btNote').hidden = ok; if (!ok) $('btNote').textContent = btHelp(); $('btBluefy').hidden = ok || !IOS;
+  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '');
+}
+btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
+// erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
+const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
+addEventListener('error', (e) => diagErr(e.message || e.error));
+addEventListener('unhandledrejection', (e) => diagErr(e.reason && (e.reason.message || e.reason)));
 $('btTrainer').addEventListener('click', async () => {
   if (trainer.connected) { trainer.disconnect(); src = kbd; setSt('stTrainer', t('Non connecté : puissance au clavier')); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stTrainer', btHelp(), 'err'); return; }
   setSt('stTrainer', t('Recherche… choisissez votre home-trainer dans la fenêtre'));
   try {
     const name = await trainer.connect();
     src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
     setSt('stTrainer', t('{name} connecté', { name }) + (trainer.mode === 'fec' ? t(' (mode Tacx)') : '') + t(trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
     $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter');
-  } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: e.message }), 'err'); }
+  } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 trainer.onchange = (s) => { if (s === 'déconnecté') { setSt('stTrainer', t('Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); src = kbd; $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); } };
 $('btHr').addEventListener('click', async () => {
   if (hrm.connected) { hrm.disconnect(); setSt('stHr', t('Non connectée')); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stHr', btHelp(), 'err'); return; }
   setSt('stHr', t('Recherche… mouillez la ceinture et choisissez-la dans la fenêtre'));
   try { const n = await hrm.connect(); setSt('stHr', t('{name} connectée', { name: n }), 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = t('Déconnecter'); }
-  catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: e.message }), 'err'); }
+  catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });

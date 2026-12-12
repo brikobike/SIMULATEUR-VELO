@@ -4,6 +4,8 @@
 //   - envoi de la pente par le « Control Point » (0x2AD9), opération 0x11 « simulation ».
 // Ceinture cardio : service standard Heart Rate (0x180D), mesure 0x2A37.
 
+// UUID complets partout : certains navigateurs (Bluefy sur iPhone) n'acceptent ni les nombres courts ni les noms
+const U = (n) => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
 const FEC_SVC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_RX = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_TX = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
 
 export const btAvailable = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
@@ -18,8 +20,8 @@ export class FtmsSource {
     // Le Neo 2T n'annonce pas toujours FTMS avant connexion (surtout sur Android) : on le cherche aussi
     // par son service Tacx « FE-C over BLE » et par son nom, puis on choisit le protocole après connexion.
     const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ services: [0x1826] }, { services: [FEC_SVC] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
-      optionalServices: [0x1826, FEC_SVC, 0x180a, 0x1818],
+      filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
+      optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818)],
     });
     this.device = dev; this.label = dev.name || 'Home-trainer';
     dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.power = 0; this.cadence = 0; this.onchange?.('déconnecté'); });
@@ -29,7 +31,7 @@ export class FtmsSource {
     }
     if (!server) throw err;
     let svc = null;
-    try { svc = await server.getPrimaryService(0x1826); } catch (e) {}
+    try { svc = await server.getPrimaryService(U(0x1826)); } catch (e) {}
     if (svc) await this.startFtms(svc);
     else await this.startFec(await server.getPrimaryService(FEC_SVC));
     // vibrations « Road Feel » du Neo : page Tacx 0xFC, passe par le service FE-C même quand on roule en FTMS
@@ -41,11 +43,11 @@ export class FtmsSource {
   }
   async startFtms(svc) {
     this.mode = 'ftms';
-    const data = await svc.getCharacteristic(0x2AD2);
+    const data = await svc.getCharacteristic(U(0x2AD2));
     data.addEventListener('characteristicvaluechanged', (e) => this.parse(e.target.value));
     await data.startNotifications();
     try {
-      this.cp = await svc.getCharacteristic(0x2AD9);
+      this.cp = await svc.getCharacteristic(U(0x2AD9));
       this.cp.addEventListener('characteristicvaluechanged', () => {});   // réponses du home-trainer (accusés)
       await this.cp.startNotifications();
       await this.write([0x00]);          // demande de contrôle
@@ -145,11 +147,11 @@ export class FtmsSource {
 export class HeartRate {
   constructor() { this.bpm = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; }
   async connect() {
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: ['heart_rate'] }] });
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x180D)] }] });
     this.device = dev;
     dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.bpm = 0; this.onchange?.('déconnectée'); });
     const server = await dev.gatt.connect();
-    const ch = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+    const ch = await (await server.getPrimaryService(U(0x180D))).getCharacteristic(U(0x2A37));
     ch.addEventListener('characteristicvaluechanged', (e) => {
       const v = e.target.value, f = v.getUint8(0);
       this.bpm = f & 1 ? v.getUint16(1, true) : v.getUint8(1); this.last = performance.now();
