@@ -1,0 +1,6 @@
+*.pem
+__pycache__/
+simvelo-serveur.zip
+code-source/node_modules/
+code-source/dist/
+code-source/package-lock.json

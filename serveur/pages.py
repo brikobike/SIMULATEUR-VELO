@@ -1,0 +1,81 @@
+# Pages légales servies par le serveur : /mentions-legales, /confidentialite, /cgv
+# Les informations sur l'éditeur viennent de reglages.json (rubrique « editeur »).
+import html
+import commun as C
+
+STYLE = ('<style>body{font:16px/1.55 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1d2530}'
+         'h1{font-size:1.5em}h2{font-size:1.15em;margin-top:1.6em}td{padding:4px 12px 4px 0;vertical-align:top}'
+         '.manque{background:#ffe3a3}</style>')
+
+
+def _v(x):
+    return html.escape(x) if x else '<span class="manque">[à compléter dans reglages.json]</span>'
+
+
+def _page(titre, corps):
+    return ('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{titre} · Simulateur vélo</title>{STYLE}<h1>{titre}</h1>{corps}'
+            '<p style="margin-top:3em"><a href="/mentions-legales">Mentions légales</a> · <a href="/confidentialite">Confidentialité</a> · '
+            '<a href="/cgv">Conditions de vente</a></p></html>')
+
+
+def _prix():
+    lignes = ''
+    for o in C.reglages().get('offres', []):
+        n, p = int(o['imports']), int(o['prix_cts'])
+        lignes += f'<tr><td>{n} import{"s" if n > 1 else ""} GPX</td><td>{p // 100},{p % 100:02d} €</td></tr>'
+    return '<table>' + lignes + '</table>'
+
+
+def mentions():
+    E = C.reglages()['editeur']
+    return _page('Mentions légales', f'''
+<h2>Éditeur</h2><p>{_v(E.get("nom"))} – {_v(E.get("statut"))}<br>SIRET : {_v(E.get("siret"))}<br>Adresse : {_v(E.get("adresse"))}<br>
+Contact : {_v(E.get("email"))}<br>Directeur de la publication : {_v(E.get("nom"))}</p>
+<h2>Hébergement</h2><p>Serveur de conversion : {_v(E.get("hebergeur"))}.<br>Application web : GitHub Pages, GitHub Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
+<h2>Données cartographiques</h2><p>Relief et photos aériennes : IGN (Géoplateforme) et autres fournisseurs publics selon le pays ; routes, bâtiments et lieux : © les contributeurs OpenStreetMap (ODbL).</p>''')
+
+
+def confidentialite():
+    E = C.reglages()['editeur']
+    return _page('Politique de confidentialité', f'''
+<p>Responsable du traitement : {_v(E.get("nom"))}, {_v(E.get("adresse"))}, {_v(E.get("email"))}.</p>
+<h2>Sans compte</h2><p>Les modes d'entraînement s'utilisent sans compte. Vos réglages, vos parcours et vos sorties restent sur votre appareil
+(stockage du navigateur) et ne nous sont pas envoyés. Aucun cookie publicitaire ni outil de mesure d'audience.</p>
+<h2>Avec un compte (imports GPX)</h2>
+<table>
+<tr><td><b>Données</b></td><td><b>Pourquoi</b></td><td><b>Durée</b></td></tr>
+<tr><td>Adresse e-mail</td><td>Vous identifier (code de connexion envoyé par e-mail) et rattacher vos crédits</td><td>Jusqu'à suppression du compte, ou 3 ans sans utilisation</td></tr>
+<tr><td>Crédits et historique d'achats</td><td>Exécuter le contrat (vos imports payés)</td><td>Comme le compte ; les factures sont gardées 10 ans par Stripe et dans notre comptabilité (obligation légale)</td></tr>
+<tr><td>Fichier GPX envoyé et parcours préparé</td><td>Préparer le décor du parcours</td><td>Effacés automatiquement après 7 jours</td></tr>
+<tr><td>Adresse IP</td><td>Limiter les abus (nombre de demandes)</td><td>24 heures à 7 jours</td></tr>
+</table>
+<p>Base légale : l'exécution du contrat (articles 6.1.b du RGPD) et notre intérêt légitime à protéger le service (6.1.f).</p>
+<h2>Paiement</h2><p>Le paiement est traité par Stripe Payments Europe Ltd (Irlande), qui reçoit votre adresse e-mail et vos données de carte.
+Nous ne voyons jamais votre numéro de carte. Politique de Stripe : https://stripe.com/fr/privacy</p>
+<h2>Vos droits</h2><p>Vous pouvez à tout moment consulter, corriger ou supprimer vos données. Le bouton « Supprimer mon compte » de l'application
+efface immédiatement votre compte. Pour toute demande : {_v(E.get("email"))}. Vous pouvez aussi saisir la CNIL (www.cnil.fr).</p>
+<p>Vos données ne sont ni vendues ni transmises à d'autres fins. Elles sont hébergées en France (o2switch).</p>''')
+
+
+def cgv():
+    E = C.reglages()['editeur']
+    return _page('Conditions générales de vente', f'''
+<h2>1. Vendeur</h2><p>{_v(E.get("nom"))} – {_v(E.get("statut"))} – SIRET {_v(E.get("siret"))} – {_v(E.get("adresse"))} – {_v(E.get("email"))}.</p>
+<h2>2. Ce qui est vendu</h2><p>L'application Simulateur vélo est gratuite pour les modes d'entraînement. Les « imports GPX » sont payants :
+un import permet d'envoyer un fichier GPX (ou TCX) au serveur, qui prépare son décor réel (relief, photos aériennes, routes, bâtiments)
+et le rend dans l'application. Un import couvre un parcours jusqu'à environ 200 km (250 km au plus) ; un parcours plus long est découpé
+automatiquement en étapes d'environ 200 km, et chaque étape compte pour un import (exemple : 1 000 km = 5 étapes = 5 imports).
+Le parcours préparé reste ensuite utilisable sans limite de durée ni de nombre de sorties, sans supplément.</p>
+<h2>3. Prix</h2>{_prix()}<p>Prix en euros, toutes taxes comprises. {html.escape(E.get("tva") or "")}</p>
+<h2>4. Commande et paiement</h2><p>L'achat se fait depuis l'application, avec un compte (adresse e-mail). Le paiement par carte est réalisé
+sur la page sécurisée de Stripe. Les imports sont ajoutés au compte dès la confirmation du paiement. Ils n'ont pas de date limite
+tant que le compte existe ; ils ne sont ni remboursables en argent ni transférables, sauf ce qui est prévu ci-dessous.</p>
+<h2>5. Droit de rétractation</h2><p>Les imports sont un contenu numérique fourni immédiatement après le paiement. En validant le paiement,
+vous demandez cette exécution immédiate et reconnaissez perdre votre droit de rétractation (article L221-28, 13° du Code de la consommation).
+Les imports non utilisés peuvent toutefois être remboursés sur simple demande dans les 14 jours suivant l'achat.</p>
+<h2>6. Conversion impossible</h2><p>Si la préparation d'un parcours échoue (fichier illisible, panne du serveur…), l'import est rendu
+automatiquement au compte. Les données cartographiques dépendent de fournisseurs publics : leur précision peut varier selon les lieux.</p>
+<h2>7. Réclamations et médiation</h2><p>Contact : {_v(E.get("email"))}. En cas de litige non résolu, vous pouvez recourir gratuitement au médiateur
+de la consommation : {_v(E.get("mediateur"))}.</p>
+<h2>8. Droit applicable</h2><p>Droit français.</p>''')

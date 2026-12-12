@@ -1,0 +1,308 @@
+# Petite application web (lancée par Passenger via « Setup Python App » de cPanel).
+#   POST /api/travaux            corps = fichier GPX/TCX brut     -> {"id": ...}
+#   GET  /api/travaux/<id>       état : attente / encours / fini / erreur, avancement, place dans la file
+#   GET  /api/travaux/<id>/<n>   pack .simvelo numéro n (étapes)
+#   GET  /api/sante              vérification rapide
+# Version payante (voir comptes.py, paiement.py) :
+#   GET  /api/offres             payant ?, offres et prix
+#   POST /api/compte/code        {"email"}            -> envoie un code par e-mail
+#   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
+#   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
+#   POST /api/compte/deconnexion, POST /api/compte/supprimer
+#   POST /api/achat              {"imports", "cgv": true} -> {"url"} page de paiement Stripe
+#   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
+#   POST /api/stripe/webhook     notification de Stripe
+#   GET  /mentions-legales, /confidentialite, /cgv
+# Aucune dépendance en dehors de la bibliothèque standard de Python.
+import json, os, time
+import commun as C
+import comptes as K
+
+VERSION = '1.1.0'
+
+
+def _ip(environ):
+    fw = environ.get('HTTP_X_FORWARDED_FOR', '')
+    return (fw.split(',')[0].strip() if fw else '') or environ.get('REMOTE_ADDR', '?')
+
+
+def _cors(environ):
+    o = environ.get('HTTP_ORIGIN', '')
+    if o and (o in C.ORIGINES or '*' in C.ORIGINES):
+        return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
+                ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
+                ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
+                ('Access-Control-Max-Age', '86400')]
+    return []
+
+
+def _json(start, environ, code, obj):
+    body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+    start(code, [('Content-Type', 'application/json; charset=utf-8'), ('Cache-Control', 'no-store'),
+                 ('Content-Length', str(len(body)))] + _cors(environ))
+    return [body]
+
+
+def _creer(environ, start):
+    try:
+        n = int(environ.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        n = 0
+    if n <= 0:
+        return _json(start, environ, '400 Bad Request', {'erreur': 'fichier vide'})
+    if n > C.GPX_MAX_OCTETS:
+        return _json(start, environ, '413 Payload Too Large', {'erreur': 'fichier trop gros'})
+    data = environ['wsgi.input'].read(n)
+    head = data[:2000].lstrip().lower()
+    if not (head.startswith(b'<?xml') or head.startswith(b'<gpx') or head.startswith(b'<trainingcenterdatabase')):
+        return _json(start, environ, '415 Unsupported Media Type', {'erreur': 'ce n\'est pas un GPX ou un TCX'})
+    if b'<!entity' in data[:20000].lower():
+        return _json(start, environ, '400 Bad Request', {'erreur': 'fichier refusé'})
+
+    ip = _ip(environ)
+    maintenant = time.time()
+    compte = None
+    if C.reglages().get('payant'):
+        compte = _compte(environ)
+        if not compte:
+            return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous pour importer un GPX', 'compte_requis': True})
+        if compte['credits'] < 1:
+            return _json(start, environ, '402 Payment Required', {'erreur': 'plus d\'import disponible : achetez des imports', 'credits': 0})
+    travaux = C.tous_les_travaux()
+    en_file = sum(1 for _, e in travaux if e['etat'] in ('attente', 'encours'))
+    if en_file >= C.FILE_MAX:
+        return _json(start, environ, '503 Service Unavailable', {'erreur': 'serveur occupé, réessayez plus tard'})
+    if compte:   # client payant : limite par compte (garde-fou), pas par adresse
+        du_jour = sum(1 for _, e in travaux if e.get('compte') == compte['id'] and maintenant - e.get('cree', 0) < 86400)
+        limite = 4 * C.PAR_IP_JOUR
+    else:
+        du_jour = sum(1 for _, e in travaux if e.get('ip') == ip and maintenant - e.get('cree', 0) < 86400)
+        limite = C.PAR_IP_JOUR
+    if du_jour >= limite:
+        return _json(start, environ, '429 Too Many Requests', {'erreur': 'limite de conversions du jour atteinte'})
+
+    # Vérifie que le tracé se lit et n'est pas trop long, avant de le mettre en file
+    job = C.nouvel_id()
+    d = C.dossier(job)
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, 'parcours.gpx')
+    with open(p, 'wb') as f:
+        f.write(data)
+    try:
+        from simvelo.gpxread import read_track
+        from ConvertisseurGPX import route_km, split_stages
+        nom, pts = read_track(p)
+        km = route_km(pts)
+        etapes = len(split_stages(pts)) if len(pts) >= 2 else 1
+    except Exception:
+        _effacer(d)
+        return _json(start, environ, '400 Bad Request', {'erreur': 'tracé illisible'})
+    if len(pts) < 2 or km < 0.2:
+        _effacer(d)
+        return _json(start, environ, '400 Bad Request', {'erreur': 'tracé trop court'})
+    if km > C.KM_MAX:
+        _effacer(d)
+        return _json(start, environ, '400 Bad Request', {'erreur': f'parcours trop long ({km:.0f} km, maximum {C.KM_MAX:.0f})'})
+    # Estimation sur le terrain réellement couvert (une boucle parcourue 10 fois ne compte qu'une fois)
+    import math
+    cases = {(round(la * 111.32), round(lo * 111.32 * math.cos(math.radians(la)))) for la, lo, *_ in pts}
+    km_uniques = min(km, len(cases) * 0.9)
+    estimation = round(4 + 0.22 * km_uniques)
+    nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
+    # un import par étape (environ 200 km) : un parcours de 1000 km découpé en 5 étapes coûte 5 imports
+    if compte and not K.mouvement(compte['id'], -etapes, 'import', 'travail:' + job):
+        _effacer(d)
+        return _json(start, environ, '402 Payment Required', {
+            'erreur': f'ce parcours de {km:.0f} km est découpé en {etapes} étapes : il faut {etapes} imports (vous en avez {compte["credits"]})'
+            if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
+    C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
+                            km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],
+                            compte=compte['id'] if compte else None, imports=etapes if compte else 0))
+    r = {'id': job, 'nom': nom, 'km': round(km, 1), 'estimation_min': estimation}
+    if compte:
+        r['credits'] = compte['credits'] - etapes
+        r['imports'] = etapes
+    return _json(start, environ, '202 Accepted', r)
+
+
+def _effacer(d):
+    import shutil
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def _etat(environ, start, job):
+    e = C.lire_etat(job)
+    if not e:
+        return _json(start, environ, '404 Not Found', {'erreur': 'inconnu ou effacé'})
+    r = {k: e.get(k) for k in ('etat', 'nom', 'km', 'estimation_min', 'avancement', 'texte', 'erreur', 'alerte', 'rendu')}
+    r['fichiers'] = [dict(n=i, nom=f['nom'], octets=f['octets']) for i, f in enumerate(e.get('fichiers', []))]
+    if e['etat'] == 'attente':
+        r['place'] = 1 + sum(1 for _, x in C.tous_les_travaux()
+                             if x['etat'] in ('attente', 'encours') and x.get('cree', 0) < e.get('cree', 0))
+    return _json(start, environ, '200 OK', r)
+
+
+def _fichier(environ, start, job, n):
+    e = C.lire_etat(job)
+    try:
+        f = e['fichiers'][int(n)]
+    except Exception:
+        return _json(start, environ, '404 Not Found', {'erreur': 'fichier absent'})
+    p = os.path.join(C.dossier(job), f['disque'])
+    try:
+        size = os.path.getsize(p)
+    except OSError:
+        return _json(start, environ, '404 Not Found', {'erreur': 'fichier absent'})
+    from urllib.parse import quote
+    start('200 OK', [('Content-Type', 'application/octet-stream'), ('Content-Length', str(size)),
+                     ('Content-Disposition', "attachment; filename*=UTF-8''" + quote(f['nom'])),
+                     ('Cache-Control', 'private, max-age=86400')] + _cors(environ))
+    fh = open(p, 'rb')
+    w = environ.get('wsgi.file_wrapper')
+    return w(fh, 65536) if w else iter(lambda: fh.read(65536), b'')
+
+
+def _jeton(environ):
+    a = environ.get('HTTP_AUTHORIZATION', '')
+    return a[7:].strip() if a.lower().startswith('bearer ') else ''
+
+
+def _compte(environ):
+    return K.compte_du_jeton(_jeton(environ))
+
+
+def _corps_json(environ, maxi=20000):
+    try:
+        n = int(environ.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        n = 0
+    if n <= 0 or n > maxi:
+        return {}
+    try:
+        o = json.loads(environ['wsgi.input'].read(n).decode('utf-8'))
+        return o if isinstance(o, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _vue_compte(c):
+    return {'email': c['email'], 'credits': c['credits'], 'cgv': bool(c.get('cgv'))}
+
+
+def _api_compte(environ, start, parts, meth):
+    import paiement as P
+    if parts == ['api', 'offres']:
+        R = C.reglages()
+        return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
+                                                'paiement': bool(R.get('stripe_cle_secrete')),
+                                                'credits_offerts': int(R.get('credits_offerts') or 0),
+                                                'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
+                                                'mentions': R['adresse_serveur'] + '/mentions-legales'})
+    if parts == ['api', 'compte', 'code'] and meth == 'POST':
+        b = _corps_json(environ)
+        email = K.email_valide(b.get('email'))
+        if not email:
+            return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
+        code, err = K.demander_code(email, _ip(environ))
+        if err:
+            return _json(start, environ, '429 Too Many Requests', {'erreur': err})
+        try:
+            import courriel
+            courriel.envoyer_code(email, code, str(b.get('langue') or 'fr')[:2])
+        except Exception as ex:
+            import sys
+            print('envoi du code impossible :', ex, file=sys.stderr)
+            return _json(start, environ, '502 Bad Gateway', {'erreur': 'envoi de l\'e-mail impossible pour le moment'})
+        return _json(start, environ, '200 OK', {'ok': True})
+    if parts == ['api', 'compte', 'connexion'] and meth == 'POST':
+        b = _corps_json(environ)
+        email = K.email_valide(b.get('email'))
+        if not email:
+            return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
+        jeton, r = K.verifier_code(email, str(b.get('code') or ''))
+        if not jeton:
+            return _json(start, environ, '400 Bad Request', {'erreur': r})
+        return _json(start, environ, '200 OK', {'jeton': jeton, 'compte': _vue_compte(r)})
+
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'non connecté', 'compte_requis': True})
+    if parts == ['api', 'compte'] and meth == 'GET':
+        v = _vue_compte(c)
+        v['historique'] = K.historique(c['id'])
+        return _json(start, environ, '200 OK', v)
+    if parts == ['api', 'compte', 'deconnexion'] and meth == 'POST':
+        K.deconnecter(_jeton(environ))
+        return _json(start, environ, '200 OK', {'ok': True})
+    if parts == ['api', 'compte', 'supprimer'] and meth == 'POST':
+        K.supprimer(c['id'])
+        return _json(start, environ, '200 OK', {'ok': True})
+    if parts == ['api', 'achat'] and meth == 'POST':
+        b = _corps_json(environ)
+        if b.get('cgv') is not True:
+            return _json(start, environ, '400 Bad Request', {'erreur': 'acceptez les conditions de vente'})
+        K.accepter_cgv(c['id'])
+        try:
+            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2])
+        except (ValueError, RuntimeError) as ex:
+            return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
+        return _json(start, environ, '200 OK', {'url': url})
+    if len(parts) == 3 and parts[:2] == ['api', 'achat'] and meth == 'GET':
+        try:
+            paye = P.verifier_session(parts[2], c)
+        except (ValueError, RuntimeError) as ex:
+            return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
+        return _json(start, environ, '200 OK', {'paye': paye, 'credits': K.lire(c['id'])['credits']})
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _html(start, code, texte):
+    body = texte.encode('utf-8')
+    start(code, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
+    return [body]
+
+
+def application(environ, start):
+    meth = environ.get('REQUEST_METHOD', 'GET')
+    path = environ.get('PATH_INFO', '/').rstrip('/') or '/'
+    if meth == 'OPTIONS':
+        start('204 No Content', _cors(environ))
+        return [b'']
+    parts = [p for p in path.split('/') if p]
+    try:
+        if parts == ['api', 'sante']:
+            n = sum(1 for _, e in C.tous_les_travaux() if e['etat'] in ('attente', 'encours'))
+            return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
+                                                    'payant': bool(C.reglages().get('payant')),
+                                                    'signature': os.path.exists(C.CLE_SIGNATURE)})
+        if parts == ['api', 'stripe', 'webhook'] and meth == 'POST':
+            import paiement as P
+            try:
+                n = int(environ.get('CONTENT_LENGTH') or 0)
+            except ValueError:
+                n = 0
+            corps = environ['wsgi.input'].read(n) if 0 < n < 1_000_000 else b''
+            ok = P.webhook(corps, environ.get('HTTP_STRIPE_SIGNATURE', ''))
+            return _json(start, environ, '200 OK' if ok else '400 Bad Request', {'ok': ok})
+        if parts[:2] in (['api', 'compte'], ['api', 'achat']) or parts == ['api', 'offres']:
+            return _api_compte(environ, start, parts, meth)
+        if parts in (['mentions-legales'], ['confidentialite'], ['cgv']):
+            import pages
+            return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
+        if parts == ['api', 'travaux'] and meth == 'POST':
+            return _creer(environ, start)
+        if len(parts) == 3 and parts[:2] == ['api', 'travaux'] and meth == 'GET':
+            C.dossier(parts[2])
+            return _etat(environ, start, parts[2])
+        if len(parts) == 4 and parts[:2] == ['api', 'travaux'] and meth == 'GET':
+            C.dossier(parts[2])
+            return _fichier(environ, start, parts[2], parts[3])
+        if parts == [] or parts == ['index.html']:
+            body = ('<!doctype html><meta charset="utf-8"><title>Simulateur vélo</title>'
+                    '<p>Service de conversion GPX du Simulateur vélo. '
+                    '<a href="https://brikobike.github.io/SIMULATEUR-VELO/">Ouvrir le simulateur</a></p>').encode('utf-8')
+            start('200 OK', [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
+            return [body]
+    except ValueError:
+        return _json(start, environ, '400 Bad Request', {'erreur': 'demande invalide'})
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
