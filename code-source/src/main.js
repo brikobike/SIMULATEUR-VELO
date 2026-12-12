@@ -727,7 +727,7 @@ function frame(now) {
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
-    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0));
+    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected);
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
   }
   const st = sampleAt(route, bike.s);
@@ -817,9 +817,14 @@ async function prepareAndStart() {
 function showRide() {
   const ok = rec.pts.length >= 30;
   $('ride').hidden = !ok; $('exp2').hidden = !ok; stvLabel?.();
+  // Strava : seulement pour une vraie sortie au home-trainer (pas au clavier)
+  const tr = rec.trainerOK;
+  for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
+  for (const id of ['stvNote', 'stvNote2']) $(id).hidden = !ok || tr;
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
 }
 async function exportRide() {
+  if (!rec.trainerOK) return;
   // iPhone / iPad (Safari, Bluefy) : le téléchargement direct ne marche pas toujours → menu « Partager »
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && navigator.share && rec.pts.length) {
@@ -839,6 +844,7 @@ function stvLabel() {
   for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
 }
 async function sendStrava() {
+  if (!rec.trainerOK) return;
   const msg = (txt) => { for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; } };
   if (!strava.connected) { rec.save(); strava.connect(); return; }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
@@ -846,7 +852,7 @@ async function sendStrava() {
     const url = await strava.upload(rec.toTCX(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
-  for (const id of ['stv', 'stv2']) $(id).disabled = false;
+  for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
   stvLabel();
 }
 if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
