@@ -1,0 +1,157 @@
+// Ambiance sonore : bruits de nature fabriqués sur place (vent, vagues, chants d'oiseaux, mouettes,
+// grognement de sanglier), et musique de fond choisie par l'utilisateur (fichiers du téléphone / PC,
+// gardés dans le navigateur pour les prochaines sorties).
+const DB = 'simvelo-music', STORE = 'tracks';
+
+function idb() {
+  return new Promise((ok, ko) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true }); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); });
+}
+async function tx(mode, fn) { const db = await idb(); return new Promise((ok, ko) => { const t = db.transaction(STORE, mode), st = t.objectStore(STORE); const r = fn(st); t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); }); }
+
+function noiseBuffer(ctx, sec, brown) {
+  const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let last = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; } }
+  return b;
+}
+
+export class Ambience {
+  constructor() {
+    this.ctx = null; this.mode = 'nature'; this.natureVol = 0.6; this.musicVol = 0.6; this.muted = false;
+    this.tracks = []; this.ti = -1; this.audio = null; this.url = null; this.active = false;
+    this.nextSong = 3; this.nextGull = 6; this.wavePh = 0; this.onTracks = null;
+    try { const s = JSON.parse(localStorage.getItem('simvelo:snd') || '{}'); if (s.mode) this.mode = s.mode; if (s.nv != null) this.natureVol = s.nv; if (s.mv != null) this.musicVol = s.mv; if (s.mute) this.muted = true; } catch (e) {}
+  }
+  save() { try { localStorage.setItem('simvelo:snd', JSON.stringify({ mode: this.mode, nv: this.natureVol, mv: this.musicVol, mute: this.muted })); } catch (e) {} }
+  get natureOn() { return !this.muted && (this.mode === 'nature' || this.mode === 'both' || (this.mode === 'music' && !this.tracks.length)); }
+  get musicOn() { return !this.muted && (this.mode === 'music' || this.mode === 'both') && this.tracks.length > 0; }
+
+  // à appeler sur un clic (les navigateurs n'autorisent le son qu'après un geste)
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const c = this.ctx = new AC();
+      this.master = c.createGain(); this.master.connect(c.destination);
+      this.nat = c.createGain(); this.nat.gain.value = 0; this.nat.connect(this.master);
+      const white = noiseBuffer(c, 4, false), brown = noiseBuffer(c, 6, true);
+      // vent : bruit blanc filtré, plus fort et plus aigu avec la vitesse
+      this.wind = c.createBufferSource(); this.wind.buffer = white; this.wind.loop = true;
+      this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.frequency.value = 400; this.windF.Q.value = 0.6;
+      this.windG = c.createGain(); this.windG.gain.value = 0;
+      this.wind.connect(this.windF).connect(this.windG).connect(this.nat); this.wind.start();
+      // brise dans les feuilles : souffle doux, toujours un peu présent
+      this.leaf = c.createBufferSource(); this.leaf.buffer = white; this.leaf.loop = true; this.leaf.playbackRate.value = 0.7;
+      this.leafF = c.createBiquadFilter(); this.leafF.type = 'highpass'; this.leafF.frequency.value = 2500;
+      this.leafG = c.createGain(); this.leafG.gain.value = 0;
+      this.leaf.connect(this.leafF).connect(this.leafG).connect(this.nat); this.leaf.start();
+      // vagues : bruit brun, gonfle et retombe
+      this.wave = c.createBufferSource(); this.wave.buffer = brown; this.wave.loop = true;
+      this.waveF = c.createBiquadFilter(); this.waveF.type = 'lowpass'; this.waveF.frequency.value = 600;
+      this.waveG = c.createGain(); this.waveG.gain.value = 0;
+      this.wave.connect(this.waveF).connect(this.waveG).connect(this.nat); this.wave.start();
+      this.white = white;
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  // à chaque image : v = vitesse (m/s), sea = part d'eau autour (0..1), going = sortie en cours (pas en pause)
+  update(dt, { v = 0, sea = 0, going = false, nature = true, music = true }) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, natOn = nature && this.natureOn && going;
+    this.nat.gain.setTargetAtTime(natOn ? this.natureVol : 0, t, 0.6);
+    if (natOn) {
+      const sp = Math.min(1, v / 14);
+      this.windG.gain.setTargetAtTime(0.025 + 0.32 * sp * sp, t, 0.4);
+      this.windF.frequency.setTargetAtTime(250 + 700 * sp, t, 0.5);
+      this.leafG.gain.setTargetAtTime(0.008 * (1 - sea * 0.7), t, 1);
+      this.wavePh += dt * (0.13 + 0.03 * Math.sin(t * 0.07));
+      const swell = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(this.wavePh * Math.PI * 2), 2.2);
+      this.waveG.gain.setTargetAtTime(sea * 0.5 * swell, t, 0.25);
+      this.waveF.frequency.setTargetAtTime(350 + 700 * swell, t, 0.3);
+      // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
+      this.nextSong -= dt;
+      if (this.nextSong < 0) { this.song(); this.nextSong = (2 + Math.random() * 7) * (1 + sea * 2); }
+      if (sea > 0.3) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 8 + Math.random() * 25; } }
+    }
+    // musique
+    const want = music && this.musicOn && going;
+    if (want && !this.audio) this.playNext();
+    if (this.audio) {
+      if (!want && !this.audio.paused) this.audio.pause();
+      else if (want && this.audio.paused) this.audio.play().catch(() => {});
+      this.audio.volume = Math.max(0, Math.min(1, this.musicVol));
+    }
+  }
+  stopAll() { if (this.ctx) this.nat.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); if (this.audio) this.audio.pause(); }
+
+  // ---- petits sons fabriqués ----
+  pan(p) { const n = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : this.ctx.createGain(); if (n.pan) n.pan.value = p; n.connect(this.nat); return n; }
+  song() {      // un passereau : suite de notes rapides et sifflées
+    const c = this.ctx, out = this.pan(Math.random() * 1.6 - 0.8), g0 = 0.04 + Math.random() * 0.05;
+    let t = c.currentTime + 0.05; const base = 2600 + Math.random() * 2600, n = 3 + Math.floor(Math.random() * 7), style = Math.random();
+    for (let k = 0; k < n; k++) {
+      const o = c.createOscillator(), g = c.createGain(), d = 0.04 + Math.random() * 0.1;
+      const f0 = base * (0.8 + Math.random() * 0.5), f1 = style < 0.5 ? f0 * (1.2 + Math.random() * 0.4) : f0 * (0.6 + Math.random() * 0.3);
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.02);
+      t += d + 0.02 + Math.random() * 0.08;
+    }
+  }
+  gull() {      // mouette : « kya-kya-kya » descendant
+    const c = this.ctx, out = this.pan(Math.random() * 1.4 - 0.7), n = 2 + Math.floor(Math.random() * 3);
+    let t = c.currentTime + 0.05;
+    for (let k = 0; k < n; k++) {
+      const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), d = 0.28 + Math.random() * 0.12;
+      o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 2.5;
+      const f0 = 700 + Math.random() * 150;
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.45, t + d * 0.3); o.frequency.linearRampToValueAtTime(f0 * 0.9, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
+      t += d + 0.08;
+    }
+  }
+  hawk() {      // buse : long « piiiou » descendant
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, out = this.pan(Math.random() - 0.5), t = c.currentTime + 0.05;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(2300, t); o.frequency.exponentialRampToValueAtTime(1300, t + 1.1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.2);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 1.3);
+  }
+  grunt() {     // sanglier : grognements graves
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, out = this.pan(Math.random() - 0.5); let t = c.currentTime + 0.05;
+    for (let k = 0; k < 3 + Math.floor(Math.random() * 3); k++) {
+      const s = c.createBufferSource(); s.buffer = this.white; s.playbackRate.value = 0.5;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260 + Math.random() * 120;
+      const o = c.createOscillator(); o.type = 'square'; o.frequency.value = 70 + Math.random() * 25;
+      const og = c.createGain(); og.gain.value = 0.25;
+      const g = c.createGain(), d = 0.18 + Math.random() * 0.2;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      s.connect(f); o.connect(og).connect(f); f.connect(g).connect(out);
+      s.start(t, Math.random() * 2); s.stop(t + d + 0.05); o.start(t); o.stop(t + d + 0.05);
+      t += d + 0.06 + Math.random() * 0.15;
+    }
+  }
+
+  // ---- musique de l'utilisateur ----
+  async loadTracks() { try { this.tracks = (await tx('readonly', st => st.getAll())) || []; } catch (e) { this.tracks = []; } this.onTracks?.(); return this.tracks; }
+  async addFiles(files) {
+    for (const f of files) { if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(f.name)) continue; try { await tx('readwrite', st => st.add({ name: f.name.replace(/\.[^.]+$/, ''), blob: f })); } catch (e) { this.tracks.push({ id: 'm' + Math.random(), name: f.name, blob: f }); } }
+    await this.loadTracks();
+  }
+  async clearTracks() { try { await tx('readwrite', st => st.clear()); } catch (e) {} if (this.audio) { this.audio.pause(); this.audio = null; } this.tracks = []; this.onTracks?.(); }
+  playNext() {
+    if (!this.tracks.length) return;
+    let i = Math.floor(Math.random() * this.tracks.length);
+    if (this.tracks.length > 1 && i === this.ti) i = (i + 1) % this.tracks.length;
+    this.ti = i;
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(this.tracks[i].blob);
+    if (!this.audio) { this.audio = new Audio(); this.audio.addEventListener('ended', () => this.playNext()); }
+    this.audio.src = this.url; this.audio.volume = this.musicVol;
+    this.audio.play().catch(() => {});
+    this.onTracks?.(); this.onPlay?.(this.tracks[i].name);
+  }
+  get current() { return this.ti >= 0 && this.tracks[this.ti] ? this.tracks[this.ti].name : ''; }
+}

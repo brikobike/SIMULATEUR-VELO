@@ -15,6 +15,22 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- son, bateaux, oiseaux (v10.7) ----
+  'Bateaux sur l\'eau et oiseaux': ['Boats on the water and birds', 'Boote auf dem Wasser und Vögel', 'Barche sull\'acqua e uccelli', 'Barcos en el agua y pájaros'],
+  'Son': ['Sound', 'Ton', 'Audio', 'Sonido'],
+  'Ambiance': ['Ambience', 'Klangkulisse', 'Atmosfera', 'Ambiente'],
+  'Bruits de la nature': ['Nature sounds', 'Naturgeräusche', 'Suoni della natura', 'Sonidos de la naturaleza'],
+  'Ma musique': ['My music', 'Meine Musik', 'La mia musica', 'Mi música'],
+  'Ma musique + bruits de la nature': ['My music + nature sounds', 'Meine Musik + Naturgeräusche', 'La mia musica + suoni della natura', 'Mi música + sonidos de la naturaleza'],
+  'Aucun son': ['No sound', 'Kein Ton', 'Nessun suono', 'Sin sonido'],
+  'Volume nature': ['Nature volume', 'Lautstärke Natur', 'Volume natura', 'Volumen naturaleza'],
+  'Volume musique': ['Music volume', 'Lautstärke Musik', 'Volume musica', 'Volumen música'],
+  'Choisir mes musiques': ['Choose my music', 'Meine Musik auswählen', 'Scegli la mia musica', 'Elegir mi música'],
+  'Morceau suivant': ['Next track', 'Nächster Titel', 'Brano successivo', 'Siguiente canción'],
+  'Effacer mes musiques': ['Remove my music', 'Meine Musik löschen', 'Cancella la mia musica', 'Borrar mi música'],
+  'Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.': ['Nature: wind, birds, waves near the sea. Your music stays in this browser; nothing is sent over the Internet.', 'Natur: Wind, Vögel, Wellen am Meer. Deine Musik bleibt in diesem Browser, nichts wird ins Internet gesendet.', 'Natura: vento, uccelli, onde vicino al mare. La tua musica resta in questo browser, nulla viene inviato su Internet.', 'Naturaleza: viento, pájaros, olas cerca del mar. Tu música se queda en este navegador, no se envía nada por Internet.'],
+  '{n} morceau(x) enregistré(s) dans ce navigateur.': ['{n} track(s) saved in this browser.', '{n} Titel in diesem Browser gespeichert.', '{n} brano/i salvato/i in questo browser.', '{n} canción(es) guardada(s) en este navegador.'],
+  'En cours : {m}': ['Now playing: {m}', 'Läuft: {m}', 'In riproduzione: {m}', 'Sonando: {m}'],
   // ---- page ----
   'Chargement du relief IGN…': ['Loading IGN terrain…', 'IGN-Gelände wird geladen…', 'Caricamento del rilievo IGN…', 'Cargando el relieve IGN…'],
   'Simulateur vélo': ['Bike simulator', 'Radsimulator', 'Simulatore bici', 'Simulador de bici'],

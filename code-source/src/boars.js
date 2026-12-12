@@ -104,14 +104,19 @@ export function makeBoar(young, male) {
 // Gestion des hardes le long du parcours
 export class Boars {
   constructor(scene) { this.scene = scene; this.herds = []; this.nextAt = 400; this.enabled = true; this.r = rng(4242); }
-  reset(s) { for (const h of this.herds) for (const a of h.animals) { this.scene.remove(a.obj); a.obj.traverse(o => o.geometry?.dispose()); } this.herds = []; this.nextAt = s + 300 + this.r() * 500; }
+  reset(s) { for (const h of this.herds) for (const a of h.animals) { this.scene.remove(a.obj); a.obj.traverse(o => o.geometry?.dispose()); } this.herds = []; this.nextAt = s + 200 + this.r() * 400; }
+  // renvoie false si l'endroit ne convient pas (mer, falaise) : on réessaie un peu plus loin
   spawn(route, terrain, s) {
-    const r = this.r, at = s + 140 + r() * 120;
-    if (at > route.length - 50) return;
-    const st = sampleAt(route, at), side = r() < 0.5 ? -1 : 1;
-    const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 5 + r() * 9;
-    const cx = st.x + rx * side * off, cz = st.z + rz * side * off;
-    if (terrain.sample(cx, cz).h < 1.5) return;          // pas dans la mer
+    const r = this.r, at = s + 110 + r() * 80;
+    if (at > route.length - 50) return false;
+    const st = sampleAt(route, at), first = r() < 0.5 ? -1 : 1;
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 3 + r() * 6;
+    let side = 0, cx = 0, cz = 0;
+    for (const sd of [first, -first]) {                 // côté terre, à peu près au niveau de la route (visible)
+      const x = st.x + rx * sd * off, z = st.z + rz * sd * off, h = terrain.sample(x, z).h;
+      if (h > 1.5 && Math.abs(h - st.e) < 4) { side = sd; cx = x; cz = z; break; }
+    }
+    if (!side) return false;
     const n = 1 + Math.floor(r() * 2.2), piglets = r() < 0.75 ? 2 + Math.floor(r() * 4) : 0;
     const animals = [];
     const add = (young, male) => {
@@ -122,16 +127,17 @@ export class Boars {
     for (let k = 0; k < Math.max(1, n); k++) add(false, k === 0 && r() < 0.4);
     for (let k = 0; k < piglets; k++) add(true, false);
     // une fois sur deux, la harde traverse la route quand le cycliste approche
-    this.herds.push({ at, side, animals, cross: r() < 0.6, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
+    this.herds.push({ at, side, animals, cross: r() < 0.75, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
+    return true;
   }
   update(dt, route, terrain, s, riderPos) {
     if (!this.enabled || !route) return;
-    if (s > this.nextAt) { this.spawn(route, terrain, s); this.nextAt = s + 900 + this.r() * 1800; }
+    if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 700 + this.r() * 1300 : 60);
     for (const h of this.herds) {
       h.t += dt;
       const ahead = h.at - s;
-      if (h.state === 'graze' && h.cross && ahead < 75 && ahead > 30) {
-        h.state = 'cross';
+      if (h.state === 'graze' && h.cross && ahead < 45 && ahead > 16) {
+        h.state = 'cross'; this.onCross?.();
         // cible : de l'autre côté de la route, un peu en avant
         const st = sampleAt(route, h.at);
         h.tx = st.x - h.rx * h.side * (ROAD_HALF + 14); h.tz = st.z - h.rz * h.side * (ROAD_HALF + 14);

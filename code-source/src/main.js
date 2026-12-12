@@ -18,6 +18,8 @@ import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuf
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
+import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
+import { Ambience } from './audio.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
@@ -196,6 +198,9 @@ let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
+const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
+boars.onCross = () => amb.grunt();
+let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
@@ -347,6 +352,9 @@ function loadRoute(gpx) {
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
     setBuildingMask(landmarks.maskFor(lm, route)); landmarks.build(lm, route, terrain, q.shadows); }
+  { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
+    if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
+    lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
@@ -654,6 +662,15 @@ function frame(now) {
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
   if (running && !paused) boars.update(dt, route, terrain, bike.s);
+  const going = running && !paused;
+  if (!dash && running) {
+    if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); }
+    boats.enabled = birds.enabled = $('lifeOn').checked;
+    boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
+    birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
+    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going) c === 'gull' ? amb.gull() : amb.hawk();
+  }
+  amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
   if (group.active) updateGroup(dt);
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
@@ -685,7 +702,7 @@ async function prepareAndStart() {
     if (!r.pending) break;
     await new Promise(requestAnimationFrame);
   }
-  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
+  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
   $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false;
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
@@ -803,6 +820,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
   tv() { openTvPanel(); },
+  snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
@@ -824,6 +842,7 @@ const onKey = (e) => {
   const k = e.code || e.key;
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
+  else if (k === 'KeyS') ACT.snd();
   else if (k === 'ArrowUp') { ACT.up(e.shiftKey); e.preventDefault(); }
   else if (k === 'ArrowDown') { ACT.down(e.shiftKey); e.preventDefault(); }
   else if (k === 'KeyB') bike.brake = true;
@@ -836,7 +855,29 @@ addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
-$('go').addEventListener('click', () => prepareAndStart());
+$('go').addEventListener('click', () => { amb.unlock(); prepareAndStart(); });
+// ---------- son : nature et musique ----------
+function sndUi() {
+  $('sndbtn').textContent = amb.muted || amb.mode === 'off' ? '🔇' : '🔊';
+  $('sndMode').value = amb.mode; $('sndNat').value = amb.natureVol; $('sndMus').value = amb.musicVol;
+  const n = amb.tracks.length;
+  $('sndNext').hidden = $('sndClear').hidden = !n;
+  $('sndSt').textContent = n ? t('{n} morceau(x) enregistré(s) dans ce navigateur.', { n }) + (amb.current ? ' ' + t('En cours : {m}', { m: amb.current }) : '')
+    : t('Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.');
+}
+amb.onTracks = sndUi;
+amb.onPlay = (name) => { if (running) toast('♪ ' + name, 3); };
+$('sndMode').addEventListener('change', () => { amb.unlock(); amb.mode = $('sndMode').value; amb.muted = false; amb.save(); sndUi(); if ((amb.mode === 'music' || amb.mode === 'both') && !amb.tracks.length) $('sndFiles').click(); });
+$('sndNat').addEventListener('input', () => { amb.natureVol = +$('sndNat').value; amb.save(); });
+$('sndMus').addEventListener('input', () => { amb.musicVol = +$('sndMus').value; amb.save(); });
+$('sndPick').addEventListener('click', () => { amb.unlock(); $('sndFiles').click(); });
+$('sndFiles').addEventListener('change', async () => {
+  const f = [...$('sndFiles').files]; $('sndFiles').value = ''; if (!f.length) return;
+  await amb.addFiles(f); if (amb.mode === 'nature' || amb.mode === 'off') amb.mode = 'both'; amb.muted = false; amb.save(); sndUi();
+});
+$('sndNext').addEventListener('click', () => { amb.unlock(); amb.playNext(); if (!running) amb.audio?.pause(); });
+$('sndClear').addEventListener('click', () => amb.clearTracks());
+amb.loadTracks().then(sndUi); sndUi();
 // ---------- test FTP et séances d'entraînement ----------
 let wk = null, wkBias = 0, wkT = 0, toastT = 0;
 const WKX = parseFloat(new URLSearchParams(location.search).get('wkx')) || 1;   // tests : accélère la séance
@@ -1084,7 +1125,7 @@ function linkTv() {
 }
 tvRx.onstatus = (m) => { $('tvSt').textContent = m === 'echec' ? t('Impossible de joindre le relais (réseau ?)') : m === 'relais' ? t('Relié. En attente du téléphone : appuyez sur « Rouler ».') : t('Connexion au relais…'); };
 tvRx.onmsg = (m) => { if (typeof m.s !== 'number') return; m.at = performance.now(); tvState = m; };
-$('tvBe').addEventListener('click', enterTv);
+$('tvBe').addEventListener('click', () => { amb.unlock(); enterTv(); });
 $('tvGo').addEventListener('click', linkTv);
 $('tvCode').addEventListener('input', () => { if (/^\d{4}$/.test($('tvCode').value)) linkTv(); });
 $('tvQuit').addEventListener('click', () => { tvRx.stop(); tvMode = false; document.body.classList.remove('tvmode'); $('tvScreen').hidden = true; $('menu').hidden = false; src = kbd; });
@@ -1127,6 +1168,7 @@ async function applyPack(buf, remember) {
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
   packPlaces = Array.isArray(p.header.places) ? p.header.places : null;
+  packLakes = Array.isArray(p.header.lakes) ? p.header.lakes : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
@@ -1148,7 +1190,7 @@ $('gpxfile').addEventListener('change', async (e) => {
 });
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boars, bike, src, rec, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
