@@ -30,6 +30,15 @@ function basisQ(dir0, ref0, dir1, ref1, out) {
 
 // couleurs des zones : 0 peau, 1 maillot, 2 côtés, 3 bande, 4 cuissard, 5 chaussette, 6 gant, 7 chaussure, 8 semelle, 9 lèvres
 const GLUTE = 0.75;
+let LOGO = null;
+function logoTex() {
+  if (LOGO) return LOGO;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+  const g = cv.getContext('2d'); g.font = 'italic 800 70px system-ui,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff'; g.fillText('briko-bike.com', 256, 50, 500);
+  LOGO = new THREE.CanvasTexture(cv); LOGO.anisotropy = 4; LOGO.generateMipmaps = true;
+  return LOGO;
+}
 export function makeBody(J, fem, skinHex = 0xc48a64) {
   const R = data(), sex = fem ? 'f' : 'm';
   const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
@@ -74,13 +83,39 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
   // bande du maillot dessinée au pixel près (hauteur au repos), filet blanc dessous
   g.setAttribute('aJ', new THREE.BufferAttribute(Float32Array.from(R.jer), 1));
   const spY = R['bh' + sex][3 * RIDER_META.bones.indexOf('spine01') + 1];
+  // inscription « briko-bike.com » : dos, poitrine, côtés du cuissard (projetée depuis la pose de repos)
+  g.setAttribute('aS', new THREE.BufferAttribute(Float32Array.from(zone, z => z === 4 ? 1 : 0), 1));
+  const spZ = R['bh' + sex][3 * RIDER_META.bones.indexOf('spine01') + 2];
+  const bh = (n, k) => R['bh' + sex][3 * RIDER_META.bones.indexOf(n) + k];
+  const thigh = new THREE.Vector4(bh('upperleg01.L', 1), bh('upperleg01.L', 2), bh('lowerleg01.L', 1), bh('lowerleg01.L', 2));
+  const lum = new THREE.Color(J.main); const lightJ = lum.r * 0.3 + lum.g * 0.55 + lum.b * 0.15 > 0.6;
   clothMat.onBeforeCompile = (sh) => {
     sh.uniforms.uBand = { value: new THREE.Vector3(spY - 0.095, spY - 0.04, 0.009) };
     sh.uniforms.uBandCol = { value: new THREE.Color(J.band) };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; varying float vJ; varying float vRY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vRY = position.y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vRY;')
+    sh.uniforms.uLogo = { value: logoTex() };
+    sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
+    sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
+    sh.uniforms.uTh = { value: thigh };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; varying float vJ; varying float vS; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vRY = position.y; vRP = position; vRN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vS; varying float vRY; varying vec3 vRP; varying vec3 vRN;
+uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
+float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float a = 0.0;
+          vec3 nn = normalize(vRN);
+          if (vJ > 0.5 && nn.z < -0.35) a = logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - (uSp.x + 0.015)) / 0.049));            // dos
+          if (vJ > 0.5 && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.075) / 0.15, (vRP.y - (uSp.x + 0.07)) / 0.028)));     // poitrine
+          if (vS > 0.5 && nn.x * sign(vRP.x) > 0.75) {                                                                                         // cuisses
+            float t = (vRP.y - uTh.z) / (uTh.x - uTh.z);
+            float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
+            float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
+            a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vS > 0.5 ? vec3(0.93) : uLogoCol, a);
+        }
         if (vJ > 0.5) {
           float e = fwidth(vRY) * 1.2;
           float band = smoothstep(uBand.x - e, uBand.x + e, vRY) * (1.0 - smoothstep(uBand.y - e, uBand.y + e, vRY));
