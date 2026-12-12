@@ -14,8 +14,10 @@ export async function convertirEnLigne(fichier, { serveur = SERVEUR_PAR_DEFAUT, 
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erreur || ('Erreur serveur ' + r.status));
-  localStorage.setItem(CLE, JSON.stringify({ id: j.id, nom: j.nom, serveur, quand: Date.now() }));
-  return suivre(serveur, j.id, onEtat, signal);
+  const est = typeof j.estimation_min === 'number' ? j.estimation_min : null;   // serveur 1.0.1+ : durée d'après le terrain réellement couvert
+  localStorage.setItem(CLE, JSON.stringify({ id: j.id, nom: j.nom, serveur, quand: Date.now(), est }));
+  if (est != null) onEtat({ etat: 'attente', avancement: 0, estimation_min: est });
+  return suivre(serveur, j.id, onEtat, signal, est);
 }
 
 export function conversionEnCours() {
@@ -25,10 +27,10 @@ export function conversionEnCours() {
 export async function reprendreConversion({ onEtat = () => {}, signal } = {}) {
   const c = conversionEnCours();
   if (!c) return null;
-  return suivre(c.serveur, c.id, onEtat, signal);
+  return suivre(c.serveur, c.id, onEtat, signal, c.est ?? null);
 }
 
-async function suivre(serveur, id, onEtat, signal) {
+async function suivre(serveur, id, onEtat, signal, est = null) {
   const attendre = ms => new Promise(ok => setTimeout(ok, ms));
   for (;;) {
     let e;
@@ -40,6 +42,7 @@ async function suivre(serveur, id, onEtat, signal) {
       if (signal?.aborted || /introuvable|effacé/.test(err.message)) throw err;
       await attendre(10000); continue;          // réseau coupé : on réessaie
     }
+    if (typeof e.estimation_min === 'number') est = e.estimation_min; else if (est != null) e.estimation_min = est;
     onEtat(e);
     if (e.etat === 'erreur') { localStorage.removeItem(CLE); throw new Error(e.erreur || 'Conversion impossible'); }
     if (e.etat === 'fini') {

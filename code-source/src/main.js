@@ -1412,7 +1412,9 @@ $('convSrv').addEventListener('change', () => { try { localStorage.setItem('simv
 function convShow(e, km) {
   $('convBox').hidden = false;
   $('convBar').style.width = Math.round((e.avancement || 0) * 100) + '%';
-  const eta = km ? t(' (compter environ {m} min)', { m: Math.round(4 + 0.22 * km) }) : '';
+  // durée : celle du serveur (terrain réellement couvert : une boucle répétée ne compte qu'une fois), sinon estimation d'après les km
+  const m = typeof e.estimation_min === 'number' ? Math.max(1, Math.round(e.estimation_min)) : km ? Math.round(4 + 0.22 * km) : 0;
+  const eta = m ? t(' (compter environ {m} min)', { m }) : '';
   $('convTxt').textContent =
     e.etat === 'envoi' ? t('Envoi du fichier…') :
     e.etat === 'attente' ? t('En file d\'attente{p}', { p: e.place ? t(' : place {n}', { n: e.place }) : '' }) + eta :
