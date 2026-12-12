@@ -1,0 +1,46 @@
+// Région du monde d'après la position (et l'altitude) : choisit le style des maisons et les animaux.
+// Repère commun : origine du parcours (lat0, lon0), x vers l'est, z vers le sud, en mètres.
+let O = { lat0: 42.7, lon0: 9.4 };
+export function setOrigin(lat0, lon0) { O = { lat0, lon0 }; }
+export function toLatLon(x, z) { const kx = Math.cos(O.lat0 * Math.PI / 180) * 111320; return [O.lat0 - z / 110540, O.lon0 + x / kx]; }
+
+// renvoie un des styles : corse, alpes, med, nord, scandi, chine, afrique, inde, usa, austral
+const FORCE = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('region') : null;
+export function regionAt(lat, lon, alt = 0) {
+  if (FORCE) return FORCE;
+  if (lat > 41.3 && lat < 43.1 && lon > 8.5 && lon < 9.65) return 'corse';
+  if (lat > 43.8 && lat < 48.3 && lon > 5.4 && lon < 16.8 && alt > 650) return 'alpes';
+  if (lat > 42.3 && lat < 43.4 && lon > -2.2 && lon < 3.2 && alt > 750) return 'alpes';           // Pyrénées
+  if (lat > 54.5 && lon > 4 && lon < 32) return 'scandi';
+  if (lat > 34 && lat < 72 && lon > -11 && lon < 40) {                                                  // Europe
+    if (lat > 49.3 || (lat > 47 && lon < -0.5) || (lat > 50.5)) return 'nord';
+    if (lat > 47.3 && lon > 6) return 'nord';
+    return 'med';
+  }
+  if (lat > -36 && lat < 33 && lon > -18 && lon < 52) return 'afrique';
+  if (lat > 5 && lat < 35 && lon > 60 && lon < 98) return 'inde';
+  if (lat > 0 && lat < 50 && lon >= 98 && lon < 146) return 'chine';
+  if (lat > 15 && lat < 72 && lon > -170 && lon < -50) return 'usa';
+  if (lat < -10 && lat > -48 && lon > 110 && lon < 180) return 'austral';
+  if (lat < 15 && lon > -120 && lon < -30) return 'med';                                                 // Amérique latine : enduits colorés
+  return 'med';
+}
+export function regionXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z); return regionAt(lat, lon, alt); }
+
+// animaux typiques (poids relatifs)
+export const FAUNA = {
+  corse: [['boar', 4], ['cow', 3], ['goat', 3], ['donkey', 1]],
+  alpes: [['cow', 5], ['goat', 2], ['sheep', 2], ['deer', 1]],
+  med: [['goat', 3], ['sheep', 3], ['donkey', 2], ['boar', 2], ['cow', 1]],
+  nord: [['cow', 5], ['sheep', 3], ['horse', 2], ['deer', 1]],
+  scandi: [['elk', 3], ['reindeer', 3], ['sheep', 2], ['cow', 1]],
+  afrique: [['elephant', 3], ['zebra', 3], ['zebu', 2], ['goat', 2]],
+  inde: [['zebu', 4], ['elephant', 2], ['buffalo', 2], ['goat', 2]],
+  chine: [['buffalo', 4], ['goat', 2], ['sheep', 2], ['cow', 1]],
+  usa: [['deer', 3], ['cow', 3], ['horse', 2], ['bison', 1]],
+  austral: [['sheep', 4], ['cow', 3], ['horse', 1]],
+};
+export function pickAnimal(region, r) {
+  const L = FAUNA[region] || FAUNA.med; let t = 0; for (const [, w] of L) t += w;
+  let x = r() * t; for (const [k, w] of L) { x -= w; if (x < 0) return k; } return L[0][0];
+}

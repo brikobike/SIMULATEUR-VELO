@@ -1,18 +1,31 @@
-// Bâtiments réels (emprises BD TOPO) extrudés, posés sur le relief.
-// Façades enduites avec fenêtres et volets (une fenêtre par travée de 3,4 m et par étage de 3 m),
-// toits de tuiles à quatre pans pour les maisons, toits plats gravillonnés pour les grands bâtiments.
+// Bâtiments réels (emprises BD TOPO / OSM) extrudés, posés sur le relief.
+// Style selon la région (regions.js) : pierre corse, chalets, briques et ardoises du Nord, bois scandinave,
+// maisons chinoises, etc. ; immeubles en ville (bâtiments hauts ou très grands).
+// Une fenêtre par travée de 3,4 m et par étage de 3 m ; toits à quatre pans (pente et débord selon la région) ou plats.
 import * as THREE from 'three';
 import { ROAD_HALF } from './road.js';
 import { facades, roofTiles, flatRoof } from './textures.js';
+import { regionXZ } from './regions.js';
+import { STYLES, facadePainter, roofPainter, paint } from './housetex.js';
 
-const NF = 6; // nombre de façades différentes
-
+// emplacement des matériaux : façades méditerranéennes d'origine (6), puis 4 façades par style, puis les toits, puis le toit plat
+const FAC_STYLES = ['corse', 'alpes', 'nord', 'scandi', 'chine', 'afrique', 'inde', 'usa', 'austral', 'ville'];
+const ROOF_NAMES = ['tile', 'slate', 'lauze', 'shingle', 'chinatile', 'metal', 'thatch', 'asphalt'];
+const FAC0 = {}; FAC_STYLES.forEach((k, i) => { FAC0[k] = 6 + i * 4; });
+const ROOF0 = 6 + FAC_STYLES.length * 4, FLAT = ROOF0 + ROOF_NAMES.length, NMAT = FLAT + 1;
+let MATS = null;
+const PLACE = new THREE.DataTexture(new Uint8Array([200, 190, 180, 255]), 1, 1); PLACE.needsUpdate = true;
 export function makeBuildingMaterials() {
-  const f = facades(), mats = f.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
-  mats.push(new THREE.MeshStandardMaterial({ map: roofTiles(), roughness: 0.8, side: THREE.DoubleSide }));   // NF : tuiles
-  mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));   // NF+1 : toit plat
+  const f = facades(), mats = [];
+  for (let i = 0; i < 6; i++) { const m = new THREE.MeshStandardMaterial({ map: f[i], roughness: 0.9 }); m.userData.facade = true; mats.push(m); }
+  for (const st of FAC_STYLES) for (let n = 0; n < 4; n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
+  ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? roofTiles() : PLACE, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
+  mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));
+  MATS = mats;
   return mats;
 }
+// peint la texture d'un matériau la première fois qu'il sert
+function ensure(i) { const m = MATS && MATS[i]; if (m && m.userData.lazy) { m.map = m.userData.lazy(); m.userData.lazy = null; } }
 
 function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return (n ^ (n >>> 16)) >>> 0; }
 
@@ -21,7 +34,7 @@ let MASK = [];
 export function setBuildingMask(m) { MASK = m || []; }
 export function buildBuildings(terrain, list) {
   // un tampon par matériau
-  const B = Array.from({ length: NF + 2 }, () => ({ pos: [], uv: [] }));
+  const B = Array.from({ length: NMAT }, () => ({ pos: [], uv: [] }));
   for (const b of list) {
     let pts = b.pts;
     if (pts.length < 3) continue;
@@ -42,7 +55,14 @@ export function buildBuildings(terrain, list) {
     const hsh = hashi(b.id + 1);
     const hgt = Math.max(3, Math.min(45, b.h || 6));
     const y0 = ymin - 0.8, top = Math.max(ymin + hgt, ymax + 2.6);
-    const W = B[b.use === 4 ? 3 : hsh % NF];
+    // style : région du bâtiment ; en ville (haut ou très grand) : immeuble
+    let style = regionXZ(cx, cz, ymin);
+    const big = hgt >= 12 || area > 450;
+    let wi;
+    if (big && b.use !== 4) wi = FAC0.ville + (hsh % 4);
+    else if (style === 'med' || (style === 'corse' && (hsh >>> 3) % 2)) wi = b.use === 4 ? 3 : hsh % 6;
+    else wi = FAC0[style] + (hsh % 4);
+    const W = B[wi];
     let run = (hsh % 7) * 0.37;
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length], L = Math.hypot(x2 - x1, z2 - z1);
@@ -51,20 +71,25 @@ export function buildBuildings(terrain, list) {
       W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
       run += L;
     }
-    const house = (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15;
+    const ST = STYLES[style] || STYLES.med;
+    const house = (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15 && ((hsh >>> 5) % 100) / 100 >= ST.flat;
     if (house) {
-      const R = B[NF], rh = Math.min(3, Math.sqrt(area) * 0.22);
-      for (let i = 0; i < pts.length; i++) {
-        const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
+      const rname = ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 ? 'lauze' : ST.roof);
+      const R = B[ROOF0 + ROOF_NAMES.indexOf(rname)], rh = Math.min(style === 'nord' || style === 'scandi' ? 5 : 3.2, Math.sqrt(area) * ST.pitch);
+      // débord du toit : rives repoussées vers l'extérieur et un peu plus bas
+      const rp = pts.map(([x, z]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return [x + dx / d * ST.over, z + dz / d * ST.over]; });
+      const ey = top - ST.over * rh / Math.max(2, Math.sqrt(area) * 0.5);
+      for (let i = 0; i < rp.length; i++) {
+        const [x1, z1] = rp[i], [x2, z2] = rp[(i + 1) % rp.length];
         const ex = x2 - x1, ez = z2 - z1, L = Math.hypot(ex, ez) || 1;
         // coordonnées de texture : le long de la rive, et selon la pente
         const ux = ex / L, uz = ez / L, along = (cx - x1) * ux + (cz - z1) * uz;
         const dist = Math.hypot(cx - x1 - ux * along, cz - z1 - uz * along), slope = Math.hypot(dist, rh);
-        R.pos.push(x1, top, z1, cx, top + rh, cz, x2, top, z2);
+        R.pos.push(x1, ey, z1, cx, top + rh, cz, x2, ey, z2);
         R.uv.push(0, 0, along / 1.6, slope / 1.6, L / 1.6, 0);
       }
     } else {
-      const F = B[NF + 1];
+      const F = B[FLAT];
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
       for (const [a, bb, cc] of tri) for (const k of [a, bb, cc]) { F.pos.push(pts[k][0], top, pts[k][1]); F.uv.push(pts[k][0] / 6, pts[k][1] / 6); }
     }
@@ -73,6 +98,7 @@ export function buildBuildings(terrain, list) {
   let start = 0;
   B.forEach((buf, m) => {
     if (!buf.pos.length) return;
+    ensure(m);
     for (const v of buf.pos) pos.push(v); for (const v of buf.uv) uv.push(v);
     const n = buf.pos.length / 3; g.addGroup(start, n, m); start += n;
   });

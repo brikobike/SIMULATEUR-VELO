@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
+import { makeAnimal, SPECIES } from './animals.js';
+import { regionXZ, pickAnimal } from './regions.js';
 
 function furTexture(striped) {
   // u = tour du corps, v = longueur ; le dos est à u = 0,25 (soies sombres), les rayures des marcassins suivent le corps
@@ -117,17 +119,24 @@ export class Boars {
       if (h > 1.5 && Math.abs(h - st.e) < 4) { side = sd; cx = x; cz = z; break; }
     }
     if (!side) return false;
-    const n = 1 + Math.floor(r() * 2.2), piglets = r() < 0.75 ? 2 + Math.floor(r() * 4) : 0;
-    const animals = [];
+    // espèce typique de la région (sanglier, vaches, chèvres, éléphants…) ; ?animal=xxx pour tester
+    const kind = this.force || pickAnimal(regionXZ(cx, cz, st.e), r), SPc = SPECIES[kind];
+    const animals = [], spread = SPc ? Math.max(6, SPc.L * 3) : 6;
     const add = (young, male) => {
-      const obj = makeBoar(young, male); this.scene.add(obj);
-      const a = { obj, x: cx + (r() - 0.5) * 6, z: cz + (r() - 0.5) * 6, dir: r() * 6.28, speed: 0, young, wander: r() * 3 };
+      const obj = kind === 'boar' ? makeBoar(young, male) : makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);
+      const a = { obj, x: cx + (r() - 0.5) * spread, z: cz + (r() - 0.5) * spread, dir: r() * 6.28, speed: 0, young, wander: r() * 3 };
       animals.push(a);
     };
-    for (let k = 0; k < Math.max(1, n); k++) add(false, k === 0 && r() < 0.4);
-    for (let k = 0; k < piglets; k++) add(true, false);
+    if (kind === 'boar') {
+      const n = 1 + Math.floor(r() * 2.2), piglets = r() < 0.75 ? 2 + Math.floor(r() * 4) : 0;
+      for (let k = 0; k < Math.max(1, n); k++) add(false, k === 0 && r() < 0.4);
+      for (let k = 0; k < piglets; k++) add(true, false);
+    } else {
+      const [a0, a1] = SPc.herd, n = a0 + Math.floor(r() * (a1 - a0 + 1));
+      for (let k = 0; k < n; k++) add(k > 0 && r() < 0.25 && kind !== 'donkey', k === 0 || r() < 0.3);
+    }
     // une fois sur deux, la harde traverse la route quand le cycliste approche
-    this.herds.push({ at, side, animals, cross: r() < 0.75, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
+    this.herds.push({ at, side, animals, kind, cross: r() < 0.75, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
     return true;
   }
   update(dt, route, terrain, s, riderPos) {
@@ -137,7 +146,7 @@ export class Boars {
       h.t += dt;
       const ahead = h.at - s;
       if (h.state === 'graze' && h.cross && ahead < 45 && ahead > 16) {
-        h.state = 'cross'; this.onCross?.();
+        h.state = 'cross'; this.onCross?.(h.kind);
         // cible : de l'autre côté de la route, un peu en avant
         const st = sampleAt(route, h.at);
         h.tx = st.x - h.rx * h.side * (ROAD_HALF + 14); h.tz = st.z - h.rz * h.side * (ROAD_HALF + 14);
@@ -146,9 +155,9 @@ export class Boars {
         let tx, tz, want;
         if (h.state === 'cross') {
           // file indienne : la mère d'abord, les petits suivent
-          const delay = k * 0.35;
+          const delay = k * (h.kind === 'boar' ? 0.35 : 0.8);
           if (h.t < delay) { tx = a.x; tz = a.z; want = 0; }
-          else { tx = h.tx + (k % 3 - 1) * 1.2; tz = h.tz + (k % 2) * 1.2; want = a.young ? 3.6 : 4.2; }
+          else { const sp = h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed, gap = h.kind === 'boar' ? 1.2 : SPECIES[h.kind].L * 0.8; tx = h.tx + (k % 3 - 1) * gap; tz = h.tz + (k % 2) * gap; want = a.young ? sp * 0.85 : sp; }
         } else {
           a.wander -= dt;
           if (a.wander < 0) { a.wander = 2 + Math.random() * 4; a.goal = [a.x + (Math.random() - 0.5) * 5, a.z + (Math.random() - 0.5) * 5]; }

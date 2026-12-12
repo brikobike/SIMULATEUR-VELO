@@ -23,6 +23,7 @@ import { Ambience } from './audio.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { WEATHER, Rain } from './weather.js';
+import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
@@ -146,7 +147,7 @@ const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
-bldMats.slice(0, -2).forEach((m, i) => litWindows(m, i));
+bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
 const fadeU = { uNow: { value: 0 } };
 let bornAt = -100;   // pendant le chargement initial : pas de fondu
@@ -163,7 +164,7 @@ function addFade(mt, key) {
   return mt;
 }
 treeMats.forEach((m, i) => addFade(m, 't' + i));
-(Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m, i) => addFade(m, 'b' + i));
+(Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
 const treeFarMats = FOL.map((t) => {
@@ -257,7 +258,7 @@ function applyDayWeather(st, dt) {
   if (flash > 0) { flash -= dt; hemi.intensity += (Math.sin(flash * 60) > 0 ? 3 : 0.5) * (flash / 0.35); }
   return { night: d.night, W };
 }
-boars.onCross = () => amb.grunt();
+boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
@@ -399,7 +400,7 @@ function updateTiles(x, z, budgetMs) {
 
 // ---------- chargement d'un parcours ----------
 function loadRoute(gpx) {
-  route = buildRoute(gpx);
+  route = buildRoute(gpx); setOrigin(route.lat0, route.lon0);
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   terrain = new Terrain(route, realOn ? real : null);
@@ -772,7 +773,7 @@ async function prepareAndStart() {
     if (!r.pending) break;
     await new Promise(requestAnimationFrame);
   }
-  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s;
+  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false;
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();

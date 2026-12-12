@@ -133,6 +133,26 @@ export class Ambience {
     g.gain.linearRampToValueAtTime(0.9, t + 1.1); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);
     s.connect(f).connect(g).connect(this.pan(Math.random() - 0.5)); s.start(t, Math.random() * 3); s.stop(t + 4.6);
   }
+  // cri de l'animal qui traverse
+  call(kind) {
+    if (kind === 'boar') return this.grunt();
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, out = this.pan(Math.random() - 0.5), t = c.currentTime + 0.05;
+    const voice = (type, f0, f1, d, vol, vib = 0, form = 0) => {
+      const o = c.createOscillator(), g = c.createGain(); o.type = type;
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + d);
+      let src = o;
+      if (vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = vib; lg.gain.value = f0 * 0.06; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + d + 0.1); }
+      if (form) { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = form; f.Q.value = 1.5; o.connect(f); src = f; }
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.12); g.gain.setValueAtTime(vol, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      src.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
+    };
+    if (/cow|zebu|buffalo|bison/.test(kind)) voice('sawtooth', 120, 95, 1.6, 0.12, 0, 500);                 // meuh
+    else if (kind === 'goat' || kind === 'sheep') voice('sawtooth', kind === 'goat' ? 520 : 380, kind === 'goat' ? 480 : 350, 0.7, 0.06, 7, 1400);   // bêlement
+    else if (kind === 'donkey') { voice('sawtooth', 600, 250, 0.5, 0.08, 0, 1200); setTimeout(() => voice('sawtooth', 200, 520, 0.6, 0.08, 0, 900), 550); }    // hi-han
+    else if (kind === 'horse' || kind === 'zebra') voice('sawtooth', 900, 400, 1.0, 0.05, 11, 1800);       // hennissement
+    else if (kind === 'elephant') voice('sawtooth', 380, 720, 1.2, 0.1, 5, 900);                          // barrissement
+  }
   grunt() {     // sanglier : grognements graves
     if (!this.ctx || !this.natureOn) return;
     const c = this.ctx, out = this.pan(Math.random() - 0.5); let t = c.currentTime + 0.05;
