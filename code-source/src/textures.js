@@ -144,7 +144,7 @@ export function flatRoof() {
 }
 
 // ---------- asphalte ----------
-export function asphalt() {
+export function asphalt(marks = true) {
   const W = 512, H = 1024, c = cv(W, H), g = c.getContext('2d'), r = rng(3);
   const img = g.createImageData(W, H), low = periodic(256, 4, 17);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -161,7 +161,7 @@ export function asphalt() {
   for (let k = 0; k < 14; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
   // marquages (peinture un peu usée)
   const paint = (x, y, w, h) => { g.fillStyle = '#e8e6dd'; g.fillRect(x, y, w, h); for (let k = 0; k < w * h / 30; k++) { g.fillStyle = 'rgba(80,80,80,.5)'; g.fillRect(x + r() * w, y + r() * h, 2, 2); } };
-  paint(W * 0.035, 0, 9, H); paint(W * 0.965 - 9, 0, 9, H); paint(W / 2 - 6, 0, 12, H * 0.38);
+  if (marks) { paint(W * 0.035, 0, 9, H); paint(W * 0.965 - 9, 0, 9, H); paint(W / 2 - 6, 0, 12, H * 0.38); }
   const t = tex(c); t.wrapS = THREE.ClampToEdgeWrapping; t.anisotropy = 16;
   return t;
 }

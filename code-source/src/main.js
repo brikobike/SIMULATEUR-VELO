@@ -29,6 +29,8 @@ import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
+import { SideRoads, decodeRoads } from './roads.js';
+import { CORSE_ROADS } from './roadsCorse.js';
 import { strava } from './strava.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
@@ -207,6 +209,8 @@ const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, s
 const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
+const sideRoads = new SideRoads(scene, IS_MOB ? 380 : 650);
+let corseRoads = null, packRoads = null;
 let bikeLightFn = null, rideClock0 = null, dayT = 0, wxKey = 'sun', thunderT = 20, flash = 0;
 let remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone
 function routeLatLon(x, z) { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return [route.lat0 - z / 110540, route.lon0 + x / kx]; }
@@ -407,6 +411,8 @@ function loadRoute(gpx) {
   $('realnote').textContent = realOn
     ? t(real.coverage > 0.9 ? 'Décor réel : relief IGN, photo aérienne, forêts et bâtiments autour du parcours.' : 'Décor réel partiel : ce parcours sort en partie de la zone téléchargée ; le relief y est moins précis.')
     : t(real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
+  { const list = !realOn ? null : real === defaultReal ? (corseRoads ||= decodeRoads(CORSE_ROADS)) : packRoads;
+    sideRoads.setRoute(list, route, terrain); }
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
@@ -530,6 +536,25 @@ function drawProfile(rebuild) {
   }
 }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
+// carrefours : annonce du prochain changement de direction
+function turnHint() {
+  const e = sideRoads.nextEvent(bike.s, 400), box = $('turn');
+  if (!e) { box.hidden = true; return; }
+  const a = Math.abs(e.dh), left = e.dh > 0;
+  let arrow, txt;
+  if (e.type === 'ring') {
+    arrow = '⟲';
+    txt = a < 0.6 ? t('Rond-point : {n}e sortie, tout droit', { n: e.exitN }) : a > 2.6 ? t('Rond-point : {n}e sortie, demi-tour', { n: e.exitN }) : t(left ? 'Rond-point : {n}e sortie, à gauche' : 'Rond-point : {n}e sortie, à droite', { n: e.exitN });
+    if (e.exitN === 1) txt = txt.replace('1e', t('1re'));
+  } else if (a < 0.8) { arrow = left ? '↖' : '↗'; txt = t(left ? 'Légèrement à gauche' : 'Légèrement à droite'); }
+  else if (a > 2.4) { arrow = left ? '↶' : '↷'; txt = t(left ? 'Virage serré à gauche' : 'Virage serré à droite'); }
+  else { arrow = left ? '↰' : '↱'; txt = t(left ? 'À gauche' : 'À droite'); }
+  const d = Math.max(0, e.s - bike.s);
+  $('turnArr').textContent = arrow; $('turnTxt').textContent = txt;
+  $('turnDist').textContent = d < 15 ? t('maintenant') : t('dans {d} m', { d: Math.round(d / 10) * 10 });
+  box.hidden = false; box.classList.toggle('now', d < 60);
+  box.style.top = !$('wk').hidden && innerWidth > 1100 ? '175px' : '';
+}
 function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && p.imp <= 4) return p; return null; }
 // glisser sur le profil pour aller ailleurs sur le parcours (souris, doigt)
 {
@@ -634,6 +659,7 @@ function updateHUD(st) {
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
+  turnHint();
   $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
 }
 
@@ -738,7 +764,7 @@ function frame(now) {
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked);
-    if (!dash) { lamps.update(bike.s, camera.position, night); rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
@@ -1275,6 +1301,7 @@ async function applyPack(buf, remember) {
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
   packPlaces = Array.isArray(p.header.places) ? p.header.places : null;
   packLakes = Array.isArray(p.header.lakes) ? p.header.lakes : null;
+  packRoads = Array.isArray(p.header.roads) ? p.header.roads : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
   if (remember) await savePack(buf);
@@ -1296,7 +1323,7 @@ $('gpxfile').addEventListener('change', async (e) => {
 });
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

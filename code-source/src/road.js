@@ -111,7 +111,7 @@ export class Road {
       const m = new THREE.Matrix4(); let q = 0;
       for (let k = 0; k < n; k++) {
         const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
-        if (r.surf && r.surf[i]) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
+        if ((r.surf && r.surf[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
         for (const s of [-1, 1]) { m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
       }
       post.castShadow = true; grp.add(post);

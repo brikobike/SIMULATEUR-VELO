@@ -2,6 +2,7 @@
 // Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
 import * as THREE from 'three';
+import { sideRoadClear } from './roads.js';
 
 // ---------- bruit ----------
 function hash2(ix, iz) {
@@ -288,7 +289,7 @@ export function scatterTrees(tile, ox, oz, size, density) {
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
     const q = j * B + i, d = D[q], h = H[q];
-    if (d < 9 || h < 2) continue;
+    if (d < 9 || h < 2 || sideRoadClear(x, z) < 1.5) continue;
     const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
     if (slope > 1.1) continue;
     let kind;
@@ -324,7 +325,7 @@ export function scatterClumps(tile, ox, oz, size, step) {
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
-    if (D[q] < 12 || H[q] < 2) continue;
+    if (D[q] < 12 || H[q] < 2 || sideRoadClear(ox + u, oz + w) < 3) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : 0.03;
     if (rnd() > p) continue;
