@@ -1,0 +1,85 @@
+# Convertisseur GPX → Simulateur vélo (Windows)
+
+Ce petit logiciel transforme un tracé **GPX** (ou TCX) en **pack de parcours** `.simvelo` :
+le tracé + le vrai décor autour (relief, photo aérienne, forêts, bâtiments). Le simulateur
+(https://brikobike.github.io/SIMULATEUR-VELO/) charge ensuite ce pack par le menu
+« Charger un autre parcours ».
+
+## Installer (une seule fois)
+
+1. Téléchargez **Installer-ConvertisseurGPX.exe** :
+   https://github.com/brikobike/SIMULATEUR-VELO/releases/latest/download/Installer-ConvertisseurGPX.exe
+2. Double-cliquez dessus. Windows peut afficher « Windows a protégé votre ordinateur » (le logiciel
+   n'est pas signé par un éditeur payant) : cliquez **Informations complémentaires**, puis **Exécuter quand même**.
+3. Suivez l'installation (pas besoin d'être administrateur). Une icône « Convertisseur GPX » est créée.
+
+Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lancer `ConvertisseurGPX.exe`).
+
+## Utiliser
+
+1. Récupérez le GPX de votre sortie : sur strava.com, ouvrez l'activité → menu « … » → **Exporter le GPX**
+   (ou un itinéraire → « Exporter GPX »).
+2. Ouvrez le Convertisseur, **glissez le fichier GPX** dans le grand cadre (ou cliquez dessus pour le choisir).
+3. Cliquez **Créer le pack**. Comptez environ 1 minute pour 20 km et 5 à 10 minutes pour 200 km
+   (selon la connexion). Le pack est enregistré à côté du GPX, avec le même nom et l'extension `.simvelo`.
+4. Dans le simulateur : **Charger un autre parcours** → choisissez le fichier `.simvelo`.
+   Sur Android, copiez d'abord le fichier sur le téléphone (câble USB, Google Drive, e-mail…).
+
+**Longs parcours** : au-delà de 250 km, le convertisseur découpe tout seul le tracé en étapes
+d'environ 200 km, avec un pack par étape (« … - etape 1 sur 5.simvelo », etc.). Un pack unique
+de 1 000 km serait trop lourd pour le simulateur (surtout sur téléphone).
+
+Le logiciel parle français, anglais, allemand, italien et espagnol (choix en haut à gauche).
+
+## D'où viennent les données
+
+Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gratuite :
+
+| Où | Relief | Photo aérienne |
+|---|---|---|
+| France (métropole, DOM) | IGN RGE ALTI (1 m) | IGN BD ORTHO (20 cm) |
+| Suisse | swisstopo swissALTI3D (ramené à 4 m) | swisstopo SWISSIMAGE (10 cm) |
+| Espagne | Copernicus 30 m | IGN España PNOA (25 cm) |
+| Pays-Bas | Copernicus 30 m | PDOK (8 cm) |
+| Belgique | Copernicus 30 m | Flandre (Digitaal Vlaanderen), Wallonie (SPW) |
+| Allemagne : Bavière, Rhénanie-du-Nord-Westphalie | Copernicus 30 m | DOP des Länder (10 à 40 cm) |
+| Autriche | Copernicus 30 m | basemap.at (30 cm) |
+| États-Unis | USGS 3DEP (1 à 10 m) | USGS NAIP (60 cm) |
+| Reste du monde (Italie comprise) | Copernicus 30 m | Sentinel-2 cloudless 2024 (10 m), ou votre clé MapTiler/Mapbox |
+
+- Gravel et VTT : le type de chemin est noté le long du tracé (asphalte, gravier, chemin de terre, sentier,
+  pavés) d'après la BD TOPO en France et OpenStreetMap ailleurs ; le simulateur s'en sert pour dessiner
+  la piste et faire vibrer le home-trainer.
+- Tours (génoises, de défense) et phares : repérés pour être dessinés avec leur vrai modèle
+  (BD TOPO en France, OpenStreetMap ailleurs).
+- Noms des villages, hameaux, cols et caps traversés (affichés sur le profil et en « Prochain lieu ») :
+  BD TOPO en France, OpenStreetMap ailleurs.
+- Lacs et retenues à moins de 4 km (le simulateur y fait naviguer des bateaux) : BD TOPO en France,
+  OpenStreetMap ailleurs.
+- Bâtiments et forêts : IGN BD TOPO en France, OpenStreetMap ailleurs (si le service répond ; sinon
+  les bois sont devinés sur la photo).
+- La « photo aérienne détaillée » (sol près de la route) n'existe que là où la photo est plus fine que 2,5 m :
+  partout sauf « reste du monde » sans clé.
+- **Clé MapTiler ou Mapbox (facultatif)** : pour une photo détaillée hors des pays ci-dessus, créez un compte
+  gratuit sur maptiler.com (ou mapbox.com), copiez la clé (Mapbox : jeton qui commence par `pk.`) et collez-la
+  dans le champ prévu. Usage personnel uniquement, dans la limite de leur offre gratuite ; leurs conditions
+  limitent le stockage des images, à vous de vérifier qu'elles conviennent.
+
+Licences : Etalab 2.0 (IGN), données ouvertes swisstopo, CC BY 4.0 (IGN España, PDOK, Bavière, basemap.at),
+licence ouverte flamande, SPW, dl-de/zero (NRW), domaine public (USGS), licence Copernicus (relief),
+CC BY-NC-SA 4.0 pour Sentinel-2 cloudless (EOX, usage non commercial), ODbL (OpenStreetMap).
+Les crédits des sources utilisées sont enregistrés dans chaque pack.
+
+Les téléchargements sont gardés en cache (`%LOCALAPPDATA%\SimulateurVelo\cache`) : refaire le même
+parcours est beaucoup plus rapide. Le bouton « Vider le cache » libère la place.
+
+## Packs chiffrés
+
+Depuis la version 1.6, les packs sont chiffrés (format « SIMVELO2 ») : seul le simulateur sait les ouvrir,
+et un pack modifié est refusé. Pour revenir à l'ancien format lisible : ligne de commande `--format 1`,
+ou `"format": 1` dans `%LOCALAPPDATA%\SimulateurVelo\reglages.json`.
+
+## En ligne de commande (facultatif)
+
+`ConvertisseurGPX.exe --cli parcours.gpx [sortie.simvelo]` (journal dans `%LOCALAPPDATA%\SimulateurVelo\journal.txt`).
+Depuis les sources : `pip install -r requirements.txt` puis `python ConvertisseurGPX.py`.

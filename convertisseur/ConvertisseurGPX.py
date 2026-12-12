@@ -1,0 +1,378 @@
+# Convertisseur GPX -> pack de parcours (.simvelo) pour le Simulateur vélo.
+# Fenêtre : python ConvertisseurGPX.py   |   Ligne de commande : python ConvertisseurGPX.py --cli parcours.gpx [sortie.simvelo]
+import locale, os, queue, shutil, subprocess, sys, threading, time, traceback, webbrowser
+
+from simvelo import VERSION
+from simvelo.gpxread import read_track
+from simvelo.builder import Builder
+from simvelo.net import Net, Cancelled, default_cache_dir
+from simvelo.packcrypt import encrypt_pack
+
+PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (retour en arrière)
+
+SIM_URL = 'https://brikobike.github.io/SIMULATEUR-VELO/'
+
+T = {
+    'fr': dict(title='Convertisseur GPX → Simulateur vélo', drop='Glissez un fichier GPX ici\nou cliquez pour le choisir',
+               choose='Choisir un fichier GPX…', out='Pack enregistré dans :', change='Changer…', photo='Photo aérienne détaillée près de la route (fichier plus gros)',
+               go='Créer le pack', cancel='Annuler', open_folder='Ouvrir le dossier', open_sim='Ouvrir le simulateur',
+               clear='Vider le cache', ready='Prêt.', done='Terminé ! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} Mo. Dans le simulateur : menu « Charger un autre parcours ».',
+               cancelled='Annulé.', error='Erreur : ', working='Création du pack en cours (laissez la fenêtre ouverte)…',
+               read='Parcours « {name} » : {km:.1f} km, {n} points.{st}', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
+               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', stages=' Il sera découpé en {n} étapes (un pack par étape).', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers'),
+    'en': dict(title='GPX converter → Bike simulator', drop='Drop a GPX file here\nor click to choose one',
+               choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo near the road (bigger file)',
+               go='Create pack', cancel='Cancel', open_folder='Open folder', open_sim='Open the simulator',
+               clear='Clear cache', ready='Ready.', done='Done! {km:.0f} km, {dplus:.0f} m climbing, {mb:.1f} MB. In the simulator: "Load another route".',
+               cancelled='Cancelled.', error='Error: ', working='Creating the pack (keep this window open)…',
+               read='Route "{name}": {km:.1f} km, {n} points.{st}', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
+               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', stages=' It will be split into {n} stages (one pack each).', gpxfiles='GPS files', allfiles='All files'),
+    'de': dict(title='GPX-Konverter → Radsimulator', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
+               choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild an der Strecke (größere Datei)',
+               go='Paket erstellen', cancel='Abbrechen', open_folder='Ordner öffnen', open_sim='Simulator öffnen',
+               clear='Cache leeren', ready='Bereit.', done='Fertig! {km:.0f} km, {dplus:.0f} Hm, {mb:.1f} MB. Im Simulator: „Andere Strecke laden“.',
+               cancelled='Abgebrochen.', error='Fehler: ', working='Paket wird erstellt (Fenster offen lassen)…',
+               read='Strecke „{name}“: {km:.1f} km, {n} Punkte.{st}', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
+               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', stages=' Sie wird in {n} Etappen geteilt (ein Paket pro Etappe).', gpxfiles='GPS-Dateien', allfiles='Alle Dateien'),
+    'it': dict(title='Convertitore GPX → Simulatore bici', drop='Trascina qui un file GPX\no clicca per sceglierlo',
+               choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata lungo la strada (file più grande)',
+               go='Crea il pacchetto', cancel='Annulla', open_folder='Apri la cartella', open_sim='Apri il simulatore',
+               clear='Svuota la cache', ready='Pronto.', done='Fatto! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} MB. Nel simulatore: «Carica un altro percorso».',
+               cancelled='Annullato.', error='Errore: ', working='Creazione del pacchetto (lascia aperta la finestra)…',
+               read='Percorso «{name}»: {km:.1f} km, {n} punti.{st}', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
+               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', stages=' Sarà diviso in {n} tappe (un pacchetto per tappa).', gpxfiles='File GPS', allfiles='Tutti i file'),
+    'es': dict(title='Conversor GPX → Simulador de bici', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
+               choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada junto a la carretera (archivo más grande)',
+               go='Crear el paquete', cancel='Cancelar', open_folder='Abrir la carpeta', open_sim='Abrir el simulador',
+               clear='Vaciar la caché', ready='Listo.', done='¡Hecho! {km:.0f} km, {dplus:.0f} m de desnivel, {mb:.1f} MB. En el simulador: «Cargar otro recorrido».',
+               cancelled='Cancelado.', error='Error: ', working='Creando el paquete (deja la ventana abierta)…',
+               read='Recorrido «{name}»: {km:.1f} km, {n} puntos.{st}', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
+               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} etapas (un paquete por etapa).', gpxfiles='Archivos GPS', allfiles='Todos los archivos'),
+}
+LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
+
+
+def guess_lang():
+    try:
+        code = (locale.getlocale()[0] or '') + ' ' + (os.environ.get('LANG') or '')
+        if sys.platform == 'win32':
+            import ctypes
+            code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), code)
+        code = code.lower()
+        for k, _ in LANGS:
+            if code.startswith(k) or code.startswith(dict(fr='french', en='english', de='german', it='italian', es='spanish')[k]):
+                return k
+    except Exception:
+        pass
+    return 'fr'
+
+
+def route_km(pts):
+    import math
+    d = 0
+    for a, b in zip(pts, pts[1:]):
+        kx = math.cos(math.radians(a[0])) * 111320
+        d += math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * 110540)
+    return d / 1000
+
+
+def config_path():
+    return os.path.join(os.path.dirname(default_cache_dir()), 'reglages.json')
+
+
+def load_config():
+    try:
+        import json
+        return json.load(open(config_path(), encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_config(c):
+    import json
+    os.makedirs(os.path.dirname(config_path()), exist_ok=True)
+    json.dump(c, open(config_path(), 'w', encoding='utf-8'))
+
+
+def default_out(gpx):
+    return os.path.splitext(gpx)[0] + '.simvelo'
+
+
+STAGE_MAX_KM = 250   # au-delà, découpage en étapes
+STAGE_KM = 200
+
+
+def split_stages(pts):
+    """Découpe un long tracé en étapes de longueur à peu près égale (~200 km)."""
+    import math
+    total = route_km(pts)
+    if total <= STAGE_MAX_KM:
+        return [pts]
+    n = math.ceil(total / STAGE_KM)
+    target = total / n
+    stages, cur, d = [], [pts[0]], 0.0
+    for a, b in zip(pts, pts[1:]):
+        kx = math.cos(math.radians(a[0])) * 111320
+        d += math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * 110540) / 1000
+        cur.append(b)
+        if d >= target and len(stages) < n - 1:
+            stages.append(cur); cur = [b]; d = 0.0
+    if len(cur) >= 2:
+        stages.append(cur)
+    elif stages:
+        stages[-1].append(cur[-1])
+    return stages
+
+
+def stage_out(out, k, n):
+    if n == 1:
+        return out
+    base = out[:-8] if out.lower().endswith('.simvelo') else out
+    return f'{base} - etape {k} sur {n}.simvelo'
+
+
+def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None):
+    name, pts = read_track(gpx)
+    stages = split_stages(pts)
+    n = len(stages)
+    if n > 1:
+        log(f'Parcours de {route_km(pts):.0f} km : découpé en {n} étapes (un pack par étape)')
+    net = Net(cancel=cancel, log=log)
+    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[])
+    for k, sp in enumerate(stages, 1):
+        sname = name if n == 1 else f'{name} - étape {k}/{n}'
+        if n > 1:
+            log(f'--- Étape {k}/{n} ({route_km(sp):.0f} km)')
+        prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Étape {k}/{n} - ' if n > 1 else '') + t))
+        b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
+        data = b.build()
+        if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
+            data = encrypt_pack(data)
+        o = stage_out(out, k, n)
+        tmp = o + '.part'
+        with open(tmp, 'wb') as f:
+            f.write(data)
+        os.replace(tmp, o)
+        tot['km'] += b.km; tot['dplus'] += b.dplus; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
+    tot['stages'] = n
+    return tot
+
+
+def cli(args):
+    fmt = None
+    if '--format' in args:
+        i = args.index('--format'); fmt = int(args[i + 1]); args = args[:i] + args[i + 2:]
+    gpx = args[0]
+    out = args[1] if len(args) > 1 else default_out(gpx)
+    t0 = time.time()
+    last = [0]
+
+    def progress(f, txt=''):
+        if time.time() - last[0] > 2 or f >= 0.99:
+            last[0] = time.time()
+            print(f'{f * 100:5.1f} %  {txt}', flush=True)
+    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt)
+    print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
+
+
+# ---------------------------------------------------------------------------------------------- fenêtre
+def gui(initial=None):
+    import tkinter as tk
+    from tkinter import ttk, filedialog
+    try:
+        from tkinterdnd2 import TkinterDnD, DND_FILES
+        root = TkinterDnD.Tk()
+    except Exception:
+        DND_FILES = None
+        root = tk.Tk()
+    lang = tk.StringVar(value=guess_lang())
+    tr = lambda k: T[lang.get()][k]
+    root.title(tr('title') + f'  v{VERSION}')
+    root.geometry('680x560')
+    root.minsize(560, 430)
+    try:
+        here = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+        root.iconbitmap(os.path.join(here, 'icone.ico'))
+    except Exception:
+        pass
+    style = ttk.Style()
+    try:
+        style.theme_use('vista' if sys.platform == 'win32' else 'clam')
+    except Exception:
+        pass
+    style.configure('Big.TButton', font=('Segoe UI', 12, 'bold'), padding=8)
+
+    st = dict(gpx=None, out=None, worker=None, cancel=None, t0=0, result=None)
+    q = queue.Queue()
+
+    top = ttk.Frame(root, padding=12); top.pack(fill='both', expand=True)
+    bar = ttk.Frame(top); bar.pack(fill='x')
+    ttk.Label(bar, text='🌍').pack(side='left')
+    langbox = ttk.Combobox(bar, state='readonly', width=10, values=[n for _, n in LANGS])
+    langbox.current([k for k, _ in LANGS].index(lang.get()))
+    langbox.pack(side='left', padx=4)
+    drop = tk.Label(top, relief='groove', bd=2, bg='#eef4fb', fg='#1d3557', font=('Segoe UI', 13), height=5, cursor='hand2')
+    drop.pack(fill='x', pady=10)
+    outrow = ttk.Frame(top); outrow.pack(fill='x')
+    outlbl = ttk.Label(outrow); outlbl.pack(side='left')
+    outbtn = ttk.Button(outrow); outbtn.pack(side='right')
+    outpath = ttk.Label(top, foreground='#555', wraplength=600); outpath.pack(fill='x', pady=(2, 6))
+    photo = tk.BooleanVar(value=True)
+    photochk = ttk.Checkbutton(top, variable=photo); photochk.pack(anchor='w')
+    keyrow = ttk.Frame(top); keyrow.pack(fill='x', pady=(4, 0))
+    keylbl = ttk.Label(keyrow); keylbl.pack(side='left')
+    cfg = load_config()
+    keyvar = tk.StringVar(value=cfg.get('key', ''))
+    ttk.Entry(keyrow, textvariable=keyvar, width=28, show='•').pack(side='left', padx=6, fill='x', expand=True)
+    btns = ttk.Frame(top); btns.pack(fill='x', pady=8)
+    gobtn = ttk.Button(btns, style='Big.TButton'); gobtn.pack(side='left')
+    cancelbtn = ttk.Button(btns); cancelbtn.pack(side='left', padx=8)
+    pbar = ttk.Progressbar(top, maximum=1000); pbar.pack(fill='x', pady=4)
+    status = ttk.Label(top, wraplength=600); status.pack(fill='x')
+    bottom = ttk.Frame(top); bottom.pack(side='bottom', fill='x')
+    logbox = tk.Text(top, height=5, font=('Consolas', 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
+    openbtn = ttk.Button(bottom); openbtn.pack(side='left')
+    simbtn = ttk.Button(bottom); simbtn.pack(side='left', padx=8)
+    clearbtn = ttk.Button(bottom); clearbtn.pack(side='right')
+
+    def log(m):
+        if m: q.put(('log', m))
+
+    def refresh():
+        root.title(tr('title') + f'  v{VERSION}')
+        drop.config(text=(os.path.basename(st['gpx']) if st['gpx'] else tr('drop')))
+        outlbl.config(text=tr('out')); outbtn.config(text=tr('change'))
+        outpath.config(text=st['out'] or '—')
+        photochk.config(text=tr('photo')); keylbl.config(text=tr('key'))
+        gobtn.config(text=tr('go')); cancelbtn.config(text=tr('cancel'))
+        openbtn.config(text=tr('open_folder')); simbtn.config(text=tr('open_sim')); clearbtn.config(text=tr('clear'))
+        busy = st['worker'] is not None
+        gobtn.config(state='disabled' if busy or not st['gpx'] else 'normal')
+        cancelbtn.config(state='normal' if busy else 'disabled')
+        outbtn.config(state='disabled' if busy else 'normal')
+        clearbtn.config(state='disabled' if busy else 'normal')
+        openbtn.config(state='normal' if st['out'] and os.path.exists(st['out']) else 'disabled')
+
+    def set_lang(_=None):
+        lang.set(LANGS[langbox.current()][0]); refresh()
+    langbox.bind('<<ComboboxSelected>>', set_lang)
+
+    def set_gpx(p):
+        if st['worker'] or not p: return
+        p = p.strip().strip('{}').strip('"')
+        try:
+            name, pts = read_track(p)
+        except Exception as e:
+            status.config(text=tr('error') + str(e)); return
+        st['gpx'] = p; st['out'] = default_out(p)
+        ns = len(split_stages(pts))
+        status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts), st=tr('stages').format(n=ns) if ns > 1 else ''))
+        pbar['value'] = 0
+        refresh()
+
+    def choose(_=None):
+        p = filedialog.askopenfilename(filetypes=[(tr('gpxfiles'), '*.gpx *.tcx'), (tr('allfiles'), '*.*')])
+        if p: set_gpx(os.path.normpath(p))
+    drop.bind('<Button-1>', choose)
+    if DND_FILES:
+        drop.drop_target_register(DND_FILES)
+        drop.dnd_bind('<<Drop>>', lambda e: set_gpx(root.tk.splitlist(e.data)[0]))
+
+    def change_out():
+        p = filedialog.asksaveasfilename(defaultextension='.simvelo', initialfile=os.path.basename(st['out'] or 'parcours.simvelo'),
+                                         initialdir=os.path.dirname(st['out'] or os.path.expanduser('~')),
+                                         filetypes=[('Simulateur vélo', '*.simvelo')])
+        if p: st['out'] = os.path.normpath(p); refresh()
+    outbtn.config(command=change_out)
+
+    def go():
+        st['cancel'] = threading.Event(); st['t0'] = time.time()
+        cfg['key'] = keyvar.get().strip()
+        try: save_config(cfg)
+        except OSError: pass
+        key = cfg['key']
+        logbox.delete('1.0', 'end'); status.config(text=tr('working'))
+
+        def work():
+            try:
+                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key)
+                q.put(('done', r))
+            except Cancelled:
+                q.put(('cancelled',))
+            except Exception as e:
+                if st['cancel'].is_set() and 'Cancelled' in traceback.format_exc():
+                    q.put(('cancelled',)); return
+                log(traceback.format_exc())
+                q.put(('err', str(e)))
+        st['worker'] = threading.Thread(target=work, daemon=True); st['worker'].start()
+        refresh()
+    gobtn.config(command=go)
+    cancelbtn.config(command=lambda: st['cancel'] and st['cancel'].set())
+
+    def open_folder():
+        p = st['out']
+        if sys.platform == 'win32':
+            subprocess.Popen(['explorer', '/select,', p])
+        else:
+            webbrowser.open('file://' + os.path.dirname(p))
+    openbtn.config(command=open_folder)
+    simbtn.config(command=lambda: webbrowser.open(SIM_URL))
+
+    def clear_cache():
+        d = default_cache_dir(); tot = 0
+        for r, _, fs in os.walk(d):
+            for f in fs:
+                try: tot += os.path.getsize(os.path.join(r, f))
+                except OSError: pass
+        shutil.rmtree(d, ignore_errors=True)
+        status.config(text=tr('cache_cleared').format(mb=tot / 1e6))
+    clearbtn.config(command=clear_cache)
+
+    def poll():
+        try:
+            while True:
+                m = q.get_nowait()
+                if m[0] == 'p':
+                    pbar['value'] = m[1] * 1000
+                    el = int(time.time() - st['t0'])
+                    status.config(text=f'{m[2]}   ({tr("elapsed").format(m=el // 60, s=el % 60)})')
+                elif m[0] == 'log':
+                    logbox.insert('end', m[1] + '\n'); logbox.see('end')
+                else:
+                    st['worker'] = None
+                    if m[0] == 'done':
+                        st['out'] = m[1]['files'][0]
+                        pbar['value'] = 1000
+                        el = int(time.time() - st['t0'])
+                        status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60))
+                    elif m[0] == 'cancelled':
+                        pbar['value'] = 0; status.config(text=tr('cancelled'))
+                    else:
+                        status.config(text=tr('error') + m[1])
+                    refresh()
+        except queue.Empty:
+            pass
+        root.after(150, poll)
+
+    refresh()
+    status.config(text=tr('ready'))
+    if initial:
+        set_gpx(initial)
+    poll()
+    root.mainloop()
+
+
+def log_path():
+    d = os.path.dirname(default_cache_dir())
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, 'journal.txt')
+
+
+if __name__ == '__main__':
+    if sys.stdout is None or sys.stderr is None:  # programme Windows sans console
+        sys.stdout = sys.stderr = open(log_path(), 'w', encoding='utf-8', buffering=1)
+    a = sys.argv[1:]
+    if a and a[0] == '--cli':
+        cli(a[1:])
+    else:
+        gui(a[0] if a else None)
