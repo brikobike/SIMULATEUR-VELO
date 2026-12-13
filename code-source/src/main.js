@@ -894,6 +894,17 @@ addEventListener('resize', resize);
 try { $('sosNum').value = localStorage.getItem('simvelo:sos') || '112'; } catch (e) {}
 $('sosNum').addEventListener('change', () => { const v = $('sosNum').value.replace(/[^0-9+]/g, ''); $('sosNum').value = v || '112'; try { localStorage.setItem('simvelo:sos', $('sosNum').value); } catch (e) {} });
 const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// bouton URGENCE flottant : on le fait glisser au doigt où il gêne le moins (position retenue) ; un simple appui l'ouvre
+{
+  const b = $('sos'); let st = null, moved = false;
+  const place = (x, y) => { const w = b.offsetWidth || 62, h = b.offsetHeight || 62; x = Math.max(4, Math.min(innerWidth - w - 4, x)); y = Math.max(4, Math.min(innerHeight - h - 4, y)); b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto'; b.classList.add('placed'); return [x, y]; };
+  const restore = () => { try { const p = JSON.parse(localStorage.getItem('simvelo:sosPos') || 'null'); if (p) place(p[0] * innerWidth, p[1] * innerHeight); } catch (e) {} };
+  restore(); addEventListener('resize', restore);
+  b.addEventListener('pointerdown', (e) => { const r = b.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; moved = false; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove', (e) => { if (!st) return; if (!moved && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 10) return; moved = true; b.classList.add('drag'); place(e.clientX - st.dx, e.clientY - st.dy); });
+  b.addEventListener('pointerup', () => { if (moved) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:sosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} } b.classList.remove('drag'); st = null; });
+  b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
+}
 $('sos').addEventListener('click', () => {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance

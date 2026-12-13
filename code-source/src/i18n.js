@@ -101,6 +101,7 @@ const D = {
   'Continuer à rouler': ['Keep riding', 'Weiterfahren', 'Continua a pedalare', 'Seguir rodando'],
   'Sortie terminée': ['Ride finished', 'Fahrt beendet', 'Uscita terminata', 'Salida terminada'],
   'Bien roulé !': ['Well ridden!', 'Gut gefahren!', 'Bella pedalata!', '¡Bien rodado!'],
+  'URGENCE (glissez pour déplacer)': ['EMERGENCY (drag to move)', 'NOTFALL (zum Verschieben ziehen)', 'EMERGENZA (trascina per spostare)', 'EMERGENCIA (arrastre para mover)'],
   'Non connectée': ['Not connected', 'Nicht verbunden', 'Non collegata', 'No conectada'],
   'Pentes ressenties': ['Felt gradients', 'Gefühlte Steigung', 'Pendenze percepite', 'Pendientes percibidas'],
   '100 % (réel)': ['100 % (real)', '100 % (echt)', '100 % (reale)', '100 % (real)'],
