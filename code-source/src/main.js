@@ -4,7 +4,7 @@ import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './t
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
-import { Road, ROAD_HALF } from './road.js';
+import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
@@ -795,7 +795,11 @@ function frame(now) {
     if ((sessT += rdt) > 10) { sessT = 0; saveSession(); }
   }
   const st = sampleAt(route, bike.s);
-  lane += (laneFor() - lane) * Math.min(1, dt * 0.8);
+  { // écart pour éviter un animal, sans sortir de la chaussée ou de la piste
+    const i = Math.min(route.n - 1, Math.round(bike.s / route.step)), c = route.surf[i], w = route.surfW[i];
+    const maxLat = c ? Math.max(0.2, Math.max(w || 0, TRACK_W[c] || 3) / 2 - 0.5) : ROAD_HALF - 0.5;
+    const av = boars.herds.length ? boars.avoid(st, lane, maxLat) : null;
+    lane += ((av ?? laneFor()) - lane) * Math.min(1, dt * (av != null ? 2.2 : 0.8)); }
   bike.crr = CRR[st.surf] || CRR[0];
   if (src === trainer) {
     trainer.crr = bike.crr;
@@ -815,7 +819,7 @@ function frame(now) {
   updateTiles(st.x, st.z, 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
-  if (running && !paused) boars.update(dt, route, terrain, bike.s);
+  if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); }

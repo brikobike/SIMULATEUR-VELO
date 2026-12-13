@@ -90,24 +90,26 @@ export class Road {
     // tronçons de même revêtement (asphalte ou piste), raccordés sur leur point commun
     const sf = r.surf, runs = [];
     for (let k = 0; k < C.length; k++) {
-      const code = sf ? sf[C[k][6]] : 0, last = runs[runs.length - 1];
-      if (last && last.code === code) last.C.push(C[k]);
-      else { if (last) last.C.push(C[k]); runs.push({ code, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
+      const code = sf ? sf[C[k][6]] : 0, dp = r.dup ? r.dup[C[k][6]] : 0, last = runs[runs.length - 1];
+      if (last && last.code === code && last.dp === dp) last.C.push(C[k]);
+      else { if (last) last.C.push(C[k]); runs.push({ code, dp, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
     }
     for (const run of runs) {
       if (run.C.length < 2) continue;
       if (run.code === 0) {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
-        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06), this.mat); road.receiveShadow = true;
-        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, 0.0), this.matSh);
-        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, 0.0), this.matSh);
+        // 2e passage sur la même route : un poil plus bas, pour que le 1er passage gagne quand les deux sont affichés
+        const lo = run.dp ? -0.018 : 0;
+        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo), this.mat); road.receiveShadow = true;
+        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo), this.matSh);
+        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
       } else {
         const hw = Math.max(run.w > 0.4 && run.w < 12 ? run.w : 0, TRACK_W[run.code]) / 2;
-        const tr = new THREE.Mesh(mk(run.C, -hw, hw, 0.05, run.code === 4 ? 4 : hw * 4), this.trackMat(run.code)); tr.receiveShadow = true;
+        const tr = new THREE.Mesh(mk(run.C, -hw, hw, run.dp ? 0.035 : 0.05, run.code === 4 ? 4 : hw * 4), this.trackMat(run.code)); tr.receiveShadow = true;
         grp.add(tr);
-        const dd = DEBRIS[run.code];
+        const dd = run.dp ? null : DEBRIS[run.code];   // cailloux déjà posés au 1er passage
         if (dd) {
           const s0 = run.C[0][5], s1 = run.C[run.C.length - 1][5], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
           const at = (sx) => { let k = 0; while (k < run.C.length - 2 && run.C[k + 1][5] < sx) k++; const A = run.C[k], B = run.C[k + 1], f = Math.min(1, Math.max(0, (sx - A[5]) / ((B[5] - A[5]) || 1))); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, A[3], A[4]]; };
@@ -134,7 +136,7 @@ export class Road {
       const m = new THREE.Matrix4(); let q = 0;
       for (let k = 0; k < n; k++) {
         const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
-        if ((r.surf && r.surf[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
+        if ((r.surf && r.surf[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
         for (const s of [-1, 1]) { m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
       }
       post.castShadow = true; grp.add(post);
