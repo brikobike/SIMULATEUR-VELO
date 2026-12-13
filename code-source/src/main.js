@@ -514,9 +514,10 @@ let profDrag = null, profFriend = null;   // position visée en glissant le doig
 function drawProfile(rebuild) {
   const W = prof.clientWidth * devicePixelRatio, H = prof.clientHeight * devicePixelRatio;
   if (!W || !route) return;
-  if (rebuild || !profCache || profCache.width !== W) {
+  // (le cache garde le parcours dessiné : changé pendant que le profil était caché, il faut le refaire)
+  if (rebuild || !profCache || profCache.width !== W || profCache.route !== route) {
     prof.width = W; prof.height = H;
-    profCache = document.createElement('canvas'); profCache.width = W; profCache.height = H;
+    profCache = document.createElement('canvas'); profCache.width = W; profCache.height = H; profCache.route = route;
     const c = profCache.getContext('2d'), pad = 6 * devicePixelRatio, span = route.maxE - route.minE || 1;
     const X = (i) => i / (route.n - 1) * W, Y = (e) => H - pad - (e - route.minE) / span * (H - 2 * pad);
     const stepI = Math.max(1, Math.floor(route.n / W));
@@ -687,9 +688,9 @@ function drawMap(rebuild) {
   if (!S || !route) return;
   const b = route.bounds, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1, pad = 10 * devicePixelRatio;
   const P = (x, z) => [pad + (x - b.minX) / span * (S - 2 * pad), pad + (z - b.minZ) / span * (S - 2 * pad)];
-  if (rebuild || !mapCache || mapCache.width !== S) {
+  if (rebuild || !mapCache || mapCache.width !== S || mapCache.route !== route) {
     mapc.width = mapc.height = S;
-    mapCache = document.createElement('canvas'); mapCache.width = mapCache.height = S;
+    mapCache = document.createElement("canvas"); mapCache.width = mapCache.height = S; mapCache.route = route;
     const c = mapCache.getContext('2d');
     if (realOn) { c.globalAlpha = 0.9; c.drawImage(real.mapImage(b.minX - pad / (S - 2 * pad) * span, b.minZ - pad / (S - 2 * pad) * span, span * S / (S - 2 * pad), Math.min(S, 360)), 0, 0, S, S); c.globalAlpha = 1; }
     c.strokeStyle = '#f4d35e'; c.lineWidth = 2 * devicePixelRatio; c.lineJoin = 'round'; c.beginPath();
