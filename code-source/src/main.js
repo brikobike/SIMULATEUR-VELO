@@ -336,14 +336,20 @@ function disposeTile(t) {
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
 }
 
-let aheadPts = [];   // points de la route devant le cycliste : le détail s'étend plus loin dans le sens de la marche
+let aheadPts = [];
+// plus on va vite, plus on prépare loin devant (descente à 60 km/h : environ 12 s d'avance en plus)
+function setAhead() {
+  const D = q.treeDist, L = Math.min(q.radius / 1.5, D + Math.min(30, Math.max(0, bike.v || 0)) * 12), n = 3 + Math.round((L - D) / 200);
+  aheadPts = [];
+  for (let k = 1; k <= n; k++) { const f = k / n, a = sampleAt(route, Math.min(route.length, bike.s + f * L * 1.5)); aheadPts.push([a.x, a.z, f * 0.8 * D / L * (L / D) ** 0.5]); }
+}
 function wantedTiles(x, z) {
   const R = q.radius, out = [], D = q.treeDist;
   const i0 = Math.floor((x - R) / TILE), i1 = Math.floor((x + R) / TILE);
   const j0 = Math.floor((z - R) / TILE), j1 = Math.floor((z + R) / TILE);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const cx = (i + 0.5) * TILE, cz = (j + 0.5) * TILE; let d = Math.max(0, Math.hypot(cx - x, cz - z) - TILE * 0.7);
-    if (d > R) continue;
+    if (d > R) continue;   // (au-delà, c'est le paysage lointain)
     for (const [ax, az, k] of aheadPts) d = Math.min(d, Math.max(0, Math.hypot(cx - ax, cz - az) - TILE * 0.7) + k * D);
     const seg = d < 260 ? (q.nearSeg || 40) : d < 650 ? (q.nearSeg ? 24 : 16) : d < 1200 && q.nearSeg ? 12 : 8;
     out.push({ key: i + ',' + j, i, j, d, seg });
@@ -404,7 +410,7 @@ function updateTiles(x, z, budgetMs) {
       const cx = w.i * TILE + 1, cz = w.j * TILE + 1;
       if (ortho.has(cx, cz)) { usedO.add(ortho.keyOf(cx, cz)); otex = ortho.get(cx, cz); waitO = !otex; }
     }
-    const ok = cur && cur.seg === w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
+    const ok = cur && cur.seg >= w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
     if (ok) continue;
     const isNear = !(w.d > NEAR_START);
     if (waitO && !cur) { pending++; if (isNear) near++; continue; }
@@ -621,7 +627,7 @@ async function jumpTo(s, friend) {
   $('loadbar').style.width = '0%'; $('loading').hidden = false;
   const tj = performance.now();
   for (let k = 0; k < 600; k++) {
-    bornAt = -100; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * q.treeDist)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; });
+    bornAt = -100; setAhead();
     const r = updateTiles(st.x, st.z, 40), rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0;
     r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
@@ -848,9 +854,9 @@ function frame(now) {
   if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
   fadeU.uNow.value = performance.now() / 1000;
-  { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
+  setAhead();
   bornAt = performance.now() / 1000;
-  updateTiles(st.x, st.z, 9);
+  window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
@@ -906,7 +912,7 @@ async function prepareAndStart(resume = null) {
   road.update(bike.s, q.radius + 300, 600);
   const ts = performance.now();
   for (;;) {
-    bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
+    bornAt = -100; setAhead();
     const r = updateTiles(st.x, st.z, 40);
     const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
@@ -1620,7 +1626,7 @@ async function chainSwap() {
   const t0 = performance.now();
   for (let k = 0; k < 900; k++) {
     const s1 = sampleAt(route, bike.s);
-    bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
+    bornAt = -100; setAhead();
     const rr = updateTiles(s1.x, s1.z, 40), rc = cover.update(terrain, s1.x, s1.z, q.cover, q.coverD, 12) || 0; rr.pending += rc; rr.total += rc;
     if (startReady(rr, rc, t0)) break;
     await new Promise(requestAnimationFrame);
