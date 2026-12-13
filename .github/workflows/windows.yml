@@ -1,0 +1,79 @@
+# Fabrique BRIKO-RIDE ULTRA pour Windows (appli de test) et la publie dans la Release « windows-test ».
+# Lien fixe : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/windows-test/Installer-BRIKO-RIDE-ULTRA.exe
+# L'installeur embarque la page du simulateur de la branche main ; l'appli se met ensuite à jour toute seule
+# au démarrage (pas besoin de recompiler à chaque version du simulateur).
+name: Appli Windows (test)
+
+on:
+  push:
+    paths:
+      - 'windows-app/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Page du simulateur (branche main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dépendances
+        working-directory: windows-app
+        run: npm ci
+      - name: Copier la page dans l'appli
+        working-directory: windows-app
+        run: |
+          $sha = git -C ..\site rev-parse HEAD
+          $date = git -C ..\site log -1 --format=%cI
+          node preparer-web.js ..\site $sha $date
+      - name: Installeur (electron-builder)
+        working-directory: windows-app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx electron-builder --win --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder a échoué' }
+          Move-Item dist\Installer-BRIKO-RIDE-ULTRA.zip dist\BRIKO-RIDE-ULTRA-portable.zip -Force
+          Get-ChildItem dist
+      - name: Essai de démarrage (10 s)
+        working-directory: windows-app
+        run: |
+          $p = Start-Process -FilePath 'dist\win-unpacked\BRIKO-RIDE ULTRA.exe' -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "l'appli s'est arrêtée (code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+          Get-Content "$env:APPDATA\BRIKO-RIDE ULTRA\journal.txt" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briko-ride-windows
+          path: |
+            windows-app/dist/Installer-BRIKO-RIDE-ULTRA.exe
+            windows-app/dist/BRIKO-RIDE-ULTRA-portable.zip
+      - name: Publier dans la Release « windows-test »
+        working-directory: windows-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $note = "BRIKO-RIDE ULTRA pour Windows $v (test), compilé le $(Get-Date -AsUTC -Format 'dd/MM/yyyy HH:mm') UTC. La page du simulateur se met à jour toute seule au démarrage."
+          gh release view windows-test 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create windows-test --target $env:GITHUB_SHA --prerelease --title "BRIKO-RIDE ULTRA pour Windows (test)" --notes $note
+          } else {
+            gh release edit windows-test --notes $note --prerelease
+          }
+          gh release upload windows-test dist\Installer-BRIKO-RIDE-ULTRA.exe dist\BRIKO-RIDE-ULTRA-portable.zip --clobber
+          $global:LASTEXITCODE = 0

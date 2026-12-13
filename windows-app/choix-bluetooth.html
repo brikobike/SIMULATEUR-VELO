@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Choisir l’appareil Bluetooth</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html,body{margin:0;height:100%;background:#0c1418;color:#f3f5f2;font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+main{display:flex;flex-direction:column;height:100%;padding:20px 22px;box-sizing:border-box}
+h1{font-size:19px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 12px;color:#a9b6b8;font-size:14px}
+ul{list-style:none;margin:0;padding:0;flex:1;overflow:auto;border:1px solid rgba(255,255,255,.12);border-radius:10px}
+li button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;width:100%;padding:13px 14px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.08)}
+li button:hover,li button:focus-visible{background:#1d2e35;outline:none}
+li small{color:#a9b6b8}
+.vide{padding:16px 14px;color:#a9b6b8}
+.vide::after{content:'';display:inline-block;width:12px;height:12px;margin-left:10px;border:2px solid #f4d35e;border-right-color:transparent;border-radius:50%;animation:t 1s linear infinite;vertical-align:-2px}
+@keyframes t{to{transform:rotate(360deg)}}
+.bas{display:flex;justify-content:flex-end;margin-top:14px}
+.bas button{font:inherit;font-weight:600;border:1px solid #34474f;background:#1d2e35;color:#f3f5f2;border-radius:8px;padding:9px 18px;cursor:pointer}
+</style></head><body><main>
+<h1>Choisir l’appareil Bluetooth</h1>
+<p>Pédalez un peu pour réveiller le home-trainer. Les appareils apparaissent au fur et à mesure.</p>
+<ul id="l"><li class="vide">Recherche des appareils</li></ul>
+<div class="bas"><button id="annuler">Annuler</button></div>
+</main>
+<script>
+const l = document.getElementById('l');
+document.getElementById('annuler').onclick = () => brikoWin.choisirBT('');
+addEventListener('keydown', (e) => { if (e.key === 'Escape') brikoWin.choisirBT(''); });
+brikoWin.surListeBT((liste) => {
+  if (!liste || !liste.length) return;
+  const focus = document.activeElement && document.activeElement.dataset.id;
+  l.replaceChildren(...liste.map((d) => {
+    const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('span'), s = document.createElement('small');
+    n.textContent = d.deviceName || 'Appareil sans nom'; s.textContent = d.deviceId.slice(-5);
+    b.dataset.id = d.deviceId; b.append(n, s); b.onclick = () => brikoWin.choisirBT(d.deviceId);
+    li.append(b); return li;
+  }));
+  if (focus) l.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
+});
+</script></body></html>
