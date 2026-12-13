@@ -5,7 +5,7 @@
 // ce qu'un hébergement mutualisé n'accepte pas).
 // Le salon = SHA-256(parcours | groupe | code secret) : ni le nom du groupe ni le code ne sont envoyés.
 export const SERVEUR_GROUPE = 'https://convertir.briko-bike.com';
-const TIMEOUT = 12000;
+const TIMEOUT = 15000;
 const norm = (s) => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 async function salonDe(routeKey, group, code) {
@@ -19,7 +19,7 @@ export class GroupeServeur {
     this.id = Math.random().toString(36).slice(2, 10);
     this.peers = new Map(); this.connected = false; this.running = false;
     this.onstatus = null; this.onpeers = null; this.name = ''; this.jersey = 0; this.sex = 'm';
-    this.me = null; this.echecs = 0; this.enVol = false; this.lastPub = 0;
+    this.me = null; this.echecs = 0; this.enVol = false; this.lastPub = 0; this.intervalle = 2000;
   }
   get active() { return this.running; }
   async join(name, group, routeKey, jersey, serveur, code) {
@@ -50,6 +50,7 @@ export class GroupeServeur {
       if (!r.ok) throw new Error(j.erreur || 'erreur ' + r.status);
       if (!this.connected) { this.connected = true; this.onstatus?.('connecté au groupe', 'ok'); }
       this.echecs = 0;
+      if (j.intervalle >= 500 && j.intervalle <= 30000) this.intervalle = j.intervalle;   // rythme fixé par le serveur
       this.recevoir(j.pairs || {});
     } catch (e) {
       if (url !== this.url) return;
@@ -72,10 +73,10 @@ export class GroupeServeur {
     for (const id of this.peers.keys()) if (!(id in pairs)) { this.peers.delete(id); changed = true; }
     if (changed) this.onpeers?.(this.peers);
   }
-  // à chaque image : envoyer (1/s) et mettre à jour les positions estimées
+  // à chaque image : envoyer (au rythme demandé par le serveur, 2 s par défaut ; plus lentement en cas d'échecs) et mettre à jour les positions estimées
   tick(dt, me) {
     const now = performance.now();
-    if (this.running && this.url && !this.enVol && now - this.lastPub > 1000) {
+    if (this.running && this.url && !this.enVol && now - this.lastPub > this.intervalle * (this.echecs ? Math.min(8, 1 + this.echecs) : 1)) {
       this.lastPub = now;
       const msg = { n: this.name, s: Math.round(me.s * 10) / 10, v: Math.round(me.v * 100) / 100, p: Math.round(me.power), c: Math.round(me.cad), h: me.hr || 0, j: this.jersey, x: this.sex === 'f' ? 'f' : 'm', z: me.paused ? 1 : 0 };
       this.envoyer(msg);
@@ -83,7 +84,7 @@ export class GroupeServeur {
     let changed = false;
     for (const [id, p] of this.peers) {
       if (now - p.at > TIMEOUT) { this.peers.delete(id); changed = true; continue; }
-      const target = p.s + (p.paused ? 0 : p.v * Math.min(3, (now - p.at) / 1000));
+      const target = p.s + (p.paused ? 0 : p.v * Math.min(6, (now - p.at) / 1000));
       p.shown += (target - p.shown) * Math.min(1, dt * 3);
     }
     if (changed) this.onpeers?.(this.peers);

@@ -13,10 +13,11 @@ import commun as C
 DOSSIER = os.path.join(C.DONNEES, 'groupes')
 SALON_RE = re.compile(r'^[0-9a-f]{64}$')
 ID_RE = re.compile(r'^[0-9a-z]{4,16}$')
-OUBLI = 15            # un cycliste silencieux depuis 15 s disparaît
+OUBLI = 20            # un cycliste silencieux depuis 20 s disparaît
 MAX_PAR_SALON = int(os.environ.get('SIMVELO_GROUPE_MAX', 30))
 MAX_SALONS = 300
 MAX_MESSAGE = 600     # octets
+INTERVALLE_MS = int(os.environ.get('SIMVELO_GROUPE_MS', 2000))   # rythme demandé aux applis (ménage l'hébergement)
 
 
 def _nettoyer_vieux_salons(maintenant):
@@ -45,7 +46,7 @@ def echanger(salon, corps):
     maintenant = time.time()
     if not os.path.exists(p):
         if m is None:
-            return '200 OK', {'pairs': {}}
+            return '200 OK', {'pairs': {}, 'intervalle': INTERVALLE_MS}
         try:
             n = len(os.listdir(DOSSIER))
         except OSError:
@@ -77,4 +78,4 @@ def echanger(salon, corps):
         except OSError:
             pass
     pairs = {k: {'m': v['m'], 'age': round(maintenant - v['t'], 2)} for k, v in membres.items() if k != ident}
-    return '200 OK', {'pairs': pairs}
+    return '200 OK', {'pairs': pairs, 'intervalle': INTERVALLE_MS}

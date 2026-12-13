@@ -5,8 +5,20 @@
 # au cron suivant (o2switch n'accepte pas de programme qui tourne en permanence).
 # Si l'hébergeur coupe le processus, le travail repasse « en attente » au tour suivant et reprend
 # vite grâce au cache des téléchargements (au plus ESSAIS_MAX fois).
-import os, shutil, sys, threading, time, traceback
+import os
+# Ménager l'hébergement mutualisé : un seul cœur pour les calculs numpy, et priorité la plus basse
+# pour que les pages du site (groupe, présence, statistiques) restent rapides pendant une conversion.
+for _v in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS'):
+    os.environ.setdefault(_v, '1')
+try:
+    os.nice(19)
+except OSError:
+    pass
+import shutil, sys, threading, time, traceback
 import commun as C
+
+FILS = int(os.environ.get('SIMVELO_FILS', 3))       # téléchargements en parallèle (6 sur PC)
+NETTOYAGE_TOUTES = 3600                             # le grand ménage (cache) au plus une fois par heure
 
 DUREE_MAX = float(os.environ.get('SIMVELO_DUREE_MAX', 50 * 60))   # secondes par passage du cron
 
@@ -54,6 +66,14 @@ def nettoyer():
 
 def convertir(job, e):
     from ConvertisseurGPX import convert
+    import simvelo.builder as B
+    if not getattr(B.Builder, '_fils_limites', False):
+        init = B.Builder.__init__
+        def init_limite(self, *a, **k):
+            k['workers'] = min(k.get('workers', FILS), FILS)
+            init(self, *a, **k)
+        B.Builder.__init__ = init_limite
+        B.Builder._fils_limites = True
     d = C.dossier(job)
     e.update(etat='encours', essais=e.get('essais', 0) + 1, texte='Démarrage', erreur=None)
     C.ecrire_etat(job, e)
@@ -112,17 +132,27 @@ def main():
     os.makedirs(C.TRAVAUX, exist_ok=True)
     os.makedirs(C.CACHE, exist_ok=True)
     t0 = time.time()
-    nettoyer()
+    repere = os.path.join(C.DONNEES, 'dernier-nettoyage')
     try:
-        import stats
-        stats.nettoyer()
-    except Exception:
-        log('nettoyage des statistiques', traceback.format_exc())
-    try:
-        import comptes as K
-        K.nettoyer()
-    except Exception:
-        log('nettoyage des comptes', traceback.format_exc())
+        dernier = os.path.getmtime(repere)
+    except OSError:
+        dernier = 0
+    if t0 - dernier > NETTOYAGE_TOUTES:
+        open(repere, 'w').close()
+        nettoyer()
+        try:
+            import stats
+            stats.nettoyer()
+        except Exception:
+            log('nettoyage des statistiques', traceback.format_exc())
+        try:
+            import comptes as K
+            K.nettoyer()
+        except Exception:
+            log('nettoyage des comptes', traceback.format_exc())
+    # Rien en attente : on s'arrête tout de suite (c'est le cas presque à chaque minute)
+    if not any(e['etat'] in ('attente', 'encours') for _, e in C.tous_les_travaux()):
+        return
     while time.time() - t0 < DUREE_MAX:
         travaux = C.tous_les_travaux()
         # Un travail « en cours » ici veut dire que le passage précédent a été coupé (on tient le verrou).
