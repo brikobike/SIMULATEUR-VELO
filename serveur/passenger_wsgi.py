@@ -2,6 +2,7 @@
 #   POST /api/travaux            corps = fichier GPX/TCX brut     -> {"id": ...}
 #   GET  /api/travaux/<id>       état : attente / encours / fini / erreur, avancement, place dans la file
 #   GET  /api/travaux/<id>/<n>   pack .simvelo numéro n (étapes)
+#   POST /api/groupe/<salon>    rouler à plusieurs (voir groupe.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -18,7 +19,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 
 
 def _ip(environ):
@@ -289,6 +290,10 @@ def application(environ, start):
         if parts in (['mentions-legales'], ['confidentialite'], ['cgv']):
             import pages
             return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
+        if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':
+            import groupe
+            code, obj = groupe.echanger(parts[2], _corps_json(environ, 2000))
+            return _json(start, environ, code, obj)
         if parts == ['api', 'travaux'] and meth == 'POST':
             return _creer(environ, start)
         if len(parts) == 3 and parts[:2] == ['api', 'travaux'] and meth == 'GET':
