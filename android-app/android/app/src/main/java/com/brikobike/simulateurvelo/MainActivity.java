@@ -2,6 +2,7 @@ package com.brikobike.simulateurvelo;
 
 import android.os.Bundle;
 import android.view.WindowManager;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -16,6 +17,17 @@ public class MainActivity extends BridgeActivity {
         // l'écran reste allumé pendant qu'on roule
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
+        // la page ne passe jamais sous la barre d'état, la barre de navigation, l'encoche ni le clavier :
+        // on réserve leur place autour de la WebView (zéro quand le plein écran les cache)
+        final int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) -> {
+            Insets bars = insets.getInsets(types), ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            return new WindowInsetsCompat.Builder(insets)
+                .setInsets(types, Insets.NONE)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .build();
+        });
     }
 
     @Override

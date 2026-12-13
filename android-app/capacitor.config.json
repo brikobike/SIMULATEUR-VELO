@@ -5,9 +5,20 @@
   "server": {
     "url": "https://brikobike.github.io/SIMULATEUR-VELO/",
     "errorPath": "index.html",
-    "allowNavigation": ["brikobike.github.io", "*.strava.com", "strava.com", "*.briko-bike.com", "*.workers.dev"]
+    "allowNavigation": [
+      "brikobike.github.io",
+      "*.strava.com",
+      "strava.com",
+      "*.briko-bike.com",
+      "*.workers.dev"
+    ]
   },
   "android": {
     "backgroundColor": "#0c1418"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "disable"
+    }
   }
 }
