@@ -63,6 +63,7 @@ const D = {
   'Le poids des sacoches s\'ajoute : les bosses sont plus dures, aussi sur le home-trainer.': ['The bag weight is added: climbs get harder, on the smart trainer too.', 'Das Taschengewicht kommt hinzu: Anstiege werden härter, auch auf dem Smart-Trainer.', 'Il peso delle borse si aggiunge: le salite sono più dure, anche sui rulli.', 'El peso de las bolsas se suma: las subidas son más duras, también en el rodillo.'],
   'Animaux sur la route (selon la région)': ['Animals on the road (by region)', 'Tiere auf der Straße (je nach Region)', 'Animali sulla strada (secondo la regione)', 'Animales en la carretera (según la región)'],
   // ---- page ----
+  'Chargement en cours…': ['Loading…', 'Wird geladen…', 'Caricamento in corso…', 'Cargando…'],
   'Chargement du relief IGN…': ['Loading IGN terrain…', 'IGN-Gelände wird geladen…', 'Caricamento del rilievo IGN…', 'Cargando el relieve IGN…'],
   'Simulateur vélo': ['Bike simulator', 'Radsimulator', 'Simulatore bici', 'Simulador de bici'],
   'BRIKO-RIDE ULTRA': ['BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA'],
