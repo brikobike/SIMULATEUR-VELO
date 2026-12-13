@@ -118,6 +118,9 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
     const s = terrain.sample(ox + (i - 1) * st, oz + (j - 1) * st), q = j * B + i;
     H[q] = s.h; D[q] = s.d;
+    // fond marin : le relief au ras de l'eau (0 à 0,6 m) est enfoncé sous la mer, sinon au loin la mer et le sol
+    // se disputent la même profondeur à l'écran et l'arrière-plan clignote (packs dont la mer est à 0 m)
+    if (s.h < 0.6 && !(s.d < 12)) { const k = Math.min(1, (0.6 - s.h) / 1.2); H[q] = s.h - 7 * k * k * (3 - 2 * k); }
     if (real) { RC[q * 3] = tc.r; RC[q * 3 + 1] = tc.g; RC[q * 3 + 2] = tc.b; V[q] = terrain.veg; }
   }
   terrain.wantCol = null;

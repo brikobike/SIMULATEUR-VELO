@@ -190,6 +190,7 @@ const D = {
   'Le code a 6 chiffres.': ['The code has 6 digits.', 'Der Code hat 6 Ziffern.', 'Il codice ha 6 cifre.', 'El código tiene 6 cifras.'],
   'Code refusé : {m}': ['Code refused: {m}', 'Code abgelehnt: {m}', 'Codice rifiutato: {m}', 'Código rechazado: {m}'],
   'Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.': ['Sign out? Your routes stay on this device and in the account.', 'Abmelden? Ihre Strecken bleiben auf diesem Gerät und im Konto.', 'Uscire? I tuoi percorsi restano su questo dispositivo e nell\'account.', '¿Cerrar sesión? Tus recorridos se quedan en este dispositivo y en la cuenta.'],
+  'Rond-point : demi-tour': ['Roundabout: U-turn', 'Kreisverkehr: wenden', 'Rotatoria: inversione', 'Rotonda: cambio de sentido'],
   'Non connectée': ['Not connected', 'Nicht verbunden', 'Non collegata', 'No conectada'],
   'Pentes ressenties': ['Felt gradients', 'Gefühlte Steigung', 'Pendenze percepite', 'Pendientes percibidas'],
   '100 % (réel)': ['100 % (real)', '100 % (echt)', '100 % (reale)', '100 % (real)'],

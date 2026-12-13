@@ -76,6 +76,7 @@ export function buildRoute(gpx) {
   const xs = gaussSmooth(X, 2.4), zs = gaussSmooth(Z, 2.4);
   const es = gaussSmooth(E, 20 / STEP);
   const dup = snapRepeats(xs, zs, es, n);
+  const turns = uTurns(xs, zs, es, dup, n);
   const grade = new Float32Array(n), head = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
@@ -105,7 +106,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns,
   };
 }
 
@@ -170,4 +171,39 @@ function snapRepeats(X, Z, E, n) {
     if (w[i] >= 1) dup[i] = 1;
   }
   return dup;
+}
+
+// demi-tour sur place (aller-retour, sommet d'un col) : le tracé fait un petit rond-point (sens inverse des aiguilles
+// d'une montre, terre-plein à gauche) au lieu d'un virage en épingle de 180° sur lui-même. Renvoie les terre-pleins.
+export const TURN_R = 9;
+function uTurns(xs, zs, es, dup, n) {
+  const out = [], K = 6, R = TURN_R, T = 7;
+  let last = -1e9;
+  for (let i = K; i < n - K; i++) {
+    if (i - last < 60) continue;
+    const ax = xs[i] - xs[i - K], az = zs[i] - zs[i - K], bx = xs[i + K] - xs[i], bz = zs[i + K] - zs[i];
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < K * STEP * 0.6 || lb < K * STEP * 0.6) continue;
+    if ((ax * bx + az * bz) / (la * lb) > -0.9) continue;
+    // sommet : le point le plus avancé dans le sens de l'aller
+    const ux = ax / la, uz = az / la, wx = uz, wz = -ux;   // u : sens de l'aller, w : à gauche
+    let A = i, bv = -1e9;
+    for (let k = i - K; k <= i + K; k++) { const v = (xs[k] - xs[i - K]) * ux + (zs[k] - zs[i - K]) * uz; if (v > bv) { bv = v; A = k; } }
+    const na = Math.max(4, Math.round(Math.PI * R / STEP)), a0 = A - Math.floor(na / 2), a1 = a0 + na;
+    if (a0 - T < 1 || a1 + T > n - 2) continue;
+    const cx = xs[A] - ux * R * 0.35, cz = zs[A] - uz * R * 0.35;
+    const Q = (th) => [cx + R * (Math.cos(th) * ux + Math.sin(th) * wx), cz + R * (Math.cos(th) * uz + Math.sin(th) * wz)];
+    const q0 = Q(-Math.PI / 2), q1 = Q(Math.PI / 2);
+    const d0 = [q0[0] - xs[a0], q0[1] - zs[a0]], d1 = [q1[0] - xs[a1], q1[1] - zs[a1]];
+    for (let t = 1; t <= T; t++) {   // raccords : la route s'écarte peu à peu vers le rond-point
+      const f = 1 - t / T, g = f * f * (3 - 2 * f);
+      xs[a0 - t] += d0[0] * g; zs[a0 - t] += d0[1] * g;
+      xs[a1 + t] += d1[0] * g; zs[a1 + t] += d1[1] * g;
+    }
+    for (let k = a0; k <= a1; k++) { const q = Q(-Math.PI / 2 + Math.PI * (k - a0) / na); xs[k] = q[0]; zs[k] = q[1]; }
+    for (let k = a0 - T - 4; k <= a1 + T + 4; k++) if (k >= 0 && k < n) dup[k] = 0;
+    out.push({ x: cx, z: cz, e: es[A], r: R - 3.2 - 0.5, s: a0 * STEP, s1: a1 * STEP });
+    last = i = a1 + T;
+  }
+  return out;
 }

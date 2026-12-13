@@ -107,7 +107,8 @@ scene.add(sun, sun.target);
 // mer : surface réfléchissante animée
 const waterNorm = waterNormals(); waterNorm.repeat.set(900, 900);
 const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({
-  color: 0x0f3d57, roughness: 0.06, metalness: 0.0, normalMap: waterNorm, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.0 }));
+  color: 0x0f3d57, roughness: 0.06, metalness: 0.0, normalMap: waterNorm, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.0,
+  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));   // au loin, l'eau passe devant un sol au même niveau (sinon elle clignote)
 water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = true; scene.add(water);
 
 // sol : couleurs de sommet (loin) ou photo aérienne fine (près), + grain de détail en coordonnées monde
@@ -339,6 +340,19 @@ function disposeTile(t) {
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
 }
 
+// terre-pleins des ronds-points de demi-tour (aller-retour)
+let turnGroup = null;
+function drawTurns() {
+  if (turnGroup) { scene.remove(turnGroup); turnGroup.traverse(o => o.geometry?.dispose()); }
+  turnGroup = new THREE.Group(); scene.add(turnGroup);
+  const grass = new THREE.MeshStandardMaterial({ color: 0x5f7d3a, roughness: 0.95 }), curb = new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.7 });
+  for (const tn of route.turns || []) {
+    const y = tn.e;
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(tn.r + 0.3, tn.r + 0.35, 1.2, 40), curb); c.position.set(tn.x, y - 0.45, tn.z); c.receiveShadow = true; turnGroup.add(c);
+    const g = new THREE.Mesh(new THREE.CylinderGeometry(tn.r, tn.r, 1.2, 40), grass); g.position.set(tn.x, y - 0.38, tn.z); g.receiveShadow = true; turnGroup.add(g);
+    const tr = new THREE.Mesh(new THREE.SphereGeometry(1.4, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3f5f2a, roughness: 1 })); tr.position.set(tn.x, y + 0.9, tn.z); tr.scale.y = 0.8; tr.castShadow = true; turnGroup.add(tr);
+  }
+}
 let aheadPts = [];
 // plus on va vite, plus on prépare loin devant (descente à 60 km/h : environ 12 s d'avance en plus)
 function setAhead() {
@@ -467,7 +481,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -584,7 +598,17 @@ function drawProfile(rebuild) {
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
 // carrefours : annonce du prochain changement de direction
 function turnHint() {
-  const e = sideRoads.nextEvent(bike.s, 400), box = $('turn');
+  const box = $('turn');
+  // demi-tour (aller-retour) : petit rond-point
+  const ut = (route.turns || []).find(u => u.s1 > bike.s - 5 && u.s - bike.s < 300);
+  if (ut) {
+    const d = Math.max(0, ut.s - bike.s);
+    $('turnArr').textContent = '⟲'; $('turnTxt').textContent = t('Rond-point : demi-tour');
+    $('turnDist').textContent = d < 15 ? t('maintenant') : t('dans {d} m', { d: Math.round(d / 10) * 10 });
+    box.hidden = false; box.classList.toggle('now', d < 60); return;
+  }
+  if ((route.turns || []).some(u => bike.s > u.s1 && bike.s < u.s1 + 120)) { box.hidden = true; return; }
+  const e = sideRoads.nextEvent(bike.s, 400);
   if (!e) { box.hidden = true; return; }
   const a = Math.abs(e.dh), left = e.dh > 0;
   let arrow, txt;
