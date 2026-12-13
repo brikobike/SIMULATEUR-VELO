@@ -923,6 +923,7 @@ async function prepareAndStart(resume = null) {
   if (chain && chain.state !== 'missing') chainInit();
   const km = resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
+  banners.addStart(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();

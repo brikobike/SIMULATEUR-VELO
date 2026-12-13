@@ -5,7 +5,7 @@ import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 
 export const SITE = 'www.briko-bike.com';
-const EVERY = 9000;
+const EVERY = 5000;
 
 function bannerTex() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 224;
@@ -32,13 +32,21 @@ export class Banners {
   setRoute(route, terrain) {
     this.route = route; this.terrain = terrain; this.clear(); this.built = -1e9;
     const L = route.length, out = [];
-    const add = (s, kind) => { if (s > 60 && s < L - 30 && !out.some(o => Math.abs(o.s - s) < 2500)) out.push({ s, kind }); };
+    const add = (s, kind) => { if (s > 60 && s < L - 30 && !out.some(o => Math.abs(o.s - s) < 1600)) out.push({ s, kind }); };
     add(Math.min(160, L / 2), 'arch');
     for (const p of route.places || []) if (p.typ === 1) add(p.s, 'arch');
     for (const p of route.places || []) if (p.typ === 0 && p.imp <= 2) add(p.s - 220, 'side');
     for (let s = EVERY / 2; s < L; s += EVERY) add(s, 'side');
     if (L > 2000) add(L - 250, 'arch');
     this.list = out.sort((a, b) => a.s - b.s);
+  }
+  // départ en cours de parcours (reprise, saut) : une arche juste devant, sauf s'il y a déjà une banderole tout près
+  addStart(s0) {
+    if (!this.route) return;
+    const s = s0 + 140;
+    if (s > this.route.length - 30 || this.list.some(o => o.s > s0 && o.s - s0 < 1200)) return;
+    this.list = this.list.filter(o => !o.start).concat([{ s, kind: 'arch', start: 1 }]).sort((a, b) => a.s - b.s);
+    this.built = -1e9;
   }
   clear() { for (const o of this.group.children.slice()) this.group.remove(o); }
   build(s) {
