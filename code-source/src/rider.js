@@ -511,7 +511,7 @@ export function makeRider(jersey = 0, look = {}) {
     // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
     aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
     const aw = aeroW * aeroW * (3 - 2 * aeroW);
-    const tilt0 = 0.88 - stand * 0.45 + aw * 0.14;   // bassin basculé vers l'avant : dos plat
+    const tilt0 = 0.42 - stand * 0.25 + aw * 0.14;   // bassin moins basculé : dos droit, à peine arrondi (pas cambré)
     const pq0 = new THREE.Quaternion().setFromAxisAngle(X, tilt0);
     const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * 0.2 + aw * 0.04);
     const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
@@ -521,7 +521,7 @@ export function makeRider(jersey = 0, look = {}) {
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
-    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.015 + stand * 0.03, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.22).add(V(0, 0.07 + stand * 0.02, 0)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.06 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);

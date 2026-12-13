@@ -59,6 +59,11 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
       zone[i] = d > 0 ? 1 : 0;
       aColl[i] = Math.max(-1, Math.min(1, d / 0.02));
     } }
+  // bas du maillot : sur les côtés il s'arrête à la taille ; au milieu du dos il descendait en pointe blanche
+  // entre les fesses → tout ce qui est « maillot » sous l'ourlet des côtés devient cuissard (noir)
+  { let hem = Infinity;
+    for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && Math.abs(pos[3 * i]) > 0.08 && Math.abs(pos[3 * i]) < 0.14 && pos[3 * i + 1] > -0.1) hem = Math.min(hem, pos[3 * i + 1]); }
+    if (hem < Infinity) for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && pos[3 * i + 1] < hem - 0.004 && Math.abs(pos[3 * i]) < 0.1) zone[i] = 4; } }
   const C = (h) => new THREE.Color(h);
   const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
   for (let i = 0; i < n; i++) pal[zone[i]].toArray(col, i * 3);

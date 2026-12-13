@@ -96,7 +96,7 @@ const D = {
   'Vitesse {g} / {n}': ['Gear {g} / {n}', 'Gang {g} / {n}', 'Rapporto {g} / {n}', 'Marcha {g} / {n}'],
   ' · vitesse {g}': [' · gear {g}', ' · Gang {g}', ' · rapporto {g}', ' · marcha {g}'],
   '{w} W': ['{w} W', '{w} W', '{w} W', '{w} W'],
-  '⏹ Terminer': ['⏹ Finish', '⏹ Beenden', '⏹ Termina', '⏹ Terminar'],
+  '■ Terminer': ['■ Finish', '■ Beenden', '■ Termina', '■ Terminar'],
   'Terminer la sortie ?': ['Finish the ride?', 'Fahrt beenden?', 'Terminare l\'uscita?', '¿Terminar la salida?'],
   'Elle est enregistrée : vous verrez le résumé et pourrez l\'envoyer sur Strava.': ['It is saved: you will see the summary and can send it to Strava.', 'Sie wird gespeichert: Sie sehen die Zusammenfassung und können sie an Strava senden.', 'È salvata: vedrai il riepilogo e potrai inviarla a Strava.', 'Se guarda: verá el resumen y podrá enviarla a Strava.'],
   'Terminer': ['Finish', 'Beenden', 'Termina', 'Terminar'],
