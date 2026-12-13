@@ -130,14 +130,17 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
     sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: thigh };
+    sh.uniforms.uShort = { value: new THREE.Color(0x141518) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; attribute float aC; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vC = aC; vRY = position.y; vRP = position; vRN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;
-uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
+uniform vec3 uShort; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
 float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vC < 0.5) discard;
+        // limite nette cuissard / maillot : sur les triangles à cheval, on retrouve la couleur du maillot et on coupe à mi-chemin
+        if (vS > 0.001 && vS < 0.999) diffuseColor.rgb = vS > 0.5 ? uShort : max((diffuseColor.rgb - vS * uShort) / (1.0 - vS), 0.0);
         // maille du tissu : grain fin et léger relief qui accroche la lumière
         {
           vec3 q = vRP * 900.0;
