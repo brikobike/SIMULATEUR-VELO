@@ -19,6 +19,9 @@ public class MainActivity extends BridgeActivity {
         immersive();
         // la page ne passe jamais sous la barre d'état, la barre de navigation, l'encoche ni le clavier :
         // on réserve leur place autour de la WebView (zéro quand le plein écran les cache)
+        getWindow().getDecorView().setBackgroundColor(0xFF0C1418);   // fond sombre derrière les barres
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(false);
         final int types = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
         ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) -> {
             Insets bars = insets.getInsets(types), ime = insets.getInsets(WindowInsetsCompat.Type.ime());
