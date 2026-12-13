@@ -35,6 +35,7 @@ import { CORSE_ROADS } from './roadsCorse.js';
 import { jeton, modePayant, lireOffres, demanderCode, connexion, lireCompte, deconnexion, supprimerCompte, acheter, verifierAchat, prixTexte } from './compte.js';
 import { strava } from './strava.js';
 import { ZwiftRideCtl } from './zwiftride.js';
+import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
@@ -359,9 +360,12 @@ function makeTile(w, otex) {
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
 
+// au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
+const NEAR_START = 450, WAIT_ALL_MS = 2500, WAIT_MAX_MS = 15000;
+function startReady(r, rc, t0) { const el = performance.now() - t0; return !r.pending || (!r.near && !rc && el > WAIT_ALL_MS) || el > WAIT_MAX_MS; }
 function updateTiles(x, z, budgetMs) {
   const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
-  let pending = 0;
+  let pending = 0, near = 0;   // near : tuiles proches du cycliste encore à faire (le départ n'attend qu'elles)
   for (const w of want) {
     keep.add(w.key);
     const cur = tiles.get(w.key);
@@ -373,9 +377,10 @@ function updateTiles(x, z, budgetMs) {
     }
     const ok = cur && cur.seg === w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
     if (ok) continue;
-    if (waitO && !cur) { pending++; continue; }
+    const isNear = !(w.d > NEAR_START);
+    if (waitO && !cur) { pending++; if (isNear) near++; continue; }
     if (waitO) continue;
-    if (performance.now() - t0 > budgetMs) { pending++; continue; }
+    if (performance.now() - t0 > budgetMs) { pending++; if (isNear) near++; continue; }
     const nt = makeTile(w, otex);
     if (cur) disposeTile(cur);
     tiles.set(w.key, nt);
@@ -402,7 +407,7 @@ function updateTiles(x, z, budgetMs) {
     farTiles.set(w.i + ',' + w.j, { mesh, trees });
   }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
-  return { pending, total: want.length + keepF.size };
+  return { pending, near, total: want.length + keepF.size };
 }
 
 // ---------- chargement d'un parcours ----------
@@ -585,12 +590,13 @@ async function jumpTo(s, friend) {
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
   $('loadbar').style.width = '0%'; $('loading').hidden = false;
+  const tj = performance.now();
   for (let k = 0; k < 600; k++) {
     bornAt = -100; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * q.treeDist)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; });
     const r = updateTiles(st.x, st.z, 40), rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0;
     r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
-    if (!r.pending) break;
+    if (startReady(r, rc, tj)) break;
     await new Promise(requestAnimationFrame);
   }
   boars.reset(bike.s); savePos(true);
@@ -612,6 +618,7 @@ function restorePos() {
     const k = Math.floor(s / 100) / 10;
     $('startkm').value = k; el.textContent = t('Dernière sortie arrêtée au km {km} : départ réglé là. Mettez 0 pour repartir du début.', { km: fmt(k, 1) }); el.hidden = false;
   } else el.hidden = true;
+  queueMicrotask(showSessBox);
 }
 function drawMap(rebuild) {
   const S = mapc.clientWidth * devicePixelRatio;
@@ -709,14 +716,8 @@ function placeRider(st) {
 // ---------- boucle ----------
 let last = performance.now(), fpsN = 0, fpsT = 0;
 let menuDraw = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
-  // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
-  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!route) return;
-  if (tvMode) tvFrame(dt);
-  else if (running && !paused && !finished) {
+// un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
+function simStep(dt, at = Date.now()) {
     const st0 = sampleAt(route, bike.s);
     let target = null;
     if (wk && !wk.done) {
@@ -730,8 +731,64 @@ function frame(now) {
     bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
-    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected);
+    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
+}
+
+// ---------- sortie en cours : survit au passage sur une autre appli (appel, musique) ----------
+// la page continue de rouler en arrière-plan (pas de pause auto), et la sortie est sauvée
+// toutes les 10 s : si le téléphone ferme la page, on la reprend là où elle en était.
+const SESS = 'simvelo:sess';
+let sessT = 0, bgLast = 0;
+function saveSession() {
+  if (!running || tvMode || !route || finished) return;
+  try {
+    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
+      el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+  } catch (e) {}
+  rec.save(); savePos(true);
+}
+function clearSession() { try { localStorage.removeItem(SESS); } catch (e) {} $('sessBox').hidden = true; }
+function getSession() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SESS) || 'null');
+    if (!o || !route || Date.now() - o.t > 12 * 3600e3 || o.rn !== route.name || o.len !== Math.round(route.length) || o.s > route.length - 50 || o.el < 30) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function showSessBox() {
+  const o = !running && !tvMode && getSession();
+  $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
+  $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) });
+}
+function bgTick() {
+  if (!document.hidden || tvMode || !running || paused || finished || !route) { bgLast = 0; return; }
+  const now = Date.now(); if (!bgLast) { bgLast = now; return; }
+  // le téléphone peut ralentir les minuteries (1 fois par minute) : on rattrape, sans inventer plus de 75 s
+  const gap = Math.min(75, (now - bgLast) / 1000); bgLast = now;
+  const n = Math.max(1, Math.ceil(gap / 0.1)), h = gap / n;
+  for (let k = 0; k < n && !finished; k++) simStep(h, now - (gap - (k + 1) * h) * 1000);
+  if ((sessT += gap) > 10) { sessT = 0; saveSession(); }
+}
+setInterval(bgTick, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { bgLast = Date.now(); saveSession(); amb.ctx?.suspend?.(); }
+  else { bgTick(); bgLast = 0; last = performance.now(); if (amb.ctx && running) amb.ctx.resume?.(); }
+});
+addEventListener('pagehide', saveSession);
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
+  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
+  const rdt = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, rdt); last = now;
+  if (!route) return;
+  if (tvMode) tvFrame(dt);
+  else if (running && !paused && !finished && !document.hidden) {
+    // téléphone qui rame (musique, appli en fond) : le temps réel est rattrapé par petits pas, le chrono ne prend pas de retard
+    const n = Math.ceil(rdt / 0.1 - 1e-6) || 1, h = rdt / n, t1 = Date.now();
+    for (let k = 0; k < n && !finished; k++) simStep(h, t1 - (rdt - (k + 1) * h) * 1000);
+    if ((sessT += rdt) > 10) { sessT = 0; saveSession(); }
   }
   const st = sampleAt(route, bike.s);
   lane += (laneFor() - lane) * Math.min(1, dt * 0.8);
@@ -783,24 +840,34 @@ function frame(now) {
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
 }
 
-async function prepareAndStart() {
-  const km = Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
+async function prepareAndStart(resume = null) {
+  if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
+  else clearSession();
+  const km = resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
+  if (resume) {
+    // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
+    if (rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
+    elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
+    if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
+    $('sessBox').hidden = true;
+  }
   $('menu').hidden = true; $('loading').hidden = false; $('finish').hidden = true;
   const st = sampleAt(route, bike.s);
   lane = laneFor();
   placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
+  const ts = performance.now();
   for (;;) {
     bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
     const r = updateTiles(st.x, st.z, 40);
     const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
-    if (!r.pending) break;
+    if (startReady(r, rc, ts)) break;
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
@@ -833,13 +900,14 @@ async function exportRide() {
   if (ios && navigator.share && rec.pts.length) {
     const file = new File([rec.toTCX()], rec.fileName(), { type: 'application/octet-stream' });
     if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis importez le fichier sur strava.com (ordinateur) ou envoyez-le-vous par mail."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis suivez « Comment importer sur Strava ? »."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
     }
   }
   const fn = rec.download();
   if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t('Fichier « {fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».', { fn }); $(id).hidden = false; }
 }
 $('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
+for (const id of ['stvHow', 'stvHow2']) $(id).addEventListener('click', () => openStravaHelp(LANG));   // mode d'emploi de l'import à la main
 // ---------- envoi direct sur Strava ----------
 const stvRet = strava.catchReturn();
 function stvLabel() {
@@ -877,7 +945,7 @@ $('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
-  rec.save(); showRide(); showSummary($('sumFin'));
+  clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   $('finish').hidden = false;
 }
@@ -947,7 +1015,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { $('sos').hidden = true; if (running) { savePos(true); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0;
 $('ctrls').addEventListener('click', (e) => {
@@ -977,6 +1045,8 @@ canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
 $('go').addEventListener('click', () => { amb.unlock(); prepareAndStart(); });
+$('sessGo').addEventListener('click', () => { const o = getSession(); if (!o) { showSessBox(); return; } amb.unlock(); prepareAndStart(o); });
+$('sessNo').addEventListener('click', () => { if (confirm(t('Oublier la sortie en cours ? Elle reste enregistrée pour Strava jusqu’au prochain départ.'))) clearSession(); });
 // ---------- son : nature et musique ----------
 function sndUi() {
   $('sndbtn').textContent = amb.muted || amb.mode === 'off' ? '🔇' : '🔊';
@@ -1292,7 +1362,7 @@ $('stopYes').addEventListener('click', () => {
   if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
   showFinish(true);
 });
-$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
+$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------

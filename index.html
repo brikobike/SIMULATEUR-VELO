@@ -66,6 +66,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:760px){.big{font-size:38px}.mid{font-size:22px}#map{width:120px;height:120px}.stats b{font-size:16px}.hint{bottom:118px}.hint button{padding:10px 12px;font-size:14px}}
 @media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
+.sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 .mp .mptitle{display:block;margin-bottom:6px}
@@ -150,6 +151,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 }
 @media(max-height:500px){#menu .route{display:none}.tabs button i{font-size:15px}}
 #ctrls .stopb{border-color:rgba(255,120,120,.55);color:#ffd0d0}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+.stvhow{background:transparent;border:1px solid rgba(252,76,2,.6);color:#ffb08a}
+.stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
+.stvtabs{display:flex;gap:6px;margin-top:10px}.stvtabs button{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.stvtabs button.on{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
+.stvopen{display:block;text-align:center;margin:10px 0;padding:12px;border-radius:12px;background:#fc4c02;color:#fff;font-weight:700;text-decoration:none}.stvclose{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -158,10 +163,11 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.18</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.20</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
+    <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
     <div class="tabs" role="tablist">
       <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
     </div>
@@ -291,7 +297,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="mfoot">
     <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div>
+    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div>
     <button id="go">Rouler</button>
     </div>
   </div>
@@ -383,9 +389,9 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <div id="stopPanel" class="panel" hidden style="z-index:25"><div class="card glass" style="width:min(420px,100%);text-align:center">
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
-<div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.18"></script>
-<script src="data-ortho.js?v=10.18"></script>
-<script src="app.js?v=10.18"></script>
+<div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<script src="data.js?v=10.20"></script>
+<script src="data-ortho.js?v=10.20"></script>
+<script src="app.js?v=10.20"></script>
 </body>
 </html>
