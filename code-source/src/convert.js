@@ -31,7 +31,8 @@ export async function reprendreConversion({ onEtat = () => {}, signal } = {}) {
 }
 
 async function suivre(serveur, id, onEtat, signal, est = null) {
-  const attendre = ms => new Promise(ok => setTimeout(ok, ms));
+  // attente, puis encore tant que l'onglet est caché (le serveur est mutualisé : pas de requêtes inutiles)
+  const attendre = async ms => { await new Promise(ok => setTimeout(ok, ms)); while (document.hidden && !signal?.aborted) await new Promise(ok => setTimeout(ok, 3000)); };
   for (;;) {
     let e;
     try {
@@ -57,6 +58,6 @@ async function suivre(serveur, id, onEtat, signal, est = null) {
       onEtat({ etat: 'fini', avancement: 1, texte: 'Prêt' });
       return packs;
     }
-    await attendre(e.etat === 'attente' ? 8000 : 4000);
+    await attendre(e.etat === 'attente' ? 15000 : 10000);
   }
 }

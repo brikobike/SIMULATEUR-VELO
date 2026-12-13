@@ -38,5 +38,5 @@ export class GroupHub {
     return this.via;
   }
   leave() { this.mq.leave(); this.sv.leave(); }
-  tick(dt, me) { this.cur.tick(dt, me); }
+  tick(dt, me) { if (this.via === 'serveur' && document.hidden) return; this.cur.tick(dt, me); }   // onglet caché : aucune requête au serveur (il est mutualisé)
 }
