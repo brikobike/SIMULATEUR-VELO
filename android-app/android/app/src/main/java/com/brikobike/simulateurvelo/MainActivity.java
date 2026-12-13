@@ -2,6 +2,7 @@ package com.brikobike.simulateurvelo;
 
 import android.os.Bundle;
 import android.view.WindowManager;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -24,7 +25,10 @@ public class MainActivity extends BridgeActivity {
     }
 
     // plein écran : barres d'Android cachées, un glissement du bord les fait revenir
+    // jamais pendant que le clavier est ouvert : ça relancerait la saisie (curseur remis au début, texte à l'envers)
     private void immersive() {
+        WindowInsetsCompat in = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        if (in != null && (in.isVisible(WindowInsetsCompat.Type.ime()) || !in.isVisible(WindowInsetsCompat.Type.systemBars()))) return;
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         c.hide(WindowInsetsCompat.Type.systemBars());
