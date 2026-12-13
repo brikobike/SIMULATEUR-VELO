@@ -142,6 +142,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 #menu .card>*{flex-shrink:0}
 #menu .mbody{flex:1 1 auto;overflow:auto;min-height:0;margin:0 -6px;padding:0 6px}
 body.kb #menu .mbody{padding-bottom:var(--kbpad,55vh)}body.kb #menu .mfoot{display:none}
+.cred{margin:4px 0 0;font-size:11px;opacity:.6;text-align:right}.cred a{color:inherit}.credl{font-size:13px;line-height:1.45;padding-left:18px;margin:6px 0 10px}.credl li{margin-bottom:6px}
 #menu .mfoot{flex:0 0 auto;padding-top:10px;border-top:1px solid var(--line)}#menu .mfoot #go{margin-top:6px}
 .tabs{gap:0!important;overflow:hidden!important}.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px!important;flex:1 1 0!important;min-width:0;font-size:13px!important}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-style:normal;font-size:19px;line-height:1}
 details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}details.keysbox .keys{margin-top:8px}
@@ -167,7 +168,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.41</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.42</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -191,8 +192,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       </div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
       <input id="startkm" type="number" min="0" step="0.1" value="0" hidden>
-      <p class="note"><span id="realnote"></span></p>
-      <details class="more"><summary>Sources des données</summary><p class="lab">La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p></details>
+      <p class="cred"><a id="credLink" href="#" role="button">© IGN · OpenStreetMap · crédits</a></p>
     </section>
     <section class="tab" data-tab="entrainement" hidden>
       <div class="devs wkbox">
@@ -363,6 +363,17 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   </div>
 </div>
 <button id="sos" type="button" hidden aria-label="URGENCE" title="URGENCE (glissez pour déplacer)">SOS<small>URGENCE</small></button>
+<div id="credPanel" class="panel" hidden style="z-index:26"><div class="card glass" style="width:min(520px,100%);max-height:90vh;overflow:auto">
+  <h2 style="margin:0 0 8px">Crédits et sources</h2>
+  <p class="st"><b>Ce parcours :</b> <span id="realnote"></span></p>
+  <ul class="credl">
+    <li>Relief, photos aériennes, forêts, bâtiments, routes et lieux en France : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab 2.0.</li>
+    <li>Hors de France : © les contributeurs d'OpenStreetMap (ODbL) ; Copernicus DEM (© DLR, Airbus, ESA) ; Sentinel-2 cloudless (s2maps.eu, EOX IT Services GmbH, données Copernicus Sentinel modifiées), CC BY 4.0 ; selon le pays : swisstopo, PNOA (scne.es, CC BY 4.0), PDOK, Vlaanderen, Wallonie, Bayerische Vermessungsverwaltung, Geobasis NRW, basemap.at, USGS 3DEP et NAIP.</li>
+    <li>Météo du jour : Open-Meteo.com (CC BY 4.0).</li>
+    <li>Corps du cycliste : MakeHuman (CC0). Moteur 3D : three.js (MIT).</li>
+  </ul>
+  <div class="sosrow"><button id="credClose" type="button" class="sosno">Fermer</button></div>
+</div></div>
 <div id="acctPanel" class="panel" hidden style="z-index:26"><div class="card glass" style="width:min(440px,100%)">
   <h2 style="margin:0 0 6px">Mon compte BRIKO-RIDE</h2>
   <p class="st">Avec un compte, vos parcours et vos réglages vous suivent sur tous vos appareils (PC, Android, iPhone). Pas de mot de passe : vous recevez un code par e-mail.</p>
@@ -419,8 +430,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.41"></script>
-<script src="data-ortho.js?v=10.41"></script>
-<script src="app.js?v=10.41"></script>
+<script src="data.js?v=10.42"></script>
+<script src="data-ortho.js?v=10.42"></script>
+<script src="app.js?v=10.42"></script>
 </body>
 </html>

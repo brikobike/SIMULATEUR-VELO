@@ -1867,6 +1867,8 @@ async function acctSync(manual = false) {
 }
 function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }
 $('acctLogin').addEventListener('click', () => acctPanel(true));
+$('credLink').addEventListener('click', (e) => { e.preventDefault(); $('credPanel').hidden = false; });
+$('credClose').addEventListener('click', () => { $('credPanel').hidden = true; });
 $('acctSkip').addEventListener('click', () => { try { localStorage.setItem('simvelo:noacct', '1'); } catch (e) {} acctPanel(false); });
 $('acctCodeBtn').addEventListener('click', async () => {
   const m = $('acctMailIn').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('acctMsg').textContent = t('Adresse e-mail invalide.'); return; }
