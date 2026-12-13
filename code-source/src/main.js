@@ -25,6 +25,8 @@ import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { Banners } from './banners.js';
 import { presence } from './presence.js';
+import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
+import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
 import { TownSigns } from './townsigns.js';
 import { VGear, FRONTS, CASSETTES } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
@@ -995,7 +997,7 @@ $('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
-  presence.fin();
+  presence.fin(); setTimeout(acctSync, 3000);
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
@@ -1093,7 +1095,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1719,7 +1721,7 @@ async function drawLib() {
     }
     if (e.id !== 'corse') {
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
-      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) await libDel(id); if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
+      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
     }
     box.append(row);
@@ -1745,6 +1747,7 @@ $('gpxfile').addEventListener('change', async (e) => {
     }
     forgetPack(); $('startkm').value = 0;
     if (open) await openLib(open[0]);
+    acctSync();
     $('err').textContent = files.length > 1 ? t('{n} fichiers ajoutés à Mes parcours.', { n: files.length }) : '';
   }
   catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); drawLib(); }
@@ -1780,6 +1783,7 @@ async function convFinish(packs) {
   const riding = running || tvMode;
   if (first && !riding) await openLib(first[0]); else drawLib();
   if (riding) toast(t('Nouveau parcours prêt : il vous attend dans Mes parcours'), 6);
+  acctSync();
   $('convTxt').textContent = riding ? t('Prêt ! Le parcours est dans Mes parcours (pas chargé pendant la sortie).') : packs.length > 1 ? t('Prêt ! {n} tronçons ajoutés à Mes parcours : ils s\'enchaînent tout seuls en roulant.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
   $('convBar').style.width = '100%'; $('convStop').hidden = true;
   if (packs[0]?.alerte) $('convTxt').textContent += ' ' + packs[0].alerte;
@@ -1798,6 +1802,70 @@ $('convFile').addEventListener('change', async (e) => {
 $('convStop').addEventListener('click', () => { convCtl?.abort(); try { localStorage.removeItem('simvelo-conversion-en-cours'); } catch (e) {} $('convBox').hidden = true; });
 // conversion lancée avant la fermeture de l'appli : on la reprend
 const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
+
+// ---------- compte : parcours et réglages sur tous les appareils (serveur ≥ 1.4.0) ----------
+let acctReady = false;
+const fmtMo = (b) => fmt(b / 1048576, b < 10485760 ? 1 : 0);
+function acctUi() {
+  const on = !!jeton();
+  $('acctBox').hidden = !acctReady; $('acctOff').hidden = on; $('acctOn').hidden = !on;
+  try { $('acctMail').textContent = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
+  const L = lastSync();
+  if (on && L) $('acctSt').textContent = t('Synchronisé à {h} · {n} parcours sur le compte · {u} Mo sur {m} Mo', { h: new Date(L.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), n: L.n, u: fmtMo(L.place?.utilise || 0), m: fmtMo(L.place?.maxi || 524288000) });
+}
+async function addFromSync(buf, nom) {
+  try { const p = parsePack(await unwrapPack(buf)); return await libAdd(p.header.name || p.route.name || nom, 'pack', buf, packKm(p), packMeta(p)); }
+  catch (e) { console.warn('pack du compte illisible', e); return null; }
+}
+async function acctSync(manual = false) {
+  if (!acctReady || !jeton() || tvMode) return;
+  if (manual) $('acctSt').textContent = t('Synchronisation…');
+  try {
+    const r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; } });
+    if (!r) return;
+    acctUi(); if (r.down || r.gone) drawLib();
+    if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
+    // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
+    if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
+  } catch (e) {
+    if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
+    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.');
+  }
+}
+function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }
+$('acctLogin').addEventListener('click', () => acctPanel(true));
+$('acctSkip').addEventListener('click', () => { try { localStorage.setItem('simvelo:noacct', '1'); } catch (e) {} acctPanel(false); });
+$('acctCodeBtn').addEventListener('click', async () => {
+  const m = $('acctMailIn').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('acctMsg').textContent = t('Adresse e-mail invalide.'); return; }
+  $('acctCodeBtn').disabled = true; $('acctMsg').textContent = t('Envoi du code…');
+  try { await demanderCode(convSrv(), m, LANG); $('acctMsg').textContent = t('Code envoyé à {m} : regardez vos e-mails (et les indésirables).', { m }); $('acctCodeRow').hidden = false; $('acctCodeIn').focus(); }
+  catch (e) { $('acctMsg').textContent = t('Envoi impossible : {m}', { m: e.message }); }
+  finally { $('acctCodeBtn').disabled = false; }
+});
+$('acctOkBtn').addEventListener('click', async () => {
+  const m = $('acctMailIn').value.trim(), c = $('acctCodeIn').value.replace(/\D/g, '');
+  if (c.length !== 6) { $('acctMsg').textContent = t('Le code a 6 chiffres.'); return; }
+  $('acctOkBtn').disabled = true;
+  try {
+    await connexion(convSrv(), m, c);
+    try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
+    resetSync(); acctPanel(false); acctUi(); acctSync(true);
+  } catch (e) { $('acctMsg').textContent = t('Code refusé : {m}', { m: e.message }); }
+  finally { $('acctOkBtn').disabled = false; }
+});
+$('acctSyncBtn').addEventListener('click', () => acctSync(true));
+$('acctLogout').addEventListener('click', async () => {
+  if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
+  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi();
+});
+async function acctInit() {
+  if (tvMode || new URLSearchParams(location.search).has('test')) return;
+  try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); } catch (e) { acctReady = false; }
+  acctUi(); if (!acctReady) return;
+  let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
+  if (jeton()) acctSync();
+  else if (!skip) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
+}
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
 const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
@@ -1834,7 +1902,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
-  drawLib(); convResume();
+  drawLib(); convResume(); acctInit();
 }
 resize();
 requestAnimationFrame(frame);

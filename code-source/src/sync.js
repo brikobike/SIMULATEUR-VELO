@@ -1,0 +1,103 @@
+// Synchronisation avec le compte (serveur ≥ 1.4.0) : packs de « Mes parcours » et réglages, entre PC, Android et iPhone.
+// Sans compte, rien ne change. Le serveur est mutualisé : on ne synchronise qu'à l'ouverture, en fin de sortie
+// et après un ajout ou une suppression de parcours (jamais en boucle, jamais onglet caché).
+import { jeton } from './compte.js';
+import { Synchro, empreinte } from './synchro.js';
+import { libList, libGet, libDel } from './pack.js';
+
+// réglages suivis (localStorage) ; la dernière modification gagne, clé par clé
+export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:sex', 'simvelo:jersey',
+  'simvelo:bags', 'simvelo:frontal', 'simvelo:sos', 'simvelo:sosKin', 'simvelo:sosAddr', 'simvelo:snd', 'simvelo:tod', 'simvelo:group',
+  'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog'];
+const SNAP = 'simvelo:syncsnap', LIBH = 'simvelo:libh', LAST = 'simvelo:synclast';
+const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } };
+const setJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+export const versionOk = (v) => { const [a, b] = String(v || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 4); };
+
+// réglages : envoie ce qui a changé ici depuis la dernière fois, applique ce qui est plus récent ailleurs
+async function syncData(s) {
+  // premier passage sur cet appareil : ce qui est sur le compte l'emporte (sinon un téléphone neuf écraserait les réglages du PC)
+  let first = true; try { first = !localStorage.getItem(SNAP); } catch (e) {}
+  const snap = getJ(SNAP, {}), now = first ? 1 : Date.now(), sent = {};
+  for (const k of SYNC_KEYS) {
+    let v = null; try { v = localStorage.getItem(k); } catch (e) {}
+    if (v != null && (!snap[k] || snap[k].v !== v)) sent[k] = { v, t: now };
+  }
+  const r = await s.envoyerDonnees(sent);
+  const d = r.donnees || {};
+  let changed = false;
+  for (const k of SYNC_KEYS) {
+    const x = d[k];
+    if (!x) { if (sent[k]) snap[k] = sent[k]; continue; }
+    const mine = sent[k] || snap[k];
+    if (!mine || x.t > mine.t) {
+      let cur = null; try { cur = localStorage.getItem(k); } catch (e) {}
+      if (x.v != null && cur !== x.v) { try { localStorage.setItem(k, x.v); } catch (e) {} changed = true; }
+      snap[k] = { v: x.v, t: x.t };
+    } else snap[k] = mine;
+  }
+  setJ(SNAP, snap);
+  return changed;
+}
+
+// parcours : packs envoyés s'ils manquent sur le compte, téléchargés s'ils manquent ici
+async function syncLib(s, st, { add, current, onProgress }) {
+  const map = getJ(LIBH, {}), server = new Map((st.parcours || []).map(p => [p.h, p]));
+  const list = (await libList()).filter(e => e.kind === 'pack');
+  const localH = new Set();
+  let up = 0, down = 0, gone = 0;
+  for (const e of list) {
+    let m = map[e.id];
+    if (!m) { const buf = await libGet(e.id); if (!buf || !buf.byteLength) continue; m = map[e.id] = { h: await empreinte(buf), synced: false }; }
+    localH.add(m.h);
+    if (server.has(m.h)) { m.synced = true; continue; }
+    if (m.synced) {   // supprimé du compte depuis un autre appareil
+      if (e.id !== current()) { await libDel(e.id); delete map[e.id]; gone++; }
+      continue;
+    }
+    const buf = await libGet(e.id);
+    onProgress?.(`↑ ${e.name}`);
+    try { await s.envoyerParcours(buf, (e.name || 'Parcours') + '.simvelo'); m.synced = true; up++; }
+    catch (err) { if (err.status === 507) { setJ(LIBH, map); throw err; } }
+  }
+  for (const [h, p] of server) {
+    if (localH.has(h)) continue;
+    onProgress?.(`↓ ${p.nom || ''}`);
+    const buf = await s.telechargerParcours(h);
+    const id = await add(buf, String(p.nom || 'Parcours').replace(/\.simvelo$/i, ''));
+    if (id) { map[id] = { h, synced: true }; down++; }
+  }
+  // entrées disparues de la bibliothèque
+  const ids = new Set((await libList()).map(e => e.id));
+  for (const id of Object.keys(map)) if (!ids.has(id)) delete map[id];
+  setJ(LIBH, map);
+  return { up, down, gone };
+}
+
+let busy = null;
+export function syncNow(serveur, hooks) {
+  if (!jeton() || document.hidden) return Promise.resolve(null);
+  if (busy) return busy;
+  busy = (async () => {
+    const s = new Synchro(serveur, jeton());
+    const changed = await syncData(s);
+    const st = await s.etat();
+    const lib = await syncLib(s, st, hooks);
+    const res = { changed, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
+    setJ(LAST, res);
+    return res;
+  })().finally(() => { busy = null; });
+  return busy;
+}
+export const lastSync = () => getJ(LAST, null);
+
+// suppression d'un parcours ici : retiré aussi du compte
+export async function forgetOnAccount(serveur, id) {
+  const map = getJ(LIBH, {}), m = map[id];
+  delete map[id]; setJ(LIBH, map);
+  if (!m || !m.synced || !jeton()) return;
+  if (Object.values(map).some(x => x.h === m.h)) return;   // encore présent sous un autre nom
+  try { await new Synchro(serveur, jeton()).supprimerParcours(m.h); } catch (e) {}
+}
+export function resetSync() { for (const k of [SNAP, LIBH, LAST]) try { localStorage.removeItem(k); } catch (e) {} }

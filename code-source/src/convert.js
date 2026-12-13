@@ -1,3 +1,4 @@
+import { jeton } from './compte.js';
 // À intégrer dans le simulateur : envoie un GPX au serveur de conversion et rend le(s) pack(s) .simvelo.
 //   const packs = await convertirEnLigne(fichier, { serveur, onEtat: e => ... });
 //   packs = [{ nom, donnees: ArrayBuffer }, ...]   (plusieurs si le parcours est découpé en étapes)
@@ -10,7 +11,8 @@ export async function convertirEnLigne(fichier, { serveur = SERVEUR_PAR_DEFAUT, 
   onEtat({ etat: 'envoi', avancement: 0, texte: 'Envoi du fichier' });
   const r = await fetch(serveur + '/api/travaux', {
     method: 'POST', body: fichier, signal,
-    headers: { 'Content-Type': 'application/gpx+xml', 'X-Nom-Fichier': encodeURIComponent(fichier.name || '') },
+    headers: { 'Content-Type': 'application/gpx+xml', 'X-Nom-Fichier': encodeURIComponent(fichier.name || ''),
+               ...(jeton() ? { Authorization: 'Bearer ' + jeton() } : {}) },
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erreur || ('Erreur serveur ' + r.status));

@@ -167,7 +167,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.37</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.38</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -280,6 +280,12 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
         <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
       </div>
+      <div id="acctBox" class="devs" hidden><b class="mptitle">Mon compte</b>
+        <div id="acctOff"><span class="st">Retrouvez vos parcours et vos réglages sur PC, Android et iPhone. Pas de mot de passe : un code arrive par e-mail. L'appli marche aussi sans compte.</span>
+          <div class="devrow"><button id="acctLogin" class="dev" type="button">Se connecter ou créer un compte</button></div></div>
+        <div id="acctOn" hidden><span class="st ok">Connecté : <b id="acctMail"></b></span><span id="acctSt" class="st"></span>
+          <div class="devrow"><button id="acctSyncBtn" class="dev" type="button">Synchroniser maintenant</button><button id="acctLogout" class="dev" type="button">Se déconnecter</button></div></div>
+      </div>
       <details class="more"><summary>Serveur de conversion en ligne</summary>
         <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
         <span class="st">Laisser vide pour le serveur habituel.</span>
@@ -357,6 +363,14 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   </div>
 </div>
 <button id="sos" type="button" hidden aria-label="URGENCE" title="URGENCE (glissez pour déplacer)">SOS<small>URGENCE</small></button>
+<div id="acctPanel" class="panel" hidden style="z-index:26"><div class="card glass" style="width:min(440px,100%)">
+  <h2 style="margin:0 0 6px">Mon compte BRIKO-RIDE</h2>
+  <p class="st">Avec un compte, vos parcours et vos réglages vous suivent sur tous vos appareils (PC, Android, iPhone). Pas de mot de passe : vous recevez un code par e-mail.</p>
+  <div class="devrow"><input id="acctMailIn" type="email" autocomplete="email" placeholder="votre@adresse.fr" style="flex:1;min-width:180px"><button id="acctCodeBtn" class="dev" type="button">Recevoir un code</button></div>
+  <div class="devrow" id="acctCodeRow" hidden><input id="acctCodeIn" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code à 6 chiffres" style="flex:1;min-width:140px"><button id="acctOkBtn" class="dev" type="button">Valider</button></div>
+  <p id="acctMsg" class="st"></p>
+  <div class="sosrow"><button id="acctSkip" type="button" class="sosno">Continuer sans compte</button></div>
+</div></div>
 <div id="sosPanel" class="panel" hidden style="z-index:30;background:rgba(60,0,0,.55)"><div class="card glass" style="width:min(420px,100%);text-align:center">
   <h1 style="color:#ff6b6b">Urgence</h1><p class="mid" id="sosTxt"></p><p class="big" id="sosShow" style="margin:12px 0"></p>
   <p class="lab" id="sosPc" hidden>Composez ce numéro sur votre téléphone.</p>
@@ -405,8 +419,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.37"></script>
-<script src="data-ortho.js?v=10.37"></script>
-<script src="app.js?v=10.37"></script>
+<script src="data.js?v=10.38"></script>
+<script src="data-ortho.js?v=10.38"></script>
+<script src="app.js?v=10.38"></script>
 </body>
 </html>
