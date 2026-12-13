@@ -26,7 +26,7 @@ export class BikePhysics {
   step(dt, power, grade) {
     const g = 9.81, th = Math.atan(grade), m = this.mass;
     const v = Math.max(this.v, 0.3);
-    const fRes = m * g * (this.crr * Math.cos(th) + Math.sin(th)) + 0.5 * this.rho * this.cda * this.v * this.v;
+    const fRes = m * g * (this.crr * Math.cos(th) + Math.sin(th)) + 0.5 * this.rho * this.cda * (this.v + (this.wind || 0)) * Math.abs(this.v + (this.wind || 0));   // wind > 0 : vent de face (m/s)
     let a = (power * this.eff / v - fRes) / (m * 1.04);
     if (this.brake) a -= 4;
     this.v = Math.max(0, Math.min(25, this.v + a * dt)); // 90 km/h max

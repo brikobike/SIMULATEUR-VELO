@@ -123,7 +123,7 @@ export class FtmsSource {
       return;
     }
     const b = new DataView(new ArrayBuffer(7));
-    b.setUint8(0, 0x11); b.setInt16(1, 0, true); b.setInt16(3, grade, true); b.setUint8(5, Math.min(255, Math.round((this.crr || 0.004) / 1e-4))); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
+    b.setUint8(0, 0x11); b.setInt16(1, Math.max(-32000, Math.min(32000, Math.round((this.wind || 0) * 1000))), true); b.setInt16(3, grade, true); b.setUint8(5, Math.min(255, Math.round((this.crr || 0.004) / 1e-4))); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
     this.write([...new Uint8Array(b.buffer)]);
   }
   // Road Feel (Tacx Neo) : 0 arrêt, 1 dalles béton, 3 pavés durs, 4 pavés doux, 6 tout-terrain, 7 gravier, 9 planches

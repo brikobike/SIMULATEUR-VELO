@@ -23,6 +23,7 @@ import { Ambience } from './audio.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { Banners } from './banners.js';
+import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
@@ -239,6 +240,29 @@ function simDate() {
   if ($('tod').value === 'real') return new Date();
   if (!rideClock0) rideClock0 = todBase();
   return new Date(rideClock0.getTime() + (running ? elapsed : 0) * 1000);
+}
+// ---------- « Météo du jour » : la météo réelle à la position du téléphone, remise à jour toutes les 15 min ----------
+let liveWx = null, liveBusy = false, liveAt = 0;
+async function liveWeather(force = false) {
+  if (liveBusy) return; liveBusy = true; liveAt = Date.now();
+  const note = $('wxNote'); note.hidden = false; if (!liveWx) note.textContent = t('Météo du jour : recherche de votre position…');
+  let lat, lon, where = '';
+  try { ({ lat, lon } = await getPosition()); }
+  catch (e) { if (!route) { liveBusy = false; return; } lat = route.lat0; lon = route.lon0; where = t(' (position non autorisée : météo du lieu du parcours)'); }
+  try {
+    const w = await fetchLiveWeather(lat, lon, force);
+    if ($('wx').value !== 'live') return;
+    liveWx = w; wxKey = w.key; dayT = 0;
+    note.textContent = t('Dehors : {c}, {temp} °C, vent {v} km/h.', { c: t(CODE_FR(w.code)), temp: fmt(w.temp ?? 0), v: fmt(w.wind * 3.6) }) + where;
+  } catch (e) { note.textContent = t('Météo du jour indisponible (pas de réseau ?) : beau temps en attendant.'); wxKey = liveWx?.key || 'sun'; }
+  finally { liveBusy = false; }
+}
+setInterval(() => { if ($('wx').value === 'live' && Date.now() - liveAt > 15 * 60e3) liveWeather(); }, 60e3);
+// vent réel de face (+) ou de dos (−) le long du parcours, à hauteur de cycliste (≈ 60 % du vent à 10 m)
+function liveHeadwind(head) {
+  if (!liveWx || $('wx').value !== 'live' || !liveWx.wind) return 0;
+  const bearing = Math.PI - head, from = liveWx.dir * Math.PI / 180;
+  return liveWx.wind * 0.6 * Math.cos(from - bearing);
 }
 function todNote() {
   if (!route) return;
@@ -673,6 +697,7 @@ function updateHUD(st) {
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
   $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '') : t('Clavier (pas de home-trainer)');
+  { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').textContent += ' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) }); }
 }
 
 // ---------- caméra ----------
@@ -731,7 +756,8 @@ function simStep(dt, at = Date.now()) {
     }
     src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
-    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);
+    bike.wind = trainer.wind = liveHeadwind(st0.head);   // allongé sur les prolongateurs : moins de traînée
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
@@ -1108,10 +1134,10 @@ $('sndClear').addEventListener('click', () => amb.clearTracks());
 amb.loadTracks().then(sndUi); sndUi();
 { let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
   const qs = new URLSearchParams(location.search);
-  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; wxKey = $('wx').value;
+  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
   const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
   for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
-  $('wx').addEventListener('change', () => { wxKey = $('wx').value; saveTod(); });
+  $('wx').addEventListener('change', () => { if ($('wx').value === 'live') liveWeather(true); else { wxKey = $('wx').value; liveWx = null; $('wxNote').hidden = true; } saveTod(); });
   $('todTimeRow').hidden = $('tod').value !== 'custom';
   setTimeout(todNote, 500);
 }
