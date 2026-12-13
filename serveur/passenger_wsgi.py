@@ -3,6 +3,7 @@
 #   GET  /api/travaux/<id>       état : attente / encours / fini / erreur, avancement, place dans la file
 #   GET  /api/travaux/<id>/<n>   pack .simvelo numéro n (étapes)
 #   POST /api/groupe/<salon>    rouler à plusieurs (voir groupe.py)
+#   POST /api/presence        signal anonyme « je roule » (voir stats.py) ; GET /stats?cle=… page de fréquentation
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -19,7 +20,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 
 
 def _ip(environ):
@@ -290,6 +291,23 @@ def application(environ, start):
         if parts in (['mentions-legales'], ['confidentialite'], ['cgv']):
             import pages
             return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
+        if parts == ['api', 'presence'] and meth == 'POST':
+            import stats
+            code, obj = stats.presence(_corps_json(environ, 1000))
+            return _json(start, environ, code, obj)
+        if parts == ['stats']:
+            import stats, secrets
+            from urllib.parse import parse_qs
+            k = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
+            if meth == 'POST' and k and secrets.compare_digest(k, stats.cle()):
+                try:
+                    n = int(environ.get('CONTENT_LENGTH') or 0)
+                except ValueError:
+                    n = 0
+                form = {a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()}
+                stats.enregistrer_alerte(form)
+            code, texte = stats.page(k)
+            return _html(start, code, texte)
         if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':
             import groupe
             code, obj = groupe.echanger(parts[2], _corps_json(environ, 2000))

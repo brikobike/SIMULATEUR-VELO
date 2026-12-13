@@ -41,7 +41,12 @@ def confidentialite():
     return _page('Politique de confidentialité', f'''
 <p>Responsable du traitement : {_v(E.get("nom"))}, {_v(E.get("adresse"))}, {_v(E.get("email"))}.</p>
 <h2>Sans compte</h2><p>Les modes d'entraînement s'utilisent sans compte. Vos réglages, vos parcours et vos sorties restent sur votre appareil
-(stockage du navigateur) et ne nous sont pas envoyés. Aucun cookie publicitaire ni outil de mesure d'audience.</p>
+(stockage du navigateur) et ne nous sont pas envoyés. Aucun cookie publicitaire, aucun outil de mesure d'audience d'une autre société.</p>
+<h2>Mesure de fréquentation (anonyme)</h2><p>Pendant une sortie, l'application envoie une fois par minute un simple signal « je roule » à notre serveur :
+un identifiant tiré au hasard par l'application (renouvelé au moins tous les 13 mois), le type d'appareil (téléphone Android, iPhone, ordinateur…)
+et la version de l'application. Ni position, ni nom, ni adresse IP ne sont enregistrés. Cela sert uniquement à compter combien de personnes
+utilisent l'application (statistiques réservées à l'éditeur). Les identifiants sont brouillés puis effacés au bout de 35 jours ;
+seuls des totaux par jour sont gardés. Base légale : intérêt légitime (6.1.f), mesure d'audience strictement nécessaire et anonyme.</p>
 <h2>Avec un compte (imports GPX)</h2>
 <table>
 <tr><td><b>Données</b></td><td><b>Pourquoi</b></td><td><b>Durée</b></td></tr>

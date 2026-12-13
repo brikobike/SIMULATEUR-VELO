@@ -107,6 +107,11 @@ def main():
     t0 = time.time()
     nettoyer()
     try:
+        import stats
+        stats.nettoyer()
+    except Exception:
+        log('nettoyage des statistiques', traceback.format_exc())
+    try:
         import comptes as K
         K.nettoyer()
     except Exception:
