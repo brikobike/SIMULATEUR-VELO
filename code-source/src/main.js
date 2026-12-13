@@ -23,6 +23,7 @@ import { Ambience } from './audio.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { Banners } from './banners.js';
+import { VGear, FRONTS, CASSETTES } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
@@ -669,11 +670,11 @@ let hudT = 0, startUp = 0;
 // boutons −/+ : au clavier (puissance), ou en séance ERG (intensité ±2 %) ; cachés avec le home-trainer en sortie libre
 let pbKey = '';
 function powerBtns() {
-  const erg = !!(wk && !wk.done && wk.target() != null), show = src === kbd || erg, key = show + ':' + erg;
+  const erg = !!(wk && !wk.done && wk.target() != null), gears = !erg && vgActive(), show = src === kbd || erg || gears, key = show + ':' + erg + ':' + gears;
   if (key === pbKey) return; pbKey = key;
   const [dn, up] = ['down', 'up'].map(a => document.querySelector(`[data-act=${a}]`));
   dn.hidden = up.hidden = !show;
-  dn.textContent = erg ? '− 2 %' : '− 10 W'; up.textContent = erg ? '+ 2 %' : '+ 10 W';
+  dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
 function updateHUD(st) {
   powerBtns();
@@ -696,7 +697,7 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '') : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? src.label + ' · ' + vg.label(fmt, t) + ' · ' + t('{w} W demandés', { w: Math.round(vgNeed) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
   { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').textContent += ' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) }); }
 }
 
@@ -754,11 +755,13 @@ function simStep(dt, at = Date.now()) {
       target = wk && !wk.done ? wk.target() : null;
       if (target != null) target = Math.round(target * (1 + wkBias));
     }
-    src.setTarget?.(target);
+    const vgOn = vgActive() && target == null;
+    if (!vgOn) src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
-    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);
-    bike.wind = trainer.wind = liveHeadwind(st0.head);   // allongé sur les prolongateurs : moins de traînée
-    bike.step(dt, src.power, st0.grade);
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
+    bike.wind = trainer.wind = liveHeadwind(st0.head);
+    if (vgOn) vgStep(dt, st0.grade);
+    else bike.step(dt, src.power, st0.grade);
     elapsed += dt;
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
     if (chain) chainCheck();
@@ -832,6 +835,8 @@ function frame(now) {
     const fi = parseFloat($('feel').value) || 0, moving = running && !paused && bike.v > 1;
     trainer.setRoadFeel(moving && fi > 0 ? FEEL[st.surf] : 0, FEEL_I[st.surf] * fi);
   }
+  // vitesses virtuelles : à l'arrêt (pause, menu, arrivée), on rend la main au mode pente (plus de puissance imposée)
+  if (src === trainer && vg.mode !== 'off' && trainer.ergOn && (!running || paused || finished) && !(wk && !wk.done && wk.target() != null)) { trainer.setTarget(null); vgNeed = 0; }
   if (tvTx.active) tvSend();
   const dash = document.body.classList.contains('dash');
   placeRider(st); placeCamera(dt, false);
@@ -1048,8 +1053,8 @@ const ACT = {
   stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; },
   camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
-  up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
-  down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
+  up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
+  down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
   menu() { $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0;
@@ -1345,11 +1350,43 @@ $('btHr').addEventListener('click', async () => {
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
+// ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
+const vg = new VGear(); window.__vg = vg;
+let vgNeed = 0;
+const vgActive = () => vg.mode !== 'off' && src === trainer && trainer.connected;
+// puissance qu'il faut pour rouler à v (m/s) sur cette pente (pente ressentie réglable), vent compris
+function powerAt(v, grade) {
+  const g = grade * trainer.difficulty, th = Math.atan(g), w = v + (bike.wind || 0);
+  return (bike.mass * 9.81 * (bike.crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w)) * v / bike.eff;
+}
+function vgStep(dt, grade) {
+  const cad = src.cadence || 0, vCad = cad / 60 * vg.dev(), s0 = bike.s, v0 = bike.v;
+  bike.step(dt, 0, grade);                                   // roue libre (on ne pédale pas, ou la descente va plus vite que les jambes)
+  let need = 0;
+  if (cad > 15 && vCad > bike.v) {                           // les pédales entraînent la roue : vitesse = cadence × développement
+    bike.v = Math.max(bike.v, v0 + Math.max(-4 * dt, Math.min(3 * dt, vCad - v0)));
+    bike.s = s0 + bike.v * dt;
+    need = powerAt(bike.v, grade) + bike.mass * 1.04 * (bike.v - v0) / Math.max(dt, 1e-3) * bike.v;
+  }
+  vgNeed += (Math.max(0, Math.min(1500, need)) - vgNeed) * Math.min(1, dt * 1.5);
+  trainer.setTarget(vgNeed);                                 // mode ERG : le home-trainer impose cette puissance
+}
+function vgUI() {
+  vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
+  $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off';
+  trainer.gearOff = 0; trainer.sentGrade = null; if (vg.mode === 'off' && !(wk && !wk.done && wk.target() != null)) trainer.setTarget(null);
+  pbKey = '';
+}
+$('vgFront').innerHTML = Object.keys(FRONTS).map(k => `<option value="${k}">${k.includes('/') ? k : t('mono-plateau {n}', { n: k })}</option>`).join('');
+$('vgCass').innerHTML = Object.keys(CASSETTES).map(k => `<option value="${k}">${k}</option>`).join('');
+$('vgFront').value = '50/34'; $('vgCass').value = '11-30';
+for (const id of ['vgMode', 'vgFront', 'vgCass']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
 // ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
 const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
-function shift(d) {
+function shift(d, front = false) {
   if (src === kbd && running) { kbd.power = Math.max(0, Math.min(1500, kbd.power + 10 * d)); toast(t('{w} W', { w: kbd.power })); return; }
+  if (vg.mode !== 'off') { vg.shift(d, front && vg.mode === 'cass'); toast(vg.label(fmt, t)); return; }
   gear = Math.max(1, Math.min(GEARS, gear + d)); trainer.gearOff = (gear - GEAR0) * 0.01; trainer.sentGrade = null;
   toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
 }
@@ -1357,8 +1394,10 @@ zr.onpress = (k) => {
   if (tvMode) return;
   if (!running || !$('menu').hidden) { if (k === 'a') $('go').click(); return; }
   switch (k) {
-    case 'shiftUpR': case 'shiftDnR': shift(+1); break;
-    case 'shiftUpL': case 'shiftDnL': shift(-1); break;
+    case 'shiftUpR': shift(+1); break;
+    case 'shiftDnR': shift(vg.mode === 'cass' ? -1 : +1); break;
+    case 'shiftUpL': shift(vg.mode === 'cass' ? +1 : -1, true); break;
+    case 'shiftDnL': shift(-1, true); break;
     case 'a': case 'powerL': case 'powerR': ACT.pause(); break;
     case 'b': ACT.menu(); break;
     case 'y': case 'right': ACT.cam(); break;
@@ -1373,7 +1412,7 @@ $('btZr').addEventListener('click', async () => {
   if (zr.connected) { zr.disconnect(); setSt('stZr', t('Non connectées')); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
   setSt('stZr', t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
-  try { const n = await zr.connect(); setSt('stZr', t('{name} connectées', { name: n }) + (zr.battery != null ? t(' (batterie {b} %)', { b: zr.battery }) : ''), 'ok'); $('btZr').classList.add('on'); $('btZr').textContent = t('Déconnecter'); }
+  try { const n = await zr.connect(); if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); } setSt('stZr', t('{name} connectées', { name: n }) + (zr.battery != null ? t(' (batterie {b} %)', { b: zr.battery }) : ''), 'ok'); $('btZr').classList.add('on'); $('btZr').textContent = t('Déconnecter'); }
   catch (e) { setSt('stZr', e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 zr.onchange = (s) => { if (s === 'déconnectée') { setSt('stZr', t('Liaison perdue'), 'err'); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); } };
@@ -1711,7 +1750,7 @@ $('convStop').addEventListener('click', () => { convCtl?.abort(); try { localSto
 const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality'];
+const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
@@ -1731,7 +1770,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, banners, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
