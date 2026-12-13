@@ -14,7 +14,7 @@
 #   POST /api/stripe/webhook     notification de Stripe
 #   GET  /mentions-legales, /confidentialite, /cgv
 # Aucune dépendance en dehors de la bibliothèque standard de Python.
-import json, os, time
+import json, math, os, time
 import commun as C
 import comptes as K
 
@@ -90,10 +90,9 @@ def _creer(environ, start):
         f.write(data)
     try:
         from simvelo.gpxread import read_track
-        from ConvertisseurGPX import route_km, split_stages
+        from ConvertisseurGPX import route_km
         nom, pts = read_track(p)
         km = route_km(pts)
-        etapes = len(split_stages(pts)) if len(pts) >= 2 else 1
     except Exception:
         _effacer(d)
         return _json(start, environ, '400 Bad Request', {'erreur': 'tracé illisible'})
@@ -104,16 +103,17 @@ def _creer(environ, start):
         _effacer(d)
         return _json(start, environ, '400 Bad Request', {'erreur': f'parcours trop long ({km:.0f} km, maximum {C.KM_MAX:.0f})'})
     # Estimation sur le terrain réellement couvert (une boucle parcourue 10 fois ne compte qu'une fois)
-    import math
     cases = {(round(la * 111.32), round(lo * 111.32 * math.cos(math.radians(la)))) for la, lo, *_ in pts}
     km_uniques = min(km, len(cases) * 0.9)
     estimation = round(4 + 0.22 * km_uniques)
     nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
-    # un import par étape (environ 200 km) : un parcours de 1000 km découpé en 5 étapes coûte 5 imports
+    # Facturation indépendante du découpage technique en tronçons : 1 import jusqu'à 250 km,
+    # au-delà 1 import par 200 km (1000 km = 5 imports). Même règle que l'appli (main.js, confirmation).
+    etapes = 1 if km <= 250 else math.ceil(km / 200)
     if compte and not K.mouvement(compte['id'], -etapes, 'import', 'travail:' + job):
         _effacer(d)
         return _json(start, environ, '402 Payment Required', {
-            'erreur': f'ce parcours de {km:.0f} km est découpé en {etapes} étapes : il faut {etapes} imports (vous en avez {compte["credits"]})'
+            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de 200 km) : vous en avez {compte["credits"]}'
             if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
                             km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],

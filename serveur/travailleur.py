@@ -73,7 +73,7 @@ def convertir(job, e):
     fichiers = []
     n = len(r['files'])
     for k, p in enumerate(r['files'], 1):
-        nom = base + (f' - etape {k} sur {n}' if n > 1 else '') + '.simvelo'
+        nom = base + (f' - troncon {k} sur {n}' if n > 1 else '') + '.simvelo'
         fichiers.append(dict(nom=nom, disque=os.path.basename(p), octets=os.path.getsize(p)))
     import signature
     # Signature seulement en mode payant : les anciennes versions de l'appli ne savent pas lire les packs signés.

@@ -78,6 +78,6 @@ Vérifier : `https://convertir.briko-bike.com/api/sante` doit montrer `"version"
    `"mail_expediteur": "Simulateur vélo <no-reply@briko-bike.com>"`.
 5. `"payant": true`. Pas besoin de Restart : les réglages sont relus à chaque demande.
 
-Prix : rubrique `offres` (prix en centimes, TTC). Un import = un parcours jusqu'à environ 200 km ; au-delà, le parcours est
-découpé en étapes de 200 km et chaque étape compte pour un import. Si une conversion échoue, les imports sont rendus automatiquement.
+Prix : rubrique `offres` (prix en centimes, TTC). Un import = un parcours jusqu'à environ 200 km ; au-delà, chaque tranche
+de 200 km compte pour un import (indépendant du découpage technique en tronçons). Si une conversion échoue, les imports sont rendus automatiquement.
 Les comptes sont dans `simvelo-serveur/comptes.db` (SQLite) ; un compte inutilisé pendant 3 ans est effacé.

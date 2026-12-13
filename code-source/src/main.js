@@ -1590,7 +1590,7 @@ $('convFile').addEventListener('change', async (e) => {
   if (modePayant()) {   // un import par étape d'environ 200 km (comme le découpage du convertisseur)
     const n = km <= 250 ? 1 : Math.ceil(km / 200);
     if (!confirm(n === 1 ? t('Préparer ce parcours de {k} km ? Cela utilise 1 import.', { k: fmt(km, 0) })
-      : t('Ce parcours de {k} km sera découpé en {n} étapes d\'environ 200 km : cela utilise {n} imports. Continuer ?', { k: fmt(km, 0), n }))) return;
+      : t('Ce parcours de {k} km compte pour {n} imports (un par tranche de 200 km). Continuer ?', { k: fmt(km, 0), n }))) return;
   }
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
