@@ -4,6 +4,7 @@
 #   GET  /api/travaux/<id>/<n>   pack .simvelo numéro n (étapes)
 #   POST /api/groupe/<salon>    rouler à plusieurs (voir groupe.py)
 #   POST /api/presence        signal anonyme « je roule » (voir stats.py) ; GET /stats?cle=… page de fréquentation
+#   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -20,7 +21,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 
 
 def _ip(environ):
@@ -119,7 +120,8 @@ def _creer(environ, start):
             if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
                             km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],
-                            compte=compte['id'] if compte else None, imports=etapes if compte else 0))
+                            compte=compte['id'] if compte else None, imports=etapes if compte else 0,
+                            synchro=compte['id'] if compte else ((_compte(environ) or {}).get('id') if _jeton(environ) else None)))
     r = {'id': job, 'nom': nom, 'km': round(km, 1), 'estimation_min': estimation}
     if compte:
         r['credits'] = compte['credits'] - etapes
@@ -137,7 +139,7 @@ def _etat(environ, start, job):
     if not e:
         return _json(start, environ, '404 Not Found', {'erreur': 'inconnu ou effacé'})
     r = {k: e.get(k) for k in ('etat', 'nom', 'km', 'estimation_min', 'avancement', 'texte', 'erreur', 'alerte', 'rendu')}
-    r['fichiers'] = [dict(n=i, nom=f['nom'], octets=f['octets']) for i, f in enumerate(e.get('fichiers', []))]
+    r['fichiers'] = [dict(n=i, nom=f['nom'], octets=f['octets'], h=f.get('h')) for i, f in enumerate(e.get('fichiers', []))]
     if e['etat'] == 'attente':
         r['place'] = 1 + sum(1 for _, x in C.tous_les_travaux()
                              if x['etat'] in ('attente', 'encours') and x.get('cree', 0) < e.get('cree', 0))
@@ -239,6 +241,8 @@ def _api_compte(environ, start, parts, meth):
     if parts == ['api', 'compte', 'supprimer'] and meth == 'POST':
         K.supprimer(c['id'])
         return _json(start, environ, '200 OK', {'ok': True})
+    if parts[:2] == ['api', 'synchro']:
+        return _api_synchro(environ, start, parts, meth, c)
     if parts == ['api', 'achat'] and meth == 'POST':
         b = _corps_json(environ)
         if b.get('cgv') is not True:
@@ -255,6 +259,32 @@ def _api_compte(environ, start, parts, meth):
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'paye': paye, 'credits': K.lire(c['id'])['credits']})
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _api_synchro(environ, start, parts, meth, c):
+    import synchro as S
+    cid = c['id']
+    if parts == ['api', 'synchro'] and meth == 'GET':
+        return _json(start, environ, '200 OK', S.vue(cid))
+    if parts == ['api', 'synchro', 'donnees'] and meth == 'POST':
+        code, obj = S.fusionner_donnees(cid, _corps_json(environ, S.DONNEES_MAXI + 1000).get('donnees'))
+        return _json(start, environ, code, obj)
+    if len(parts) == 4 and parts[2] == 'parcours' and meth == 'POST':
+        code, obj = S.recevoir_parcours(cid, parts[3], environ)
+        return _json(start, environ, code, obj)
+    if len(parts) == 5 and parts[2] == 'parcours' and parts[4] == 'supprimer' and meth == 'POST':
+        code, obj = S.supprimer_parcours(cid, parts[3])
+        return _json(start, environ, code, obj)
+    if len(parts) == 4 and parts[2] == 'parcours' and meth == 'GET':
+        p = S.chemin_parcours(cid, parts[3])
+        if not p:
+            return _json(start, environ, '404 Not Found', {'erreur': 'parcours absent'})
+        start('200 OK', [('Content-Type', 'application/octet-stream'), ('Content-Length', str(os.path.getsize(p))),
+                         ('Cache-Control', 'private, max-age=31536000, immutable')] + _cors(environ))
+        fh = open(p, 'rb')
+        w = environ.get('wsgi.file_wrapper')
+        return w(fh, 65536) if w else iter(lambda: fh.read(65536), b'')
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
 
 
@@ -286,7 +316,7 @@ def application(environ, start):
             corps = environ['wsgi.input'].read(n) if 0 < n < 1_000_000 else b''
             ok = P.webhook(corps, environ.get('HTTP_STRIPE_SIGNATURE', ''))
             return _json(start, environ, '200 OK' if ok else '400 Bad Request', {'ok': ok})
-        if parts[:2] in (['api', 'compte'], ['api', 'achat']) or parts == ['api', 'offres']:
+        if parts[:2] in (['api', 'compte'], ['api', 'achat'], ['api', 'synchro']) or parts == ['api', 'offres']:
             return _api_compte(environ, start, parts, meth)
         if parts in (['mentions-legales'], ['confidentialite'], ['cgv']):
             import pages

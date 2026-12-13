@@ -53,6 +53,7 @@ seuls des totaux par jour sont gardés. Base légale : intérêt légitime (6.1.
 <tr><td>Adresse e-mail</td><td>Vous identifier (code de connexion envoyé par e-mail) et rattacher vos crédits</td><td>Jusqu'à suppression du compte, ou 3 ans sans utilisation</td></tr>
 <tr><td>Crédits et historique d'achats</td><td>Exécuter le contrat (vos imports payés)</td><td>Comme le compte ; les factures sont gardées 10 ans par Stripe et dans notre comptabilité (obligation légale)</td></tr>
 <tr><td>Fichier GPX envoyé et parcours préparé</td><td>Préparer le décor du parcours</td><td>Effacés automatiquement après 7 jours</td></tr>
+<tr><td>Parcours et réglages enregistrés sur le compte (poids, FTP, braquets…, historique si vous l'activez)</td><td>Les retrouver sur tous vos appareils (PC, téléphone)</td><td>Jusqu'à leur suppression par vous ou celle du compte</td></tr>
 <tr><td>Adresse IP</td><td>Limiter les abus (nombre de demandes)</td><td>24 heures à 7 jours</td></tr>
 </table>
 <p>Base légale : l'exécution du contrat (articles 6.1.b du RGPD) et notre intérêt légitime à protéger le service (6.1.f).</p>

@@ -84,6 +84,13 @@ def convertir(job, e):
     elif C.reglages().get('payant'):
         raise RuntimeError('clé de signature absente sur le serveur')
 
+    if e.get('synchro'):   # compte connecté : le parcours rejoint sa bibliothèque (tous ses appareils)
+        try:
+            import synchro
+            for f in fichiers:
+                f['h'] = synchro.ajouter_fichier(e['synchro'], os.path.join(d, f['disque']), f['nom'])
+        except Exception:
+            log('synchro impossible', job, traceback.format_exc())
     e.update(etat='fini', avancement=1.0, texte='Terminé', fichiers=fichiers,
              km=round(r['km'], 1), dplus=round(r['dplus']), alerte=bool(r.get('warn')))
     C.ecrire_etat(job, e)

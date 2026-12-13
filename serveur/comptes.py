@@ -144,6 +144,11 @@ def supprimer(cid):
     c.execute('DELETE FROM jetons WHERE compte = ?', (cid,))
     c.execute('DELETE FROM mouvements WHERE compte = ?', (cid,))
     c.execute('DELETE FROM comptes WHERE id = ?', (cid,))
+    try:
+        import synchro
+        synchro.effacer_compte(cid)
+    except Exception:
+        pass
 
 
 def nettoyer():
