@@ -1,4 +1,4 @@
-# Convertisseur GPX → Simulateur vélo (Windows)
+# Convertisseur GPX → BRIKO-RIDE ULTRA (Windows)
 
 Ce petit logiciel transforme un tracé **GPX** (ou TCX) en **pack de parcours** `.simvelo` :
 le tracé + le vrai décor autour (relief, photo aérienne, forêts, bâtiments). Le simulateur

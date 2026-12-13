@@ -13,35 +13,35 @@ PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (re
 SIM_URL = 'https://brikobike.github.io/SIMULATEUR-VELO/'
 
 T = {
-    'fr': dict(title='Convertisseur GPX → Simulateur vélo', drop='Glissez un fichier GPX ici\nou cliquez pour le choisir',
+    'fr': dict(title='BRIKO-RIDE ULTRA – Convertisseur GPX', drop='Glissez un fichier GPX ici\nou cliquez pour le choisir',
                choose='Choisir un fichier GPX…', out='Pack enregistré dans :', change='Changer…', photo='Photo aérienne détaillée près de la route (fichier plus gros)',
                go='Créer le pack', cancel='Annuler', open_folder='Ouvrir le dossier', open_sim='Ouvrir le simulateur',
                clear='Vider le cache', ready='Prêt.', done='Terminé ! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} Mo. Dans le simulateur : menu « Charger un autre parcours ».',
                cancelled='Annulé.', error='Erreur : ', working='Création du pack en cours (laissez la fenêtre ouverte)…',
                read='Parcours « {name} » : {km:.1f} km, {n} points.{st}', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
                lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', stages=' Il sera découpé en {n} tronçons d\'environ 50 km, enchaînés automatiquement en roulant.', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers', warn=' ⚠ Photo détaillée incomplète (serveur lent) : relancez plus tard pour compléter.'),
-    'en': dict(title='GPX converter → Bike simulator', drop='Drop a GPX file here\nor click to choose one',
+    'en': dict(title='BRIKO-RIDE ULTRA – GPX converter', drop='Drop a GPX file here\nor click to choose one',
                choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo near the road (bigger file)',
                go='Create pack', cancel='Cancel', open_folder='Open folder', open_sim='Open the simulator',
                clear='Clear cache', ready='Ready.', done='Done! {km:.0f} km, {dplus:.0f} m climbing, {mb:.1f} MB. In the simulator: "Load another route".',
                cancelled='Cancelled.', error='Error: ', working='Creating the pack (keep this window open)…',
                read='Route "{name}": {km:.1f} km, {n} points.{st}', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
                lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', stages=' It will be split into {n} legs of about 50 km, chained automatically while riding.', gpxfiles='GPS files', allfiles='All files', warn=' ⚠ Detailed imagery incomplete (slow server): run again later to complete it.'),
-    'de': dict(title='GPX-Konverter → Radsimulator', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
+    'de': dict(title='BRIKO-RIDE ULTRA – GPX-Konverter', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
                choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild an der Strecke (größere Datei)',
                go='Paket erstellen', cancel='Abbrechen', open_folder='Ordner öffnen', open_sim='Simulator öffnen',
                clear='Cache leeren', ready='Bereit.', done='Fertig! {km:.0f} km, {dplus:.0f} Hm, {mb:.1f} MB. Im Simulator: „Andere Strecke laden“.',
                cancelled='Abgebrochen.', error='Fehler: ', working='Paket wird erstellt (Fenster offen lassen)…',
                read='Strecke „{name}“: {km:.1f} km, {n} Punkte.{st}', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
                lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', stages=' Sie wird in {n} Abschnitte von etwa 50 km geteilt, die beim Fahren automatisch aufeinander folgen.', gpxfiles='GPS-Dateien', allfiles='Alle Dateien', warn=' ⚠ Detailfoto unvollständig (Server langsam): später erneut starten.'),
-    'it': dict(title='Convertitore GPX → Simulatore bici', drop='Trascina qui un file GPX\no clicca per sceglierlo',
+    'it': dict(title='BRIKO-RIDE ULTRA – Convertitore GPX', drop='Trascina qui un file GPX\no clicca per sceglierlo',
                choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata lungo la strada (file più grande)',
                go='Crea il pacchetto', cancel='Annulla', open_folder='Apri la cartella', open_sim='Apri il simulatore',
                clear='Svuota la cache', ready='Pronto.', done='Fatto! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} MB. Nel simulatore: «Carica un altro percorso».',
                cancelled='Annullato.', error='Errore: ', working='Creazione del pacchetto (lascia aperta la finestra)…',
                read='Percorso «{name}»: {km:.1f} km, {n} punti.{st}', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
                lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', stages=' Sarà diviso in {n} tratti di circa 50 km, concatenati automaticamente mentre pedali.', gpxfiles='File GPS', allfiles='Tutti i file', warn=' ⚠ Foto dettagliata incompleta (server lento): riprova più tardi.'),
-    'es': dict(title='Conversor GPX → Simulador de bici', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
+    'es': dict(title='BRIKO-RIDE ULTRA – Conversor GPX', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
                choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada junto a la carretera (archivo más grande)',
                go='Crear el paquete', cancel='Cancelar', open_folder='Abrir la carpeta', open_sim='Abrir el simulador',
                clear='Vaciar la caché', ready='Listo.', done='¡Hecho! {km:.0f} km, {dplus:.0f} m de desnivel, {mb:.1f} MB. En el simulador: «Cargar otro recorrido».',
@@ -335,7 +335,7 @@ def gui(initial=None):
     def change_out():
         p = filedialog.asksaveasfilename(defaultextension='.simvelo', initialfile=os.path.basename(st['out'] or 'parcours.simvelo'),
                                          initialdir=os.path.dirname(st['out'] or os.path.expanduser('~')),
-                                         filetypes=[('Simulateur vélo', '*.simvelo')])
+                                         filetypes=[('BRIKO-RIDE ULTRA', '*.simvelo')])
         if p: st['out'] = os.path.normpath(p); refresh()
     outbtn.config(command=change_out)
 

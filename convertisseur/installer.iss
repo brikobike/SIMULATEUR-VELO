@@ -1,12 +1,12 @@
-; Installeur Windows (Inno Setup 6) du convertisseur GPX -> Simulateur vélo
+; Installeur Windows (Inno Setup 6) du convertisseur GPX -> BRIKO-RIDE ULTRA
 #define AppVer GetEnv("APP_VERSION")
 [Setup]
 AppId={{6C1E8D1A-5B0B-4C8E-9C1F-3F0D2A7B9E41}
-AppName=Convertisseur GPX - Simulateur vélo
+AppName=BRIKO-RIDE ULTRA - Convertisseur GPX
 AppVersion={#AppVer}
-AppPublisher=Simulateur vélo
+AppPublisher=BRIKO-RIDE
 DefaultDirName={localappdata}\Programs\Convertisseur GPX Simulateur velo
-DefaultGroupName=Simulateur vélo
+DefaultGroupName=BRIKO-RIDE ULTRA
 PrivilegesRequired=lowest
 OutputDir=..\dist-installer
 OutputBaseFilename=Installer-ConvertisseurGPX
@@ -37,8 +37,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "dist\ConvertisseurGPX\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Convertisseur GPX (Simulateur vélo)"; Filename: "{app}\ConvertisseurGPX.exe"
-Name: "{autodesktop}\Convertisseur GPX"; Filename: "{app}\ConvertisseurGPX.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Convertisseur GPX BRIKO-RIDE ULTRA"; Filename: "{app}\ConvertisseurGPX.exe"
+Name: "{autodesktop}\Convertisseur GPX BRIKO-RIDE"; Filename: "{app}\ConvertisseurGPX.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\ConvertisseurGPX.exe"; Description: "{cm:LaunchProgram,Convertisseur GPX}"; Flags: nowait postinstall skipifsilent
+
+[InstallDelete]
+; anciens raccourcis (avant le nom BRIKO-RIDE ULTRA)
+Type: files; Name: "{autoprograms}\Convertisseur GPX (Simulateur vélo).lnk"
+Type: files; Name: "{autodesktop}\Convertisseur GPX.lnk"
