@@ -873,7 +873,7 @@ function frame(now) {
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked);
-    if (!dash) { sideRoads.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { if (tw && running && !tvMode && curTown !== undefined) toast('📍 ' + tw.name, 4); curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
@@ -1093,7 +1093,7 @@ const ACT = {
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
   menu() { $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
-let ctrlT = 0;
+let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   clearTimeout(ctrlT);
@@ -1335,13 +1335,20 @@ function updateGroup(dt) {
   listT += dt; if (listT < 0.5) return; listT = 0;
   const el = $('mplist');
   if (!running) { el.hidden = true; return; }
+  if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
   const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey }];
   for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
-  el.innerHTML = (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + rows.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : dist(r.d)}${r.paused ? ' · ' + t('pause') : ''}</span></div>`).join('');
+  // liste compacte : replié = soi + les 2 plus proches ; un appui sur l'en-tête déroule tout (défile au-delà)
+  let shown = rows;
+  if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
+  const head = `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : dist(r.d)}${r.paused ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
+  // juste sous le compteur de vitesse
+  const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
 }
 
 // ---------- home-trainer et ceinture cardio ----------

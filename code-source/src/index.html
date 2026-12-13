@@ -73,10 +73,10 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 .mp .mptitle{display:block;margin-bottom:6px}
-#mplist{position:fixed;left:14px;top:200px;padding:8px 12px;font-size:14px;pointer-events:none;min-width:190px}
+#mplist{position:fixed;left:14px;top:200px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer;min-width:230px;max-width:300px}#mplist .mpw{min-width:50px;text-align:right;color:#ffd36b}#mplist .mpb>div>span:nth-child(2){margin-left:auto;opacity:.85}#mplist .mph{font-weight:700;opacity:.85;border-bottom:1px solid var(--line);margin-bottom:2px}#mplist .mpb{display:block;max-height:38vh;overflow:auto}#mplist .mpb>div>span:first-child{flex:1 1 auto;min-width:0}#mplist span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}
 #mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-@media(max-height:500px){#mplist{top:120px;transform:scale(.75);transform-origin:top left}}
+@media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist .mpb{max-height:30vh}}
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
 #wk{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:10px 16px;min-width:300px;pointer-events:none}
 #wk .wkl{font-weight:600;font-size:15px}#wk .wkrow{display:flex;justify-content:space-between;gap:24px;margin:2px 0}
@@ -167,7 +167,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.32</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.33</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -402,8 +402,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.32"></script>
-<script src="data-ortho.js?v=10.32"></script>
-<script src="app.js?v=10.32"></script>
+<script src="data.js?v=10.33"></script>
+<script src="data-ortho.js?v=10.33"></script>
+<script src="app.js?v=10.33"></script>
 </body>
 </html>
