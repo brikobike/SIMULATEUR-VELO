@@ -484,7 +484,7 @@ function drawProfile(rebuild) {
       const x = k / km * W;
       c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(x, 0, Math.max(1, dpr * 0.8), H);
       c.fillStyle = 'rgba(255,255,255,.9)'; c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * dpr;
-      c.fillText(String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
+      c.fillText(K0() ? fmt(k + K0(), 1) : String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
     }
     // noms des lieux : les plus importants d'abord, sans chevauchement (2 lignes)
     if (route.places?.length && H >= 40 * dpr) {
@@ -511,7 +511,7 @@ function drawProfile(rebuild) {
   pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
   pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
   // étiquette « km actuel » à côté du curseur
-  const dpr = devicePixelRatio, txt = `km ${fmt(bike.s / 1000, 1)}`;
+  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)}`;
   pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'bottom';
   const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
   pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
@@ -536,7 +536,7 @@ function drawProfile(rebuild) {
   }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
-    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(profDrag / 1000, 1)}` + (near ? ' · ' + placeLabel(near) : '');
+    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)}` + (near ? ' · ' + placeLabel(near) : '');
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
@@ -603,7 +603,7 @@ async function jumpTo(s, friend) {
   boars.reset(bike.s); savePos(true);
   $('loading').hidden = true; paused = wasPaused;
   const p = nearestPlace(s, 1500);
-  toast(friend ? t('Vous êtes avec {n}', { n: friend.name }) : t('Vous êtes au km {k}', { k: fmt(s / 1000, 1) }) + (p ? ' · ' + placeLabel(p) : ''), 3);
+  toast(friend ? t('Vous êtes avec {n}', { n: friend.name }) : t('Vous êtes au km {k}', { k: fmt(K0() + s / 1000, 1) }) + (p ? ' · ' + placeLabel(p) : ''), 3);
 }
 // ---------- mémoire de la dernière position ----------
 const posKey = () => 'simvelo:pos:' + route.name + ':' + Math.round(route.length);
@@ -661,8 +661,9 @@ function updateHUD(st) {
     el.parentElement.style.color = c <= 0 ? '' : c < 60 ? '#ff6b5a' : c < 75 ? '#ffa24a' : c <= 100 ? '#62d26f' : '#5fb4ff'; }
   const bpm = hrm.value || (src === trainer ? trainer.hr : src === remote ? remote.hr : 0);
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
-  $('dist').textContent = fmt(bike.s / 1000, 2); if (running && src.power > 0) savePos();
-  $('rem').textContent = fmt(Math.max(0, route.length - bike.s) / 1000, 1);
+  { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
+    $('dist').textContent = fmt(k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
+    $('rem').textContent = fmt(Math.max(0, S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   $('dplus').textContent = fmt(Math.max(0, st.up - startUp));
   $('time').textContent = hms(elapsed);
@@ -734,6 +735,7 @@ function simStep(dt, at = Date.now()) {
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
+    if (chain) chainCheck();
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
 }
 
@@ -845,6 +847,7 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
   else clearSession();
+  if (chain && chain.state !== 'missing') chainInit();
   const km = resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
@@ -1456,10 +1459,86 @@ function tvFrame(dt) {
   else $('wk').hidden = true;
 }
 let defaultReal = null, defaultOrtho = null;
-async function applyPack(buf, remember) {
+const K0 = () => (route && route.serie && route.serie.km0) || 0;   // km du début du tronçon dans le parcours entier
+// ---------- parcours découpé en tronçons : le suivant est préparé pendant les derniers km, puis on bascule en roulant ----------
+const PRELOAD_M = 8000;
+let chain = null;
+function chainBan(msg, sec) {
+  const b = $('chainBan'); clearTimeout(chainBan.tm);
+  if (!msg) { b.hidden = true; return; }
+  b.textContent = msg; b.hidden = false; if (sec) chainBan.tm = setTimeout(() => { b.hidden = true; }, sec * 1000);
+}
+// point du tracé (repère local) le plus proche de lat/lon, cherché entre s0 et s1
+function nearestS(r, lat, lon, s0, s1) {
+  const kx = Math.cos(r.lat0 * Math.PI / 180) * 111320, x = (lon - r.lon0) * kx, z = -(lat - r.lat0) * 110540;
+  let best = s0, bd = 1e18;
+  for (let i = Math.max(0, Math.floor(s0 / 5)); i < Math.min(r.n, Math.ceil(s1 / 5) + 1); i++) { const d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < bd) { bd = d; best = i * 5; } }
+  return Math.min(best, r.length);
+}
+async function chainInit() {
+  chain = null; chainBan(null);
+  const S = route?.serie; if (!S || S.n >= S.total) return;
+  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  // jonction = début du tronçon suivant retrouvé sur notre tracé ; à défaut, 1 km avant la fin (recouvrement)
+  chain = { next: nx || null, state: nx ? 'idle' : 'missing', sj: nx?.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000), told: false };
+}
+async function chainPreload() {
+  const c = chain; c.state = 'loading';
+  chainBan(t('Carte suivante en préparation… (tronçon {n}/{tot})', { n: route.serie.n + 1, tot: route.serie.total }));
+  try {
+    const data = await libGet(c.next.id); if (!data) throw new Error('absent');
+    const pk = await readPack(data);
+    if (chain !== c) { pk.o?.release?.(new Set()); return; }
+    if (!c.next.p0) c.sj = nearestS(route, pk.p.route.pts[0][0], pk.p.route.pts[0][1], Math.max(0, route.length - 6000), route.length);
+    c.ready = { ...pk, id: c.next.id }; c.state = 'ready';
+    chainBan(t('Carte suivante prête'), 4);
+  } catch (e) { console.warn('tronçon suivant illisible', e); if (chain === c) { c.state = 'missing'; chainBan(t('Le tronçon suivant n\'a pas pu être lu : la sortie s\'arrêtera à la fin de ce tronçon.'), 8); } }
+}
+function chainCheck() {
+  const c = chain;
+  if (c.state === 'missing') { if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; if (!c.next) chainBan(t('Tronçon suivant absent de Mes parcours : la sortie s\'arrêtera à la fin de ce tronçon.'), 8); } return; }
+  if (c.state === 'idle' && bike.s > c.sj - PRELOAD_M) chainPreload();
+  if (c.state === 'ready' && bike.s >= c.sj) chainSwap();
+  // pas encore prêt au bout du tracé : on attend sur place (rare : téléphone très lent)
+  if ((c.state === 'loading' || c.state === 'idle') && bike.s > route.length - 30) { bike.s = route.length - 30; chainBan(t('Carte suivante en préparation… un instant'), 0); }
+}
+async function chainSwap() {
+  const c = chain; c.state = 'swapping';
+  const { p, r, o, id } = c.ready;
+  const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
+  const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
+  installPack(p, r, o);
+  rideClock0 = clock;
+  const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
+  bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
+  rec.setRoute(route); rec.jump(ns - oldS);
+  setCur(id); libTouch(id); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
+  const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
+  road.update(bike.s, q.radius + 300, 600);
+  chainBan(t('Tronçon {n}/{tot} : chargement du décor…', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }));
+  const t0 = performance.now();
+  for (let k = 0; k < 900; k++) {
+    const s1 = sampleAt(route, bike.s);
+    bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
+    const rr = updateTiles(s1.x, s1.z, 40), rc = cover.update(terrain, s1.x, s1.z, q.cover, q.coverD, 12) || 0; rr.pending += rc; rr.total += rc;
+    if (startReady(rr, rc, t0)) break;
+    await new Promise(requestAnimationFrame);
+  }
+  chainBan(t('Tronçon {n}/{tot}', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }), 4);
+  drawLib(); await chainInit(); saveSession();
+}
+async function readPack(buf) {
   const p = parsePack(await unwrapPack(buf));
   const r = await loadRealData(p.terrain);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
+  return { p, r, o };
+}
+async function applyPack(buf, remember) {
+  const { p, r, o } = await readPack(buf);
+  installPack(p, r, o);
+  if (remember) await savePack(buf);
+}
+function installPack(p, r, o) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -1467,9 +1546,10 @@ async function applyPack(buf, remember) {
   packLakes = Array.isArray(p.header.lakes) ? p.header.lakes : null;
   packRoads = Array.isArray(p.header.roads) ? p.header.roads : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
+  route.serie = p.header.serie && p.header.serie.id ? p.header.serie : null;
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
-  if (remember) await savePack(buf);
 }
+const packMeta = (p) => ({ serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
 // ---------- « Mes parcours » ----------
 let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
@@ -1487,19 +1567,35 @@ async function openLib(id) {
     else { backToCorse(false); loadRoute(parseGPX(data)); }
     libTouch(id);
   }
-  setCur(id); $('err').textContent = ''; restorePos(); drawLib();
+  setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
 }
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const list = await libList();
-  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 204.6, kind: 'pack' }, ...list];
+  // tronçons d'un même parcours : une seule ligne
+  const groups = new Map(), flat = [];
+  for (const e of list) {
+    if (!e.serie) { flat.push(e); continue; }
+    let g = groups.get(e.serie.id);
+    if (!g) { g = { ...e, members: [] }; groups.set(e.serie.id, g); flat.push(g); }
+    g.members.push(e);
+    if (e.serie.n < g.serie.n) Object.assign(g, { id: e.id, serie: e.serie });
+  }
+  for (const g of groups.values()) {
+    const S = g.serie, ids = g.members.map(m => m.id);
+    g.name = (S.nom || g.name) + ' · ' + t('{a}/{b} tronçons', { a: g.members.length, b: S.total });
+    g.km = S.km_total || g.members.reduce((a, m) => a + (m.km || 0), 0);
+    if (ids.includes(curLib)) { g.id = curLib; g.curName = t('tronçon {n}', { n: g.members.find(m => m.id === curLib).serie.n }); }
+    g.ids = ids;
+  }
+  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 204.6, kind: 'pack' }, ...flat];
   box.textContent = '';
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
     const nm = document.createElement('span'); nm.className = 'libname';
     nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.kind === 'gpx' ? ' · GPX' : '');
     row.append(nm);
-    if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = t('chargé'); row.append(c); }
+    if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
       const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('Charger');
       go.onclick = async () => { go.disabled = true; try { await openLib(e.id); } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); go.disabled = false; } };
@@ -1507,7 +1603,7 @@ async function drawLib() {
     }
     if (e.id !== 'corse') {
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
-      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; await libDel(e.id); if (e.id === curLib) await openLib('corse'); else drawLib(); };
+      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) await libDel(id); if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
     }
     box.append(row);
@@ -1515,21 +1611,27 @@ async function drawLib() {
 }
 $('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return;
+  const files = [...e.target.files]; if (!files.length) return;
   try {
-    const buf = await f.arrayBuffer();
-    let id;
-    if (isPack(buf)) {
-      $('err').textContent = t('Chargement du pack…'); await applyPack(buf, false);
-      id = await libAdd(route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, route.length / 1000);
-    } else {
-      const txt = new TextDecoder().decode(buf); backToCorse(false); loadRoute(parseGPX(txt));
-      id = await libAdd(route.name || f.name.replace(/\.gpx$/i, ''), 'gpx', txt, route.length / 1000);
+    let open = null;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
+    for (const f of files) {
+      const buf = await f.arrayBuffer();
+      if (isPack(buf)) {
+        $('err').textContent = t('Chargement du pack…');
+        const p = parsePack(await unwrapPack(buf)), n = p.header.serie?.n || 1;
+        const id = await libAdd(p.header.name || p.route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, packKm(p), packMeta(p));
+        if (!open || n < open[1]) open = [id, n];
+      } else {
+        const txt = new TextDecoder().decode(buf), g = parseGPX(txt);
+        const id = await libAdd(g.name || f.name.replace(/\.gpx$/i, ''), 'gpx', txt, buildRoute(g).length / 1000);
+        if (!open) open = [id, 1];
+      }
     }
-    setCur(id); forgetPack();
-    $('err').textContent = ''; $('startkm').value = 0; restorePos(); drawLib();
+    forgetPack(); $('startkm').value = 0;
+    if (open) await openLib(open[0]);
+    $('err').textContent = files.length > 1 ? t('{n} fichiers ajoutés à Mes parcours.', { n: files.length }) : '';
   }
-  catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
+  catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); drawLib(); }
   e.target.value = '';
 });
 
@@ -1555,11 +1657,11 @@ async function convFinish(packs) {
   let first = null;
   for (const pk of packs) {
     const p = parsePack(await unwrapPack(pk.donnees));
-    const id = await libAdd(p.header.name || p.route.name || pk.nom, 'pack', pk.donnees, packKm(p));
-    first ||= id;
+    const id = await libAdd(p.header.name || p.route.name || pk.nom, 'pack', pk.donnees, packKm(p), packMeta(p));
+    if (!first || (p.header.serie?.n || 1) < first[1]) first = [id, p.header.serie?.n || 1];
   }
-  if (first) await openLib(first);
-  $('convTxt').textContent = packs.length > 1 ? t('Prêt ! {n} étapes ajoutées à Mes parcours.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
+  if (first) await openLib(first[0]);
+  $('convTxt').textContent = packs.length > 1 ? t('Prêt ! {n} tronçons ajoutés à Mes parcours : ils s\'enchaînent tout seuls en roulant.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
   $('convBar').style.width = '100%'; $('convStop').hidden = true;
   if (packs[0]?.alerte) $('convTxt').textContent += ' ' + packs[0].alerte;
 }

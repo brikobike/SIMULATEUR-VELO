@@ -8,6 +8,8 @@ export class Recorder {
   }
   // saut ailleurs sur le parcours : la distance enregistrée ne compte que ce qui a été roulé
   jump(ds) { if (this.s0 !== null) this.s0 += ds; }
+  // tronçon suivant d'un parcours découpé : nouveau repère local, distance enregistrée continue
+  setRoute(route) { this.route = route; this.kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; }
   // appelé à chaque image pendant que l'on roule
   tick(dt, st, s, v, power, cad, hr, trainer, at = Date.now()) {
     this.acc += dt; if (this.acc < 1) return; this.acc = 0;

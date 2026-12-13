@@ -67,6 +67,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
 .sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
+.chainban{position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:30;background:rgba(18,35,63,.88);color:#f4d35e;border:1px solid rgba(244,211,94,.6);border-radius:10px;padding:7px 14px;font-weight:600;font-size:14px;pointer-events:none;max-width:90vw;text-align:center}
 .site{display:inline-block;margin:2px 0 0;color:#8fc7ff;font-size:13px;text-decoration:none}.site:hover{text-decoration:underline}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
@@ -164,7 +165,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.21</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.22</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -177,7 +178,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <section class="tab" data-tab="parcours">
       <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
       <label class="dev addfile" for="gpxfile">＋ Ajouter un parcours (.gpx ou pack .simvelo)</label>
-      <input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
+      <input id="gpxfile" type="file" multiple accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
       <label class="dev addfile conv" for="convFile">☁️ Convertir un GPX en ligne (décor réel, sans PC)</label>
       <input id="convFile" type="file" accept=".gpx,application/gpx+xml" hidden>
       <div id="convBox" class="devs" hidden><b class="mptitle">Conversion en ligne</b>
@@ -316,6 +317,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <canvas id="wkChart" height="46"></canvas>
   </div>
   <div id="toast" class="glass" hidden></div>
+<div id="chainBan" class="chainban" hidden></div>
   <div id="turn" class="glass" hidden><span id="turnArr">↰</span><div><b id="turnTxt"></b><div id="turnDist"></div></div></div>
   <div id="mplist" class="glass" hidden></div>
   <div class="top">
@@ -392,8 +394,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.21"></script>
-<script src="data-ortho.js?v=10.21"></script>
-<script src="app.js?v=10.21"></script>
+<script src="data.js?v=10.22"></script>
+<script src="data-ortho.js?v=10.22"></script>
+<script src="app.js?v=10.22"></script>
 </body>
 </html>
