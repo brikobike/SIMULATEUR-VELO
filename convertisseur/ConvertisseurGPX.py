@@ -19,35 +19,35 @@ T = {
                clear='Vider le cache', ready='Prêt.', done='Terminé ! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} Mo. Dans le simulateur : menu « Charger un autre parcours ».',
                cancelled='Annulé.', error='Erreur : ', working='Création du pack en cours (laissez la fenêtre ouverte)…',
                read='Parcours « {name} » : {km:.1f} km, {n} points.{st}', cache_cleared='Cache vidé ({mb:.0f} Mo libérés).',
-               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', stages=' Il sera découpé en {n} étapes (un pack par étape).', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers', warn=' ⚠ Photo détaillée incomplète (serveur lent) : relancez plus tard pour compléter.'),
+               lang='Langue', elapsed='Durée : {m} min {s} s', key='Clé MapTiler ou Mapbox (facultatif, photo hors Europe/USA) :', stages=' Il sera découpé en {n} tronçons d\'environ 50 km, enchaînés automatiquement en roulant.', gpxfiles='Fichiers GPS', allfiles='Tous les fichiers', warn=' ⚠ Photo détaillée incomplète (serveur lent) : relancez plus tard pour compléter.'),
     'en': dict(title='GPX converter → Bike simulator', drop='Drop a GPX file here\nor click to choose one',
                choose='Choose a GPX file…', out='Pack saved to:', change='Change…', photo='Detailed aerial photo near the road (bigger file)',
                go='Create pack', cancel='Cancel', open_folder='Open folder', open_sim='Open the simulator',
                clear='Clear cache', ready='Ready.', done='Done! {km:.0f} km, {dplus:.0f} m climbing, {mb:.1f} MB. In the simulator: "Load another route".',
                cancelled='Cancelled.', error='Error: ', working='Creating the pack (keep this window open)…',
                read='Route "{name}": {km:.1f} km, {n} points.{st}', cache_cleared='Cache cleared ({mb:.0f} MB freed).',
-               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', stages=' It will be split into {n} stages (one pack each).', gpxfiles='GPS files', allfiles='All files', warn=' ⚠ Detailed imagery incomplete (slow server): run again later to complete it.'),
+               lang='Language', elapsed='Time: {m} min {s} s', key='MapTiler or Mapbox key (optional, imagery outside Europe/USA):', stages=' It will be split into {n} legs of about 50 km, chained automatically while riding.', gpxfiles='GPS files', allfiles='All files', warn=' ⚠ Detailed imagery incomplete (slow server): run again later to complete it.'),
     'de': dict(title='GPX-Konverter → Radsimulator', drop='GPX-Datei hierher ziehen\noder klicken zum Auswählen',
                choose='GPX-Datei wählen…', out='Paket gespeichert in:', change='Ändern…', photo='Detailliertes Luftbild an der Strecke (größere Datei)',
                go='Paket erstellen', cancel='Abbrechen', open_folder='Ordner öffnen', open_sim='Simulator öffnen',
                clear='Cache leeren', ready='Bereit.', done='Fertig! {km:.0f} km, {dplus:.0f} Hm, {mb:.1f} MB. Im Simulator: „Andere Strecke laden“.',
                cancelled='Abgebrochen.', error='Fehler: ', working='Paket wird erstellt (Fenster offen lassen)…',
                read='Strecke „{name}“: {km:.1f} km, {n} Punkte.{st}', cache_cleared='Cache geleert ({mb:.0f} MB frei).',
-               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', stages=' Sie wird in {n} Etappen geteilt (ein Paket pro Etappe).', gpxfiles='GPS-Dateien', allfiles='Alle Dateien', warn=' ⚠ Detailfoto unvollständig (Server langsam): später erneut starten.'),
+               lang='Sprache', elapsed='Dauer: {m} min {s} s', key='MapTiler- oder Mapbox-Schlüssel (optional, Luftbild außerhalb Europas/USA):', stages=' Sie wird in {n} Abschnitte von etwa 50 km geteilt, die beim Fahren automatisch aufeinander folgen.', gpxfiles='GPS-Dateien', allfiles='Alle Dateien', warn=' ⚠ Detailfoto unvollständig (Server langsam): später erneut starten.'),
     'it': dict(title='Convertitore GPX → Simulatore bici', drop='Trascina qui un file GPX\no clicca per sceglierlo',
                choose='Scegli un file GPX…', out='Pacchetto salvato in:', change='Cambia…', photo='Foto aerea dettagliata lungo la strada (file più grande)',
                go='Crea il pacchetto', cancel='Annulla', open_folder='Apri la cartella', open_sim='Apri il simulatore',
                clear='Svuota la cache', ready='Pronto.', done='Fatto! {km:.0f} km, {dplus:.0f} m D+, {mb:.1f} MB. Nel simulatore: «Carica un altro percorso».',
                cancelled='Annullato.', error='Errore: ', working='Creazione del pacchetto (lascia aperta la finestra)…',
                read='Percorso «{name}»: {km:.1f} km, {n} punti.{st}', cache_cleared='Cache svuotata ({mb:.0f} MB liberati).',
-               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', stages=' Sarà diviso in {n} tappe (un pacchetto per tappa).', gpxfiles='File GPS', allfiles='Tutti i file', warn=' ⚠ Foto dettagliata incompleta (server lento): riprova più tardi.'),
+               lang='Lingua', elapsed='Durata: {m} min {s} s', key='Chiave MapTiler o Mapbox (facoltativa, foto fuori Europa/USA):', stages=' Sarà diviso in {n} tratti di circa 50 km, concatenati automaticamente mentre pedali.', gpxfiles='File GPS', allfiles='Tutti i file', warn=' ⚠ Foto dettagliata incompleta (server lento): riprova più tardi.'),
     'es': dict(title='Conversor GPX → Simulador de bici', drop='Arrastra aquí un archivo GPX\no haz clic para elegirlo',
                choose='Elegir un archivo GPX…', out='Paquete guardado en:', change='Cambiar…', photo='Foto aérea detallada junto a la carretera (archivo más grande)',
                go='Crear el paquete', cancel='Cancelar', open_folder='Abrir la carpeta', open_sim='Abrir el simulador',
                clear='Vaciar la caché', ready='Listo.', done='¡Hecho! {km:.0f} km, {dplus:.0f} m de desnivel, {mb:.1f} MB. En el simulador: «Cargar otro recorrido».',
                cancelled='Cancelado.', error='Error: ', working='Creando el paquete (deja la ventana abierta)…',
                read='Recorrido «{name}»: {km:.1f} km, {n} puntos.{st}', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
-               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} etapas (un paquete por etapa).', gpxfiles='Archivos GPS', allfiles='Todos los archivos', warn=' ⚠ Foto detallada incompleta (servidor lento): vuelve a intentarlo más tarde.'),
+               lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} tramos de unos 50 km, encadenados automáticamente mientras pedaleas.', gpxfiles='Archivos GPS', allfiles='Todos los archivos', warn=' ⚠ Foto detallada incompleta (servidor lento): vuelve a intentarlo más tarde.'),
 }
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
@@ -124,28 +124,78 @@ def split_stages(pts):
     return stages
 
 
+def billing_units(pts):
+    """Nombre d'imports facturés : un par tranche d'environ 200 km (inchangé, indépendant des tronçons)."""
+    return len(split_stages(pts))
+
+
+LEG_MAX_KM = 60      # au-delà, découpage en tronçons enchaînés par le simulateur (≥ 10.21)
+LEG_KM = 50
+LEG_OVERLAP_KM = 1.0
+
+
+def split_legs(pts):
+    """Découpe en tronçons d'environ 50 km. Renvoie [(points, km0, nb_points_avant_recouvrement)].
+    Le tronçon n se prolonge d'environ 1 km après le point de coupure ; le tronçon n+1 commence
+    exactement à ce point (champ « serie » de FORMAT-PACK.md)."""
+    import math
+    total = route_km(pts)
+    if total <= LEG_MAX_KM:
+        return [(pts, 0.0, len(pts))]
+    n = math.ceil(total / LEG_KM)
+    target = total / n
+    cum = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        kx = math.cos(math.radians(a[0])) * 111320
+        cum.append(cum[-1] + math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * 110540) / 1000)
+    cuts, k = [0], 1
+    for i, c in enumerate(cum):
+        if k < n and c >= k * target and i > cuts[-1] and i < len(pts) - 1:
+            cuts.append(i); k += 1
+    cuts.append(len(pts) - 1)
+    legs = []
+    for a, b in zip(cuts, cuts[1:]):
+        e = b
+        if b < len(pts) - 1:
+            while e < len(pts) - 1 and cum[e] - cum[b] < LEG_OVERLAP_KM:
+                e += 1
+        legs.append((pts[a:e + 1], cum[a], b - a + 1))
+    return legs
+
+
+def file_id(path):
+    import hashlib
+    with open(path, 'rb') as f:
+        return hashlib.sha1(f.read()).hexdigest()[:12]
+
+
 def stage_out(out, k, n):
     if n == 1:
         return out
     base = out[:-8] if out.lower().endswith('.simvelo') else out
-    return f'{base} - etape {k} sur {n}.simvelo'
+    w = max(2, len(str(n)))
+    return f'{base} - troncon {k:0{w}d} sur {n}.simvelo'
 
 
 def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None):
     name, pts = read_track(gpx)
-    stages = split_stages(pts)
-    n = len(stages)
+    legs = split_legs(pts)
+    n = len(legs)
+    total_km = route_km(pts)
     if n > 1:
-        log(f'Parcours de {route_km(pts):.0f} km : découpé en {n} étapes (un pack par étape)')
+        log(f'Parcours de {total_km:.0f} km : découpé en {n} tronçons d\'environ {total_km / n:.0f} km, enchaînés en roulant')
+    sid = file_id(gpx)
     net = Net(cancel=cancel, log=log)
-    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[])
+    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[], imports=billing_units(pts))
     warn = False
-    for k, sp in enumerate(stages, 1):
-        sname = name if n == 1 else f'{name} - étape {k}/{n}'
+    for k, (sp, km0, nmain) in enumerate(legs, 1):
+        sname = name if n == 1 else f'{name} - tronçon {k}/{n}'
         if n > 1:
-            log(f'--- Étape {k}/{n} ({route_km(sp):.0f} km)')
-        prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Étape {k}/{n} - ' if n > 1 else '') + t))
+            log(f'--- Tronçon {k}/{n} (km {km0:.1f} à {km0 + route_km(sp[:nmain]):.1f})')
+        prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Tronçon {k}/{n} - ' if n > 1 else '') + t))
         b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
+        if n > 1:
+            b.extra_header = dict(serie=dict(id=sid, n=k, total=n, km0=round(km0, 2), km_total=round(total_km, 1), nom=name))
         data = b.build()
         if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
             data = encrypt_pack(data)
@@ -155,7 +205,8 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
             f.write(data)
         os.replace(tmp, o)
         warn = warn or b.ortho_warn
-        tot['km'] += b.km; tot['dplus'] += b.dplus; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
+        part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))   # sans le km de recouvrement
+        tot['km'] += b.km * part; tot['dplus'] += b.dplus * part; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
     tot['stages'] = n
     tot['warn'] = warn
     return tot
@@ -268,7 +319,7 @@ def gui(initial=None):
         except Exception as e:
             status.config(text=tr('error') + str(e)); return
         st['gpx'] = p; st['out'] = default_out(p)
-        ns = len(split_stages(pts))
+        ns = len(split_legs(pts))
         status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts), st=tr('stages').format(n=ns) if ns > 1 else ''))
         pbar['value'] = 0
         refresh()

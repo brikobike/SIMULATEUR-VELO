@@ -672,6 +672,7 @@ class Builder:
         route = {'name': self.name, 'pts': newpts}
         extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
+        extra.update(getattr(self, 'extra_header', None) or {})
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 
 

@@ -25,9 +25,10 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 4. Dans le simulateur : **Charger un autre parcours** → choisissez le fichier `.simvelo`.
    Sur Android, copiez d'abord le fichier sur le téléphone (câble USB, Google Drive, e-mail…).
 
-**Longs parcours** : au-delà de 250 km, le convertisseur découpe tout seul le tracé en étapes
-d'environ 200 km, avec un pack par étape (« … - etape 1 sur 5.simvelo », etc.). Un pack unique
-de 1 000 km serait trop lourd pour le simulateur (surtout sur téléphone).
+**Longs parcours** : au-delà de 60 km, le convertisseur découpe tout seul le tracé en tronçons
+d'environ 50 km (« … - troncon 01 sur 20.simvelo », etc.). Chargez le premier : le simulateur
+(version 10.21 ou plus) prépare le suivant pendant que vous roulez et enchaîne sans arrêter le chrono.
+Gardez tous les fichiers d'un même parcours ensemble.
 
 Le logiciel parle français, anglais, allemand, italien et espagnol (choix en haut à gauche).
 
