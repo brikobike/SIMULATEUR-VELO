@@ -1,0 +1,83 @@
+// Banderoles « www.briko-bike.com » au bord de la route : arche au départ et aux cols,
+// banderole avant les villages et de temps en temps (tous les ~7 km). Construites seulement près du cycliste.
+import * as THREE from 'three';
+import { sampleAt } from './route.js';
+import { ROAD_HALF } from './road.js';
+
+export const SITE = 'www.briko-bike.com';
+const EVERY = 9000;
+
+function bannerTex() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 224;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1024, 224);
+  g.fillStyle = '#d7262e'; g.fillRect(0, 0, 1024, 22); g.fillRect(0, 202, 1024, 22);
+  g.fillStyle = '#12233f'; g.font = 'bold 118px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let w = g.measureText(SITE).width; if (w > 960) g.font = `bold ${Math.floor(118 * 960 / w)}px Arial, Helvetica, sans-serif`;
+  g.fillText(SITE, 512, 116);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+export class Banners {
+  constructor(scene) {
+    this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
+    this.list = []; this.built = -1e9; this.enabled = true;
+    this.mat = null; this.post = new THREE.MeshStandardMaterial({ color: 0xc9cdd2, roughness: 0.45, metalness: 0.6 });
+    this.postGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 8); this.postGeo.translate(0, 0.5, 0);
+    this.plane = new THREE.PlaneGeometry(1, 1); this.bar = new THREE.BoxGeometry(1, 1, 1);
+  }
+  material() { return this.mat ||= new THREE.MeshStandardMaterial({ map: bannerTex(), roughness: 0.75, side: THREE.DoubleSide }); }
+  // places : [{s, typ (1 = col), imp}] ; positions choisies une fois par parcours
+  setRoute(route, terrain) {
+    this.route = route; this.terrain = terrain; this.clear(); this.built = -1e9;
+    const L = route.length, out = [];
+    const add = (s, kind) => { if (s > 60 && s < L - 30 && !out.some(o => Math.abs(o.s - s) < 2500)) out.push({ s, kind }); };
+    add(Math.min(160, L / 2), 'arch');
+    for (const p of route.places || []) if (p.typ === 1) add(p.s, 'arch');
+    for (const p of route.places || []) if (p.typ === 0 && p.imp <= 2) add(p.s - 220, 'side');
+    for (let s = EVERY / 2; s < L; s += EVERY) add(s, 'side');
+    if (L > 2000) add(L - 250, 'arch');
+    this.list = out.sort((a, b) => a.s - b.s);
+  }
+  clear() { for (const o of this.group.children.slice()) this.group.remove(o); }
+  build(s) {
+    this.clear(); this.built = s;
+    for (const b of this.list) if (b.s > s - 400 && b.s < s + 2600) this.group.add(b.kind === 'arch' ? this.arch(b.s) : this.side(b.s, Math.round(b.s / 100) % 2 ? 1 : -1));
+  }
+  mesh(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; }
+  // banderole sur deux poteaux, tournée vers les cyclistes qui arrivent
+  side(s, side) {
+    const R = this.route, st = sampleAt(R, s), g = new THREE.Group();
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
+    const off = ROAD_HALF + 1.7, x = st.x + rx * side * off, z = st.z + rz * side * off;
+    const h = Math.min(this.terrain.sample(x, z).h, st.e + 1.5);
+    const a = 0.55, nx = -fx * Math.cos(a) - rx * side * Math.sin(a), nz = -fz * Math.cos(a) - rz * side * Math.sin(a);
+    g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
+    const W = 4.2, H = 0.95, y0 = 0.4;
+    g.add(this.mesh(this.plane, this.material(), 0, y0 + H / 2, 0, W, H, 1));
+    for (const px of [-W / 2, W / 2]) g.add(this.mesh(this.postGeo, this.post, px, -0.3, -0.03, 1, y0 + H + 0.35, 1));
+    return g;
+  }
+  // arche au-dessus de la route (départ, cols, arrivée)
+  arch(s) {
+    const R = this.route, st = sampleAt(R, s), g = new THREE.Group();
+    g.position.set(st.x, st.e, st.z); g.rotation.y = st.head + Math.PI;
+    const half = ROAD_HALF + 1.0, top = 4.6, H = 0.95;
+    g.add(this.mesh(this.plane, this.material(), 0, top - H / 2, 0, 2 * half, H, 1));
+    const bar = this.bar;
+    g.add(this.mesh(bar, this.post, 0, top + 0.04, 0, 2 * half + 0.3, 0.08, 0.08));
+    g.add(this.mesh(bar, this.post, 0, top - H - 0.04, 0, 2 * half + 0.3, 0.08, 0.08));
+    for (const px of [-half - 0.15, half + 0.15]) {
+      const wx = st.x - Math.cos(st.head) * px, wz = st.z + Math.sin(st.head) * px;   // poteau posé sur le sol de chaque côté
+      const gh = this.terrain.sample(wx, wz).h - st.e;
+      g.add(this.mesh(this.postGeo, this.post, px, Math.min(0, gh) - 0.6, 0, 1.6, top + 0.7 - Math.min(0, gh), 1.6));
+    }
+    return g;
+  }
+  update(s) {
+    if (!this.route) return;
+    this.group.visible = this.enabled;
+    if (Math.abs(s - this.built) > 800) this.build(s);
+  }
+}
