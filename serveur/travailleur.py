@@ -73,11 +73,32 @@ def convertir(job, e):
     fichiers = []
     n = len(r['files'])
     for k, p in enumerate(r['files'], 1):
-        nom = base + (f' - etape {k} sur {n}' if n > 1 else '') + '.simvelo'
+        nom = base + (f' - troncon {k:02d} sur {n}' if n > 1 else '') + '.simvelo'
         fichiers.append(dict(nom=nom, disque=os.path.basename(p), octets=os.path.getsize(p)))
+    import signature
+    # Signature seulement en mode payant : les anciennes versions de l'appli ne savent pas lire les packs signés.
+    if C.reglages().get('payant') and os.path.exists(C.CLE_SIGNATURE):
+        for f in fichiers:
+            signature.signer_fichier(os.path.join(d, f['disque']), e.get('compte'))
+            f['octets'] = os.path.getsize(os.path.join(d, f['disque']))
+    elif C.reglages().get('payant'):
+        raise RuntimeError('clé de signature absente sur le serveur')
+
     e.update(etat='fini', avancement=1.0, texte='Terminé', fichiers=fichiers,
              km=round(r['km'], 1), dplus=round(r['dplus']), alerte=bool(r.get('warn')))
     C.ecrire_etat(job, e)
+
+
+def rendre(job, e):
+    """Conversion ratée : l'import payé est rendu au compte (une seule fois)."""
+    if e.get('compte'):
+        try:
+            import comptes as K
+            if K.mouvement(e['compte'], int(e.get('imports') or 1), 'rendu', 'rendu:' + job):
+                e['rendu'] = True
+                log('import rendu', job, 'compte', e['compte'])
+        except Exception:
+            log('rendu impossible', job, traceback.format_exc())
 
 
 def main():
@@ -85,6 +106,11 @@ def main():
     os.makedirs(C.CACHE, exist_ok=True)
     t0 = time.time()
     nettoyer()
+    try:
+        import comptes as K
+        K.nettoyer()
+    except Exception:
+        log('nettoyage des comptes', traceback.format_exc())
     while time.time() - t0 < DUREE_MAX:
         travaux = C.tous_les_travaux()
         # Un travail « en cours » ici veut dire que le passage précédent a été coupé (on tient le verrou).
@@ -92,6 +118,7 @@ def main():
             if e['etat'] == 'encours':
                 if e.get('essais', 0) >= C.ESSAIS_MAX:
                     e.update(etat='erreur', erreur='conversion trop longue pour le serveur')
+                    rendre(job, e)
                 else:
                     e['etat'] = 'attente'
                 C.ecrire_etat(job, e)
@@ -106,6 +133,7 @@ def main():
         except Exception as ex:
             log('erreur', job, traceback.format_exc())
             e.update(etat='erreur', erreur=str(ex)[:300] or ex.__class__.__name__)
+            rendre(job, e)
             C.ecrire_etat(job, e)
 
 

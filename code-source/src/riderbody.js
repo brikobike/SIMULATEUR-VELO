@@ -43,7 +43,22 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
   const R = data(), sex = fem ? 'f' : 'm';
   const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = P[i] / 10000;
-  const zone = R.zone, col = new Float32Array(n * 3);
+  const zone = Uint8Array.from(R.zone), col = new Float32Array(n * 3);
+  // col du maillot : ligne nette et régulière (plus haute dans le dos, légèrement échancrée devant)
+  // aCol = distance signée au bord, interpolée puis seuillée dans le shader
+  const aColl = new Float32Array(n).fill(1);
+  { const BN = RIDER_META.bones, bh = R['bh' + sex], k = BN.indexOf('neck01'), nY = bh[3 * k + 1], nZ = bh[3 * k + 2];
+    for (let i = 0; i < n; i++) {
+      const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], z0 = zone[i];
+      if (fem || Math.abs(x) > 0.17   // (silhouette femme : col d'origine, la retouche y découvrait l'épaule)
+         || y < nY - 0.14 || y > nY + 0.06 || !(z0 <= 3)) continue;
+      const front = Math.min(1, Math.max(0, (z - nZ) / 0.07));
+      const yc = nY - 0.01 - 0.04 * front * front - 0.9 * x * x;
+      const d = yc - y;                       // > 0 : sous le col (tissu)
+      if (d <= 0 && (y < nY - 0.06 || Math.hypot(x, z - nZ) > 0.09)) continue;   // jamais de peau sur la poitrine
+      zone[i] = d > 0 ? 1 : 0;
+      aColl[i] = Math.max(-1, Math.min(1, d / 0.02));
+    } }
   const C = (h) => new THREE.Color(h);
   const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
   for (let i = 0; i < n; i++) pal[zone[i]].toArray(col, i * 3);
@@ -75,10 +90,24 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
   g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   // deux matières : peau (zones 0, 9) et tissu
   const idx = R.idx, skinT = [], clothT = [];
-  for (let t = 0; t < idx.length; t += 3) { const z = zone[idx[t]]; (z === 0 || z === 9 ? skinT : clothT).push(idx[t], idx[t + 1], idx[t + 2]); }
+  // triangles à cheval peau / tissu (col, manches, chaussettes) : dessinés dans les deux matières ;
+  // le tissu s'arrête au milieu (seuil sur une valeur interpolée) : bord net au lieu d'un escalier de triangles
+  const isSkin = (z) => z === 0 || z === 9;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = isSkin(zone[idx[t]]), b = isSkin(zone[idx[t + 1]]), c = isSkin(zone[idx[t + 2]]);
+    if (a && b && c) skinT.push(idx[t], idx[t + 1], idx[t + 2]);
+    else if (!a && !b && !c) clothT.push(idx[t], idx[t + 1], idx[t + 2]);
+    else {
+      skinT.push(idx[t], idx[t + 1], idx[t + 2]); clothT.push(idx[t], idx[t + 1], idx[t + 2]);
+      // les sommets « peau » du triangle prennent la couleur du tissu voisin (pas de dégradé vers la peau)
+      const cl = [idx[t], idx[t + 1], idx[t + 2]].find(v => !isSkin(zone[v]));
+      for (const v of [idx[t], idx[t + 1], idx[t + 2]]) if (isSkin(zone[v])) col.copyWithin(v * 3, cl * 3, cl * 3 + 3);
+    }
+  }
+  g.setAttribute('aC', new THREE.BufferAttribute(Float32Array.from(zone, (z, i) => aColl[i] < 1 ? 0.5 + aColl[i] * 0.5 : isSkin(z) ? 0 : 1), 1));
   g.setIndex([...skinT, ...clothT]); g.addGroup(0, skinT.length, 0); g.addGroup(skinT.length, clothT.length, 1);
   g.computeVertexNormals();
-  const skinMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, sheen: 0.4, sheenColor: 0xffc8a8, sheenRoughness: 0.6 });
+  const skinMat = new THREE.MeshPhysicalMaterial({ color: skinHex, roughness: 0.55, sheen: 0.4, sheenColor: 0xffc8a8, sheenRoughness: 0.6 });
   const clothMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, sheen: 0.6, sheenRoughness: 0.45, sheenColor: 0x9ab0c8, clearcoat: 0.15, clearcoatRoughness: 0.5 });
   // bande du maillot dessinée au pixel près (hauteur au repos), filet blanc dessous
   g.setAttribute('aJ', new THREE.BufferAttribute(Float32Array.from(R.jer), 1));
@@ -96,13 +125,33 @@ export function makeBody(J, fem, skinHex = 0xc48a64) {
     sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: thigh };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; varying float vJ; varying float vS; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vRY = position.y; vRP = position; vRN = normal;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; attribute float aC; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vC = aC; vRY = position.y; vRP = position; vRN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vS; varying float vRY; varying vec3 vRP; varying vec3 vRN;
+uniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;
 uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
 float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vC < 0.5) discard;
+        // maille du tissu : grain fin et léger relief qui accroche la lumière
+        {
+          vec3 q = vRP * 900.0;
+          float knit = sin(q.x + sin(q.y * 0.5)) * sin(q.y * 1.3) * 0.5 + 0.5;
+          diffuseColor.rgb *= 0.95 + 0.07 * knit;
+        }
+        // plis du tissu : maillot froissé au ventre et au bas du dos (buste penché), pli de l'aine sur le cuissard
+        {
+          vec3 nn = normalize(vRN);
+          float yHip = uTh.x;
+          float waist = smoothstep(yHip + 0.03, yHip + 0.10, vRP.y) * (1.0 - smoothstep(uSp.x - 0.10, uSp.x - 0.01, vRP.y));
+          float fw = waist * (vJ > 0.5 ? 1.0 : 0.0) * (0.55 + 0.45 * abs(nn.z));
+          float wv = sin(vRP.y * 210.0 + sin(vRP.x * 38.0) * 1.8 + abs(vRP.x) * 9.0);
+          float fold = fw * (smoothstep(0.3, 1.0, wv) * -0.2 + smoothstep(0.5, 1.0, -wv) * 0.08);
+          float groin = (1.0 - smoothstep(0.0, 0.07, abs(vRP.y - yHip + 0.02 - abs(vRP.x) * 0.35))) * step(0.15, nn.z) * (vJ > 0.5 ? 0.0 : 1.0);
+          float gv = sin((vRP.y + abs(vRP.x) * 0.55) * 170.0);
+          fold += groin * (smoothstep(0.4, 1.0, gv) * -0.22 + smoothstep(0.6, 1.0, -gv) * 0.08);
+          diffuseColor.rgb *= 1.0 + fold;
+        }
         {
           float a = 0.0;
           vec3 nn = normalize(vRN);

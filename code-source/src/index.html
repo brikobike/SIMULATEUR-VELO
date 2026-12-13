@@ -66,6 +66,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:760px){.big{font-size:38px}.mid{font-size:22px}#map{width:120px;height:120px}.stats b{font-size:16px}.hint{bottom:118px}.hint button{padding:10px 12px;font-size:14px}}
 @media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
+.sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 .mp .mptitle{display:block;margin-bottom:6px}
@@ -87,6 +88,9 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
 .librow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.06)}.librow.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
 .libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}
+.mapps{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.mapps .devrow{margin:6px 0}.mapp[data-app=spotify]{border-color:#1db954}.mapp[data-app=deezer]{border-color:#a238ff}.mapp[data-app=ytm]{border-color:#ff0033}.mapp[data-app=apple]{border-color:#fa2d48}
+.musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
+.dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
 @media(max-height:500px){#wk{bottom:auto;top:6px;transform:translateX(-50%) scale(.7);transform-origin:top center}}
@@ -100,9 +104,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-height:500px){.hint{left:auto;right:6px;transform:none;bottom:64px;padding:3px;gap:3px}.hint .more{display:inline-block;order:99}
  #ctrls:not(.open) button:not(.more){display:none}.hint button{font-size:12px;padding:4px 9px;min-height:28px}
  #profile{height:28px}.brow{font-size:11px;margin-bottom:2px}.ptitle{display:none}#hud .bottom{padding:3px 8px 4px}}
-#sos{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:20;width:auto;margin:0;padding:12px 14px;border-radius:12px;border:2px solid #fff;background:#d01818;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer;pointer-events:auto}
+#sos{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:20;width:62px;height:62px;margin:0;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(208,24,24,.88);color:#fff;font-weight:800;font-size:17px;line-height:1;letter-spacing:.5px;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:grab;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#sos small{font-size:8px;font-weight:700;letter-spacing:.3px;margin-top:2px;opacity:.9}#sos.drag{cursor:grabbing;opacity:.75;transform:scale(1.08)}#sos.placed{transform:none}#sos.placed.drag{transform:scale(1.08)}
 .sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
-@media(max-height:500px){#sos{padding:8px 10px;font-size:13px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
+@media(max-height:500px){#sos{width:52px;height:52px;font-size:15px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
 .tabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 4px;border-bottom:1px solid var(--line);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:0 0 auto;width:auto;margin:0;padding:9px 13px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--mute);font-size:15px;font-weight:600;cursor:pointer}
 .tabs button.on{color:inherit;border-bottom-color:#4da3ff;background:rgba(255,255,255,.06)}.tabs .tabsos{color:#ff7b7b}.tabs .tabsos.on{border-bottom-color:#d01818}
@@ -127,6 +132,29 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 @media(max-width:520px){.zrow{grid-template-columns:96px 1fr 46px;font-size:12px}.sum .sgrid{grid-template-columns:repeat(2,1fr)}}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 .note.warn { background: rgba(242,194,48,.15); border: 1px solid rgba(242,194,48,.5); color: #f6d77a; padding: 8px 10px; border-radius: 8px; }
+
+/* menu : en-tête, onglets, contenu qui défile, bouton Rouler toujours visible */
+#menu .card{width:min(700px,100%);display:flex;flex-direction:column;overflow:hidden;max-height:min(100%,900px);padding:22px 26px 16px}
+#menu h1{font-size:28px}#menu .route{margin:10px 0}
+#menu .card>*{flex-shrink:0}
+#menu .mbody{flex:1 1 auto;overflow:auto;min-height:0;margin:0 -6px;padding:0 6px}
+#menu .mfoot{flex:0 0 auto;padding-top:10px;border-top:1px solid var(--line)}#menu .mfoot #go{margin-top:6px}
+.tabs{gap:0!important;overflow:hidden!important}.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px!important;flex:1 1 0!important;min-width:0;font-size:13px!important}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-style:normal;font-size:19px;line-height:1}
+details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}details.keysbox .keys{margin-top:8px}
+.addfile{display:block;text-align:center;margin:8px 0 12px;cursor:pointer}.addfile.conv{margin-top:-4px}#convBox .bar{margin:6px 0}#convBox .st{display:block;margin-bottom:6px}#convBar{height:100%;width:0;background:var(--acc);transition:width .5s}#cptBox .st{display:block;margin-bottom:6px}#cptBox input[type=email],#cptBox input[inputmode]{flex:1;min-width:180px}.cptcgv{align-items:flex-start;gap:8px;cursor:pointer;flex-wrap:nowrap}#cptBox .cptcgv .st{display:inline;margin:0}.cptcgv input{width:auto;margin-top:3px}#cptBox a{color:var(--acc)}.cptlegal{font-size:12px}
+@media(max-width:560px),(max-height:500px){
+ #menu{padding:0;place-items:stretch}#menu .card{width:100%;max-height:none;height:100%;border-radius:0;padding:12px 14px calc(10px + env(safe-area-inset-bottom))}
+ #menu h1{font-size:17px;margin:0}#menu h1 small{font-size:12px;margin-bottom:2px}#menu .route{margin:8px 0;padding:8px 10px}#menu .route b{font-size:16px}#menu .route span{font-size:13px}
+ #menu .langsel{position:absolute!important;top:10px;right:12px;margin:0;font-size:0}#menu .langsel select{font-size:14px;padding:4px 6px}#menu h1{padding-right:110px}
+ .tabs{flex-wrap:nowrap!important;overflow:hidden!important;margin:4px -10px 6px;padding:0 4px;gap:0}.tabs button{flex:1 1 0!important;min-width:0;padding:6px 1px!important;font-size:10px!important;letter-spacing:-.2px}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-size:19px}
+ #menu .mfoot{padding-top:6px}#menu #go{padding:12px;font-size:18px}
+}
+@media(max-height:500px){#menu .route{display:none}.tabs button i{font-size:15px}}
+#ctrls .stopb{border-color:rgba(255,120,120,.55);color:#ffd0d0}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+.stvhow{background:transparent;border:1px solid rgba(252,76,2,.6);color:#ffb08a}
+.stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
+.stvtabs{display:flex;gap:6px;margin-top:10px}.stvtabs button{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.stvtabs button.on{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
+.stvopen{display:block;text-align:center;margin:10px 0;padding:12px;border-radius:12px;background:#fc4c02;color:#fff;font-weight:700;text-decoration:none}.stvclose{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -135,21 +163,47 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.11</small>Rouler sur son parcours GPX</h1>
+    <h1><small>Simulateur vélo · version 10.20</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
+    <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="parcours" role="tab">Parcours</button><button type="button" data-tab="entrainement" role="tab">Entraînement</button><button type="button" data-tab="appareils" role="tab">Appareils</button><button type="button" data-tab="groupe" role="tab">Groupe</button><button type="button" data-tab="reglages" role="tab">Réglages</button><button type="button" data-tab="urgence" role="tab" class="tabsos">Urgence</button>
+      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
     </div>
+    <div class="mbody">
     <section class="tab" data-tab="parcours">
-      <div class="row"><label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label></div>
-      <label>Charger un autre parcours : fichier .gpx, ou pack de parcours .simvelo (décor réel préparé sur PC)<input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream"></label>
       <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
+      <label class="dev addfile" for="gpxfile">＋ Ajouter un parcours (.gpx ou pack .simvelo)</label>
+      <input id="gpxfile" type="file" accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
+      <label class="dev addfile conv" for="convFile">☁️ Convertir un GPX en ligne (décor réel, sans PC)</label>
+      <input id="convFile" type="file" accept=".gpx,application/gpx+xml" hidden>
+      <div id="convBox" class="devs" hidden><b class="mptitle">Conversion en ligne</b>
+        <div class="bar"><div id="convBar"></div></div>
+        <span id="convTxt" class="st"></span>
+        <span class="st">Vous pouvez fermer l'appli : la conversion continue sur le serveur et reprendra ici à la prochaine ouverture.</span>
+        <div class="devrow"><button id="convStop" class="dev" type="button">Arrêter de suivre</button></div>
+      </div>
+      <div id="cptBox" class="devs" hidden><b class="mptitle">Mon compte · imports GPX</b>
+        <div id="cptOut">
+          <span class="st">Les entraînements sont gratuits et sans compte. Pour importer vos propres parcours GPX, connectez-vous avec votre adresse e-mail (pas de mot de passe : vous recevez un code).</span>
+          <div class="devrow"><input id="cptMail" type="email" autocomplete="email" placeholder="votre@adresse.fr"><button id="cptCode" class="dev" type="button">Recevoir un code</button></div>
+          <div class="devrow" id="cptCodeRow" hidden><input id="cptCodeIn" inputmode="numeric" maxlength="6" placeholder="Code à 6 chiffres"><button id="cptOk" class="dev" type="button">Valider</button></div>
+        </div>
+        <div id="cptIn" hidden>
+          <div class="devrow"><span id="cptSolde" class="st ok"></span></div>
+          <span class="st">Acheter des imports (un import = un parcours jusqu'à 200 km ; au-delà, une tranche de 200 km = un import) :</span>
+          <div class="devrow" id="cptOffres"></div>
+          <label class="devrow cptcgv"><input id="cptCgv" type="checkbox"><span class="st">J'accepte les <a id="cptCgvLink" target="_blank" rel="noopener">conditions de vente</a> et je demande l'accès immédiat aux imports, ce qui me fait renoncer au droit de rétractation.</span></label>
+          <div class="devrow"><button id="cptOut1" class="dev" type="button">Se déconnecter</button><button id="cptDel" class="dev" type="button">Supprimer mon compte</button></div>
+        </div>
+        <span id="cptMsg" class="st"></span>
+        <span class="st cptlegal"><a id="cptConf" target="_blank" rel="noopener">Confidentialité</a> · <a id="cptMent" target="_blank" rel="noopener">Mentions légales</a></span>
+      </div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
-      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
-      <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
-      <p class="note"><span id="realnote"></span> La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p>
+      <div class="row"><label>Départ au km<input id="startkm" type="number" min="0" step="0.1" value="0"></label></div>
+      <p class="note"><span id="realnote"></span></p>
+      <details class="more"><summary>Sources des données</summary><p class="lab">La route suit le tracé du GPX avec l'altitude IGN. Données : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab.</p></details>
     </section>
     <section class="tab" data-tab="entrainement" hidden>
       <div class="devs wkbox">
@@ -164,17 +218,46 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
     </div>
     </section>
     <section class="tab" data-tab="appareils" hidden>
-      <div class="devs">
+      <div class="devs"><b class="mptitle">Capteurs Bluetooth</b>
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
-      <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label><label>Poids cycliste + vélo (kg)<input id="mass" type="number" min="40" max="180" step="1" value="83"></label></div>
-      <div class="row"><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
-      <label class="check"><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
-      <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
+      <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><span id="stZr" class="st">Non connectées</span></div>
+      <details class="more"><summary>Boutons des manettes</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (12 vitesses virtuelles, la pente ressentie change de 1 % par vitesse ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details>
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
-      <span id="btDiag" class="st"></span>
-      <pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre>
+      <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
+      </div>
+      <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
+      <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
+      </div>
+      <div class="devs"><b class="mptitle">Le cycliste et son vélo</b>
+      <div class="row"><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label><label>Poids du cycliste (kg)<input id="mass" type="number" min="30" max="170" step="1" value="75"></label></div>
+      <div class="row"><label>Poids du vélo (kg)<input id="bmass" type="number" min="5" max="40" step="0.1" value="8.5"></label><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
+      <label class="check"><input id="aero" type="checkbox"> Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l'air)</label>
+      <label class="check"><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
+      <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
+      </div>
+    </section>
+    <section class="tab" data-tab="ambiance" hidden>
+      <div class="devs"><b class="mptitle">Heure et météo</b>
+        <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du téléphone)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
+        <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option></select></label></div>
+        <div class="row" id="todTimeRow" hidden><label>Heure de départ<input id="todTime" type="time" value="21:00"></label></div>
+        <span id="todNote" class="st"></span>
+        <span class="st">Le soleil suit l'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.</span>
+      </div>
+      <div class="devs"><b class="mptitle">Animaux</b>
+      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
+      <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
+      </div>
+      <div class="devs"><b class="mptitle">Son</b>
+        <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Bruits de la nature</option><option value="music">Ma musique</option><option value="both">Ma musique + bruits de la nature</option><option value="off">Aucun son</option></select></label></div>
+        <div class="row"><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
+        <div class="devrow"><button id="sndPick" class="dev" type="button">Choisir mes musiques</button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
+        <span id="sndSt" class="st">Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
+        <div class="mapps"><span class="lab">Ou ouvrir votre appli de musique, lancer une playlist, puis revenir ici :</span>
+        <div class="devrow"><button class="dev mapp" type="button" data-app="spotify">Spotify</button><button class="dev mapp" type="button" data-app="deezer">Deezer</button><button class="dev mapp" type="button" data-app="ytm">YouTube Music</button><button class="dev mapp" type="button" data-app="apple">Apple Music</button></div>
+        <span class="st">Lancez la musique avant de rouler : elle continue pendant la sortie. Les bruits de la nature se règlent par-dessus (Volume nature), ou choisissez « Aucun son » pour n'entendre que votre musique.</span></div>
       </div>
     </section>
     <section class="tab" data-tab="groupe" hidden>
@@ -193,26 +276,20 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
     </div>
     </section>
     <section class="tab" data-tab="reglages" hidden>
-      <div class="devs"><b class="mptitle">Son</b>
-        <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Bruits de la nature</option><option value="music">Ma musique</option><option value="both">Ma musique + bruits de la nature</option><option value="off">Aucun son</option></select></label></div>
-        <div class="row"><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
-        <div class="devrow"><button id="sndPick" class="dev" type="button">Choisir mes musiques</button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
-        <span id="sndSt" class="st">Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
-      </div>
-      <div class="devs"><b class="mptitle">Heure et météo</b>
-        <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du téléphone)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
-        <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option></select></label></div>
-        <div class="row" id="todTimeRow" hidden><label>Heure de départ<input id="todTime" type="time" value="21:00"></label></div>
-        <span id="todNote" class="st"></span>
-        <span class="st">Le soleil suit l'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.</span>
+      <div class="devs"><b class="mptitle">Affichage</b>
+      <div class="row"><label>Qualité graphique
+        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
+      </label></div>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
         <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
       </div>
-      <div class="row"><label>Qualité graphique
-        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
-      </label><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label></div>
+      <details class="more"><summary>Serveur de conversion en ligne</summary>
+        <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
+        <span class="st">Laisser vide pour le serveur habituel.</span>
+      </details>
+      <details class="more keysbox"><summary>Touches du clavier (PC)</summary>
       <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
       <span><kbd>1</kbd> à <kbd>7</kbd></span><span>puissance directe : 100, 150, 200, 250, 300, 400, 600 W (<kbd>0</kbd> roue libre)</span>
@@ -221,6 +298,7 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <span><kbd>Espace</kbd></span><span>pause</span>
       <span><kbd>F</kbd> · <kbd>M</kbd></span><span>plein écran · retour au menu</span>
     </div>
+      </details>
     </section>
     <section class="tab" data-tab="urgence" hidden>
       <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie. En cas de malaise : il met tout en pause et propose d'appeler les secours ou d'envoyer un SMS à un proche.</p>
@@ -231,9 +309,13 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <label>Adresse où vous roulez (affichée en grand en cas d'urgence)<textarea id="sosAddr" rows="2" maxlength="200" placeholder="12 rue des Oliviers, 20200 Bastia"></textarea></label>
       <p class="lab">Ces informations restent sur cet appareil.</p>
     </section>
+    </div>
+    <div class="mfoot">
+    <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev" type="button">Enregistrer pour Strava</button><p id="expmsg" class="lab" hidden></p></div>
+    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div>
     <button id="go">Rouler</button>
+    </div>
   </div>
 </div>
 
@@ -269,13 +351,13 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="tv" class="tvb">TV</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">⏹ Terminer</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
   </div>
 </div>
-<button id="sos" type="button" hidden>URGENCE</button>
+<button id="sos" type="button" hidden aria-label="URGENCE" title="URGENCE (glissez pour déplacer)">SOS<small>URGENCE</small></button>
 <div id="sosPanel" class="panel" hidden style="z-index:30;background:rgba(60,0,0,.55)"><div class="card glass" style="width:min(420px,100%);text-align:center">
   <h1 style="color:#ff6b6b">Urgence</h1><p class="mid" id="sosTxt"></p><p class="big" id="sosShow" style="margin:12px 0"></p>
   <p class="lab" id="sosPc" hidden>Composez ce numéro sur votre téléphone.</p>
@@ -320,9 +402,12 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
   <button id="tvQuit" class="dev" type="button">Quitter le mode TV</button>
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
-<div id="finish" class="panel" hidden><div class="card glass"><h1><small>Arrivée</small>Bravo !</h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev" type="button" hidden>Enregistrer pour Strava</button><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.11"></script>
-<script src="data-ortho.js?v=10.11"></script>
-<script src="app.js?v=10.11"></script>
+<div id="stopPanel" class="panel" hidden style="z-index:25"><div class="card glass" style="width:min(420px,100%);text-align:center">
+  <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
+  <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
+<div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<script src="data.js?v=10.20"></script>
+<script src="data-ortho.js?v=10.20"></script>
+<script src="app.js?v=10.20"></script>
 </body>
 </html>

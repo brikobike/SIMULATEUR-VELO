@@ -53,7 +53,7 @@ export function bikeLights(rider, withLights) {
     front.emissiveIntensity = 3 * on; rear.emissiveIntensity = 2 * on;
     if (spot) { spot.intensity = 900 * on; red.intensity = 1.5 * on; }
     const h = frontal ? on : 0;
-    if (hl) hl.lensM.emissiveIntensity = 3 * h;
+    if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }
     if (head) head.intensity = 500 * h;
   };
 }
@@ -88,7 +88,7 @@ export class StreetLamps {
       const x = st.x + rx * side * off, z = st.z + rz * side * off;
       const h = T.sample(x, z).h;
       if (h < 0.5 || Math.abs(h - st.e) > 2.5) continue;
-      pts.push({ x, y: Math.min(h, st.e) - 0.05, z, ry: st.head + (side > 0 ? -Math.PI / 2 : Math.PI / 2), s: at });
+      pts.push({ x, y: Math.min(h, st.e) - 0.05, z, ry: st.head + (side > 0 ? Math.PI / 2 : -Math.PI / 2), s: at });   // bras tourné vers la chaussée
     }
     this.lamps = pts;
     if (!pts.length) return;

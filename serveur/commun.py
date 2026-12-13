@@ -27,6 +27,46 @@ ESSAIS_MAX = 3                                                           # repri
 ORIGINES = [o.strip() for o in os.environ.get(
     'SIMVELO_ORIGINES', 'https://brikobike.github.io,http://localhost:8000').split(',') if o.strip()]
 
+# ---- version payante (imports GPX payants) ----
+# Réglages dans ~/simvelo-serveur/reglages.json (modifiable dans le Gestionnaire de fichiers de cPanel),
+# lus aussi par le travailleur lancé par cron (qui ne voit pas les variables de « Setup Python App »).
+REGLAGES_FICHIER = os.path.join(DONNEES, 'reglages.json')
+REGLAGES_DEFAUT = {
+    'payant': False,                      # true : il faut un compte et un crédit pour convertir un GPX
+    'credits_offerts': 0,                 # crédits donnés à la création d'un compte (premier import offert)
+    'offres': [                           # nombre d'imports, prix en centimes d'euro (TTC)
+        {'imports': 1, 'prix_cts': 500}, {'imports': 5, 'prix_cts': 2250}, {'imports': 10, 'prix_cts': 4000},
+        {'imports': 15, 'prix_cts': 5500}, {'imports': 20, 'prix_cts': 7000}],
+    'stripe_cle_secrete': '',             # sk_test_... puis sk_live_... (tableau de bord Stripe → Développeurs → Clés API)
+    'stripe_secret_webhook': '',          # whsec_... (Développeurs → Webhooks → point de terminaison)
+    'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
+    'adresse_serveur': 'https://convertir.briko-bike.com',
+    'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"
+    'smtp': {},                           # vide : /usr/sbin/sendmail ; sinon {"hote","port","utilisateur","mot_de_passe"}
+    'editeur': {                          # pour les mentions légales, la confidentialité et les conditions de vente
+        'nom': '', 'statut': 'Entrepreneur individuel', 'siret': '', 'adresse': '', 'email': '', 'tva': 'TVA non applicable, art. 293 B du CGI',
+        'mediateur': '',                  # médiateur de la consommation (obligatoire pour vendre aux particuliers)
+        'hebergeur': 'o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France'},
+}
+
+
+def reglages():
+    r = json.loads(json.dumps(REGLAGES_DEFAUT))
+    try:
+        with open(REGLAGES_FICHIER, encoding='utf-8') as f:
+            perso = json.load(f)
+        for k, v in perso.items():
+            if isinstance(v, dict) and isinstance(r.get(k), dict):
+                r[k].update(v)
+            else:
+                r[k] = v
+    except (OSError, ValueError):
+        pass
+    return r
+
+
+CLE_SIGNATURE = os.path.join(DONNEES, 'cle-signature.pem')
+
 ID_RE = re.compile(r'^[0-9a-f]{32}$')
 
 

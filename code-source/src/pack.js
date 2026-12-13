@@ -17,8 +17,23 @@ const hex = (h) => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
 function keyBytes() { const m = hex(KM), x = hex(KA); return m.map((v, i) => v ^ x[i]); }
 export const packMagic = (buf) => new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)));
 export const isPack = (buf) => { const m = packMagic(buf); return m === 'SIMVELO2' || m === 'SIMVELO1'; };
+// ---- packs signés « SIMVELO3 » (version payante) : fabriqués et signés par le serveur de conversion ----
+// 8 octets « SIMVELO3 » | 64 octets signature ECDSA P-256 / SHA-256 (r||s) | uint32 LE L | L octets JSON (licence) | pack SIMVELO2/1
+// La signature couvre tout après les 72 premiers octets ; seule la clé publique est dans l'appli (la clé privée reste sur le serveur).
+const PUB = '3059301306072a8648ce3d020106082a8648ce3d030107034200040aaffbc6a1062dd97f6fafa1b12e6acac0065fea8b09e5b261951fe86fd3b740fe26728d9617e031164e3fafcf0f4f974b562934abdb9ec704bb2fff02ee4d6a';
+export const isSigned = (buf) => packMagic(buf) === 'SIMVELO3';
+async function verifySigned(buf) {
+  const u8 = new Uint8Array(buf);
+  if (!crypto?.subtle) throw new Error('Ce navigateur ne sait pas ouvrir les packs protégés (ouvrez la page en https).');
+  const key = await crypto.subtle.importKey('spki', hex(PUB), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, u8.subarray(8, 72), u8.subarray(72));
+  if (!ok) throw new Error('Pack abîmé ou non officiel : impossible de l\'ouvrir.');
+  const L = new DataView(buf).getUint32(72, true);
+  return u8.slice(76 + L).buffer;
+}
 // rend le pack SIMVELO1 en clair (ou lève une erreur compréhensible)
 export async function unwrapPack(buf) {
+  if (packMagic(buf) === 'SIMVELO3') buf = await verifySigned(buf);
   const m = packMagic(buf);
   if (m === 'SIMVELO1') { if (ACCEPT_PLAIN) return buf; throw new Error("Ce pack n'a pas été fabriqué par le convertisseur officiel : refaites-le avec la dernière version du convertisseur."); }
   if (m !== 'SIMVELO2') throw new Error("Ce fichier n'est pas un pack de parcours (.simvelo).");

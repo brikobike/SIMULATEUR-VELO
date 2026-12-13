@@ -56,3 +56,28 @@ Après un changement : bouton **Restart** de l'application.
 
 ## Mettre à jour
 Recharger un nouveau `simvelo-serveur.zip`, l'extraire par-dessus, puis **Restart** dans Setup Python App.
+
+## Version 1.1 : comptes et imports payants (désactivés par défaut)
+La mise à jour 1.1 ajoute les comptes, les crédits d'import, le paiement Stripe, les pages légales et la signature des packs.
+**Tant que `payant` vaut `false`, rien ne change pour les utilisateurs** : pas de compte, conversion libre comme avant.
+
+Installer la mise à jour : extraire le nouveau `simvelo-serveur.zip` dans ton dossier principal (il remplace `simvelo/`
+et dépose la clé de signature dans `simvelo-serveur/cle-signature.pem`), puis **Restart** dans Setup Python App.
+Vérifier : `https://convertir.briko-bike.com/api/sante` doit montrer `"version": "1.1.0"` et `"signature": true`.
+
+### Le jour où tu actives le paiement
+1. Copier `simvelo/reglages-exemple.json` en `simvelo-serveur/reglages.json` et le modifier dans le Gestionnaire de fichiers.
+2. Rubrique `editeur` : nom, SIRET, adresse, e-mail de contact, médiateur de la consommation (les pages
+   `/mentions-legales`, `/confidentialite` et `/cgv` affichent en jaune ce qui manque).
+3. Stripe (stripe.com, gratuit, sans abonnement) : Développeurs → Clés API → copier la clé secrète dans `stripe_cle_secrete`
+   (commencer par la clé de test `sk_test_…`, carte d'essai 4242 4242 4242 4242).
+   Développeurs → Webhooks → Ajouter un point de terminaison : `https://convertir.briko-bike.com/api/stripe/webhook`,
+   événements `checkout.session.completed` et `checkout.session.async_payment_succeeded` → copier le secret `whsec_…`
+   dans `stripe_secret_webhook`. (Sans webhook, les crédits arrivent quand même au retour dans l'appli.)
+4. E-mail : cPanel → Comptes de messagerie → créer `no-reply@briko-bike.com`, puis mettre
+   `"mail_expediteur": "Simulateur vélo <no-reply@briko-bike.com>"`.
+5. `"payant": true`. Pas besoin de Restart : les réglages sont relus à chaque demande.
+
+Prix : rubrique `offres` (prix en centimes, TTC). Un import = un parcours jusqu'à environ 200 km ; au-delà, chaque tranche
+de 200 km compte pour un import (indépendant du découpage technique en tronçons). Si une conversion échoue, les imports sont rendus automatiquement.
+Les comptes sont dans `simvelo-serveur/comptes.db` (SQLite) ; un compte inutilisé pendant 3 ans est effacé.

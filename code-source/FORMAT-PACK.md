@@ -94,3 +94,10 @@ Sources : BD TOPO `troncon_de_route.nature` en France (Route empierrée → 1, C
 OpenStreetMap ailleurs (`surface`, `highway=track` + `tracktype`, `highway=path/bridleway`).
 Tronçons de moins de 60 m fusionnés avec leur voisin. Absent = tout en asphalte.
 Pack d'essai : `convertisseur/tests/test-gravel-corse.simvelo` (7,3 km : asphalte, chemin, sentier).
+
+## Packs signés « SIMVELO3 » (serveur 1.1, simulateur 10.17)
+`SIMVELO3` (8 octets) | signature ECDSA P-256 / SHA-256 au format r‖s (64 octets) | uint32 LE `L` | `L` octets JSON
+(licence : `{"c": compte, "d": date}`) | pack SIMVELO2 (ou SIMVELO1). La signature couvre tout ce qui suit les 72 premiers octets.
+La clé privée n'existe que sur le serveur de conversion (`~/simvelo-serveur/cle-signature.pem`, jamais dans le dépôt) ;
+la clé publique est dans `src/pack.js`. Quand le serveur est en mode payant, l'appli n'accepte plus de nouveau pack non signé
+ni de GPX brut ; les parcours déjà gardés dans « Mes parcours » restent utilisables.

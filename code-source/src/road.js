@@ -16,7 +16,12 @@ const BALISE = baliseGeo(), BALISE_MAT = new THREE.MeshStandardMaterial({ vertex
 export const ROAD_HALF = 3.2;   // demi-largeur de chaussée (m)
 const SHOULDER = 0.9;
 // largeur par défaut des pistes (m) : gravier, terre, sentier, pavés
-export const TRACK_W = [0, 3.0, 2.6, 0.9, 4.0];
+export const TRACK_W = [0, 3.8, 3.4, 1.6, 4.0];   // pistes élargies (retour Patrick : trop étroites)
+// cailloux et branches tombées sur les pistes (gravier, terre, sentier)
+const STONE = new THREE.DodecahedronGeometry(1, 0), BRANCH = new THREE.CylinderGeometry(0.5, 1, 1, 5, 1).rotateZ(Math.PI / 2);
+const STONE_MAT = new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 0.95, flatShading: true }), BRANCH_MAT = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
+const DEBRIS = [null, [1.4, 22], [2.5, 12], [6, 7], null];   // [un caillou tous les … m, une branche tous les … m]
+const rnd = (k) => { const x = Math.sin(k * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
 function asphaltTexture() {
   const W = 256, H = 512, cv = document.createElement('canvas');
@@ -99,9 +104,27 @@ export class Road {
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
       } else {
-        const hw = (run.w > 0.4 && run.w < 12 ? run.w : TRACK_W[run.code]) / 2;
+        const hw = Math.max(run.w > 0.4 && run.w < 12 ? run.w : 0, TRACK_W[run.code]) / 2;
         const tr = new THREE.Mesh(mk(run.C, -hw, hw, 0.05, run.code === 4 ? 4 : hw * 4), this.trackMat(run.code)); tr.receiveShadow = true;
         grp.add(tr);
+        const dd = DEBRIS[run.code];
+        if (dd) {
+          const s0 = run.C[0][5], s1 = run.C[run.C.length - 1][5], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+          const at = (sx) => { let k = 0; while (k < run.C.length - 2 && run.C[k + 1][5] < sx) k++; const A = run.C[k], B = run.C[k + 1], f = Math.min(1, Math.max(0, (sx - A[5]) / ((B[5] - A[5]) || 1))); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, A[3], A[4]]; };
+          for (const [geo, mat, step, isB] of [[STONE, STONE_MAT, dd[0], false], [BRANCH, BRANCH_MAT, dd[1], true]]) {
+            const list = [];
+            for (let sx = Math.ceil(s0 / step) * step; sx < s1; sx += step) {
+              const key = sx * (isB ? 7.31 : 3.17), j = (rnd(key) - 0.5) * step, ss = sx + j;
+              if (ss < s0 || ss > s1) continue;
+              const [x, z, e, px, pz] = at(ss), u = (rnd(key + 1) - 0.5) * 2 * hw * (isB ? 0.8 : 0.55);   // surtout au milieu, entre les traces de roues
+              if (isB) { const L = 0.6 + rnd(key + 2) * 1.1, r0 = 0.02 + rnd(key + 3) * 0.025; sc.set(L, r0, r0); e3.set(0, rnd(key + 4) * Math.PI * 2, 0); v.set(x + px * u, e + 0.05 + r0, z + pz * u); }
+              else { const r0 = 0.05 + Math.pow(rnd(key + 2), 3) * 0.14; sc.set(r0 * 1.2, r0 * 0.6, r0); e3.set(rnd(key + 3) * 3, rnd(key + 4) * 6, 0); v.set(x + px * u, e + 0.05 + r0 * 0.25, z + pz * u); }
+              list.push(m.compose(v, q.setFromEuler(e3), sc).clone());
+            }
+            if (!list.length) continue;
+            const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((mm, k) => im.setMatrixAt(k, mm)); im.castShadow = !isB; im.receiveShadow = true; grp.add(im);
+          }
+        }
       }
     }
     // bornes / poteaux de bord de route tous les 50 m (repère de vitesse)
@@ -122,7 +145,7 @@ export class Road {
     const r = this.r, cl = this.chunkLen;
     const a = Math.max(0, Math.floor((s - behind) / r.step / cl)), b = Math.min(Math.floor((r.n - 1) / cl), Math.floor((s + ahead) / r.step / cl));
     for (const [c, g] of this.chunks) if (c < a - 1 || c > b + 1) {
-      this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE) o.geometry.dispose(); }); this.chunks.delete(c);
+      this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); this.chunks.delete(c);
     }
     for (let c = a; c <= b; c++) if (!this.chunks.has(c)) { const g = this.buildChunk(c); this.scene.add(g); this.chunks.set(c, g); }
   }

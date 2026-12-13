@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, isSigned, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -30,8 +30,12 @@ import { Landmarks } from './landmarks.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads } from './roads.js';
+import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
+import { jeton, modePayant, lireOffres, demanderCode, connexion, lireCompte, deconnexion, supprimerCompte, acheter, verifierAchat, prixTexte } from './compte.js';
 import { strava } from './strava.js';
+import { ZwiftRideCtl } from './zwiftride.js';
+import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
@@ -356,9 +360,12 @@ function makeTile(w, otex) {
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
 
+// au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
+const NEAR_START = 450, WAIT_ALL_MS = 2500, WAIT_MAX_MS = 15000;
+function startReady(r, rc, t0) { const el = performance.now() - t0; return !r.pending || (!r.near && !rc && el > WAIT_ALL_MS) || el > WAIT_MAX_MS; }
 function updateTiles(x, z, budgetMs) {
   const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
-  let pending = 0;
+  let pending = 0, near = 0;   // near : tuiles proches du cycliste encore à faire (le départ n'attend qu'elles)
   for (const w of want) {
     keep.add(w.key);
     const cur = tiles.get(w.key);
@@ -370,9 +377,10 @@ function updateTiles(x, z, budgetMs) {
     }
     const ok = cur && cur.seg === w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
     if (ok) continue;
-    if (waitO && !cur) { pending++; continue; }
+    const isNear = !(w.d > NEAR_START);
+    if (waitO && !cur) { pending++; if (isNear) near++; continue; }
     if (waitO) continue;
-    if (performance.now() - t0 > budgetMs) { pending++; continue; }
+    if (performance.now() - t0 > budgetMs) { pending++; if (isNear) near++; continue; }
     const nt = makeTile(w, otex);
     if (cur) disposeTile(cur);
     tiles.set(w.key, nt);
@@ -399,7 +407,7 @@ function updateTiles(x, z, budgetMs) {
     farTiles.set(w.i + ',' + w.j, { mesh, trees });
   }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
-  return { pending, total: want.length + keepF.size };
+  return { pending, near, total: want.length + keepF.size };
 }
 
 // ---------- chargement d'un parcours ----------
@@ -582,12 +590,13 @@ async function jumpTo(s, friend) {
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
   $('loadbar').style.width = '0%'; $('loading').hidden = false;
+  const tj = performance.now();
   for (let k = 0; k < 600; k++) {
     bornAt = -100; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * q.treeDist)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; });
     const r = updateTiles(st.x, st.z, 40), rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0;
     r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
-    if (!r.pending) break;
+    if (startReady(r, rc, tj)) break;
     await new Promise(requestAnimationFrame);
   }
   boars.reset(bike.s); savePos(true);
@@ -609,6 +618,7 @@ function restorePos() {
     const k = Math.floor(s / 100) / 10;
     $('startkm').value = k; el.textContent = t('Dernière sortie arrêtée au km {km} : départ réglé là. Mettez 0 pour repartir du début.', { km: fmt(k, 1) }); el.hidden = false;
   } else el.hidden = true;
+  queueMicrotask(showSessBox);
 }
 function drawMap(rebuild) {
   const S = mapc.clientWidth * devicePixelRatio;
@@ -660,7 +670,7 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt(src.grade * trainer.difficulty * 100, 1) }) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '') : t('Clavier (pas de home-trainer)');
 }
 
 // ---------- caméra ----------
@@ -706,14 +716,8 @@ function placeRider(st) {
 // ---------- boucle ----------
 let last = performance.now(), fpsN = 0, fpsT = 0;
 let menuDraw = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
-  // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
-  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!route) return;
-  if (tvMode) tvFrame(dt);
-  else if (running && !paused && !finished) {
+// un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
+function simStep(dt, at = Date.now()) {
     const st0 = sampleAt(route, bike.s);
     let target = null;
     if (wk && !wk.done) {
@@ -724,10 +728,67 @@ function frame(now) {
     }
     src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
-    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0));
+    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
+}
+
+// ---------- sortie en cours : survit au passage sur une autre appli (appel, musique) ----------
+// la page continue de rouler en arrière-plan (pas de pause auto), et la sortie est sauvée
+// toutes les 10 s : si le téléphone ferme la page, on la reprend là où elle en était.
+const SESS = 'simvelo:sess';
+let sessT = 0, bgLast = 0;
+function saveSession() {
+  if (!running || tvMode || !route || finished) return;
+  try {
+    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
+      el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+  } catch (e) {}
+  rec.save(); savePos(true);
+}
+function clearSession() { try { localStorage.removeItem(SESS); } catch (e) {} $('sessBox').hidden = true; }
+function getSession() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SESS) || 'null');
+    if (!o || !route || Date.now() - o.t > 12 * 3600e3 || o.rn !== route.name || o.len !== Math.round(route.length) || o.s > route.length - 50 || o.el < 30) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function showSessBox() {
+  const o = !running && !tvMode && getSession();
+  $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
+  $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) });
+}
+function bgTick() {
+  if (!document.hidden || tvMode || !running || paused || finished || !route) { bgLast = 0; return; }
+  const now = Date.now(); if (!bgLast) { bgLast = now; return; }
+  // le téléphone peut ralentir les minuteries (1 fois par minute) : on rattrape, sans inventer plus de 75 s
+  const gap = Math.min(75, (now - bgLast) / 1000); bgLast = now;
+  const n = Math.max(1, Math.ceil(gap / 0.1)), h = gap / n;
+  for (let k = 0; k < n && !finished; k++) simStep(h, now - (gap - (k + 1) * h) * 1000);
+  if ((sessT += gap) > 10) { sessT = 0; saveSession(); }
+}
+setInterval(bgTick, 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { bgLast = Date.now(); saveSession(); amb.ctx?.suspend?.(); }
+  else { bgTick(); bgLast = 0; last = performance.now(); if (amb.ctx && running) amb.ctx.resume?.(); }
+});
+addEventListener('pagehide', saveSession);
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
+  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
+  const rdt = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, rdt); last = now;
+  if (!route) return;
+  if (tvMode) tvFrame(dt);
+  else if (running && !paused && !finished && !document.hidden) {
+    // téléphone qui rame (musique, appli en fond) : le temps réel est rattrapé par petits pas, le chrono ne prend pas de retard
+    const n = Math.ceil(rdt / 0.1 - 1e-6) || 1, h = rdt / n, t1 = Date.now();
+    for (let k = 0; k < n && !finished; k++) simStep(h, t1 - (rdt - (k + 1) * h) * 1000);
+    if ((sessT += rdt) > 10) { sessT = 0; saveSession(); }
   }
   const st = sampleAt(route, bike.s);
   lane += (laneFor() - lane) * Math.min(1, dt * 0.8);
@@ -779,24 +840,34 @@ function frame(now) {
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
 }
 
-async function prepareAndStart() {
-  const km = Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
+async function prepareAndStart(resume = null) {
+  if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
+  else clearSession();
+  const km = resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
+  if (resume) {
+    // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
+    if (rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
+    elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
+    if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
+    $('sessBox').hidden = true;
+  }
   $('menu').hidden = true; $('loading').hidden = false; $('finish').hidden = true;
   const st = sampleAt(route, bike.s);
   lane = laneFor();
   placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
+  const ts = performance.now();
   for (;;) {
     bornAt = -100; { const D = q.treeDist; aheadPts = [0.5, 1, 1.5].map((f, n) => { const a = sampleAt(route, Math.min(route.length, bike.s + f * D)); return [a.x, a.z, [0.25, 0.5, 0.8][n]]; }); }
     const r = updateTiles(st.x, st.z, 40);
     const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
-    if (!r.pending) break;
+    if (startReady(r, rc, ts)) break;
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
@@ -816,21 +887,27 @@ async function prepareAndStart() {
 function showRide() {
   const ok = rec.pts.length >= 30;
   $('ride').hidden = !ok; $('exp2').hidden = !ok; stvLabel?.();
+  // Strava : seulement pour une vraie sortie au home-trainer (pas au clavier)
+  const tr = rec.trainerOK;
+  for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
+  for (const id of ['stvNote', 'stvNote2']) $(id).hidden = !ok || tr;
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
 }
 async function exportRide() {
+  if (!rec.trainerOK) return;
   // iPhone / iPad (Safari, Bluefy) : le téléchargement direct ne marche pas toujours → menu « Partager »
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && navigator.share && rec.pts.length) {
     const file = new File([rec.toTCX()], rec.fileName(), { type: 'application/octet-stream' });
     if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis importez le fichier sur strava.com (ordinateur) ou envoyez-le-vous par mail."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis suivez « Comment importer sur Strava ? »."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
     }
   }
   const fn = rec.download();
   if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t('Fichier « {fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».', { fn }); $(id).hidden = false; }
 }
 $('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
+for (const id of ['stvHow', 'stvHow2']) $(id).addEventListener('click', () => openStravaHelp(LANG));   // mode d'emploi de l'import à la main
 // ---------- envoi direct sur Strava ----------
 const stvRet = strava.catchReturn();
 function stvLabel() {
@@ -838,6 +915,7 @@ function stvLabel() {
   for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
 }
 async function sendStrava() {
+  if (!rec.trainerOK) return;
   const msg = (txt) => { for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; } };
   if (!strava.connected) { rec.save(); strava.connect(); return; }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
@@ -845,7 +923,7 @@ async function sendStrava() {
     const url = await strava.upload(rec.toTCX(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
-  for (const id of ['stv', 'stv2']) $(id).disabled = false;
+  for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
   stvLabel();
 }
 if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
@@ -865,8 +943,9 @@ function showSummary(el) {
 }
 $('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
-function showFinish() {
-  rec.save(); showRide(); showSummary($('sumFin'));
+function showFinish(manual = false) {
+  $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
+  clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   $('finish').hidden = false;
 }
@@ -885,6 +964,17 @@ addEventListener('resize', resize);
 try { $('sosNum').value = localStorage.getItem('simvelo:sos') || '112'; } catch (e) {}
 $('sosNum').addEventListener('change', () => { const v = $('sosNum').value.replace(/[^0-9+]/g, ''); $('sosNum').value = v || '112'; try { localStorage.setItem('simvelo:sos', $('sosNum').value); } catch (e) {} });
 const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// bouton URGENCE flottant : on le fait glisser au doigt où il gêne le moins (position retenue) ; un simple appui l'ouvre
+{
+  const b = $('sos'); let st = null, moved = false;
+  const place = (x, y) => { const w = b.offsetWidth || 62, h = b.offsetHeight || 62; x = Math.max(4, Math.min(innerWidth - w - 4, x)); y = Math.max(4, Math.min(innerHeight - h - 4, y)); b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto'; b.classList.add('placed'); return [x, y]; };
+  const restore = () => { try { const p = JSON.parse(localStorage.getItem('simvelo:sosPos') || 'null'); if (p) place(p[0] * innerWidth, p[1] * innerHeight); } catch (e) {} };
+  restore(); addEventListener('resize', restore);
+  b.addEventListener('pointerdown', (e) => { const r = b.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; moved = false; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove', (e) => { if (!st) return; if (!moved && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 10) return; moved = true; b.classList.add('drag'); place(e.clientX - st.dx, e.clientY - st.dy); });
+  b.addEventListener('pointerup', () => { if (moved) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:sosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} } b.classList.remove('drag'); st = null; });
+  b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
+}
 $('sos').addEventListener('click', () => {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
@@ -920,10 +1010,12 @@ const ACT = {
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
+  stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; },
+  camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { $('sos').hidden = true; if (running) { savePos(true); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0;
 $('ctrls').addEventListener('click', (e) => {
@@ -953,6 +1045,8 @@ canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
 $('go').addEventListener('click', () => { amb.unlock(); prepareAndStart(); });
+$('sessGo').addEventListener('click', () => { const o = getSession(); if (!o) { showSessBox(); return; } amb.unlock(); prepareAndStart(o); });
+$('sessNo').addEventListener('click', () => { if (confirm(t('Oublier la sortie en cours ? Elle reste enregistrée pour Strava jusqu’au prochain départ.'))) clearSession(); });
 // ---------- son : nature et musique ----------
 function sndUi() {
   $('sndbtn').textContent = amb.muted || amb.mode === 'off' ? '🔇' : '🔊';
@@ -968,6 +1062,34 @@ $('sndMode').addEventListener('change', () => { amb.unlock(); amb.mode = $('sndM
 $('sndNat').addEventListener('input', () => { amb.natureVol = +$('sndNat').value; amb.save(); });
 $('sndMus').addEventListener('input', () => { amb.musicVol = +$('sndMus').value; amb.save(); });
 $('sndPick').addEventListener('click', () => { amb.unlock(); $('sndFiles').click(); });
+// applis de musique installées : Android = intent (paquet), iPhone = lien de l'appli, PC = lecteur web
+const MUSIC_APPS = {
+  spotify: { pkg: 'com.spotify.music', ios: 'spotify://', web: 'https://open.spotify.com' },
+  deezer: { pkg: 'deezer.android.app', ios: 'deezer://', web: 'https://www.deezer.com' },
+  ytm: { pkg: 'com.google.android.apps.youtube.music', ios: 'youtubemusic://', web: 'https://music.youtube.com' },
+  apple: { pkg: 'com.apple.android.music', ios: 'music://', web: 'https://music.apple.com' },
+};
+// retour depuis l'appli de musique : une page web ne peut pas se remettre seule au premier plan,
+// alors on prépare tout pour repartir d'un geste (bouton Rouler mis en avant)
+let musicAway = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !musicAway || Date.now() - musicAway > 20 * 60000) return;
+  musicAway = 0;
+  const n = $('musBack'); n.hidden = false; $('go').classList.add('pulse');
+  setTimeout(() => { n.hidden = true; $('go').classList.remove('pulse'); }, 15000);
+});
+for (const b of document.querySelectorAll('.mapp')) b.addEventListener('click', () => {
+  const a = MUSIC_APPS[b.dataset.app]; if (!a) return;
+  musicAway = Date.now(); try { localStorage.setItem('simvelo:mapp', b.dataset.app); } catch (e) {}
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    location.href = `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${a.pkg};S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + a.pkg)};end`;
+  } else if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    // si l'appli n'est pas installée, la page reste visible : on ouvre alors le lecteur web
+    const t0 = Date.now(); location.href = a.ios;
+    setTimeout(() => { if (!document.hidden && Date.now() - t0 < 2500) window.open(a.web, '_blank'); }, 1600);
+  } else window.open(a.web, '_blank', 'noopener');
+});
 $('sndFiles').addEventListener('change', async () => {
   const f = [...$('sndFiles').files]; $('sndFiles').value = ''; if (!f.length) return;
   await amb.addFiles(f); if (amb.mode === 'nature' || amb.mode === 'off') amb.mode = 'both'; amb.muted = false; amb.save(); sndUi();
@@ -1073,7 +1195,7 @@ function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
   if (rider.userData.jersey === j && rider.userData.sex === sx) return;
   scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
-  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg());
+  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked);
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
@@ -1188,19 +1310,59 @@ $('btHr').addEventListener('click', async () => {
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
+// ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
+const zr = new ZwiftRideCtl(); window.__zr = zr;
+const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
+function shift(d) {
+  if (src === kbd && running) { kbd.power = Math.max(0, Math.min(1500, kbd.power + 10 * d)); toast(t('{w} W', { w: kbd.power })); return; }
+  gear = Math.max(1, Math.min(GEARS, gear + d)); trainer.gearOff = (gear - GEAR0) * 0.01; trainer.sentGrade = null;
+  toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
+}
+zr.onpress = (k) => {
+  if (tvMode) return;
+  if (!running || !$('menu').hidden) { if (k === 'a') $('go').click(); return; }
+  switch (k) {
+    case 'shiftUpR': case 'shiftDnR': shift(+1); break;
+    case 'shiftUpL': case 'shiftDnL': shift(-1); break;
+    case 'a': case 'powerL': case 'powerR': ACT.pause(); break;
+    case 'b': ACT.menu(); break;
+    case 'y': case 'right': ACT.cam(); break;
+    case 'left': ACT.camPrev(); break;
+    case 'up': ACT.up(false); break;
+    case 'down': ACT.down(false); break;
+    case 'z': if (wk && !wk.done) ACT.skip(); else ACT.snd(); break;
+  }
+};
+zr.onpaddle = (ps) => { const on = ps.filter(p => Math.abs(p.val) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
+$('btZr').addEventListener('click', async () => {
+  if (zr.connected) { zr.disconnect(); setSt('stZr', t('Non connectées')); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
+  setSt('stZr', t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
+  try { const n = await zr.connect(); setSt('stZr', t('{name} connectées', { name: n }) + (zr.battery != null ? t(' (batterie {b} %)', { b: zr.battery }) : ''), 'ok'); $('btZr').classList.add('on'); $('btZr').textContent = t('Déconnecter'); }
+  catch (e) { setSt('stZr', e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+});
+zr.onchange = (s) => { if (s === 'déconnectée') { setSt('stZr', t('Liaison perdue'), 'err'); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); } };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }
 function applyMass() {
-  const m = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83)), b = bagsKg();
+  // poids du cycliste et du vélo séparés (avant la 10.18, un seul champ « cycliste + vélo »)
+  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg();
   bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
+  rider.userData.setAero?.($('aero').checked);
   rider.userData.setBags?.(b);
   try { localStorage.setItem('simvelo:bags', String(b)); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
 }
 try { const b = localStorage.getItem('simvelo:bags'); if (b) $('bags').value = b; $('frontal').checked = localStorage.getItem('simvelo:frontal') !== '0'; } catch (e) {}
-for (const id of ['mass', 'bags', 'frontal']) $(id).addEventListener('change', applyMass);
+for (const id of ['mass', 'bmass', 'bags', 'frontal', 'aero']) $(id).addEventListener('change', applyMass);
 applyMass();
-$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; });
+$('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
+$('stopYes').addEventListener('click', () => {
+  $('stopPanel').hidden = true; savePos(true); finished = true; paused = false; $('pause').hidden = true; $('pausebtn').textContent = t('Pause');
+  if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
+  showFinish(true);
+});
+$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------
@@ -1355,6 +1517,12 @@ $('gpxfile').addEventListener('change', async (e) => {
   try {
     const buf = await f.arrayBuffer();
     let id;
+    // version payante : un nouveau parcours doit venir du serveur (pack signé) ; les parcours déjà gardés restent utilisables
+    if (modePayant() && !isSigned(buf)) {
+      $('err').textContent = isPack(buf) ? t('Ce pack n\'a pas été préparé par le serveur officiel. Importez le fichier GPX avec « Importer un GPX ».')
+        : t('Pour rouler sur votre GPX, utilisez « Importer un GPX » : le décor réel est préparé en ligne.');
+      e.target.value = ''; cptShow(); return;
+    }
     if (isPack(buf)) {
       $('err').textContent = t('Chargement du pack…'); await applyPack(buf, false);
       id = await libAdd(route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, route.length / 1000);
@@ -1369,8 +1537,144 @@ $('gpxfile').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+// ---------- conversion en ligne (serveur de Patrick) : GPX → pack(s) .simvelo, rangés dans « Mes parcours » ----------
+let convCtl = null;
+const convSrv = () => { const v = ($('convSrv').value || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; };
+try { $('convSrv').value = localStorage.getItem('simvelo:convSrv') || ''; } catch (e) {}
+$('convSrv').addEventListener('change', () => { try { localStorage.setItem('simvelo:convSrv', $('convSrv').value.trim()); } catch (e) {} });
+function convShow(e, km) {
+  $('convBox').hidden = false;
+  $('convBar').style.width = Math.round((e.avancement || 0) * 100) + '%';
+  // durée : celle du serveur (terrain réellement couvert : une boucle répétée ne compte qu'une fois), sinon estimation d'après les km
+  const m = typeof e.estimation_min === 'number' ? Math.max(1, Math.round(e.estimation_min)) : km ? Math.round(4 + 0.22 * km) : 0;
+  const eta = m ? t(' (compter environ {m} min)', { m }) : '';
+  $('convTxt').textContent =
+    e.etat === 'envoi' ? t('Envoi du fichier…') :
+    e.etat === 'attente' ? t('En file d\'attente{p}', { p: e.place ? t(' : place {n}', { n: e.place }) : '' }) + eta :
+    e.etat === 'encours' ? t('Préparation du décor : {p} %', { p: Math.round((e.avancement || 0) * 100) }) + (e.texte ? ' · ' + e.texte : '') + eta :
+    e.etat === 'telechargement' ? t('Téléchargement du pack…') : e.etat === 'fini' ? t('Prêt !') : (e.texte || '');
+}
+const packKm = (p) => { let d = 0; const P = p.route.pts; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], la = (a[0] + b[0]) / 2 * Math.PI / 180; d += Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos(la)); } return d / 1000; };
+async function convFinish(packs) {
+  let first = null;
+  for (const pk of packs) {
+    const p = parsePack(await unwrapPack(pk.donnees));
+    const id = await libAdd(p.header.name || p.route.name || pk.nom, 'pack', pk.donnees, packKm(p));
+    first ||= id;
+  }
+  if (first) await openLib(first);
+  $('convTxt').textContent = packs.length > 1 ? t('Prêt ! {n} étapes ajoutées à Mes parcours.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
+  $('convBar').style.width = '100%'; $('convStop').hidden = true;
+  if (packs[0]?.alerte) $('convTxt').textContent += ' ' + packs[0].alerte;
+}
+async function convRun(promiseFn, km) {
+  convCtl?.abort(); convCtl = new AbortController(); $('convStop').hidden = false;
+  try { const packs = await promiseFn(convCtl.signal, (e) => convShow(e, km)); if (packs) await convFinish(packs); }
+  catch (err) {
+    if (!convCtl.signal.aborted) {
+      $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message })
+        + (err.rendu ? ' ' + t('L\'import vous a été rendu.') : '');
+      $('convStop').hidden = true;
+      if (err.status === 401 || err.status === 402) { $('convBox').hidden = true; cptShow(err.status === 401 ? t('Connectez-vous pour importer un GPX.') : t('Plus d\'import disponible : choisissez une offre ci-dessous.')); }
+    }
+  }
+  cptRefresh();
+}
+$('convFile').addEventListener('click', (e) => {
+  // version payante : il faut être connecté avant de choisir le fichier
+  if (modePayant() && !jeton()) { e.preventDefault(); cptShow(t('Connectez-vous pour importer un GPX.')); }
+});
+$('convFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let km = 0; try { const r = buildRoute(parseGPX(await f.text())); km = r.length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
+  if (modePayant()) {   // un import par étape d'environ 200 km (comme le découpage du convertisseur)
+    const n = km <= 250 ? 1 : Math.ceil(km / 200);
+    if (!confirm(n === 1 ? t('Préparer ce parcours de {k} km ? Cela utilise 1 import.', { k: fmt(km, 0) })
+      : t('Ce parcours de {k} km compte pour {n} imports (un par tranche de 200 km). Continuer ?', { k: fmt(km, 0), n }))) return;
+  }
+  convShow({ etat: 'envoi', avancement: 0 }, km);
+  convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
+});
+$('convStop').addEventListener('click', () => { convCtl?.abort(); try { localStorage.removeItem('simvelo-conversion-en-cours'); } catch (e) {} $('convBox').hidden = true; });
+// conversion lancée avant la fermeture de l'appli : on la reprend
+const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
+
+// ---------- version payante : compte et imports GPX ----------
+// Le serveur décide (réglage « payant ») : tant qu'il ne l'est pas, ce bloc reste caché et rien ne change.
+let cptOffres = null, cptMail = '';
+const cptMsg = (m, err) => { $('cptMsg').textContent = m || ''; $('cptMsg').className = 'st' + (err ? ' err' : ''); };
+function cptShow(m) {
+  $('cptBox').hidden = false; if (m) cptMsg(m, true);
+  $('cptBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function cptLabels(payant) {
+  const l = document.querySelector('label[for="gpxfile"]'), c = document.querySelector('label[for="convFile"]');
+  if (l) l.textContent = payant ? t('＋ Ajouter un parcours préparé (pack .simvelo)') : t('＋ Ajouter un parcours (.gpx ou pack .simvelo)');
+  if (c) c.textContent = payant ? t('☁️ Importer un GPX (décor réel préparé en ligne · 1 import)') : t('☁️ Convertir un GPX en ligne (décor réel, sans PC)');
+}
+async function cptRefresh() {
+  const srv = convSrv();
+  try { cptOffres = await lireOffres(srv); } catch (e) { cptOffres = null; }
+  const payant = cptOffres ? cptOffres.payant : modePayant();
+  cptLabels(payant);
+  $('cptBox').hidden = !payant; if (!payant) return;
+  if (cptOffres) {
+    $('cptCgvLink').href = cptOffres.cgv; $('cptConf').href = cptOffres.confidentialite; $('cptMent').href = cptOffres.mentions;
+  }
+  let c = null;
+  try { c = await lireCompte(srv); } catch (e) { c = null; }
+  $('cptOut').hidden = !!c; $('cptIn').hidden = !c;
+  if (!c) return;
+  $('cptSolde').textContent = t('Connecté : {e} · {n} import(s) disponible(s)', { e: c.email, n: c.credits });
+  const box = $('cptOffres'); box.textContent = '';
+  for (const o of (cptOffres?.offres || [])) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dev';
+    b.textContent = (o.imports === 1 ? t('1 import') : t('{n} imports', { n: o.imports })) + ' · ' + prixTexte(o.prix_cts, LOCALE);
+    b.disabled = !cptOffres.paiement;
+    b.onclick = async () => {
+      if (!$('cptCgv').checked) { cptMsg(t('Cochez d\'abord la case des conditions de vente.'), true); return; }
+      b.disabled = true; cptMsg(t('Ouverture de la page de paiement sécurisée…'));
+      try { const r = await acheter(srv, o.imports, LANG); location.href = r.url; }
+      catch (err) { cptMsg(err.message, true); b.disabled = false; }
+    };
+    box.append(b);
+  }
+  if (cptOffres && !cptOffres.paiement) cptMsg(t('Achat bientôt disponible.'));
+}
+$('cptCode').addEventListener('click', async () => {
+  cptMail = $('cptMail').value.trim(); if (!cptMail) { cptMsg(t('Indiquez votre adresse e-mail.'), true); return; }
+  $('cptCode').disabled = true; cptMsg(t('Envoi du code…'));
+  try { await demanderCode(convSrv(), cptMail, LANG); $('cptCodeRow').hidden = false; $('cptCodeIn').focus(); cptMsg(t('Code envoyé : regardez vos e-mails (et les indésirables).')); }
+  catch (err) { cptMsg(/fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message, true); }
+  $('cptCode').disabled = false;
+});
+$('cptOk').addEventListener('click', async () => {
+  try { await connexion(convSrv(), cptMail || $('cptMail').value.trim(), $('cptCodeIn').value.trim()); cptMsg(''); $('cptCodeRow').hidden = true; $('cptCodeIn').value = ''; await cptRefresh(); }
+  catch (err) { cptMsg(err.message, true); }
+});
+$('cptCodeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cptOk').click(); });
+$('cptOut1').addEventListener('click', async () => { await deconnexion(convSrv()); cptMsg(''); cptRefresh(); });
+$('cptDel').addEventListener('click', async () => {
+  if (!confirm(t('Supprimer définitivement votre compte et les imports restants ? Vos parcours gardés sur cet appareil ne sont pas effacés.'))) return;
+  try { await supprimerCompte(convSrv()); cptMsg(t('Compte supprimé.')); cptRefresh(); } catch (err) { cptMsg(err.message, true); }
+});
+// retour de la page de paiement Stripe : ?achat=<session> ou ?achat=annule
+async function cptRetourAchat() {
+  const q = new URLSearchParams(location.search), a = q.get('achat'); if (!a) return;
+  q.delete('achat'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  $('cptBox').hidden = false;
+  if (a === 'annule') { cptMsg(t('Paiement annulé : rien n\'a été débité.')); return; }
+  cptMsg(t('Vérification du paiement…'));
+  for (let i = 0; i < 5; i++) {
+    try { const r = await verifierAchat(convSrv(), a); if (r.paye) { cptMsg(t('Merci ! Vous avez maintenant {n} import(s) disponible(s).', { n: r.credits })); await cptRefresh(); return; } }
+    catch (err) { cptMsg(err.message, true); return; }
+    await new Promise(ok => setTimeout(ok, 3000));
+  }
+  cptMsg(t('Paiement pas encore confirmé : vos imports apparaîtront dans quelques minutes.'));
+}
+
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'quality'];
+const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
@@ -1379,6 +1683,7 @@ function saveUI() {
 function restoreUI() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
   if (!o) return;
+  if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   for (const id of KEEP) {
     const el = $(id); if (!el || !(id in o)) continue;
     if (el.type === 'checkbox') el.checked = !!o[id]; else el.value = o[id];
@@ -1403,7 +1708,8 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
-  drawLib();
+  drawLib(); convResume();
+  cptLabels(modePayant()); cptRefresh().then(cptRetourAchat);
 }
 resize();
 requestAnimationFrame(frame);

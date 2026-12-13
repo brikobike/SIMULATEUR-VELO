@@ -9,15 +9,17 @@ export class Recorder {
   // saut ailleurs sur le parcours : la distance enregistrée ne compte que ce qui a été roulé
   jump(ds) { if (this.s0 !== null) this.s0 += ds; }
   // appelé à chaque image pendant que l'on roule
-  tick(dt, st, s, v, power, cad, hr) {
+  tick(dt, st, s, v, power, cad, hr, trainer, at = Date.now()) {
     this.acc += dt; if (this.acc < 1) return; this.acc = 0;
     if (this.s0 === null) this.s0 = s;
     const r = this.route;
-    this.pts.push([Date.now(), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
+    this.pts.push([Math.round(at), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
       Math.round(st.e * 10) / 10, Math.round((s - this.s0) * 10) / 10, Math.round(v * 100) / 100,
-      Math.round(power), Math.round(cad), Math.round(hr || 0)]);
+      Math.round(power), Math.round(cad), Math.round(hr || 0), trainer ? 1 : 0]);
     if (this.pts.length % 60 === 0) this.save();
   }
+  // sortie faite avec le home-trainer : au moins la moitié des secondes (et 1 min) avec la puissance du home-trainer
+  get trainerOK() { let n = 0; for (const q of this.pts) if (q[9] === 1 && q[6] > 0) n++; return n >= 60 && n >= this.pts.length * 0.5; }
   get seconds() { return this.pts.length ? (this.pts[this.pts.length - 1][0] - this.pts[0][0]) / 1000 : 0; }
   get meters() { return this.pts.length ? this.pts[this.pts.length - 1][4] : 0; }
   save() { try { localStorage.setItem(KEY, JSON.stringify({ name: this.name, pts: this.pts })); } catch (e) {} }

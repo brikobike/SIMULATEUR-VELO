@@ -136,15 +136,18 @@ const armTex = (J) => canvasTex(256, 512, (g, w, h) => {
 });
 // casque : sphère, u = longitude, v = latitude (0 = sommet)
 const helmetTex = () => canvasTex(1024, 512, (g, w, h) => {
+  // coque blanche, filet rouge, larges aérations sombres en arêtes avant-arrière, bord inférieur gris foncé (polystyrène)
   g.fillStyle = C.white; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.02, w, h * 0.05);
-  // aérations : fentes avant-arrière (le long des méridiens, côté dessus)
+  const lg = g.createLinearGradient(0, h * 0.35, 0, h); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(40,45,55,.18)'); g.fillStyle = lg; g.fillRect(0, 0, w, h);
   g.fillStyle = '#16171a';
-  for (let k = 0; k < 14; k++) {
-    const u = (k + 0.5) / 14, len = h * (0.22 + 0.08 * Math.sin(k * 1.7));
-    g.beginPath(); g.ellipse(u * w, h * 0.33, 9, len / 2, 0, 0, TAU); g.fill();
+  for (let k = 0; k < 18; k++) {
+    const u = (k + 0.5) / 18, front = Math.cos(u * TAU - Math.PI / 2);   // u = 0.25 : avant (z +)
+    const len = h * (0.2 + 0.12 * Math.max(0, front)), y = h * (0.3 + 0.06 * Math.sin(k * 2.3));
+    g.beginPath(); g.ellipse(u * w, y, 11, len / 2, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(u * w - 13, y - len / 2, 2, len); g.fillStyle = '#16171a';   // arête claire
   }
-  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.86, w, h * 0.14);
+  g.fillStyle = '#c21a2b'; g.fillRect(0, h * 0.74, w, h * 0.05);
+  g.fillStyle = '#2b2e33'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 const rimTex = () => canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#17181b'; g.fillRect(0, 0, w, h);
@@ -225,7 +228,7 @@ export function makeRider(jersey = 0, look = {}) {
     bike.add(ftube([BB.clone().add(V(s * 0.03, -0.005, -0.03)), BB.clone().lerp(hub, 0.5).add(V(s * 0.04, -0.01, 0)), hub], [[0, 0.012, 0.019], [1, 0.008, 0.011]], F, 10, 12)); // bases
     bike.add(ftube([seatJ.clone().add(V(s * 0.016, 0, -0.015)), seatJ.clone().lerp(hub, 0.5).add(V(s * 0.035, 0, 0)), hub], [[0, 0.009, 0.012], [1, 0.007, 0.009]], F, 10, 12)); // haubans
     const fh = frontHub.clone().add(V(s * 0.05, 0, 0));
-    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0.035)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
+    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
     // pattes
     const drop = mesh(new THREE.BoxGeometry(0.008, 0.03, 0.03), mat.carbon); drop.position.copy(hub); bike.add(drop);
   }
@@ -361,11 +364,46 @@ export function makeRider(jersey = 0, look = {}) {
   const hat = new THREE.Group(); headBone.add(hat);
   {
     const c = B.headCenter, sz = B.headSize;   // crâne au repos (largeur, hauteur, profondeur)
-    const hx = sz.x / 2 + 0.024, hy = sz.y / 2 + 0.03, hz = sz.z / 2 + 0.035;
-    const helm = mesh(new THREE.SphereGeometry(1, 40, 20, 0, TAU, 0, Math.PI * 0.55), mat.helmet);
-    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y + sz.y * 0.06, c.z - 0.012); helm.rotation.x = -0.18; hat.add(helm);
-    const lens = mesh(new THREE.SphereGeometry(1, 24, 6, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.44, Math.PI * 0.12), mat.lens);
-    lens.scale.set(sz.x / 2 + 0.012, sz.y / 2, sz.z / 2 + 0.016); lens.position.set(c.x, c.y - sz.y * 0.12, c.z + 0.004); hat.add(lens);
+    const hx = sz.x / 2 + 0.014, hy = sz.y / 2 + 0.012, hz = sz.z / 2 + 0.022;
+    // coque profilée : allongée, arrière plongeant sur la nuque, flancs plus bas au-dessus des oreilles
+    const hg = new THREE.SphereGeometry(1, 56, 28, 0, TAU, 0, Math.PI * 0.56);
+    { const p = hg.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const back = Math.max(0, -z), side = Math.abs(x);
+        z *= 1.1 + 0.08 * back;                  // un peu plus long, surtout vers l'arrière
+        y -= 0.12 * back * back * (1 - y);       // l'arrière descend vers la nuque
+        y -= 0.04 * side * side * (1 - y);       // flancs un peu plus bas
+        x *= 1 - 0.06 * back;                    // arrière légèrement effilé
+        p.setXYZ(i, x, y, z);
+      }
+      hg.computeVertexNormals(); }
+    const helm = mesh(hg, mat.helmet);
+    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y - sz.y * 0.05, c.z - 0.004); helm.rotation.x = 0.12; hat.add(helm);
+    // lunettes de vélo : écran enveloppant d'une seule pièce, monture sur le haut, pont de nez, branches jusqu'aux oreilles
+    const gl = new THREE.Group(); gl.position.set(c.x, c.y - sz.y * 0.39, c.z + 0.004); hat.add(gl);
+    const gx = sz.x / 2 + 0.014, gz = sz.z / 2 + 0.02, PH = 1.3;   // demi-ouverture de l'écran (rad)
+    const sg = new THREE.SphereGeometry(1, 48, 10, Math.PI / 2 - PH, 2 * PH, Math.PI * 0.44, Math.PI * 0.17);
+    { const p = sg.attributes.position;   // bas de l'écran découpé en deux verres + échancrure du nez, bords relevés vers les tempes
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const ax = Math.abs(x), lo = Math.max(0, -y * 4 - 0.3);
+        const nose = Math.exp(-(x * x) / 0.01) * 0.28 * lo;
+        p.setXYZ(i, x, y + nose + 0.22 * Math.pow(ax, 3) * lo, z * (1 + 0.04 * (1 - ax)));
+      }
+      sg.computeVertexNormals(); }
+    const lens = mesh(sg, mat.lens); lens.scale.set(gx, sz.y / 2, gz); gl.add(lens);
+    const frameM = mat.sole;
+    { const pts = []; for (let k = 0; k <= 24; k++) { const ph = Math.PI / 2 - PH + 2 * PH * k / 24, th = Math.PI * 0.44;
+        pts.push(V(-Math.cos(ph) * Math.sin(th) * gx, Math.cos(th) * sz.y / 2 + 0.002, Math.sin(ph) * Math.sin(th) * gz)); }
+      gl.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.0045, 6), frameM));
+      for (const s of [-1, 1]) {   // branches : du bord de l'écran jusqu'au-dessus de l'oreille, légère courbe
+        const e = pts[s < 0 ? 0 : 24];
+        const arm = new THREE.CatmullRomCurve3([e, V(s * (sz.x / 2 + 0.006), e.y + 0.004, e.z - 0.04), V(s * (sz.x / 2 + 0.002), e.y - 0.002, -sz.z * 0.12), V(s * (sz.x / 2 - 0.004), e.y - 0.02, -sz.z * 0.2)]);
+        gl.add(mesh(new THREE.TubeGeometry(arm, 12, 0.0028, 5), frameM));
+      }
+      const pad = mesh(new THREE.BoxGeometry(0.014, 0.008, 0.006), frameM); pad.position.set(0, -sz.y * 0.05, gz * 0.97); gl.add(pad);
+    }
     for (const s of [-1, 1]) {
       const strap = new THREE.CatmullRomCurve3([V(c.x + s * hx * 0.95, c.y - 0.0, c.z - 0.02), V(c.x + s * sz.x * 0.5, c.y - sz.y * 0.35, c.z + 0.0), V(c.x + s * sz.x * 0.32, c.y - sz.y * 0.62, c.z + sz.z * 0.12), V(c.x, c.y - sz.y * 0.68, c.z + sz.z * 0.2)]);
       hat.add(mesh(new THREE.TubeGeometry(strap, 8, 0.004, 4), mat.sole));
@@ -377,10 +415,11 @@ export function makeRider(jersey = 0, look = {}) {
       hat.userData.pony = pg;
     }
     // cheveux visibles sous le casque (nuque)
-    const hair = mesh(new THREE.SphereGeometry(0.098, 20, 10, Math.PI / 2 + 0.9, TAU - 1.8, Math.PI * 0.42, Math.PI * 0.2), mat.hair);
-    hair.scale.set(sz.x / 0.19, sz.y / 0.2, sz.z / 0.19); hair.position.copy(c); hat.add(hair);
+    // cheveux courts visibles sous le casque : tempes, au-dessus des oreilles, nuque
+    const hair = mesh(new THREE.SphereGeometry(0.098, 32, 14, Math.PI / 2 + 0.75, TAU - 1.5, Math.PI * 0.3, Math.PI * 0.32), mat.hair);
+    hair.scale.set(sz.x / 0.182, sz.y / 0.19, sz.z / 0.182); hair.position.copy(c); hat.add(hair);
   }
-  const SH_W = 0, HIP_W = 0;
+  const SH_W = 0, HIP_W = 0, HEAD_UP = -0.5;
   shadow(body);
 
   // IK deux segments : renvoie la position de l'articulation intermédiaire (côté « bend »)
@@ -391,7 +430,7 @@ export function makeRider(jersey = 0, look = {}) {
     return A.clone().addScaledVector(dir, Math.cos(a) * l1).addScaledVector(p, Math.sin(a) * l1);
   };
 
-  let ang = 0, stand = 0, climbT = 0;
+  let ang = 0, stand = 0, climbT = 0, effort = 0;
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
   // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
   {
@@ -426,6 +465,21 @@ export function makeRider(jersey = 0, look = {}) {
       sb.scale.set(f, f, 0.8 + 0.2 * f); hb.scale.set(1, f, f); fb.scale.set(1, 1, 1);
     };
   }
+  // ---------- prolongateurs (option) : deux barres vers l'avant + repose-coudes ----------
+  const aeroG = new THREE.Group(); aeroG.visible = false; bike.add(aeroG);
+  const padY = stemEnd.y + 0.06, padZ = stemEnd.z - 0.125, PADX = 0.085;   // repose-coudes un peu en arrière du cintre (montage « ultra »)
+  for (const s of [-1, 1]) {
+    const ext = new THREE.CatmullRomCurve3([V(s * 0.045, stemEnd.y + 0.04, stemEnd.z - 0.15), V(s * 0.047, stemEnd.y + 0.045, stemEnd.z + 0.08), V(s * 0.048, stemEnd.y + 0.05, stemEnd.z + 0.17), V(s * 0.048, stemEnd.y + 0.08, stemEnd.z + 0.22), V(s * 0.047, stemEnd.y + 0.11, stemEnd.z + 0.235)]);
+    aeroG.add(mesh(new THREE.TubeGeometry(ext, 24, 0.011, 10), mat.carbon));
+    const grip = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s * 0.048, stemEnd.y + 0.05, stemEnd.z + 0.08), V(s * 0.048, stemEnd.y + 0.052, stemEnd.z + 0.18)]), 6, 0.0135, 10), mat.tape); aeroG.add(grip);
+    const post = cyl(0.009, 0.05, mat.carbon, 8); post.position.set(s * PADX, stemEnd.y + 0.03, padZ); aeroG.add(post);
+    const pad = mesh(new THREE.BoxGeometry(0.075, 0.018, 0.11), mat.sole); pad.position.set(s * PADX, padY - 0.004, padZ); aeroG.add(pad);
+    const cup = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.11, 12, 1, true, Math.PI / 2 - 1.1 + (s < 0 ? 0 : 0), 2.2), mat.sole); cup.rotation.x = Math.PI / 2; cup.rotation.z = Math.PI; cup.position.set(s * PADX, padY + 0.03, padZ); cup.material = mat.sole; aeroG.add(cup);
+    const bar = cyl(0.008, PADX * 2, mat.carbon, 8); bar.rotation.z = Math.PI / 2; bar.position.set(0, stemEnd.y + 0.012, padZ); if (s > 0) aeroG.add(bar);
+  }
+  let aeroOn = false, aeroW = 0;
+  root.userData.setAero = (on) => { aeroOn = !!on; aeroG.visible = aeroOn; };
+  root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque ----------
   {
     const c = B.headCenter, sz = B.headSize;
@@ -433,7 +487,8 @@ export function makeRider(jersey = 0, look = {}) {
     const box = mesh(new THREE.BoxGeometry(0.05, 0.032, 0.03), mat.sole); lamp.add(box);
     const lensM = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff6e0, emissiveIntensity: 0 });
     const ln = new THREE.Mesh(new THREE.CircleGeometry(0.011, 14), lensM); ln.position.z = 0.0155; lamp.add(ln);
-    root.userData.headlamp = { anchor: lamp, lensM };
+    box.visible = ln.visible = false;   // la frontale n'apparaît que la nuit (voir nightlights.js)
+    root.userData.headlamp = { anchor: lamp, lensM, parts: [box, ln] };
   }
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
@@ -450,16 +505,23 @@ export function makeRider(jersey = 0, look = {}) {
     const roll = stand * 0.12 * Math.sin(ang);
     bike.rotation.z = roll;
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
-    const sway = Math.sin(ang) * (0.008 + stand * 0.05);
-    const tilt0 = 0.75 - stand * 0.35;
+    // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
+    effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
+    const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012);
+    // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
+    aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
+    const aw = aeroW * aeroW * (3 - 2 * aeroW);
+    const tilt0 = 0.88 - stand * 0.45 + aw * 0.14;   // bassin basculé vers l'avant : dos plat
     const pq0 = new THREE.Quaternion().setFromAxisAngle(X, tilt0);
-    const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * 0.2);
+    const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * 0.2 + aw * 0.04);
     const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
-    const shC = V(sway * 0.3, 1.3 + stand * 0.1, 0.27 + stand * 0.05);
-    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2);
+    const pump = effort * (1 - stand);   // en selle : épaules qui plongent, assis la tête reste stable
+    const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.275 + stand * 0.12 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.29 + stand * 0.03 + effort * 0.008);
+    shC.lerp(V(sway * 0.3, padY + 0.31, padZ + 0.2), aw);   // épaules juste au-dessus des repose-coudes
+    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
-    const headTop = shC.clone().add(V(0, 0.2, 0.22 + stand * 0.02));
-    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.07, -0.02)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.45).add(V(0, 0.015 + stand * 0.03, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
@@ -469,10 +531,12 @@ export function makeRider(jersey = 0, look = {}) {
       ankles.push(tmp.clone().add(V(0, 0.085 * Math.cos(ankleTilt), -0.07 + 0.04 * Math.sin(ankleTilt))));
       toes.push(tmp.clone().add(V(0, 0.035, 0.11)));
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
-      wrists.push(hd.clone().add(V(s * 0.012, 0.035, -0.07)));
-      handsT.push(hd.clone().add(V(-s * 0.005, 0.0, 0.08)));
+      const wr = hd.clone().add(V(s * 0.012, 0.035, -0.07)), hn = hd.clone().add(V(-s * 0.005, 0.0, 0.08));
+      if (aw > 0) { wr.lerp(V(s * 0.05, stemEnd.y + 0.08, stemEnd.z + 0.1).applyAxisAngle(zAxis, roll), aw); hn.lerp(V(s * 0.045, stemEnd.y + 0.075, stemEnd.z + 0.19).applyAxisAngle(zAxis, roll), aw); }
+      wrists.push(wr); handsT.push(hn);
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
+    headBone.rotateX(HEAD_UP - aw * 0.3);   // le cou se tend, la tête se relève : le regard porte loin devant
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   root.userData.animate(0, 0, 0);
