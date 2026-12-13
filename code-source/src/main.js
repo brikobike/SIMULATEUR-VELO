@@ -1776,8 +1776,11 @@ async function convFinish(packs) {
     const id = await libAdd(p.header.name || p.route.name || pk.nom, 'pack', pk.donnees, packKm(p), packMeta(p));
     if (!first || (p.header.serie?.n || 1) < first[1]) first = [id, p.header.serie?.n || 1];
   }
-  if (first) await openLib(first[0]);
-  $('convTxt').textContent = packs.length > 1 ? t('Prêt ! {n} tronçons ajoutés à Mes parcours : ils s\'enchaînent tout seuls en roulant.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
+  // pendant une sortie on ne change pas de parcours : le nouveau attend dans « Mes parcours »
+  const riding = running || tvMode;
+  if (first && !riding) await openLib(first[0]); else drawLib();
+  if (riding) toast(t('Nouveau parcours prêt : il vous attend dans Mes parcours'), 6);
+  $('convTxt').textContent = riding ? t('Prêt ! Le parcours est dans Mes parcours (pas chargé pendant la sortie).') : packs.length > 1 ? t('Prêt ! {n} tronçons ajoutés à Mes parcours : ils s\'enchaînent tout seuls en roulant.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
   $('convBar').style.width = '100%'; $('convStop').hidden = true;
   if (packs[0]?.alerte) $('convTxt').textContent += ' ' + packs[0].alerte;
 }
