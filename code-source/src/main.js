@@ -679,8 +679,9 @@ function restorePos() {
   const el = $('resume');
   if (s > 300 && s < route.length - 300) {
     const k = Math.floor(s / 100) / 10;
-    $('startkm').value = k; el.textContent = t('Dernière sortie arrêtée au km {km} : départ réglé là. Mettez 0 pour repartir du début.', { km: fmt(k, 1) }); el.hidden = false;
-  } else el.hidden = true;
+    $('startkm').value = k;
+  } else $('startkm').value = 0;
+  el.hidden = true;
   queueMicrotask(showSessBox);
 }
 function drawMap(rebuild) {
@@ -1025,6 +1026,11 @@ function showFinish(manual = false) {
   presence.fin(); setTimeout(acctSync, 3000);
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
+  // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
+  { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
+    $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
+    if (show) { savePos(true); $('memTxt').textContent = t('Mémoriser l\'endroit (km {km}) pour reprendre la suite la prochaine fois ?', { km: fmt(sNow / 1000, 1) }); }
+    else if (!manual) { try { localStorage.removeItem(posKey()); } catch (e) {} } }
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
 }
 
@@ -1510,7 +1516,9 @@ $('stopYes').addEventListener('click', () => {
   if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
   showFinish(true);
 });
-$('again').addEventListener('click', () => { $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
+$('memYes').addEventListener('click', () => { savePos(true); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
+$('memNo').addEventListener('click', () => { try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
+$('again').addEventListener('click', () => { restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------
