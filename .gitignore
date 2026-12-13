@@ -4,3 +4,4 @@ simvelo-serveur.zip
 code-source/node_modules/
 code-source/dist/
 code-source/package-lock.json
+__pycache__/
