@@ -1,0 +1,42 @@
+{
+  "payant": false,
+  "credits_offerts": 0,
+  "offres": [
+    {
+      "imports": 1,
+      "prix_cts": 500
+    },
+    {
+      "imports": 5,
+      "prix_cts": 2250
+    },
+    {
+      "imports": 10,
+      "prix_cts": 4000
+    },
+    {
+      "imports": 15,
+      "prix_cts": 5500
+    },
+    {
+      "imports": 20,
+      "prix_cts": 7000
+    }
+  ],
+  "stripe_cle_secrete": "",
+  "stripe_secret_webhook": "",
+  "adresse_appli": "https://brikobike.github.io/SIMULATEUR-VELO/",
+  "adresse_serveur": "https://convertir.briko-bike.com",
+  "mail_expediteur": "",
+  "smtp": {},
+  "editeur": {
+    "nom": "",
+    "statut": "Entrepreneur individuel",
+    "siret": "",
+    "adresse": "",
+    "email": "",
+    "tva": "TVA non applicable, art. 293 B du CGI",
+    "mediateur": "",
+    "hebergeur": "o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France"
+  }
+}

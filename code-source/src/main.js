@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, isSigned, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -32,6 +32,7 @@ import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads } from './roads.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
+import { jeton, modePayant, lireOffres, demanderCode, connexion, lireCompte, deconnexion, supprimerCompte, acheter, verifierAchat, prixTexte } from './compte.js';
 import { strava } from './strava.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -1516,6 +1517,12 @@ $('gpxfile').addEventListener('change', async (e) => {
   try {
     const buf = await f.arrayBuffer();
     let id;
+    // version payante : un nouveau parcours doit venir du serveur (pack signé) ; les parcours déjà gardés restent utilisables
+    if (modePayant() && !isSigned(buf)) {
+      $('err').textContent = isPack(buf) ? t('Ce pack n\'a pas été préparé par le serveur officiel. Importez le fichier GPX avec « Importer un GPX ».')
+        : t('Pour rouler sur votre GPX, utilisez « Importer un GPX » : le décor réel est préparé en ligne.');
+      e.target.value = ''; cptShow(); return;
+    }
     if (isPack(buf)) {
       $('err').textContent = t('Chargement du pack…'); await applyPack(buf, false);
       id = await libAdd(route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, route.length / 1000);
@@ -1563,17 +1570,108 @@ async function convFinish(packs) {
 async function convRun(promiseFn, km) {
   convCtl?.abort(); convCtl = new AbortController(); $('convStop').hidden = false;
   try { const packs = await promiseFn(convCtl.signal, (e) => convShow(e, km)); if (packs) await convFinish(packs); }
-  catch (err) { if (!convCtl.signal.aborted) { $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message }); $('convStop').hidden = true; } }
+  catch (err) {
+    if (!convCtl.signal.aborted) {
+      $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message })
+        + (err.rendu ? ' ' + t('L\'import vous a été rendu.') : '');
+      $('convStop').hidden = true;
+      if (err.status === 401 || err.status === 402) { $('convBox').hidden = true; cptShow(err.status === 401 ? t('Connectez-vous pour importer un GPX.') : t('Plus d\'import disponible : choisissez une offre ci-dessous.')); }
+    }
+  }
+  cptRefresh();
 }
+$('convFile').addEventListener('click', (e) => {
+  // version payante : il faut être connecté avant de choisir le fichier
+  if (modePayant() && !jeton()) { e.preventDefault(); cptShow(t('Connectez-vous pour importer un GPX.')); }
+});
 $('convFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let km = 0; try { const r = buildRoute(parseGPX(await f.text())); km = r.length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
+  if (modePayant()) {   // un import par étape d'environ 200 km (comme le découpage du convertisseur)
+    const n = km <= 250 ? 1 : Math.ceil(km / 200);
+    if (!confirm(n === 1 ? t('Préparer ce parcours de {k} km ? Cela utilise 1 import.', { k: fmt(km, 0) })
+      : t('Ce parcours de {k} km compte pour {n} imports (un par tranche de 200 km). Continuer ?', { k: fmt(km, 0), n }))) return;
+  }
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
 });
 $('convStop').addEventListener('click', () => { convCtl?.abort(); try { localStorage.removeItem('simvelo-conversion-en-cours'); } catch (e) {} $('convBox').hidden = true; });
 // conversion lancée avant la fermeture de l'appli : on la reprend
 const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
+
+// ---------- version payante : compte et imports GPX ----------
+// Le serveur décide (réglage « payant ») : tant qu'il ne l'est pas, ce bloc reste caché et rien ne change.
+let cptOffres = null, cptMail = '';
+const cptMsg = (m, err) => { $('cptMsg').textContent = m || ''; $('cptMsg').className = 'st' + (err ? ' err' : ''); };
+function cptShow(m) {
+  $('cptBox').hidden = false; if (m) cptMsg(m, true);
+  $('cptBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function cptLabels(payant) {
+  const l = document.querySelector('label[for="gpxfile"]'), c = document.querySelector('label[for="convFile"]');
+  if (l) l.textContent = payant ? t('＋ Ajouter un parcours préparé (pack .simvelo)') : t('＋ Ajouter un parcours (.gpx ou pack .simvelo)');
+  if (c) c.textContent = payant ? t('☁️ Importer un GPX (décor réel préparé en ligne · 1 import)') : t('☁️ Convertir un GPX en ligne (décor réel, sans PC)');
+}
+async function cptRefresh() {
+  const srv = convSrv();
+  try { cptOffres = await lireOffres(srv); } catch (e) { cptOffres = null; }
+  const payant = cptOffres ? cptOffres.payant : modePayant();
+  cptLabels(payant);
+  $('cptBox').hidden = !payant; if (!payant) return;
+  if (cptOffres) {
+    $('cptCgvLink').href = cptOffres.cgv; $('cptConf').href = cptOffres.confidentialite; $('cptMent').href = cptOffres.mentions;
+  }
+  let c = null;
+  try { c = await lireCompte(srv); } catch (e) { c = null; }
+  $('cptOut').hidden = !!c; $('cptIn').hidden = !c;
+  if (!c) return;
+  $('cptSolde').textContent = t('Connecté : {e} · {n} import(s) disponible(s)', { e: c.email, n: c.credits });
+  const box = $('cptOffres'); box.textContent = '';
+  for (const o of (cptOffres?.offres || [])) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dev';
+    b.textContent = (o.imports === 1 ? t('1 import') : t('{n} imports', { n: o.imports })) + ' · ' + prixTexte(o.prix_cts, LOCALE);
+    b.disabled = !cptOffres.paiement;
+    b.onclick = async () => {
+      if (!$('cptCgv').checked) { cptMsg(t('Cochez d\'abord la case des conditions de vente.'), true); return; }
+      b.disabled = true; cptMsg(t('Ouverture de la page de paiement sécurisée…'));
+      try { const r = await acheter(srv, o.imports, LANG); location.href = r.url; }
+      catch (err) { cptMsg(err.message, true); b.disabled = false; }
+    };
+    box.append(b);
+  }
+  if (cptOffres && !cptOffres.paiement) cptMsg(t('Achat bientôt disponible.'));
+}
+$('cptCode').addEventListener('click', async () => {
+  cptMail = $('cptMail').value.trim(); if (!cptMail) { cptMsg(t('Indiquez votre adresse e-mail.'), true); return; }
+  $('cptCode').disabled = true; cptMsg(t('Envoi du code…'));
+  try { await demanderCode(convSrv(), cptMail, LANG); $('cptCodeRow').hidden = false; $('cptCodeIn').focus(); cptMsg(t('Code envoyé : regardez vos e-mails (et les indésirables).')); }
+  catch (err) { cptMsg(/fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message, true); }
+  $('cptCode').disabled = false;
+});
+$('cptOk').addEventListener('click', async () => {
+  try { await connexion(convSrv(), cptMail || $('cptMail').value.trim(), $('cptCodeIn').value.trim()); cptMsg(''); $('cptCodeRow').hidden = true; $('cptCodeIn').value = ''; await cptRefresh(); }
+  catch (err) { cptMsg(err.message, true); }
+});
+$('cptCodeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cptOk').click(); });
+$('cptOut1').addEventListener('click', async () => { await deconnexion(convSrv()); cptMsg(''); cptRefresh(); });
+$('cptDel').addEventListener('click', async () => {
+  if (!confirm(t('Supprimer définitivement votre compte et les imports restants ? Vos parcours gardés sur cet appareil ne sont pas effacés.'))) return;
+  try { await supprimerCompte(convSrv()); cptMsg(t('Compte supprimé.')); cptRefresh(); } catch (err) { cptMsg(err.message, true); }
+});
+// retour de la page de paiement Stripe : ?achat=<session> ou ?achat=annule
+async function cptRetourAchat() {
+  const q = new URLSearchParams(location.search), a = q.get('achat'); if (!a) return;
+  q.delete('achat'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  $('cptBox').hidden = false;
+  if (a === 'annule') { cptMsg(t('Paiement annulé : rien n\'a été débité.')); return; }
+  cptMsg(t('Vérification du paiement…'));
+  for (let i = 0; i < 5; i++) {
+    try { const r = await verifierAchat(convSrv(), a); if (r.paye) { cptMsg(t('Merci ! Vous avez maintenant {n} import(s) disponible(s).', { n: r.credits })); await cptRefresh(); return; } }
+    catch (err) { cptMsg(err.message, true); return; }
+    await new Promise(ok => setTimeout(ok, 3000));
+  }
+  cptMsg(t('Paiement pas encore confirmé : vos imports apparaîtront dans quelques minutes.'));
+}
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
 const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality'];
@@ -1611,6 +1709,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
   drawLib(); convResume();
+  cptLabels(modePayant()); cptRefresh().then(cptRetourAchat);
 }
 resize();
 requestAnimationFrame(frame);

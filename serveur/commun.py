@@ -1,0 +1,111 @@
+# Outils partagés entre la page web (passenger_wsgi.py) et le travailleur (travailleur.py).
+# Tout est stocké dans des fichiers : pas de base de données à créer chez l'hébergeur.
+import json, os, re, sys, time, uuid
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+# Le code du convertisseur (dossier simvelo/) est rangé à côté, dans ../convertisseur
+CONV = os.environ.get('SIMVELO_CONVERTISSEUR') or os.path.join(os.path.dirname(ICI), 'convertisseur')
+if CONV not in sys.path:
+    sys.path.insert(0, CONV)
+# Modules déjà prêts (numpy, pillow…) livrés dans ../libs : aucune installation « pip » nécessaire.
+LIBS = os.path.join(os.path.dirname(ICI), 'libs')
+if os.path.isdir(LIBS) and LIBS not in sys.path:
+    sys.path.insert(0, LIBS)
+
+DONNEES = os.environ.get('SIMVELO_DONNEES') or os.path.join(os.path.expanduser('~'), 'simvelo-serveur')
+TRAVAUX = os.path.join(DONNEES, 'travaux')
+CACHE = os.path.join(DONNEES, 'cache')
+
+# Réglages (modifiables par variables d'environnement dans « Setup Python App »)
+GPX_MAX_OCTETS = int(os.environ.get('SIMVELO_GPX_MAX', 5_000_000))      # 5 Mo
+KM_MAX = float(os.environ.get('SIMVELO_KM_MAX', 600))                    # au-delà : refusé
+FILE_MAX = int(os.environ.get('SIMVELO_FILE_MAX', 40))                   # travaux en attente au plus
+PAR_IP_JOUR = int(os.environ.get('SIMVELO_PAR_IP_JOUR', 6))              # conversions par adresse et par jour
+GARDER_JOURS = float(os.environ.get('SIMVELO_GARDER_JOURS', 7))          # parcours effacés ensuite
+CACHE_JOURS = float(os.environ.get('SIMVELO_CACHE_JOURS', 30))
+ESSAIS_MAX = 3                                                           # reprises après coupure
+ORIGINES = [o.strip() for o in os.environ.get(
+    'SIMVELO_ORIGINES', 'https://brikobike.github.io,http://localhost:8000').split(',') if o.strip()]
+
+# ---- version payante (imports GPX payants) ----
+# Réglages dans ~/simvelo-serveur/reglages.json (modifiable dans le Gestionnaire de fichiers de cPanel),
+# lus aussi par le travailleur lancé par cron (qui ne voit pas les variables de « Setup Python App »).
+REGLAGES_FICHIER = os.path.join(DONNEES, 'reglages.json')
+REGLAGES_DEFAUT = {
+    'payant': False,                      # true : il faut un compte et un crédit pour convertir un GPX
+    'credits_offerts': 0,                 # crédits donnés à la création d'un compte (premier import offert)
+    'offres': [                           # nombre d'imports, prix en centimes d'euro (TTC)
+        {'imports': 1, 'prix_cts': 500}, {'imports': 5, 'prix_cts': 2250}, {'imports': 10, 'prix_cts': 4000},
+        {'imports': 15, 'prix_cts': 5500}, {'imports': 20, 'prix_cts': 7000}],
+    'stripe_cle_secrete': '',             # sk_test_... puis sk_live_... (tableau de bord Stripe → Développeurs → Clés API)
+    'stripe_secret_webhook': '',          # whsec_... (Développeurs → Webhooks → point de terminaison)
+    'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
+    'adresse_serveur': 'https://convertir.briko-bike.com',
+    'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"
+    'smtp': {},                           # vide : /usr/sbin/sendmail ; sinon {"hote","port","utilisateur","mot_de_passe"}
+    'editeur': {                          # pour les mentions légales, la confidentialité et les conditions de vente
+        'nom': '', 'statut': 'Entrepreneur individuel', 'siret': '', 'adresse': '', 'email': '', 'tva': 'TVA non applicable, art. 293 B du CGI',
+        'mediateur': '',                  # médiateur de la consommation (obligatoire pour vendre aux particuliers)
+        'hebergeur': 'o2switch, 222-224 boulevard Gustave Flaubert, 63000 Clermont-Ferrand, France'},
+}
+
+
+def reglages():
+    r = json.loads(json.dumps(REGLAGES_DEFAUT))
+    try:
+        with open(REGLAGES_FICHIER, encoding='utf-8') as f:
+            perso = json.load(f)
+        for k, v in perso.items():
+            if isinstance(v, dict) and isinstance(r.get(k), dict):
+                r[k].update(v)
+            else:
+                r[k] = v
+    except (OSError, ValueError):
+        pass
+    return r
+
+
+CLE_SIGNATURE = os.path.join(DONNEES, 'cle-signature.pem')
+
+ID_RE = re.compile(r'^[0-9a-f]{32}$')
+
+
+def dossier(job_id):
+    if not ID_RE.match(job_id or ''):
+        raise ValueError('identifiant invalide')
+    return os.path.join(TRAVAUX, job_id)
+
+
+def nouvel_id():
+    return uuid.uuid4().hex
+
+
+def lire_etat(job_id):
+    try:
+        with open(os.path.join(dossier(job_id), 'etat.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def ecrire_etat(job_id, etat):
+    p = os.path.join(dossier(job_id), 'etat.json')
+    etat['maj'] = time.time()
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(etat, f, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def tous_les_travaux():
+    try:
+        ids = [d for d in os.listdir(TRAVAUX) if ID_RE.match(d)]
+    except OSError:
+        return []
+    out = []
+    for i in ids:
+        e = lire_etat(i)
+        if e:
+            out.append((i, e))
+    out.sort(key=lambda x: x[1].get('cree', 0))
+    return out

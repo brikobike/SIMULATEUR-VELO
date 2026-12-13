@@ -1,0 +1,141 @@
+# Travailleur lancé par une tâche planifiée (cron) toutes les minutes :
+#   cd ~/simvelo/serveur && flock -n ~/simvelo-serveur.verrou <python du virtualenv> travailleur.py >/dev/null 2>&1
+# Journal : ~/simvelo-serveur/journal.txt
+# Il convertit les GPX en attente, un par un, puis s'arrête avant DUREE_MAX pour laisser la main
+# au cron suivant (o2switch n'accepte pas de programme qui tourne en permanence).
+# Si l'hébergeur coupe le processus, le travail repasse « en attente » au tour suivant et reprend
+# vite grâce au cache des téléchargements (au plus ESSAIS_MAX fois).
+import os, shutil, sys, threading, time, traceback
+import commun as C
+
+DUREE_MAX = float(os.environ.get('SIMVELO_DUREE_MAX', 50 * 60))   # secondes par passage du cron
+
+
+JOURNAL = os.path.join(C.DONNEES, 'journal.txt')
+
+
+def log(*a):
+    ligne = ' '.join([time.strftime('%Y-%m-%d %H:%M:%S')] + [str(x) for x in a])
+    print(ligne, flush=True)
+    try:
+        if os.path.exists(JOURNAL) and os.path.getsize(JOURNAL) > 2_000_000:
+            os.replace(JOURNAL, JOURNAL + '.ancien')
+        with open(JOURNAL, 'a', encoding='utf-8') as f:
+            f.write(ligne + '\n')
+    except OSError:
+        pass
+
+
+def nettoyer():
+    maintenant = time.time()
+    for job, e in C.tous_les_travaux():
+        if e['etat'] in ('fini', 'erreur') and maintenant - e.get('maj', 0) > C.GARDER_JOURS * 86400:
+            shutil.rmtree(C.dossier(job), ignore_errors=True)
+            log('effacé', job)
+    # dossiers sans état (dépôt interrompu)
+    try:
+        for d in os.listdir(C.TRAVAUX):
+            p = os.path.join(C.TRAVAUX, d)
+            if not os.path.exists(os.path.join(p, 'etat.json')) and maintenant - os.path.getmtime(p) > 3600:
+                shutil.rmtree(p, ignore_errors=True)
+    except OSError:
+        pass
+    # cache des téléchargements : fichiers non relus depuis CACHE_JOURS
+    limite = maintenant - C.CACHE_JOURS * 86400
+    for racine, _, fichiers in os.walk(C.CACHE):
+        for f in fichiers:
+            p = os.path.join(racine, f)
+            try:
+                if os.path.getmtime(p) < limite:
+                    os.remove(p)
+            except OSError:
+                pass
+
+
+def convertir(job, e):
+    from ConvertisseurGPX import convert
+    d = C.dossier(job)
+    e.update(etat='encours', essais=e.get('essais', 0) + 1, texte='Démarrage', erreur=None)
+    C.ecrire_etat(job, e)
+    dernier = [0.0]
+
+    def progress(f, txt=''):
+        if time.time() - dernier[0] > 3:
+            dernier[0] = time.time()
+            e.update(avancement=round(max(0.0, min(1.0, f)), 3), texte=txt)
+            C.ecrire_etat(job, e)
+
+    from simvelo import net as N
+    N.default_cache_dir = lambda: C.CACHE          # cache partagé entre tous les parcours
+    sortie = os.path.join(d, 'pack.simvelo')
+    r = convert(os.path.join(d, 'parcours.gpx'), sortie, progress, lambda m: m and log(job[:8], m), fmt=2)
+    base = ''.join(c for c in e.get('nom', 'Parcours') if c not in '\\/:*?"<>|').strip() or 'Parcours'
+    fichiers = []
+    n = len(r['files'])
+    for k, p in enumerate(r['files'], 1):
+        nom = base + (f' - troncon {k} sur {n}' if n > 1 else '') + '.simvelo'
+        fichiers.append(dict(nom=nom, disque=os.path.basename(p), octets=os.path.getsize(p)))
+    import signature
+    # Signature seulement en mode payant : les anciennes versions de l'appli ne savent pas lire les packs signés.
+    if C.reglages().get('payant') and os.path.exists(C.CLE_SIGNATURE):
+        for f in fichiers:
+            signature.signer_fichier(os.path.join(d, f['disque']), e.get('compte'))
+            f['octets'] = os.path.getsize(os.path.join(d, f['disque']))
+    elif C.reglages().get('payant'):
+        raise RuntimeError('clé de signature absente sur le serveur')
+
+    e.update(etat='fini', avancement=1.0, texte='Terminé', fichiers=fichiers,
+             km=round(r['km'], 1), dplus=round(r['dplus']), alerte=bool(r.get('warn')))
+    C.ecrire_etat(job, e)
+
+
+def rendre(job, e):
+    """Conversion ratée : l'import payé est rendu au compte (une seule fois)."""
+    if e.get('compte'):
+        try:
+            import comptes as K
+            if K.mouvement(e['compte'], int(e.get('imports') or 1), 'rendu', 'rendu:' + job):
+                e['rendu'] = True
+                log('import rendu', job, 'compte', e['compte'])
+        except Exception:
+            log('rendu impossible', job, traceback.format_exc())
+
+
+def main():
+    os.makedirs(C.TRAVAUX, exist_ok=True)
+    os.makedirs(C.CACHE, exist_ok=True)
+    t0 = time.time()
+    nettoyer()
+    try:
+        import comptes as K
+        K.nettoyer()
+    except Exception:
+        log('nettoyage des comptes', traceback.format_exc())
+    while time.time() - t0 < DUREE_MAX:
+        travaux = C.tous_les_travaux()
+        # Un travail « en cours » ici veut dire que le passage précédent a été coupé (on tient le verrou).
+        for job, e in travaux:
+            if e['etat'] == 'encours':
+                if e.get('essais', 0) >= C.ESSAIS_MAX:
+                    e.update(etat='erreur', erreur='conversion trop longue pour le serveur')
+                    rendre(job, e)
+                else:
+                    e['etat'] = 'attente'
+                C.ecrire_etat(job, e)
+        suivant = next(((j, e) for j, e in C.tous_les_travaux() if e['etat'] == 'attente'), None)
+        if not suivant:
+            return
+        job, e = suivant
+        log('début', job, e.get('nom'), e.get('km'), 'km')
+        try:
+            convertir(job, e)
+            log('fini', job)
+        except Exception as ex:
+            log('erreur', job, traceback.format_exc())
+            e.update(etat='erreur', erreur=str(ex)[:300] or ex.__class__.__name__)
+            rendre(job, e)
+            C.ecrire_etat(job, e)
+
+
+if __name__ == '__main__':
+    main()

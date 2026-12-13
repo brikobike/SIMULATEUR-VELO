@@ -5,15 +5,18 @@
 // L'identifiant du travail est gardé (localStorage) : si l'appli est fermée, reprendreConversion() le retrouve.
 export const SERVEUR_PAR_DEFAUT = 'https://convertir.briko-bike.com';
 const CLE = 'simvelo-conversion-en-cours';
+import { jeton } from './compte.js';
 
 export async function convertirEnLigne(fichier, { serveur = SERVEUR_PAR_DEFAUT, onEtat = () => {}, signal } = {}) {
   onEtat({ etat: 'envoi', avancement: 0, texte: 'Envoi du fichier' });
   const r = await fetch(serveur + '/api/travaux', {
     method: 'POST', body: fichier, signal,
-    headers: { 'Content-Type': 'application/gpx+xml', 'X-Nom-Fichier': encodeURIComponent(fichier.name || '') },
+    headers: { 'Content-Type': 'application/gpx+xml', 'X-Nom-Fichier': encodeURIComponent(fichier.name || ''),
+               ...(jeton() ? { Authorization: 'Bearer ' + jeton() } : {}) },
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.erreur || ('Erreur serveur ' + r.status));
+  if (!r.ok) { const e = new Error(j.erreur || ('Erreur serveur ' + r.status)); e.status = r.status; e.info = j; throw e; }
+  if (typeof j.credits === 'number') onEtat({ etat: 'envoi', avancement: 0, credits: j.credits });
   const est = typeof j.estimation_min === 'number' ? j.estimation_min : null;   // serveur 1.0.1+ : durée d'après le terrain réellement couvert
   localStorage.setItem(CLE, JSON.stringify({ id: j.id, nom: j.nom, serveur, quand: Date.now(), est }));
   if (est != null) onEtat({ etat: 'attente', avancement: 0, estimation_min: est });
@@ -44,7 +47,7 @@ async function suivre(serveur, id, onEtat, signal, est = null) {
     }
     if (typeof e.estimation_min === 'number') est = e.estimation_min; else if (est != null) e.estimation_min = est;
     onEtat(e);
-    if (e.etat === 'erreur') { localStorage.removeItem(CLE); throw new Error(e.erreur || 'Conversion impossible'); }
+    if (e.etat === 'erreur') { localStorage.removeItem(CLE); const x = new Error(e.erreur || 'Conversion impossible'); x.rendu = !!e.rendu; throw x; }
     if (e.etat === 'fini') {
       const packs = [];
       for (const f of e.fichiers) {
