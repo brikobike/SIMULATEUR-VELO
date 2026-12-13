@@ -67,6 +67,29 @@ const FACADES = {
   inde: [0, 1, 2, 3].map(n => (g, r) => { render(g, r, ['#e7a0a8', '#9cc4dc', '#efd27a', '#e6e0d2'][n], 22); dirt(g); g.fillStyle = ['#7a3a44', '#2f5a78', '#8a6a20', '#5a5a5a'][n]; g.fillRect(WX - 8, WY - 8, WW + 16, WH + 16); windowGlass(g, '#3a3a3a', false); g.strokeStyle = '#222'; g.lineWidth = 2; for (let x = WX + 6; x < WX + WW; x += 10) { g.beginPath(); g.moveTo(x, WY); g.lineTo(x, WY + WH); g.stroke(); } }),
   usa: [0, 1, 2, 3].map(n => (g, r) => { planks(g, r, [[236, 236, 230], [150, 176, 196], [196, 190, 170], [120, 132, 120]][n], false, 12); g.fillStyle = '#f8f8f4'; g.fillRect(WX - 8, WY - 8, WW + 16, WH + 16); windowGlass(g, '#f8f8f4'); shutters(g, ['#2a3a4a', '#f2f2ee', '#3a4a3a', '#5a2a2a'][n], true); }),
   austral: [0, 1, 2, 3].map(n => (g, r) => { if (n < 2) bricks(g, r, n ? [170, 110, 70] : [150, 80, 50]); else planks(g, r, [[230, 226, 214], [200, 210, 200]][n - 2], false, 14); g.fillStyle = '#f2f0ea'; g.fillRect(WX - 6, WY - 6, WW + 12, WH + 12); windowGlass(g, '#f2f0ea'); }),
+  // vieux centres méditerranéens (Bastia, Ajaccio, Nice…) : enduits colorés passés, persiennes, bandeau d'étage en pierre,
+  // encadrement clair, balcon en fer forgé une fois sur deux, coulures
+  vieux: [0, 1, 2, 3, 4, 5].map(n => (g, r) => {
+    const wall = ['#d6a463', '#c98a5e', '#e2c48a', '#d9a092', '#e6dcc4', '#c4b496'][n], shut = ['#4e6b52', '#7d8a86', '#6b4a33', '#3f5f72', '#5f7a5a', '#8a5a3c'][n];
+    render(g, r, wall, 22);
+    for (let k = 0; k < 14; k++) { const x = r() * S, w = 4 + r() * 16; const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, 'rgba(70,55,40,0)'); gr.addColorStop(0.2 + r() * 0.6, `rgba(70,55,40,${0.05 + r() * 0.08})`); gr.addColorStop(1, 'rgba(70,55,40,0)'); g.fillStyle = gr; g.fillRect(x, 0, w, S); }   // coulures
+    for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(255,250,235,${0.05 + r() * 0.08})`; g.beginPath(); g.ellipse(r() * S, r() * S, 10 + r() * 30, 6 + r() * 18, 0, 0, 7); g.fill(); }   // enduit écaillé
+    g.fillStyle = '#d8d0bf'; g.fillRect(0, S - 10, S, 10); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, S - 12, S, 2);   // bandeau d'étage
+    g.fillStyle = '#e4ddcc'; g.fillRect(WX - 7, WY - 9, WW + 14, WH + 9);   // encadrement
+    windowGlass(g, '#efe9dc');
+    // persiennes : ouvertes contre le mur, ou à moitié fermées
+    const half = n % 3 === 1;
+    for (const [sx, k] of [[WX - 33, 0], [WX + WW + 3, 1]]) {
+      const x = half && k === 1 ? WX + WW / 2 : sx, w = half && k === 1 ? WW / 2 : 30;
+      g.fillStyle = shut; g.fillRect(x, WY, w, WH); g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = WY + 5; y < WY + WH; y += 6) g.fillRect(x + 2, y, w - 4, 2);
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x, WY, 2, WH);
+    }
+    if (n % 2 === 0) {   // balcon en fer forgé
+      g.fillStyle = '#cfc6b4'; g.fillRect(WX - 16, WY + WH - 2, WW + 32, 7);
+      g.strokeStyle = '#2c2c2c'; g.lineWidth = 2; g.strokeRect(WX - 14, WY + WH - 30, WW + 28, 28);
+      for (let x = WX - 10; x < WX + WW + 14; x += 6) { g.beginPath(); g.moveTo(x, WY + WH - 30); g.lineTo(x, WY + WH - 2); g.stroke(); }
+    } else sill(g, '#d2cab8');
+  }),
   ville: [0, 1, 2, 3].map(n => (g, r) => {
     render(g, r, ['#d9d2c4', '#bdb8b0', '#e6dfd0', '#a9aaa8'][n], 12);
     g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 0, S, 8);                  // bandeau d'étage
@@ -78,7 +101,17 @@ const FACADES = {
 const ROOFS = {
   tile: null,                                                // tuiles d'origine (textures.js)
   slate: (g, r) => { g.fillStyle = '#3a3e44'; g.fillRect(0, 0, S, S); for (let y = 0, row = 0; y < S; y += 14, row++) for (let x = row % 2 ? -10 : 0; x < S; x += 20) { const v = (r() - 0.5) * 22; g.fillStyle = `rgb(${62 + v | 0},${66 + v | 0},${74 + v | 0})`; g.fillRect(x + 1, y + 1, 18, 12); } },
-  lauze: (g, r) => { stones(g, r, [120, 118, 112], 34, '#55524c', 26); },
+  lauze: (g, r) => {
+    g.fillStyle = '#4a463e'; g.fillRect(0, 0, S, S);
+    for (let y = -10, row = 0; y < S; y += 22 + r() * 6, row++) for (let x = -r() * 30; x < S; ) {
+      const w = 28 + r() * 34, h = 30 + r() * 10, v = (r() - 0.5) * 34, warm = r() * 14;
+      g.fillStyle = `rgb(${124 + v + warm | 0},${118 + v + warm * 0.6 | 0},${104 + v | 0})`;
+      g.beginPath(); g.moveTo(x + r() * 4, y); g.lineTo(x + w - r() * 4, y + r() * 3); g.lineTo(x + w - 2, y + h); g.quadraticCurveTo(x + w / 2, y + h + 4 + r() * 4, x + 2, y + h - r() * 3); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 2, y + h - 3, w - 4, 3);
+      x += w - 3;
+    }
+    for (let k = 0; k < 120; k++) { g.fillStyle = r() < 0.5 ? `rgba(190,180,120,${0.15 + r() * 0.2})` : `rgba(230,225,200,${0.1 + r() * 0.15})`; g.beginPath(); g.arc(r() * S, r() * S, 1 + r() * 4, 0, 7); g.fill(); }   // lichen
+  },
   shingle: (g, r) => { g.fillStyle = '#3e3028'; g.fillRect(0, 0, S, S); for (let y = 0, row = 0; y < S; y += 12, row++) for (let x = row % 2 ? -8 : 0; x < S; x += 16) { const v = (r() - 0.5) * 26; g.fillStyle = `rgb(${82 + v | 0},${64 + v | 0},${50 + v | 0})`; g.fillRect(x + 1, y, 14, 11); } },
   chinatile: (g, r) => { g.fillStyle = '#2e3134'; g.fillRect(0, 0, S, S); for (let x = 0; x < S; x += 16) { const gr = g.createLinearGradient(x, 0, x + 16, 0); gr.addColorStop(0, '#2a2c2f'); gr.addColorStop(0.5, '#5a5e62'); gr.addColorStop(1, '#2a2c2f'); g.fillStyle = gr; g.fillRect(x, 0, 16, S); } for (let y = 0; y < S; y += 18) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y, S, 2); } },
   metal: (g, r) => { for (let x = 0; x < S; x += 8) { const gr = g.createLinearGradient(x, 0, x + 8, 0); gr.addColorStop(0, '#8a8e90'); gr.addColorStop(0.5, '#b9bdbf'); gr.addColorStop(1, '#8a8e90'); g.fillStyle = gr; g.fillRect(x, 0, 8, S); } for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(120,70,30,${r() * 0.25})`; g.fillRect(r() * S, r() * S, 6 + r() * 30, 4 + r() * 20); } },

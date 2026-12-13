@@ -814,7 +814,7 @@ addEventListener('pagehide', saveSession);
 function frame(now) {
   requestAnimationFrame(frame);
   // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
-  if (!running && !tvMode && !$('menu').hidden) { if (now - menuDraw < 250) return; menuDraw = now; }
+  if (!running && !tvMode && !$('menu').hidden) { if (typing || now - menuDraw < 250) return; menuDraw = now; }   // pendant la saisie : rien (le clavier du téléphone reste fluide)
   const rdt = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, rdt); last = now;
   if (!route) return;
   if (tvMode) tvFrame(dt);
@@ -999,6 +999,33 @@ function resize() {
   drawProfile(true); drawMap(true);
 }
 addEventListener('resize', resize);
+
+// ---------- saisie sur téléphone : le clavier ne doit pas cacher le champ ----------
+let typing = false;
+{
+  const isText = (el) => el && ((el.tagName === 'INPUT' && !/^(checkbox|radio|range|file|button|submit|color)$/.test(el.type)) || el.tagName === 'TEXTAREA');
+  const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 2) return p; } return null; };
+  let offT = 0;
+  const reveal = (el) => {
+    const vv = window.visualViewport, kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+    document.body.style.setProperty('--kbpad', Math.max(kb + 40, innerHeight * 0.55) + 'px');
+    const sc = scroller(el), r = el.getBoundingClientRect();
+    const top = (vv ? vv.offsetTop : 0) + Math.min(110, (vv ? vv.height : innerHeight) * 0.2);   // le champ juste sous le haut de l'écran
+    if (sc) sc.scrollTop += r.top - top; else el.scrollIntoView({ block: 'start' });
+  };
+  addEventListener('focusin', (e) => {
+    if (!isText(e.target)) return;
+    clearTimeout(offT); typing = true;
+    if (!phone) return;
+    document.body.classList.add('kb');
+    const el = e.target; reveal(el); setTimeout(() => document.activeElement === el && reveal(el), 350); setTimeout(() => document.activeElement === el && reveal(el), 800);
+  });
+  addEventListener('focusout', (e) => {
+    if (!isText(e.target)) return;
+    offT = setTimeout(() => { if (isText(document.activeElement)) return; typing = false; document.body.classList.remove('kb'); }, 200);
+  });
+  window.visualViewport?.addEventListener('resize', () => { if (phone && isText(document.activeElement)) reveal(document.activeElement); });
+}
 
 // ---------- commandes (clavier et boutons à l'écran) ----------
 // ---------- bouton URGENCE : pause, résistance relâchée, appel du numéro choisi ----------

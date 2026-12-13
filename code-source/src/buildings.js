@@ -9,16 +9,16 @@ import { regionXZ } from './regions.js';
 import { STYLES, facadePainter, roofPainter, paint } from './housetex.js';
 
 // emplacement des matériaux : façades méditerranéennes d'origine (6), puis 4 façades par style, puis les toits, puis le toit plat
-const FAC_STYLES = ['corse', 'alpes', 'nord', 'scandi', 'chine', 'afrique', 'inde', 'usa', 'austral', 'ville'];
+const FAC_STYLES = ['corse', 'alpes', 'nord', 'scandi', 'chine', 'afrique', 'inde', 'usa', 'austral', 'ville', 'vieux'];
 const ROOF_NAMES = ['tile', 'slate', 'lauze', 'shingle', 'chinatile', 'metal', 'thatch', 'asphalt'];
-const FAC0 = {}; FAC_STYLES.forEach((k, i) => { FAC0[k] = 6 + i * 4; });
-const ROOF0 = 6 + FAC_STYLES.length * 4, FLAT = ROOF0 + ROOF_NAMES.length, NMAT = FLAT + 1;
+const NV = { vieux: 6 }, FAC0 = {}; { let o = 6; for (const k of FAC_STYLES) { FAC0[k] = o; o += NV[k] || 4; } }
+const ROOF0 = 6 + FAC_STYLES.reduce((a, k) => a + (NV[k] || 4), 0), FLAT = ROOF0 + ROOF_NAMES.length, NMAT = FLAT + 1;
 let MATS = null;
 const PLACE = new THREE.DataTexture(new Uint8Array([200, 190, 180, 255]), 1, 1); PLACE.needsUpdate = true;
 export function makeBuildingMaterials() {
   const f = facades(), mats = [];
   for (let i = 0; i < 6; i++) { const m = new THREE.MeshStandardMaterial({ map: f[i], roughness: 0.9 }); m.userData.facade = true; mats.push(m); }
-  for (const st of FAC_STYLES) for (let n = 0; n < 4; n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
+  for (const st of FAC_STYLES) for (let n = 0; n < (NV[st] || 4); n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
   ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? roofTiles() : PLACE, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
   mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));
   MATS = mats;
@@ -58,8 +58,14 @@ export function buildBuildings(terrain, list) {
     // style : région du bâtiment ; en ville (haut ou très grand) : immeuble
     let style = regionXZ(cx, cz, ymin);
     const big = hgt >= 12 || area > 450;
+    // vieux centres (Corse, Méditerranée) : immeubles anciens de 3 à 8 étages, pas des tours modernes.
+    // La hauteur vient de l'IGN (BD TOPO) ; seuls les très hauts ou très grands bâtiments gardent l'allure moderne.
+    const euro = style === 'corse' || style === 'med' || style === 'nord' || style === 'alpes';
+    const oldTown = big && euro && b.use !== 4 && hgt < 30 && area < 1600;
     let wi;
-    if (big && b.use !== 4) wi = FAC0.ville + (hsh % 4);
+    if (oldTown && (style === 'corse' || style === 'med')) wi = (hsh >>> 4) % 10 < 7 ? FAC0.vieux + (hsh % 6) : hsh % 6;
+    else if (oldTown) wi = FAC0[style] + (hsh % 4);
+    else if (big && b.use !== 4) wi = FAC0.ville + (hsh % 4);
     else if (style === 'med' || (style === 'corse' && (hsh >>> 3) % 2)) wi = b.use === 4 ? 3 : hsh % 6;
     else wi = FAC0[style] + (hsh % 4);
     const W = B[wi];
@@ -73,9 +79,11 @@ export function buildBuildings(terrain, list) {
     }
     const ST = STYLES[style] || STYLES.med;
     const house = (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15 && ((hsh >>> 5) % 100) / 100 >= ST.flat;
-    if (house) {
-      const rname = ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 ? 'lauze' : ST.roof);
-      const R = B[ROOF0 + ROOF_NAMES.indexOf(rname)], rh = Math.min(style === 'nord' || style === 'scandi' ? 5 : 3.2, Math.sqrt(area) * ST.pitch);
+    const pitched = house || (oldTown && area < 1200 && (hsh >>> 7) % 10 !== 0);   // immeubles anciens : toit à pans, quelques terrasses
+    if (pitched) {
+      // lauze (schiste) : petites maisons des villages de montagne corses seulement ; tuiles ailleurs en Corse
+      const rname = !house ? (style === 'nord' ? 'slate' : 'tile') : ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 && area < 250 ? 'lauze' : ST.roof);
+      const R = B[ROOF0 + ROOF_NAMES.indexOf(rname)], rh = house ? Math.min(style === 'nord' || style === 'scandi' ? 5 : 3.2, Math.sqrt(area) * ST.pitch) : Math.min(style === 'nord' ? 4 : 2.4, Math.sqrt(area) * (style === 'nord' ? 0.2 : 0.11));
       // débord du toit : rives repoussées vers l'extérieur et un peu plus bas
       const rp = pts.map(([x, z]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return [x + dx / d * ST.over, z + dz / d * ST.over]; });
       const ey = top - ST.over * rh / Math.max(2, Math.sqrt(area) * 0.5);
