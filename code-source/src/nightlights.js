@@ -88,7 +88,7 @@ export class StreetLamps {
       const x = st.x + rx * side * off, z = st.z + rz * side * off;
       const h = T.sample(x, z).h;
       if (h < 0.5 || Math.abs(h - st.e) > 2.5) continue;
-      pts.push({ x, y: Math.min(h, st.e) - 0.05, z, ry: st.head + (side > 0 ? -Math.PI / 2 : Math.PI / 2), s: at });
+      pts.push({ x, y: Math.min(h, st.e) - 0.05, z, ry: st.head + (side > 0 ? Math.PI / 2 : -Math.PI / 2), s: at });   // bras tourné vers la chaussée
     }
     this.lamps = pts;
     if (!pts.length) return;

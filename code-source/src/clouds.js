@@ -9,7 +9,8 @@ const FRAG = /* glsl */`
 uniform float uTime, uCover, uFar, uOpacity;
 uniform vec3 uSun, uLit, uShade, uHorizon, uCam;
 varying vec3 vW;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// hachage sans sin() : stable même sur les GPU de téléphone (le sin(x)·43758 y donnait un ciel en facettes)
+float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; mat2 r = mat2(1.6, 1.2, -1.2, 1.6);
@@ -42,8 +43,8 @@ export class Clouds {
       uLit: { value: new THREE.Color(0xfff8f0).multiplyScalar(2.6) }, uShade: { value: new THREE.Color(0x9aa6b6).multiplyScalar(1.15) },
       uHorizon: { value: horizon.clone().multiplyScalar(1.6) },
     };
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, fog: false });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(36000, 36000, 1, 1).rotateX(Math.PI / 2), mat);
+    const mat = new THREE.ShaderMaterial({ precision: 'highp', vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, fog: false });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(36000, 36000, 48, 48).rotateX(Math.PI / 2), mat);
     this.mesh.renderOrder = -1; this.mesh.frustumCulled = false;
     this.height = 1900;
   }

@@ -54,12 +54,12 @@ const idbGet = async (k) => { const db = await open(); return new Promise((res) 
 const idbPut = async (k, v) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
 const idbDel = async (k) => { const db = await open(); return new Promise((res) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); };
 export async function libList() { try { return (await idbGet('libindex')) || []; } catch (e) { return []; } }
-export async function libAdd(name, kind, data, km) {
+export async function libAdd(name, kind, data, km, extra = null) {
   const list = await libList();
   const old = list.find(e => e.name === name && e.kind === kind);
   const id = old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await idbPut('lib:' + id, data);
-  const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now() };
+  const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now(), ...(extra || {}) };
   await idbPut('libindex', [meta, ...list.filter(e => e.id !== id)]);
   return id;
 }

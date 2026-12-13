@@ -8,12 +8,14 @@ export class Recorder {
   }
   // saut ailleurs sur le parcours : la distance enregistrée ne compte que ce qui a été roulé
   jump(ds) { if (this.s0 !== null) this.s0 += ds; }
+  // tronçon suivant d'un parcours découpé : nouveau repère local, distance enregistrée continue
+  setRoute(route) { this.route = route; this.kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; }
   // appelé à chaque image pendant que l'on roule
-  tick(dt, st, s, v, power, cad, hr, trainer) {
+  tick(dt, st, s, v, power, cad, hr, trainer, at = Date.now()) {
     this.acc += dt; if (this.acc < 1) return; this.acc = 0;
     if (this.s0 === null) this.s0 = s;
     const r = this.route;
-    this.pts.push([Date.now(), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
+    this.pts.push([Math.round(at), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
       Math.round(st.e * 10) / 10, Math.round((s - this.s0) * 10) / 10, Math.round(v * 100) / 100,
       Math.round(power), Math.round(cad), Math.round(hr || 0), trainer ? 1 : 0]);
     if (this.pts.length % 60 === 0) this.save();
@@ -47,7 +49,7 @@ export class Recorder {
 <Track>
 ${tp}
 </Track></Lap>
-<Notes>${esc('Simulateur vélo - ' + this.name)}</Notes>
+<Notes>${esc('BRIKO-RIDE ULTRA - ' + this.name)}</Notes>
 <Creator xsi:type="Device_t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Simulateur velo</Name></Creator>
 </Activity></Activities></TrainingCenterDatabase>
 `;

@@ -139,13 +139,36 @@ export class Boars {
     this.herds.push({ at, side, animals, kind, cross: r() < 0.75, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
     return true;
   }
-  update(dt, route, terrain, s, riderPos) {
+  // le cycliste s'écarte d'un animal encore sur sa trajectoire, sans quitter la chaussée (maxLat = demi-largeur utile)
+  avoid(st, lane, maxLat) {
+    const fx = Math.sin(st.head), fz = Math.cos(st.head), rx = -Math.cos(st.head), rz = Math.sin(st.head);
+    let near = null;
+    for (const h of this.herds) for (const a of h.animals) {
+      const dx = a.x - st.x, dz = a.z - st.z, along = dx * fx + dz * fz;
+      if (along < -1.5 || along > 24) continue;
+      const lat = dx * rx + dz * rz, w = (h.kind === 'boar' ? (a.young ? 0.25 : 0.5) : SPECIES[h.kind].L * 0.45) + 0.9;
+      if (Math.abs(lat - lane) > w + 0.3 || Math.abs(lat) > maxLat + w) continue;
+      if (!near || along < near.along) near = { along, lat, w };
+    }
+    if (!near) return null;
+    const left = Math.max(-maxLat, near.lat - near.w), right = Math.min(maxLat, near.lat + near.w);
+    const cand = [];
+    if (near.lat - near.w >= -maxLat) cand.push(left);
+    if (near.lat + near.w <= maxLat) cand.push(right);
+    if (!cand.length) return Math.abs(left - lane) < Math.abs(right - lane) ? left : right;   // pas la place : on serre au bord, l'animal se dégage
+    return cand.reduce((b, c) => Math.abs(c - lane) < Math.abs(b - lane) ? c : b);
+  }
+  // rider = { x, z, head, v } : position du cycliste, pour que les animaux se dégagent
+  update(dt, route, terrain, s, rider = null) {
     if (!this.enabled || !route) return;
     if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 700 + this.r() * 1300 : 60);
     for (const h of this.herds) {
       h.t += dt;
       const ahead = h.at - s;
-      if (h.state === 'graze' && h.cross && ahead < 45 && ahead > 16) {
+      const v = Math.max(3, rider?.v || 6), sp0 = h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed;
+      // la traversée part assez tôt pour que l'animal ait franchi la route avant le passage du cycliste
+      const need = (2 * ROAD_HALF + 8) / sp0 + 1.5, go = Math.max(16, Math.min(160, need * v));
+      if (h.state === 'graze' && h.cross && ahead < go && ahead > 12) {
         h.state = 'cross'; this.onCross?.(h.kind);
         // cible : de l'autre côté de la route, un peu en avant
         const st = sampleAt(route, h.at);
@@ -163,13 +186,28 @@ export class Boars {
           if (a.wander < 0) { a.wander = 2 + Math.random() * 4; a.goal = [a.x + (Math.random() - 0.5) * 5, a.z + (Math.random() - 0.5) * 5]; }
           [tx, tz] = a.goal || [a.x, a.z]; want = 0.6;
         }
+        // cycliste tout près sur sa trajectoire : l'animal file sur le côté, en courant
+        if (rider) {
+          const fx = Math.sin(rider.head), fz = Math.cos(rider.head), rrx = -Math.cos(rider.head), rrz = Math.sin(rider.head);
+          const ex = a.x - rider.x, ez = a.z - rider.z, along = ex * fx + ez * fz, lat = ex * rrx + ez * rrz;
+          if (along > -1 && along < 6 + rider.v * 1.5 && Math.abs(lat) < 2.2) {
+            const sd = lat >= 0 ? 1 : -1, sp = (h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed) * 2.2;
+            tx = a.x + rrx * sd * 6 + fx * 2; tz = a.z + rrz * sd * 6 + fz * 2; want = Math.max(want || 0, sp); a.flee = 1.5;
+          }
+        }
+        if (a.flee > 0) a.flee -= dt;
         const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
         const target = d < 0.3 ? 0 : want;
         a.speed += (target - a.speed) * Math.min(1, dt * 3);
         if (d > 0.05) {
           const ang = Math.atan2(dx, dz); let da = ang - a.dir; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-          a.dir += da * Math.min(1, dt * (h.state === 'cross' ? 6 : 2));
+          a.dir += da * Math.min(1, dt * (h.state === 'cross' || a.flee > 0 ? 8 : 2));
           const step = Math.min(d, a.speed * dt); a.x += Math.sin(a.dir) * step; a.z += Math.cos(a.dir) * step;
+        }
+        // jamais l'un dans l'autre : si le cycliste arrive quand même sur l'animal, l'animal est poussé de côté
+        if (rider) {
+          const ex = a.x - rider.x, ez = a.z - rider.z, dd = Math.hypot(ex, ez), R = (h.kind === 'boar' ? 0.6 : SPECIES[h.kind].L * 0.5) + 0.45;
+          if (dd < R) { const k2 = dd > 0.01 ? (R - dd) / dd : 1; const lx = dd > 0.01 ? ex : -Math.cos(rider.head), lz = dd > 0.01 ? ez : Math.sin(rider.head); a.x += lx * k2; a.z += lz * k2; }
         }
         const ground = terrain.sample(a.x, a.z);
         // sur la chaussée : posés sur l'asphalte

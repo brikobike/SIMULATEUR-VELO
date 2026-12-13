@@ -75,6 +75,7 @@ export function buildRoute(gpx) {
   // lissage : tracé léger (on garde les virages), altitude plus fort (bruit GPS/MNT)
   const xs = gaussSmooth(X, 2.4), zs = gaussSmooth(Z, 2.4);
   const es = gaussSmooth(E, 20 / STEP);
+  const dup = snapRepeats(xs, zs, es, n);
   const grade = new Float32Array(n), head = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
@@ -104,7 +105,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0),
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup,
   };
 }
 
@@ -116,4 +117,57 @@ export function sampleAt(r, s) {
   let h0 = r.head[i], h1 = r.head[i + 1];
   let dh = h1 - h0; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI;
   return { x: lerp(r.x), z: lerp(r.z), e: lerp(r.e), grade: lerp(r.grade), head: h0 + dh * t, up: lerp(r.upCum), surf: r.surf ? r.surf[t < 0.5 ? i : i + 1] : 0 };
+}
+
+// Passages répétés sur la même route (aller-retour sur un col, boucle refaite) : le 2e passage du GPS est décalé
+// de quelques mètres, ce qui dessinait deux routes superposées. On recale le 2e passage sur le 1er (même chaussée,
+// même altitude), avec un fondu de 40 m à l'entrée et à la sortie. dup[i] = 1 : échantillon posé sur un passage antérieur.
+function snapRepeats(X, Z, E, n) {
+  const dup = new Uint8Array(n), CELL = 20, R = 10, grid = new Map();
+  const key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+  const dirOf = (i) => { const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2), dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  const tx = new Float64Array(n), tz = new Float64Array(n), te = new Float64Array(n), hit = new Uint8Array(n);
+  const ins = []; // indices insérés dans la grille avec un retard (on ne se recale que sur un passage déjà fait)
+  for (let i = 0; i < n; i++) {
+    // le point i - 8 devient disponible (au moins 40 m derrière)
+    const k0 = i - 8; if (k0 >= 0) { const kk = key(X[k0], Z[k0]); let c = grid.get(kk); if (!c) grid.set(kk, c = []); c.push(k0); }
+    const [dx, dz] = dirOf(i), cx = Math.floor(X[i] / CELL), cz = Math.floor(Z[i] / CELL);
+    let best = -1, bd = R * R;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const c = grid.get((cx + a) + ',' + (cz + b)); if (!c) continue;
+      for (const j of c) {
+        const d2 = (X[j] - X[i]) ** 2 + (Z[j] - Z[i]) ** 2; if (d2 >= bd) continue;
+        const [ex, ez] = dirOf(j), cos = dx * ex + dz * ez;
+        // même route : parallèle (même sens et au moins 300 m plus tôt, ou sens inverse : demi-tour)
+        if (Math.abs(cos) < 0.8 || (cos > 0 && i - j < 60)) continue;
+        if (Math.abs(E[j] - E[i]) > 4) continue;   // pont, lacet voisin plus haut ou plus bas : pas la même route
+        best = j; bd = d2;
+      }
+    }
+    if (best < 0) continue;
+    // projection sur le segment [best-1, best+1] du 1er passage
+    const j0 = Math.max(0, best - 1), j1 = Math.min(n - 1, best + 1), sx = X[j1] - X[j0], sz = Z[j1] - Z[j0], L2 = sx * sx + sz * sz || 1;
+    const t = Math.max(0, Math.min(1, ((X[i] - X[j0]) * sx + (Z[i] - Z[j0]) * sz) / L2));
+    tx[i] = X[j0] + sx * t; tz[i] = Z[j0] + sz * t; te[i] = E[j0] + (E[j1] - E[j0]) * t; hit[i] = 1;
+  }
+  // morceaux trop courts (< 100 m) ignorés : croisements, épingles
+  for (let i = 0; i < n;) {
+    if (!hit[i]) { i++; continue; }
+    let j = i; while (j < n && hit[j]) j++;
+    if (j - i < 20) for (let k = i; k < j; k++) hit[k] = 0;
+    i = j;
+  }
+  // poids avec fondu (8 échantillons = 40 m) puis recalage
+  const w = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (hit[i]) {
+    let a = 0; while (a < 8 && i - a - 1 >= 0 && hit[i - a - 1]) a++;
+    let b = 0; while (b < 8 && i + b + 1 < n && hit[i + b + 1]) b++;
+    w[i] = Math.min(1, (Math.min(a, b) + 1) / 8);
+  }
+  for (let i = 0; i < n; i++) if (w[i] > 0) {
+    const f = w[i] * w[i] * (3 - 2 * w[i]);
+    X[i] += (tx[i] - X[i]) * f; Z[i] += (tz[i] - Z[i]) * f; E[i] += (te[i] - E[i]) * f;
+    if (w[i] >= 1) dup[i] = 1;
+  }
+  return dup;
 }
