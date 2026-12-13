@@ -49,7 +49,7 @@ export class Recorder {
 <Track>
 ${tp}
 </Track></Lap>
-<Notes>${esc('Simulateur vélo - ' + this.name)}</Notes>
+<Notes>${esc('BRIKO-RIDE ULTRA - ' + this.name)}</Notes>
 <Creator xsi:type="Device_t" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Simulateur velo</Name></Creator>
 </Activity></Activities></TrainingCenterDatabase>
 `;

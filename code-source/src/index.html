@@ -6,7 +6,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
 <link rel="icon" href="icon-192.png">
-<title>Simulateur vélo</title>
+<title>BRIKO-RIDE ULTRA</title>
+<meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
 <style>
 /* VOICE: tableau de bord de cycliste, net et lisible d'un coup d'œil pendant l'effort
@@ -165,7 +166,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>Simulateur vélo · version 10.23</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.24</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -381,7 +382,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <button id="tvClose" type="button">Fermer</button>
 </div></div>
 <div id="tvScreen" class="panel" hidden><div class="card glass" style="text-align:center">
-  <h1><small>Simulateur vélo</small>Écran TV</h1>
+  <h1><small>BRIKO-RIDE ULTRA</small>Écran TV</h1>
   <p class="mid" id="tvMsg">Sur le téléphone : Menu, puis Réglages, puis « Afficher sur la TV ». Tapez ici le code qu'il affiche.</p>
   <input id="tvCode" class="tvcodein" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
   <div class="row" style="text-align:left"><label>Qualité graphique (baissez si l'image saccade)<select id="tvQ"><option value="basse">Basse (TV ou boîtier modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute</option><option value="ultra">Ultra</option></select></label></div>
@@ -394,8 +395,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.23"></script>
-<script src="data-ortho.js?v=10.23"></script>
-<script src="app.js?v=10.23"></script>
+<script src="data.js?v=10.24"></script>
+<script src="data-ortho.js?v=10.24"></script>
+<script src="app.js?v=10.24"></script>
 </body>
 </html>

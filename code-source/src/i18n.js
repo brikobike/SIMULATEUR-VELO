@@ -65,6 +65,7 @@ const D = {
   // ---- page ----
   'Chargement du relief IGN…': ['Loading IGN terrain…', 'IGN-Gelände wird geladen…', 'Caricamento del rilievo IGN…', 'Cargando el relieve IGN…'],
   'Simulateur vélo': ['Bike simulator', 'Radsimulator', 'Simulatore bici', 'Simulador de bici'],
+  'BRIKO-RIDE ULTRA': ['BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA', 'BRIKO-RIDE ULTRA'],
   'Rouler sur son parcours GPX': ['Ride your own GPX route', 'Fahre deine eigene GPX-Strecke', 'Pedala sul tuo percorso GPX', 'Rueda tu propia ruta GPX'],
   'Langue': ['Language', 'Sprache', 'Lingua', 'Idioma'],
   'Départ au km': ['Start at km', 'Start bei km', 'Partenza al km', 'Salida en el km'],
