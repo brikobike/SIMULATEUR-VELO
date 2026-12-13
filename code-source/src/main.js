@@ -726,6 +726,7 @@ function frame(now) {
     }
     src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
     bike.step(dt, src.power, st0.grade);
     elapsed += dt;
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected);
@@ -1123,7 +1124,7 @@ function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
   if (rider.userData.jersey === j && rider.userData.sex === sx) return;
   scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
-  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg());
+  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked);
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
@@ -1274,13 +1275,15 @@ $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFlo
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }
 function applyMass() {
-  const m = Math.max(40, Math.min(180, parseFloat($('mass').value) || 83)), b = bagsKg();
+  // poids du cycliste et du vélo séparés (avant la 10.18, un seul champ « cycliste + vélo »)
+  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg();
   bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
+  rider.userData.setAero?.($('aero').checked);
   rider.userData.setBags?.(b);
   try { localStorage.setItem('simvelo:bags', String(b)); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
 }
 try { const b = localStorage.getItem('simvelo:bags'); if (b) $('bags').value = b; $('frontal').checked = localStorage.getItem('simvelo:frontal') !== '0'; } catch (e) {}
-for (const id of ['mass', 'bags', 'frontal']) $(id).addEventListener('change', applyMass);
+for (const id of ['mass', 'bmass', 'bags', 'frontal', 'aero']) $(id).addEventListener('change', applyMass);
 applyMass();
 $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
 $('stopYes').addEventListener('click', () => {
@@ -1503,7 +1506,7 @@ $('convStop').addEventListener('click', () => { convCtl?.abort(); try { localSto
 const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'quality'];
+const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
@@ -1512,6 +1515,7 @@ function saveUI() {
 function restoreUI() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
   if (!o) return;
+  if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   for (const id of KEEP) {
     const el = $(id); if (!el || !(id in o)) continue;
     if (el.type === 'checkbox') el.checked = !!o[id]; else el.value = o[id];
