@@ -166,7 +166,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.26</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.27</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
@@ -258,12 +258,14 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="row">
         <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
         <label>Nom du groupe<input id="mpGroup" maxlength="40" placeholder="corse-samedi"></label>
+        <label>Code secret du groupe<input id="mpCode" maxlength="30" placeholder="facultatif" autocomplete="off"></label>
       </div>
       <div class="row">
         <label>Couleur du maillot<select id="mpJersey"><option value="0">Bleu et jaune</option><option value="1">Rouge</option><option value="2">Vert</option><option value="3">Orange</option><option value="4">Violet</option><option value="5">Noir</option><option value="6">Blanc</option></select></label>
         <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev" type="button">Rejoindre le groupe</button></div>
       </div>
-      <span id="mpSt" class="st">Chacun tape le même nom de groupe et choisit le même parcours.</span>
+      <span id="mpSt" class="st">Chacun tape le même nom de groupe, le même code secret, et choisit le même parcours.</span>
+      <details class="more"><summary>Serveur du groupe</summary><label class="check"><input id="mpRelay" type="checkbox"> Passer par le relais public (secours si le serveur privé ne répond pas)</label><p class="note">Par défaut, les positions passent par le serveur privé briko-bike.com : le nom du groupe et le code ne sont jamais envoyés (seule une empreinte l'est).</p></details>
       <label class="check"><input id="mpAll" type="checkbox"> Me montrer aux autres cyclistes de ce parcours et les voir (même sans groupe) : pratique pour retrouver un ami</label>
     </div>
     </section>
@@ -399,8 +401,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.26"></script>
-<script src="data-ortho.js?v=10.26"></script>
-<script src="app.js?v=10.26"></script>
+<script src="data.js?v=10.27"></script>
+<script src="data-ortho.js?v=10.27"></script>
+<script src="app.js?v=10.27"></script>
 </body>
 </html>

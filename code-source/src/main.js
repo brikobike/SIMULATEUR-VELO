@@ -9,6 +9,7 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
 import { Group } from './multiplayer.js';
+import { GroupHub } from './grouphub.js';
 import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -919,7 +920,7 @@ async function prepareAndStart(resume = null) {
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
   if ($('mpAll').checked && !group.active && !tvMode) {
-    group.join($('mpName').value.trim() || 'Cycliste', 'tous', route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, MP_URL);
+    group.join($('mpName').value.trim() || 'Cycliste', 'tous', route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, { serveur: convSrv(), relay: $('mpRelay').checked, mqttUrl: MP_URL });
     group.openRoom = true;
   }
 }
@@ -1228,9 +1229,9 @@ function updateWorkoutHud(dt) {
 }
 
 // ---------- rouler à plusieurs ----------
-const group = new Group(), ghosts = new Map();
+const group = new GroupHub(), ghosts = new Map();
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
-try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
+try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
 function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
   if (rider.userData.jersey === j && rider.userData.sex === sx) return;
@@ -1243,7 +1244,8 @@ $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setI
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
 const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();
 group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: gName() }) : '') + t(m), cls);
-group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${gName()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}`, 'ok'); };
+group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${gName()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}` + (group.via === 'serveur' ? t(' · par le serveur privé') : t(' · par le relais public')), 'ok'); };
+$('mpRelay').addEventListener('change', () => { try { localStorage.setItem('simvelo:relay', $('mpRelay').checked ? '1' : '0'); } catch (e) {} });
 try { $('mpAll').checked = localStorage.getItem('simvelo:mpAll') === '1'; } catch (e) {}
 $('mpAll').addEventListener('change', () => { try { localStorage.setItem('simvelo:mpAll', $('mpAll').checked ? '1' : '0'); } catch (e) {} if (!$('mpAll').checked && group.openRoom) { group.leave(); group.openRoom = false; clearGhosts(); $('mplist').hidden = true; } });
 $('mpJoin').addEventListener('click', () => {
@@ -1254,8 +1256,9 @@ $('mpJoin').addEventListener('click', () => {
   }
   const name = $('mpName').value.trim(), g = $('mpGroup').value.trim();
   if (!name || !g) { setSt('mpSt', 'Tapez un pseudo et un nom de groupe.', 'err'); return; }
-  try { localStorage.setItem('simvelo:name', name); localStorage.setItem('simvelo:group', g); } catch (e) {}
-  group.join(name, g, route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, MP_URL);
+  try { localStorage.setItem('simvelo:name', name); localStorage.setItem('simvelo:group', g); localStorage.setItem('simvelo:gcode', $('mpCode').value.trim()); } catch (e) {}
+  group.join(name, g, route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, { serveur: convSrv(), code: $('mpCode').value.trim(), relay: $('mpRelay').checked, mqttUrl: MP_URL })
+    .then(via => { if (via === 'relais' && !$('mpRelay').checked && !MP_URL) toast(t('Serveur pas encore prêt pour les groupes : relais public utilisé'), 4); });
   $('mpJoin').textContent = t('Quitter le groupe'); $('mpJoin').classList.add('on');
 });
 function clearGhosts() { for (const g of ghosts.values()) { scene.remove(g.obj); } ghosts.clear(); }
