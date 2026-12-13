@@ -49,7 +49,7 @@
     if (!ready) ready = (async () => {
       await P().initialize({ androidNeverForLocation: true });
       try { const { value } = await P().isEnabled(); if (!value) await P().requestEnable(); } catch (e) {}
-    })().catch((e) => { ready = null; throw err('SecurityError', 'Bluetooth refusé : autorisez « Appareils à proximité » pour l\'appli Simulateur vélo (' + (e.message || e) + ')'); });
+    })().catch((e) => { ready = null; throw err('SecurityError', 'Bluetooth refusé : autorisez « Appareils à proximité » pour l\'appli BRIKO-RIDE ULTRA (' + (e.message || e) + ')'); });
     return ready;
   }
 

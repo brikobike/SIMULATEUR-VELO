@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Simulateur vélo</string>
-    <string name="title_activity_main">Simulateur vélo</string>
+    <string name="app_name">BRIKO-RIDE ULTRA</string>
+    <string name="title_activity_main">BRIKO-RIDE ULTRA</string>
     <string name="package_name">com.brikobike.simulateurvelo</string>
     <string name="custom_url_scheme">com.brikobike.simulateurvelo</string>
 </resources>

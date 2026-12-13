@@ -1,6 +1,6 @@
 {
   "appId": "com.brikobike.simulateurvelo",
-  "appName": "Simulateur vélo",
+  "appName": "BRIKO-RIDE ULTRA",
   "webDir": "www",
   "server": {
     "url": "https://brikobike.github.io/SIMULATEUR-VELO/",
@@ -8,6 +8,6 @@
     "allowNavigation": ["brikobike.github.io", "*.strava.com", "strava.com", "*.briko-bike.com", "*.workers.dev"]
   },
   "android": {
-    "backgroundColor": "#10202c"
+    "backgroundColor": "#0c1418"
   }
 }
