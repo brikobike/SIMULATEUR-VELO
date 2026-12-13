@@ -379,7 +379,7 @@ export function makeRider(jersey = 0, look = {}) {
       }
       hg.computeVertexNormals(); }
     const helm = mesh(hg, mat.helmet);
-    helm.scale.set(hx, hy, hz); helm.position.set(c.x, c.y - sz.y * 0.05, c.z - 0.004); helm.rotation.x = 0.12; hat.add(helm);
+    helm.scale.set(hx * 1.03, hy * 1.24, hz * 1.02); helm.position.set(c.x, c.y - sz.y * 0.05 + hy * 0.05, c.z - 0.004); helm.rotation.x = 0.12; hat.add(helm);   // coque bombée (casque route)
     // lunettes de vélo : écran enveloppant d'une seule pièce, monture sur le haut, pont de nez, branches jusqu'aux oreilles
     const gl = new THREE.Group(); gl.position.set(c.x, c.y - sz.y * 0.39, c.z + 0.004); hat.add(gl);
     const gx = sz.x / 2 + 0.014, gz = sz.z / 2 + 0.02, PH = 1.3;   // demi-ouverture de l'écran (rad)
@@ -521,7 +521,7 @@ export function makeRider(jersey = 0, look = {}) {
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
-    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.22).add(V(0, 0.07 + stand * 0.02, 0)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.06 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02, -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
