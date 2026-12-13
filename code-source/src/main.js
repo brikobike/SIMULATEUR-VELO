@@ -34,6 +34,7 @@ import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_D
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava } from './strava.js';
 import { ZwiftRideCtl } from './zwiftride.js';
+import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX } from './defaultRoute.js';
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
@@ -832,13 +833,14 @@ async function exportRide() {
   if (ios && navigator.share && rec.pts.length) {
     const file = new File([rec.toTCX()], rec.fileName(), { type: 'application/octet-stream' });
     if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis importez le fichier sur strava.com (ordinateur) ou envoyez-le-vous par mail."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis suivez « Comment importer sur Strava ? »."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
     }
   }
   const fn = rec.download();
   if (fn) for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t('Fichier « {fn} » enregistré dans Téléchargements. Sur strava.com : « + » puis « Importer une activité » > « Fichier ».', { fn }); $(id).hidden = false; }
 }
 $('exp').addEventListener('click', exportRide); $('exp2').addEventListener('click', exportRide);
+for (const id of ['stvHow', 'stvHow2']) $(id).addEventListener('click', () => openStravaHelp(LANG));   // mode d'emploi de l'import à la main
 // ---------- envoi direct sur Strava ----------
 const stvRet = strava.catchReturn();
 function stvLabel() {

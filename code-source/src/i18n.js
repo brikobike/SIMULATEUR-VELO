@@ -105,6 +105,8 @@ const D = {
   'Poids du cycliste (kg)': ['Rider weight (kg)', 'Gewicht Fahrer (kg)', 'Peso del ciclista (kg)', 'Peso del ciclista (kg)'],
   'Poids du vélo (kg)': ['Bike weight (kg)', 'Gewicht Fahrrad (kg)', 'Peso della bici (kg)', 'Peso de la bici (kg)'],
   'Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l\'air)': ['Aero bars on the handlebar (tucked position on the flat, less air drag)', 'Aero-Aufsatz am Lenker (gestreckte Position in der Ebene, weniger Luftwiderstand)', 'Prolunghe sul manubrio (posizione distesa in piano, meno resistenza dell\'aria)', 'Acoples en el manillar (posición acoplada en llano, menos resistencia del aire)'],
+  '❓ Comment importer sur Strava ?': ['❓ How to import into Strava?', '❓ Wie importiere ich in Strava?', '❓ Come importare su Strava?', '❓ ¿Cómo importar en Strava?'],
+  'Choisissez « Enregistrer dans Fichiers », puis suivez « Comment importer sur Strava ? ».': ['Choose “Save to Files”, then follow “How to import into Strava?”.', 'Wählen Sie „In Dateien sichern“ und folgen Sie dann „Wie importiere ich in Strava?“.', 'Scegli «Salva su File», poi segui «Come importare su Strava?».', 'Elija «Guardar en Archivos» y siga «¿Cómo importar en Strava?».'],
   'Non connectée': ['Not connected', 'Nicht verbunden', 'Non collegata', 'No conectada'],
   'Pentes ressenties': ['Felt gradients', 'Gefühlte Steigung', 'Pendenze percepite', 'Pendientes percibidas'],
   '100 % (réel)': ['100 % (real)', '100 % (echt)', '100 % (reale)', '100 % (real)'],
