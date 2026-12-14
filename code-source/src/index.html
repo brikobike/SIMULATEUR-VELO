@@ -190,7 +190,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.63</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.64</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -435,8 +435,11 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Télévision</small>Afficher sur la TV</h1>
   <div class="devs" id="tvCastBox" hidden><b class="mptitle">Un appui</b>
-    <div class="devrow"><button id="tvCast" class="dev" type="button" style="font-size:20px;padding:16px">📺 Choisir la TV</button></div>
-    <p class="lab">Le téléphone affiche la liste des TV du Wi-Fi : touchez la vôtre. La TV montre alors l'écran du téléphone.</p>
+    <div class="devrow"><button id="tvCast" class="dev" type="button" style="font-size:19px;padding:14px">📺 TV avec Chromecast</button></div>
+    <p class="lab">Sony, Philips, TCL, Hisense, Google TV, Android TV, boîtier Chromecast.</p>
+    <div class="devrow"><button id="tvMirror" class="dev" type="button" style="font-size:19px;padding:14px">📺 Smart View / autres TV</button></div>
+    <p class="lab">Samsung, LG et la plupart des autres TV (recopie d'écran Miracast).</p>
+    <p class="lab">Le téléphone affiche la liste des TV du Wi-Fi : touchez la vôtre. Si elle n'y est pas, essayez l'autre bouton.</p>
     <span id="tvCastSt" class="st"></span>
   </div>
   <div class="devs"><b class="mptitle" id="tvGuideT">Recopie d'écran (rien à installer sur la TV)</b>
@@ -465,7 +468,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.63';
+  var V = '10.64';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -476,8 +479,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.63"></script>
-<script src="data-ortho.js?v=10.63"></script>
-<script src="app.js?v=10.63"></script>
+<script src="data.js?v=10.64"></script>
+<script src="data-ortho.js?v=10.64"></script>
+<script src="app.js?v=10.64"></script>
 </body>
 </html>

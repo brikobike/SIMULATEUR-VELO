@@ -1768,11 +1768,13 @@ function openTvPanel() {
   $('tvGuideT').textContent = P?.castScreen ? t('Si la liste ne s\'ouvre pas') : t('Recopie d\'écran (rien à installer sur la TV)');
   $('tvPanel').hidden = false;
 }
-$('tvCast').addEventListener('click', async () => {
+async function tvCastGo(mode) {
   const P = window.Capacitor?.Plugins?.SimVelo; let r = {};
-  try { r = await P.castScreen(); } catch (e) {}
-  $('tvCastSt').textContent = r.ok ? t('Choisissez votre TV dans la liste.') : t('Ce téléphone n\'a pas ouvert la liste : suivez les étapes ci-dessous.');
-});
+  try { r = await P.castScreen({ mode }); } catch (e) {}
+  $('tvCastSt').textContent = r.ok ? t('Choisissez votre TV dans la liste (téléphone sur le même Wi-Fi que la TV).') : t('Ce téléphone n\'a pas ouvert la liste : suivez les étapes ci-dessous.');
+}
+$('tvCast').addEventListener('click', () => tvCastGo('cast'));
+$('tvMirror').addEventListener('click', () => tvCastGo('mirror'));
 tvTx.onstatus = (m) => { if (m === 'echec') setSt('tvTxSt', t('Impossible de joindre le relais (réseau ?)'), 'err'); else tvTxStatus(); };
 $('tvOpen').addEventListener('click', openTvPanel);
 $('tvClose').addEventListener('click', () => { $('tvPanel').hidden = true; });
