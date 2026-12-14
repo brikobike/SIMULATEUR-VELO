@@ -226,7 +226,7 @@ class Builder:
             la0, lo0, la1, lo1 = bll
             b = f'{la0:.5f},{lo0:.5f},{la1:.5f},{lo1:.5f}'
             q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
-                 f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b});nwr["historic"="tower"]({b});'
+                 f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b});way["railway"~"^(rail|light_rail|narrow_gauge)$"]({b});nwr["historic"="tower"]({b});'
                  f'nwr["man_made"="lighthouse"]({b});nwr["man_made"="tower"]["tower:type"="defensive"]({b});'
                  f'nwr["man_made"~"^(mast|tower)$"]["tower:type"="communication"]({b});'
                  f'way["natural"="water"]({b});relation["natural"="water"]({b});node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
@@ -279,6 +279,17 @@ class Builder:
                     lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
                     if rt is not None and str(pr.get('position_par_rapport_au_sol') or '0') == '0':
                         roads.append(((pr.get('cleabs'), k), rt, w or 0, [(p[1], p[0]) for p in part]))
+            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_voie_ferree', bll[1], bll[0], bll[3], bll[2],
+                                      'cleabs,nature,etat_de_l_objet,position_par_rapport_au_sol,geometrie'):
+                pr = f['properties']; g = f.get('geometry')
+                sv = RAIL_IGN.get(pr.get('nature'))
+                if g is None or sv is None or (pr.get('etat_de_l_objet') or 'En service') != 'En service':
+                    continue
+                try: pos = max(-1, min(1, int(pr.get('position_par_rapport_au_sol') or 0)))
+                except ValueError: pos = 0
+                parts = g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]
+                for k, part in enumerate(parts):
+                    roads.append((('rail', pr.get('cleabs'), k), 'R', (pos, sv), [(p[1], p[0]) for p in part]))
             for f in self.net.wfs_all('BDTOPO_V3:construction_ponctuelle', bll[1], bll[0], bll[3], bll[2], 'nature,hauteur,geometrie'):
                 g = f.get('geometry')
                 nat = f['properties'].get('nature')
@@ -388,6 +399,13 @@ class Builder:
                             continue
                     if not geo or len(geo) < 2: continue
                     ring = [(g['lat'], g['lon']) for g in geo]
+                    if tg.get('railway') in ('rail', 'light_rail', 'narrow_gauge'):
+                        xy = F.xz(geo[len(geo) // 2]['lat'], geo[len(geo) // 2]['lon'])
+                        u, v = int((xy[0] - x0) / 10), int((xy[1] - z0) / 10)
+                        if 0 <= u < W and 0 <= v < H and outside[v, u] and not any(tg.get(k) for k in ('abandoned', 'disused')):
+                            pos = -1 if tg.get('tunnel') in ('yes', 'building_passage') else 1 if tg.get('bridge') else 0
+                            roads.append((('rail', 'osm', e.get('id')), 'R', (pos, 1 if tg.get('service') else 0), ring))
+                        continue
                     if 'highway' in tg:
                         xy = [F.xz(g['lat'], g['lon']) for g in geo]
                         u, v = int((xy[len(xy) // 2][0] - x0) / 10), int((xy[len(xy) // 2][1] - z0) / 10)
@@ -458,6 +476,23 @@ class Builder:
                 run = []
         return out
 
+    def near_rails(self, rails, lim=2000):
+        """Voies ferrées à moins de ~2 km du parcours : tronçons gardés entiers (un train doit pouvoir y rouler)."""
+        F = self.F; out = []
+        for _, _, (pos, sv), ll in rails:
+            if len(ll) < 2: continue
+            xy = [F.xz(a, b) for a, b in ll]
+            # densifie à 100 m pour le test de distance
+            near = False
+            for (xa, za), (xb, zb) in zip(xy, xy[1:]):
+                n = max(1, int(math.hypot(xb - xa, zb - za) / 100))
+                if any(self.dist_route(xa + (xb - xa) * t / n, za + (zb - za) * t / n, lim) < lim for t in range(n + 1)):
+                    near = True; break
+            if not near: continue
+            idx = simplify(xy, 1.5)
+            out.append([pos, sv, [[round(ll[i][0], 5), round(ll[i][1], 5)] for i in idx]])
+        return out
+
     # ------------------------------------------------------------------ étapes
     def run_pool(self, fn, items, p0, p1, label):
         out = []
@@ -509,7 +544,10 @@ class Builder:
             self.lakes.append([round(float(np.median(h)), 1), [[round(ring[i][0], 6), round(ring[i][1], 6)] for i in idx if i < len(ring)]])
         if self.lakes:
             self.log(f'Lacs près du parcours : {len(self.lakes)}')
-        self.roads = self.near_roads(roads.values())
+        self.rails = self.near_rails([r for r in roads.values() if r[1] == 'R'])
+        if self.rails:
+            self.log(f'Voies ferrées : {len(self.rails)} tronçons')
+        self.roads = self.near_roads([r for r in roads.values() if r[1] != 'R'])
         self.log(f'Routes et chemins voisins : {len(self.roads)} tronçons')
         lim = {0: 400, 1: 250, 2: 700, 3: 400}
         self.places = sorted((p for p in places.values() if self.dist_route(*F.xz(p[0], p[1]), lim[p[4]]) < lim[p[4]]), key=lambda p: (p[3], p[2]))
@@ -684,13 +722,16 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         extra.update(getattr(self, 'extra_header', None) or {})
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 
 
 CORSE = (41.3, 8.5, 43.1, 9.6)   # lat_min, lon_min, lat_max, lon_max
+
+
+RAIL_IGN = {'Voie ferrée principale': 0, 'LGV': 0, 'Voie de service': 1}
 
 
 def bare_ground(veg, col):
