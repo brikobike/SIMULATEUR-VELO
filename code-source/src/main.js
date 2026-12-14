@@ -832,7 +832,7 @@ function clearSession() { try { localStorage.removeItem(SESS); } catch (e) {} $(
 function getSession() {
   try {
     const o = JSON.parse(localStorage.getItem(SESS) || 'null');
-    if (!o || !route || Date.now() - o.t > 12 * 3600e3 || o.rn !== route.name || o.len !== Math.round(route.length) || o.s > route.length - 50 || o.el < 30) return null;
+    if (!o || !route || Date.now() - o.t > 12 * 3600e3 || o.rn !== route.name || o.len !== Math.round(route.length) || (o.s > route.length - 50 && !route.serie) || o.el < 30) return null;
     return o;
   } catch (e) { return null; }
 }
@@ -1794,9 +1794,27 @@ async function chainPreload() {
     chainBan(t('Carte suivante prête'), 4);
   } catch (e) { console.warn('tronçon suivant illisible', e); if (chain === c) { c.state = 'missing'; chainBan(t('Le tronçon suivant n\'a pas pu être lu : la sortie s\'arrêtera à la fin de ce tronçon.'), 8); } }
 }
+// tronçon suivant pas encore importé (conversion encore en cours sur le PC) : on le cherche à nouveau dans Mes parcours
+async function chainRefresh() {
+  const c = chain, S = route?.serie; if (!c || !S || c.next) return;
+  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  if (!nx || chain !== c) return;
+  c.next = nx; c.state = 'idle'; c.told = false;
+  c.sj = nx.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000);
+  chainBan(t('Tronçon {n}/{tot} trouvé : on continue !', { n: S.n + 1, tot: S.total }), 5);
+}
 function chainCheck() {
   const c = chain;
-  if (c.state === 'missing') { if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; if (!c.next) chainBan(t('Tronçon suivant absent de Mes parcours : la sortie s\'arrêtera à la fin de ce tronçon.'), 8); } return; }
+  if (c.state === 'missing') {
+    if (!c.next) {
+      const now = performance.now();
+      if (now - (c.look || 0) > 5000) { c.look = now; chainRefresh(); }
+      if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; chainBan(t('Tronçon {n}/{tot} pas encore dans Mes parcours : ajoutez-le (Menu > Parcours > Ajouter) avant la fin de ce tronçon pour continuer sans arrêt.', { n: route.serie.n + 1, tot: route.serie.total }), 12); }
+      // au bout du tracé : on attend sur place au lieu de terminer la sortie
+      if (bike.s > route.length - 30) { bike.s = route.length - 30; bike.v = Math.min(bike.v, 0.5); chainBan(t('En attente du tronçon {n}/{tot} : ajoutez-le dans Menu > Parcours > Ajouter un parcours, la sortie reprendra ici.', { n: route.serie.n + 1, tot: route.serie.total }), 0); }
+    }
+    return;
+  }
   if (c.state === 'idle' && bike.s > c.sj - PRELOAD_M) chainPreload();
   if (c.state === 'ready' && bike.s >= c.sj) chainSwap();
   // pas encore prêt au bout du tracé : on attend sur place (rare : téléphone très lent)
@@ -1923,6 +1941,9 @@ $('gpxfile').addEventListener('change', async (e) => {
         if (!open || n < open[1]) open = [id, n];
       } else gpx ??= [new TextDecoder().decode(buf), f.name];   // GPX brut : seulement la conversion en ligne
     }
+    // tronçon suivant de la série en cours (sortie mise en pause par le menu) : rangé seulement, la sortie continue
+    const sameSerie = open && route?.serie && (await libList()).find(x => x.id === open[0])?.serie?.id === route.serie.id && !!getSession();
+    if (sameSerie) { drawLib(); showSessBox(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); e.target.value = ''; return; }
     forgetPack(); $('startkm').value = 0;
     if (open) await openLib(open[0]);
     if (gpx) { gpxToConvert(...gpx); e.target.value = ''; return; }
