@@ -126,6 +126,7 @@ export class CoursesUI {
     if (!this.ok && !(await this.verifier())) { this.dessiner(); return null; }
     try { this.data = await api(this.h.serveur(), '/api/courses'); this.err = ''; }
     catch (e) { this.err = e.message; }
+    if (this.data) showAdminBits(!!this.data.admin);
     this.dessiner(); this.annonce();
     return this.data;
   }
@@ -330,3 +331,10 @@ function envoyerPack(S, id, buf, onProg) {
     x.send(buf);
   });
 }
+
+// Patrick : l'adresse du serveur n'est visible que pour l'administrateur (compte listé dans « admins » côté serveur)
+export function showAdminBits(on) {
+  try { if (on) localStorage.setItem('simvelo:isAdmin', '1'); else localStorage.removeItem('simvelo:isAdmin'); } catch (e) {}
+  const b = document.getElementById('convSrvBox'); if (b) b.hidden = !on;
+}
+try { if (localStorage.getItem('simvelo:isAdmin') === '1') queueMicrotask(() => { const b = document.getElementById('convSrvBox'); if (b) b.hidden = false; }); } catch (e) {}
