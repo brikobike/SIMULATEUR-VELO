@@ -2018,7 +2018,7 @@ async function acctSync(manual = false) {
     if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
-    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.status || e.message || '?') + ')';
+    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
   }
 }
 function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }

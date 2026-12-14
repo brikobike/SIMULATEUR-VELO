@@ -60,7 +60,7 @@ async function syncLib(s, st, { add, current, onProgress }) {
     const buf = await libGet(e.id);
     onProgress?.(`↑ ${++k}/${todo} ${e.name} (${(buf.byteLength / 1048576).toFixed(1)} Mo)`);
     try { await s.envoyerParcours(buf, (e.name || 'Parcours') + '.simvelo'); m.synced = true; up++; setJ(LIBH, map); }
-    catch (x) { if (x.status === 507) { setJ(LIBH, map); throw x; } fail++; err = String(x.status || x.message || x).slice(0, 80); }
+    catch (x) { if (x.status === 507) { setJ(LIBH, map); throw x; } fail++; err = ('envoi ' + (e.name || '') + ' : ' + String(x.status || x.message || x)).slice(0, 120); }
   }
   for (const [h, p] of server) {
     if (localH.has(h)) continue;
@@ -85,10 +85,9 @@ export function syncNow(serveur, hooks) {
   const t0 = busyAt = Date.now();
   busy = (async () => {
     const s = new Synchro(serveur, jeton());
-    hooks.onProgress?.('· réglages');
-    const changed = await syncData(s);
-    hooks.onProgress?.('· liste des parcours');
-    const st = await s.etat();
+    const etape = async (nom, f) => { hooks.onProgress?.('· ' + nom); try { return await f(); } catch (e) { e.etape = e.etape || nom; throw e; } };
+    const changed = await etape('réglages', () => syncData(s));
+    const st = await etape('liste des parcours', () => s.etat());
     const lib = await syncLib(s, st, hooks);
     const res = { changed, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
     setJ(LAST, res);
