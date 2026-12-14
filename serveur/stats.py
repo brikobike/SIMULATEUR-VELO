@@ -272,8 +272,29 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}.v{{color:#aaa}
 <p class=v>Page actualisée toutes les 30 secondes. {"Sortie la plus longue en cours : %.0f min." % duree[-1] if duree else ""}
 Un « cycliste » = une appli (téléphone, PC…) ; heures de Paris.</p>
 <table><tr><th>Jour</th><th>Cyclistes</th><th>Sorties</th><th>Pic simultané</th><th>Temps roulé</th><th>Appareils</th></tr>
-{"".join(lignes)}</table>{_formulaire(cle_donnee)}</html>'''
+{"".join(lignes)}</table>{_comptes()}{_formulaire(cle_donnee)}</html>'''
     return '200 OK', corps
+
+
+def _comptes():
+    """Comptes inscrits (e-mail) : visible seulement sur cette page réservée à l'éditeur."""
+    try:
+        import comptes
+        c = comptes.db()
+        try:
+            rows = c.execute('SELECT email, cree, vu, credits FROM comptes ORDER BY cree DESC').fetchall()
+        finally:
+            c.close()
+    except Exception as ex:
+        return f'<h2>Comptes inscrits</h2><p class=v>Lecture impossible ({html.escape(str(ex))}).</p>'
+    t = time.time()
+    def d(x):
+        return time.strftime('%d/%m/%Y', time.localtime(x)) if x else '–'
+    actifs = sum(1 for r in rows if r['vu'] and t - r['vu'] < 30 * 86400)
+    lig = ''.join(f'<tr><td>{html.escape(r["email"])}</td><td>{d(r["cree"])}</td><td>{d(r["vu"])}</td><td>{r["credits"]}</td></tr>' for r in rows)
+    return (f'<h2>Comptes inscrits : {len(rows)}</h2><p class=v>{actifs} venus sur 30 jours. Liste confidentielle : '
+            'ne pas s\'en servir pour envoyer de la publicité sans l\'accord des personnes.</p>'
+            '<table><tr><th>E-mail</th><th>Inscrit le</th><th>Dernière visite</th><th>Crédits</th></tr>' + lig + '</table>')
 
 
 def _formulaire(k):

@@ -57,6 +57,8 @@ seuls des totaux par jour sont gardés. Base légale : intérêt légitime (6.1.
 <tr><td>Adresse IP</td><td>Limiter les abus (nombre de demandes)</td><td>24 heures à 7 jours</td></tr>
 </table>
 <p>Base légale : l'exécution du contrat (articles 6.1.b du RGPD) et notre intérêt légitime à protéger le service (6.1.f).</p>
+<p>La liste des comptes (adresse e-mail, date d'inscription, dernière visite, crédits) n'est consultable que par l'éditeur, pour gérer le service.
+Elle ne sert pas à envoyer de publicité sans votre accord.</p>
 <h2>Paiement</h2><p>Le paiement est traité par Stripe Payments Europe Ltd (Irlande), qui reçoit votre adresse e-mail et vos données de carte.
 Nous ne voyons jamais votre numéro de carte. Politique de Stripe : https://stripe.com/fr/privacy</p>
 <h2>Vos droits</h2><p>Vous pouvez à tout moment consulter, corriger ou supprimer vos données. Le bouton « Supprimer mon compte » de l'application

@@ -6,6 +6,8 @@
 
 // UUID complets partout : certains navigateurs (Bluefy sur iPhone) n'acceptent ni les nombres courts ni les noms
 const U = (n) => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+const WAHOO_CP = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';   // extension Wahoo (pilotage) dans le service Cycling Power
+const le16 = (n) => [n & 0xFF, (n >> 8) & 0xFF];
 const FEC_SVC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_RX = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_TX = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
 
 export const btAvailable = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
@@ -20,7 +22,8 @@ export class FtmsSource {
     // Le Neo 2T n'annonce pas toujours FTMS avant connexion (surtout sur Android) : on le cherche aussi
     // par son service Tacx « FE-C over BLE » et par son nom, puis on choisit le protocole après connexion.
     const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }],
+      // + capteurs de puissance (0x1818) : home-trainers plus anciens qui n'annoncent que « Cycling Power » (Xplova Noza S, Elite, Wahoo…)
+      filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { services: [U(0x1818)] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }, { namePrefix: 'Noza' }, { namePrefix: 'NOZA' }, { namePrefix: 'Xplova' }, { namePrefix: 'XPLOVA' }],
       optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818)],
     });
     this.device = dev; this.label = dev.name || 'Home-trainer';
@@ -32,8 +35,11 @@ export class FtmsSource {
     if (!server) throw err;
     let svc = null;
     try { svc = await server.getPrimaryService(U(0x1826)); } catch (e) {}
+    let fec = null;
+    if (!svc) try { fec = await server.getPrimaryService(FEC_SVC); } catch (e) {}
     if (svc) await this.startFtms(svc);
-    else await this.startFec(await server.getPrimaryService(FEC_SVC));
+    else if (fec) await this.startFec(fec);
+    else await this.startCps(await server.getPrimaryService(U(0x1818)));
     // vibrations « Road Feel » du Neo : page Tacx 0xFC, passe par le service FE-C même quand on roule en FTMS
     this.fecTx = this.mode === 'fec' ? this.cp : null; this.feel = null;
     if (!this.fecTx) try { this.fecTx = await (await server.getPrimaryService(FEC_SVC)).getCharacteristic(FEC_TX); } catch (e) {}
@@ -53,6 +59,36 @@ export class FtmsSource {
       await this.write([0x00]);          // demande de contrôle
       await this.write([0x07]);          // démarrage / reprise
     } catch (e) { console.warn('pilotage de la résistance indisponible', e); this.cp = null; }
+  }
+  // « Cycling Power » seul (0x1818) : puissance + cadence lues ; résistance par l'extension Wahoo si le home-trainer l'a
+  async startCps(svc) {
+    this.mode = 'cps'; this.crank = null;
+    const m = await svc.getCharacteristic(U(0x2A63));
+    m.addEventListener('characteristicvaluechanged', (e) => this.parseCps(e.target.value));
+    await m.startNotifications();
+    this.cp = null;
+    try {
+      this.cp = await svc.getCharacteristic(WAHOO_CP);
+      this.cp.addEventListener('characteristicvaluechanged', () => {});
+      await this.cp.startNotifications();
+      await this.write([0x20, 0xEE, 0xFC]);                                     // déverrouillage
+      await this.write([0x43, ...le16(85 * 100), ...le16(40), ...le16(510)]);    // mode simulation : masse 85 kg, Crr 0,004, CdA 0,51
+    } catch (e) { console.warn('Cycling Power sans pilotage de la résistance', e); this.cp = null; }
+  }
+  parseCps(v) {
+    const fl = v.getUint16(0, true); let o = 4;
+    this.power = Math.max(0, v.getInt16(2, true));
+    if (fl & 0x01) o += 1; if (fl & 0x04) o += 2; if (fl & 0x10) o += 6;
+    if (fl & 0x20 && v.byteLength >= o + 4) {
+      const rev = v.getUint16(o, true), t = v.getUint16(o + 2, true), now = performance.now();
+      if (this.crank) {
+        const dr = (rev - this.crank.rev) & 0xFFFF, dt = ((t - this.crank.t) & 0xFFFF) / 1024;
+        if (dr > 0 && dt > 0) { this.cadence = Math.min(200, Math.round(dr / dt * 60)); this.crankAt = now; }
+        else if (now - (this.crankAt || 0) > 2500) this.cadence = 0;
+      }
+      this.crank = { rev, t };
+    }
+    this.lastData = performance.now();
   }
   // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
   async startFec(svc) {
@@ -108,6 +144,7 @@ export class FtmsSource {
     if (this.ergOn && (now - this.lastErg < 1000 || (Math.abs(w - this.sentTarget) < 3 && now - this.lastErg < 5000))) return;
     this.ergOn = true; this.lastErg = now; this.sentTarget = w;
     if (this.mode === 'fec') { const q = w * 4; this.fecPage([0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, q & 0xFF, q >> 8]); }
+    else if (this.mode === 'cps') this.write([0x42, ...le16(w)]);
     else this.write([0x05, w & 0xFF, (w >> 8) & 0xFF]);
   }
   setGrade(g) {
@@ -117,6 +154,7 @@ export class FtmsSource {
     if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < 0.001 && this.crr === this.sentCrr))) return;
     this.lastSend = now; this.sentGrade = eff; this.sentCrr = this.crr;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
+    if (this.mode === 'cps') { this.write([0x46, ...le16(Math.round((Math.max(-0.2, Math.min(0.2, eff)) + 1) * 32767))]); return; }   // extension Wahoo : pente
     if (this.mode === 'fec') {                    // page 51 « Track Resistance » : pente en 0,01 % décalée de 200 %, Crr en 5e-5
       const g = grade + 20000;
       this.fecPage([0x33, 0xFF, 0xFF, 0xFF, 0xFF, g & 0xFF, g >> 8, Math.min(254, Math.round((this.crr || 0.004) / 5e-5))]);
