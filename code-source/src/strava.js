@@ -35,8 +35,8 @@ export const strava = {
   async upload(tcx, fileName, name, onstep = () => {}) {
     const tok = await this.token(), H = { Authorization: 'Bearer ' + tok };
     const f = new FormData();
-    f.append('file', new Blob([tcx], { type: 'application/xml' }), fileName);
-    f.append('data_type', 'tcx'); f.append('name', name); f.append('trainer', '1'); f.append('external_id', fileName);
+    f.append('file', new Blob([tcx], { type: 'application/octet-stream' }), fileName);
+    f.append('data_type', 'fit'); f.append('name', name); f.append('trainer', '1'); f.append('external_id', fileName);
     onstep('envoi');
     let r = await fetch(relayUrl() + '/upload', { method: 'POST', headers: H, body: f });
     let d = await r.json(); if (!r.ok) throw new Error(d.message || d.error || 'envoi refusé');

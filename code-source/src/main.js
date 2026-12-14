@@ -999,7 +999,7 @@ async function exportRide() {
   // iPhone / iPad (Safari, Bluefy) : le téléchargement direct ne marche pas toujours → menu « Partager »
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios && navigator.share && rec.pts.length) {
-    const file = new File([rec.toTCX()], rec.fileName(), { type: 'application/octet-stream' });
+    const file = new File([rec.toFIT()], rec.fileName(), { type: 'application/octet-stream' });
     if (!navigator.canShare || navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: t('Sortie vélo') }); for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = t("Choisissez « Enregistrer dans Fichiers », puis suivez « Comment importer sur Strava ? »."); $(id).hidden = false; } return; } catch (e) { if (e.name === 'AbortError') return; }
     }
@@ -1021,7 +1021,7 @@ async function sendStrava() {
   if (!strava.connected) { rec.save(); strava.connect(); return; }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
-    const url = await strava.upload(rec.toTCX(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
+    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;

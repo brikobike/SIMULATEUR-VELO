@@ -1,4 +1,5 @@
-// Enregistrement de la sortie (1 point par seconde) et export TCX pour Strava.
+// Enregistrement de la sortie (1 point par seconde) et export pour Strava : fichier FIT déclaré « vélo virtuel »
+// (sport cyclisme, sous-sport virtual_activity) : Strava le classe en Vélo virtuel, hors des classements des segments réels.
 const KEY = 'simvelo:ride';
 export class Recorder {
   constructor() { this.pts = []; this.name = ''; this.t0 = 0; this.acc = 0; }
@@ -54,14 +55,67 @@ ${tp}
 </Activity></Activities></TrainingCenterDatabase>
 `;
   }
+  // ---------- FIT (format Garmin, binaire) ----------
+  toFIT() {
+    const p = this.pts, EPOCH = 631065600, ft = (ms) => Math.round(ms / 1000) - EPOCH;
+    const out = []; let len = 0;
+    const B = { enum: [0x00, 1], u8: [0x02, 1], u16: [0x84, 2], s32: [0x85, 4], u32: [0x86, 4], u32z: [0x8C, 4] };
+    const defs = {};
+    const def = (local, gnum, fields) => {   // fields : [[n° champ, type]…]
+      const b = new DataView(new ArrayBuffer(6 + fields.length * 3));
+      b.setUint8(0, 0x40 | local); b.setUint8(2, 0); b.setUint16(3, gnum, true); b.setUint8(5, fields.length);
+      fields.forEach(([n, ty], i) => { b.setUint8(6 + i * 3, n); b.setUint8(7 + i * 3, B[ty][1]); b.setUint8(8 + i * 3, B[ty][0]); });
+      out.push(new Uint8Array(b.buffer)); len += b.byteLength; defs[local] = fields;
+    };
+    const msg = (local, vals) => {
+      const f = defs[local], size = 1 + f.reduce((a, [, ty]) => a + B[ty][1], 0), b = new DataView(new ArrayBuffer(size));
+      b.setUint8(0, local); let o = 1;
+      f.forEach(([, ty], i) => {
+        const v = vals[i];
+        if (ty === 'enum' || ty === 'u8') b.setUint8(o, v == null ? 0xFF : v);
+        else if (ty === 'u16') b.setUint16(o, v == null ? 0xFFFF : v, true);
+        else if (ty === 's32') b.setInt32(o, v == null ? 0x7FFFFFFF : v, true);
+        else b.setUint32(o, v == null ? (ty === 'u32z' ? 0 : 0xFFFFFFFF) : v, true);
+        o += B[ty][1];
+      });
+      out.push(new Uint8Array(b.buffer)); len += size;
+    };
+    const SPORT = 2, SUB = 58;   // cyclisme, activité virtuelle
+    const t0 = ft(p[0][0]), t1 = ft(p[p.length - 1][0]), el = Math.max(0, (t1 - t0)) * 1000, dist = Math.round(this.meters * 100);
+    const semi = (d) => Math.round(d * 2147483648 / 180);
+    def(0, 0, [[0, 'enum'], [1, 'u16'], [2, 'u16'], [3, 'u32z'], [4, 'u32']]);   // file_id
+    msg(0, [4, 255, 1, 1, t0]);
+    def(1, 12, [[0, 'enum'], [1, 'enum']]);                                      // sport
+    msg(1, [SPORT, SUB]);
+    def(2, 21, [[253, 'u32'], [0, 'enum'], [1, 'enum']]);                       // event (chrono)
+    msg(2, [t0, 0, 0]);
+    def(3, 20, [[253, 'u32'], [0, 's32'], [1, 's32'], [2, 'u16'], [3, 'u8'], [4, 'u8'], [5, 'u32'], [6, 'u16'], [7, 'u16']]);   // record
+    for (const q of p) msg(3, [ft(q[0]), semi(q[1]), semi(q[2]), Math.max(0, Math.min(65534, Math.round((q[3] + 500) * 5))), q[8] > 0 ? Math.min(254, q[8]) : null,
+      Math.min(254, q[7]), Math.round(q[4] * 100), Math.min(65534, Math.round(q[5] * 1000)), Math.min(65534, q[6])]);
+    msg(2, [t1, 0, 4]);                                                          // chrono arrêté
+    def(4, 19, [[253, 'u32'], [2, 'u32'], [7, 'u32'], [8, 'u32'], [9, 'u32'], [25, 'enum'], [39, 'enum']]);   // lap
+    msg(4, [t1, t0, el, el, dist, SPORT, SUB]);
+    def(5, 18, [[253, 'u32'], [2, 'u32'], [7, 'u32'], [8, 'u32'], [9, 'u32'], [5, 'enum'], [6, 'enum'], [25, 'u16'], [26, 'u16']]);   // session
+    msg(5, [t1, t0, el, el, dist, SPORT, SUB, 0, 1]);
+    def(6, 34, [[253, 'u32'], [0, 'u32'], [1, 'u16'], [2, 'enum'], [3, 'enum'], [4, 'enum']]);   // activity
+    msg(6, [t1, el, 1, 0, 26, 1]);
+    const CRC = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+    const crc = (c, byte) => { let t = CRC[c & 0xF]; c = (c >> 4) & 0x0FFF; c = c ^ t ^ CRC[byte & 0xF]; t = CRC[c & 0xF]; c = (c >> 4) & 0x0FFF; return c ^ t ^ CRC[(byte >> 4) & 0xF]; };
+    const file = new Uint8Array(14 + len + 2), h = new DataView(file.buffer);
+    h.setUint8(0, 14); h.setUint8(1, 0x10); h.setUint16(2, 2132, true); h.setUint32(4, len, true); file.set([46, 70, 73, 84], 8);
+    let c = 0; for (let i = 0; i < 12; i++) c = crc(c, file[i]); h.setUint16(12, c, true);
+    let o = 14; for (const a of out) { file.set(a, o); o += a.length; }
+    c = 0; for (let i = 0; i < 14 + len; i++) c = crc(c, file[i]); h.setUint16(14 + len, c, true);
+    return file;
+  }
   fileName() {
     const d = new Date(this.pts[0][0]), pad = (n) => String(n).padStart(2, '0');
-    return `sortie-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}h${pad(d.getMinutes())}.tcx`;
+    return `sortie-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}h${pad(d.getMinutes())}.fit`;
   }
   download() {
     if (!this.pts.length) return false;
     const fn = this.fileName();
-    const url = URL.createObjectURL(new Blob([this.toTCX()], { type: 'application/vnd.garmin.tcx+xml' }));
+    const url = URL.createObjectURL(new Blob([this.toFIT()], { type: 'application/octet-stream' }));
     const a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     return fn;
