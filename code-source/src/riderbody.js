@@ -212,9 +212,9 @@ function recolor(img, J, key) {
   const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
 }
 // « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
-function logoOn(mat, bh, J) {
+function logoOn(mat, bh, J, backOnly = false) {
   const BN = RIDER_META.bones, b = (n, k) => bh[3 * BN.indexOf(n) + k];
-  const spY = b('spine01', 1), spZ = b('spine01', 2);
+  const spY = b('spine03', 1) - 0.12, spZ = b('spine03', 2);   // milieu du dos (colonne du rig de l'artiste)
   const lum = new THREE.Color(J.main), lightJ = lum.r * 0.3 + lum.g * 0.55 + lum.b * 0.15 > 0.6;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uLogo = { value: logoTex() };
@@ -224,6 +224,7 @@ function logoOn(mat, bh, J) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+#define BACKONLY ${backOnly ? 'true' : 'false'}
 varying float vSh; varying vec3 vRP; varying vec3 vRN; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
 float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -231,10 +232,10 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           vec3 nn = normalize(vRN); float a = 0.0;
           bool top = vSh < 0.5;
           // cuissard tout noir (on garde le relief de la texture)
-          if (!top) diffuseColor.rgb = vec3(0.016, 0.017, 0.019) * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
-          if (top && nn.z < -0.35) a = logoA(vec2((0.12 - vRP.x) / 0.24, (vRP.y - (uSp.x + 0.0)) / 0.045));
-          if (top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + 0.06)) / 0.026)));
-          if (!top && nn.x * sign(vRP.x) > 0.7) {
+          if (!top && !BACKONLY) diffuseColor.rgb = vec3(0.016, 0.017, 0.019) * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
+          if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / (BACKONLY ? 0.1 : 0.045)));
+          if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + 0.06)) / 0.026)));
+          if (!BACKONLY && !top && nn.x * sign(vRP.x) > 0.7) {
             float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
@@ -259,7 +260,7 @@ function glbMesh(J, G) {
   for (const [start, count, mi] of meta.groups) g.addGroup(start, count, used.indexOf(mi));
   const tex = (i, srgb, key) => {
     const t = key ? recolor(imgs[i], J, key + i) : new THREE.Texture(imgs[i]);
-    t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+    t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
   };
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
@@ -271,7 +272,7 @@ function glbMesh(J, G) {
     const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
       : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
     m.name = e.name;
-    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);
+    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);   // visuel de l'artiste : « briko-bike.com » est peint dans la texture (make_rider_glb.py)
     return m;
   });
   const mesh = new THREE.SkinnedMesh(g, mats);
