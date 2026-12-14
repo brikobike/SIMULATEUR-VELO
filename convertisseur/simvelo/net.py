@@ -32,6 +32,47 @@ class Net:
         self.hfail = {}
         self.hdown = {}
         self.hprobe = {}
+        self.pace = {}             # hôte -> [intervalle entre requêtes (s), prochaine requête, pause jusqu'à]
+        self.plog = {}
+
+    # cadence de départ par serveur (requêtes par seconde, tous fils confondus) ; s'adapte ensuite tout seul
+    RATE0 = {'data.geopf.fr': 8.0}
+    MIN_INTERVAL = 0.05
+    MAX_INTERVAL = 4.0
+
+    def _pace_wait(self, host):
+        """Espace les requêtes vers un serveur et respecte ses demandes de pause (429 / Retry-After)."""
+        while True:
+            self.check()
+            with self.hlock:
+                pc = self.pace.get(host)
+                if pc is None:
+                    r0 = self.RATE0.get(host)
+                    pc = self.pace[host] = [1.0 / r0 if r0 else 0.0, 0.0, 0.0]
+                now = time.time()
+                w = max(pc[1], pc[2]) - now
+                if w <= 0:
+                    pc[1] = now + pc[0]
+                    return
+            time.sleep(min(w, 0.5))
+
+    def _pace_slow(self, host, retry_after, status):
+        with self.hlock:
+            pc = self.pace.setdefault(host, [0.0, 0.0, 0.0])
+            now = time.time()
+            pc[0] = min(self.MAX_INTERVAL, max(pc[0] * 2, 0.25))
+            pc[2] = max(pc[2], now + retry_after)
+            if now - self.plog.get(host, 0) > 60:
+                self.plog[host] = now
+                self.log(f'Le serveur {host} demande de ralentir ({status}) : pause de {retry_after:.0f} s, '
+                         f'puis {1 / pc[0]:.1f} requête(s) par seconde. La conversion continue, plus lentement.')
+
+    def _pace_ok(self, host):
+        with self.hlock:
+            pc = self.pace.get(host)
+            if pc and pc[0] > 0:
+                r0 = self.RATE0.get(host)
+                pc[0] = max(1.0 / r0 if r0 else self.MIN_INTERVAL, pc[0] * 0.97)
 
     OUTAGE_FAILS = 10          # échecs de suite (tous fils confondus) = serveur en panne
     OUTAGE_PROBE = 120         # pendant une panne : un seul essai toutes les 2 min
@@ -96,14 +137,27 @@ class Net:
             return None if b == b'\0404' else b
         err = ''
         host = urlsplit(url).netloc
-        for t in range(tries):
+        t = busy = 0
+        while t < tries:
             self.check()
             self._wait_host(host)
+            self._pace_wait(host)
             try:
                 r = self.session().request(method, url, params=params, headers=headers, data=data, timeout=timeout)
                 ct = r.headers.get('content-type', '')
-                if r.status_code < 500 and r.status_code != 429:
+                if r.status_code in (429, 503) and busy < 40:
+                    # serveur saturé : il demande d'attendre. Ce n'est pas une panne, on ne compte pas l'essai.
+                    busy += 1
+                    try:
+                        ra = float(r.headers.get('Retry-After') or 0)
+                    except ValueError:
+                        ra = 0
+                    self._pace_slow(host, max(ra, min(120, 5 * 2 ** min(busy - 1, 5))), r.status_code)
+                    continue
+                if r.status_code < 500:
                     self._host_result(host, True)
+                if r.status_code in (200, 206):
+                    self._pace_ok(host)
                 if ok404 and r.status_code in (403, 404):
                     if cache:
                         open(p, 'wb').write(b'\0404')
@@ -114,16 +168,21 @@ class Net:
                         open(tmp, 'wb').write(r.content)
                         os.replace(tmp, p)
                     return r.content
-                err = f'{r.status_code} {ct} {r.text[:200]}'
+                err = f'{r.status_code} {r.reason or ""}'.strip()
+                if 'xml' in ct or 'json' in ct:
+                    import re
+                    m = re.search(r'(?:ExceptionText|ServiceException[^>]*)>([^<]{1,160})', r.text) or re.search(r'"(?:message|erreur)"\s*:\s*"([^"]{1,160})', r.text)
+                    if m: err += ' : ' + m.group(1).strip()
             except requests.RequestException as e:
-                err = str(e)
+                err = type(e).__name__ + ' : ' + str(e)[:120]
             if not err.startswith('4') or err.startswith('429'):
                 self._host_result(host, False)
             if t == 1:
-                self.log(f'Serveur lent ({host}) : nouvel essai… ({err[:80]})')
+                self.log(f'Serveur lent ({host}) : nouvel essai… ({err[:100]})')
             for _ in range(int((2 + 3 * t) * 4)):
                 self.check()
                 time.sleep(0.25)
+            t += 1
         raise RuntimeError(f'Téléchargement impossible ({url}) : {err}')
 
     def wms(self, layer, fmt, lat_min, lon_min, lat_max, lon_max, w, h):
