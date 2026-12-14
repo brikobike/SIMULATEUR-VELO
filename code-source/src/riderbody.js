@@ -252,8 +252,27 @@ function glbMesh(J, G) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(A.nrm, v => v / 127), 3));
   g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(A.uv, v => v / 65535), 2));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(A.si), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(A.sw, x => x / 255), 4));
+  const SI = Uint16Array.from(A.si), SW = Float32Array.from(A.sw, x => x / 255);
+  // Patrick : le bassin « roulait » trop en pédalant → les fesses suivent le bassin (posées sur la selle), pas les cuisses
+  { const BN = meta.bones, bh = A.bh, legB = new Set(['upperleg01.L', 'upperleg01.R', 'upperleg02.L', 'upperleg02.R'].map(b => BN.indexOf(b)));
+    const hl = BN.indexOf('upperleg01.L'), hipX = Math.abs(bh[3 * hl]), hipY = bh[3 * hl + 1], hipZ = bh[3 * hl + 2];
+    const QG = new URLSearchParams(location.search), GL = +(QG.get('gl') ?? 0), TOPA = +(QG.get('gt') ?? -0.04), GLO = +(QG.get('go') ?? 0.1);
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    if (QG.has('gdbg')) console.error('glute', hl, hipX, hipY, hipZ, BN.length);
+    for (let i = 0; i < n; i++) {
+      const x = Math.abs(pos[3 * i]), y = pos[3 * i + 1], z = pos[3 * i + 2];
+      if (y > hipY + 0.08 || y < hipY - GLO - 0.1) continue;
+      const cut = GL * ss(-0.08, 0.02, hipZ - z) * ss(hipY - GLO - 0.1, hipY - GLO, y) * (1 - ss(hipY + TOPA, hipY + TOPA + 0.06, y)) * (1 - ss(1.3, 1.8, x / hipX));
+      if (cut <= 0) continue;
+      let moved = 0;
+      for (let k = 0; k < 4; k++) if (legB.has(SI[4 * i + k])) { const d = SW[4 * i + k] * cut; SW[4 * i + k] -= d; moved += d; }
+      if (!moved) continue;
+      let slot = -1; for (let k = 0; k < 4; k++) if (SI[4 * i + k] === 0 && SW[4 * i + k] > 0) slot = k;
+      if (slot < 0) { let mn = 9; for (let k = 0; k < 4; k++) if (SW[4 * i + k] < mn) { mn = SW[4 * i + k]; slot = k; } moved += SW[4 * i + slot]; SW[4 * i + slot] = 0; SI[4 * i + slot] = 0; }
+      SW[4 * i + slot] += moved;
+    } }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   g.setIndex(new THREE.BufferAttribute(Uint16Array.from(A.idx), 1));
   g.setAttribute('aSh', new THREE.BufferAttribute(Float32Array.from(A.tag), 1));
   const used = [...new Set(meta.groups.map(q => q[2]))];

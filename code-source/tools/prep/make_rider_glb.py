@@ -134,6 +134,29 @@ for p in P:
     groups.append([len(np.concatenate(idx)) if idx else 0, p['idx'].size, p['matidx']]); idx.append((p['idx'] + base).ravel()); base += n
 pos = np.concatenate(pos); nrm = np.concatenate(nrm); uv = np.concatenate(uv); sk_i = np.concatenate(sk_i); sk_w = np.concatenate(sk_w); tag = np.concatenate(tag); idx = np.concatenate(idx)
 assert base < 65536
+# fesses : elles suivent le bassin (posées sur la selle) plutôt que les cuisses (Patrick : « le cul roule trop »)
+# les poids sont ensuite moyennés entre voisins proches, toutes couches confondues : pas de déchirure maillot / cuissard
+GLUTE_G = float(os.environ.get('GLUTE_G', '0'))
+if GLUTE_G > 0:
+    from scipy.spatial import cKDTree
+    sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    hl = bi['upperleg01.L']; hx, hy, hz = abs(fit.Hp[hl][0]), fit.Hp[hl][1], fit.Hp[hl][2]
+    nb = len(B); D = np.zeros((len(pos), nb), np.float32)
+    wf = sk_w.astype(np.float32); wf = wf / np.maximum(wf.sum(1, keepdims=True), 1e-6)
+    for k in range(4): np.add.at(D, (np.arange(len(pos)), sk_i[:, k]), wf[:, k])
+    x, y, z = np.abs(pos[:, 0]), pos[:, 1], pos[:, 2]
+    c = GLUTE_G * sm(-0.06, 0.03, hz - z) * sm(hy - 0.24, hy - 0.12, y) * (1 - sm(hy - 0.03, hy + 0.04, y)) * (1 - sm(1.3, 1.8, x / hx))
+    legs = [bi[b] for b in ('upperleg01.L', 'upperleg01.R', 'upperleg02.L', 'upperleg02.R')]
+    mv = D[:, legs].sum(1) * c; D[:, legs] *= (1 - c)[:, None]; D[:, 0] += mv
+    reg = np.nonzero(c > 0.01)[0]
+    if len(reg):
+        tr = cKDTree(pos); D2 = D.copy()
+        for i, nbrs in zip(reg, tr.query_ball_point(pos[reg], float(os.environ.get('GLUTE_R', '0.05')))):
+            D2[i] = D[nbrs].mean(0)
+        D = D2
+        top = np.argsort(-D, 1)[:, :4]; tw = np.take_along_axis(D, top, 1); tw /= np.maximum(tw.sum(1, keepdims=True), 1e-6)
+        sk_i[reg] = top[reg].astype(sk_i.dtype); sk_w[reg] = np.round(tw[reg] * 255).astype(sk_w.dtype)
+    print('fesses', len(reg), 'sommets')
 arrays = {
     'pos': np.round(pos * 10000).astype('<i2'), 'nrm': np.round(nrm / np.linalg.norm(nrm, axis=1, keepdims=True) * 127).astype('i1'),
     'uv': np.round(np.clip(uv, 0, 1) * 65535).astype('<u2'), 'si': sk_i, 'sw': sk_w, 'tag': tag, 'idx': idx.astype('<u2'),
