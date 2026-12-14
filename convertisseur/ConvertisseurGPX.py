@@ -6,7 +6,7 @@ from simvelo import VERSION
 from simvelo.gpxread import read_track
 from simvelo.builder import Builder
 from simvelo.net import Net, Cancelled, default_cache_dir
-from simvelo.packcrypt import encrypt_pack
+from simvelo.packcrypt import encrypt_pack, decrypt_pack
 
 PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (retour en arrière)
 
@@ -163,6 +163,22 @@ def split_legs(pts):
     return legs
 
 
+def leg_done(path, sid, k, n):
+    """Tronçon déjà fabriqué par une conversion précédente du même GPX (reprise après arrêt) ?"""
+    import json, struct
+    try:
+        with open(path, 'rb') as f:
+            b = f.read()
+        if b[:8] == b'SIMVELO2':
+            b = decrypt_pack(b)
+        hl = struct.unpack('<I', b[8:12])[0]
+        h = json.loads(b[12:12 + hl])
+        se = h.get('serie') or {}
+        return se.get('id') == sid and se.get('n') == k and se.get('total') == n, h
+    except Exception:
+        return False, None
+
+
 def file_id(path):
     import hashlib
     with open(path, 'rb') as f:
@@ -186,12 +202,37 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
         log(f'Parcours de {total_km:.0f} km : découpé en {n} tronçons d\'environ {total_km / n:.0f} km, enchaînés en roulant')
     sid = file_id(gpx)
     net = Net(cancel=cancel, log=log)
-    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[], imports=billing_units(pts))
+    tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[], imports=billing_units(pts), stages=n, warn=False)
+    try:
+        convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt)
+    except Cancelled:
+        raise
+    except Exception as e:
+        if n > 1 and tot['files']:
+            d = len(tot['files'])
+            raise RuntimeError(f'{e}\nLes tronçons 1 à {d} sont prêts et utilisables. Relancez la conversion du même fichier : '
+                               f'elle reprendra au tronçon {d + 1}.') from e
+        raise
+    return tot
+
+
+def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt):
     warn = False
     for k, (sp, km0, nmain) in enumerate(legs, 1):
         sname = name if n == 1 else f'{name} - tronçon {k}/{n}'
         if n > 1:
             log(f'--- Tronçon {k}/{n} (km {km0:.1f} à {km0 + route_km(sp[:nmain]):.1f})')
+        o = stage_out(out, k, n)
+        if n > 1:
+            done, h = leg_done(o, sid, k, n)
+            if done:
+                log(f'Tronçon {k}/{n} déjà prêt (conversion précédente) : on passe au suivant')
+                part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))
+                tot['km'] += float(h.get('km') or 0) * part; tot['dplus'] += float(h.get('dplus') or 0) * part
+                tot['mb'] += os.path.getsize(o) / 1e6; tot['files'].append(o)
+                progress(k / n, f'Tronçon {k}/{n} déjà prêt')
+                continue
+        t_leg = time.time()
         prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Tronçon {k}/{n} - ' if n > 1 else '') + t))
         b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
         if n > 1:
@@ -199,17 +240,18 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
         data = b.build()
         if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
             data = encrypt_pack(data)
-        o = stage_out(out, k, n)
         tmp = o + '.part'
         with open(tmp, 'wb') as f:
             f.write(data)
         os.replace(tmp, o)
         warn = warn or b.ortho_warn
+        if n > 1:
+            dt = time.time() - t_leg; left = n - k
+            log(f'Tronçon {k}/{n} terminé en {dt / 60:.0f} min : {os.path.basename(o)} est déjà utilisable dans l\'appli.'
+                + (f' Reste {left} tronçon(s), environ {dt * left / 3600:.1f} h si le serveur IGN garde ce rythme.' if left else ''))
         part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))   # sans le km de recouvrement
         tot['km'] += b.km * part; tot['dplus'] += b.dplus * part; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
-    tot['stages'] = n
-    tot['warn'] = warn
-    return tot
+        tot['warn'] = warn
 
 
 def cli(args):

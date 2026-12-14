@@ -29,6 +29,10 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 d'environ 50 km (« … - troncon 01 sur 20.simvelo », etc.). Chargez le premier : le simulateur
 (version 10.21 ou plus) prépare le suivant pendant que vous roulez et enchaîne sans arrêter le chrono.
 Gardez tous les fichiers d'un même parcours ensemble.
+Chaque tronçon est utilisable dès qu'il est terminé : vous pouvez commencer à rouler pendant que la suite se convertit.
+Si la conversion s'arrête (serveur IGN en panne, PC éteint…), relancez-la sur le même fichier : les tronçons déjà
+faits sont gardés et elle reprend au suivant. Quand un serveur ne répond plus, le convertisseur le réessaie toutes les
+2 minutes et s'arrête avec un message clair au bout d'une heure, au lieu d'attendre indéfiniment.
 
 Le logiciel parle français, anglais, allemand, italien et espagnol (choix en haut à gauche).
 
