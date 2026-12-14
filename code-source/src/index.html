@@ -66,8 +66,9 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #loadbar{height:100%;width:0;background:var(--acc);transition:width .2s}
 @media(max-width:760px){.big{font-size:38px}.mid{font-size:22px}#map{width:120px;height:120px}.stats b{font-size:16px}.hint{bottom:118px}.hint button{padding:10px 12px;font-size:14px}}
 @media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
-.ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}
-.sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
+.ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}.ride details{width:100%}.ride summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}.ride summary::-webkit-details-marker{display:none}.ride summary::after{content:"Strava ▾";font-size:13px;opacity:.8;white-space:nowrap}.ride details[open] summary::after{content:"▴"}.ridebtns{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessbox:not([hidden])+.route{display:none}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
+@media (max-width:560px),(max-height:500px){.ride{margin-top:8px;padding:8px 10px}.sessbox{margin-top:6px;padding:6px 10px;font-size:13px;gap:4px 8px}.sessbox button{width:auto;min-width:0;min-height:0;height:auto;flex:0 0 auto;line-height:1.2}.sessgo{white-space:nowrap;padding:6px 10px;font-size:14px}.sessno{padding:6px 8px}}
 .chainban{position:fixed;left:50%;top:92px;transform:translateX(-50%);z-index:30;background:rgba(18,35,63,.88);color:#f4d35e;border:1px solid rgba(244,211,94,.6);border-radius:10px;padding:7px 14px;font-weight:600;font-size:14px;pointer-events:none;max-width:90vw;text-align:center}
 .site{display:inline-block;margin:2px 0 0;color:#8fc7ff;font-size:13px;text-decoration:none}.site:hover{text-decoration:underline}
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
@@ -187,13 +188,13 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.45</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.46</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
+    <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
     <div id="crsBan" class="crsban" hidden></div>
-    <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
     <div class="tabs" role="tablist">
       <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="courses" role="tab"><i>🏁</i><span>Courses</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
     </div>
@@ -344,7 +345,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="mfoot">
     <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><span id="ridetxt"></span><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div>
+    <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div></details></div>
     <button id="go">Rouler</button>
     </div>
   </div>
@@ -378,7 +379,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <span class="lab">Au km</span><b><span id="dist">0</span><span class="u">km</span></b>
         <span class="lab">Reste</span><b><span id="rem">0</span><span class="u">km</span></b>
         <span class="lab">Altitude</span><b><span id="alt">0</span><span class="u">m</span></b>
-        <span class="lab">D+</span><b><span id="dplus">0</span><span class="u">m</span></b>
+        <span class="lab">D+</span><b><span id="dplus">0</span><small id="dplusT" class="u"></small><span class="u">m</span></b>
         <span class="lab">Temps</span><b id="time">0:00:00</b>
       </div>
       <div class="glass mapbox"><canvas id="map"></canvas></div>
@@ -458,8 +459,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.45"></script>
-<script src="data-ortho.js?v=10.45"></script>
-<script src="app.js?v=10.45"></script>
+<script src="data.js?v=10.46"></script>
+<script src="data-ortho.js?v=10.46"></script>
+<script src="app.js?v=10.46"></script>
 </body>
 </html>

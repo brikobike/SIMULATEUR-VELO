@@ -732,7 +732,8 @@ function updateHUD(st) {
     $('dist').textContent = fmt(k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
     $('rem').textContent = fmt(Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
-  $('dplus').textContent = fmt(Math.max(0, st.up - startUp));
+  // Patrick : D+ total fait depuis le départ du parcours (reprises comprises) / D+ du parcours
+  $('dplus').textContent = fmt(Math.max(0, st.up)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
@@ -976,6 +977,7 @@ async function prepareAndStart(resume = null) {
 function showRide() {
   const ok = rec.pts.length >= 30;
   $('ride').hidden = !ok; $('exp2').hidden = !ok; stvLabel?.();
+  $('rideDet').open = innerWidth > 700 && innerHeight > 600;   // téléphone : replié (une ligne), le menu reste lisible
   // Strava : seulement pour une vraie sortie au home-trainer (pas au clavier)
   const tr = rec.trainerOK;
   for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
@@ -1324,7 +1326,7 @@ function setJersey() {
 }
 rider.userData.jersey = 0; setJersey();
 // cycliste détaillé : chargé en arrière-plan, remplace le corps simple dès qu'il est prêt
-loadRider2('rider2.bin?v=10.45').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
+loadRider2('rider2.bin?v=10.46').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
 const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();

@@ -423,6 +423,7 @@ export function makeRider(jersey = 0, look = {}) {
   const SH_W = 0, HIP_W = 0, HEAD_UP = -0.5;
   const TILT_G = B.glb ? +(new URLSearchParams(location.search).get('tg') || 0.55) : 0;
   const TORSO_D = +(new URLSearchParams(location.search).get('td') || 0);
+  const QS = new URLSearchParams(location.search), SWAY_K = B.glb ? +(QS.get('sk') ?? 0.3) : 1, AERO_DY = B.glb ? +(QS.get('ady') || 0.12) : 0, AERO_DZ = B.glb ? +(QS.get('adz') || 0.1) : 0;
   const REACH_D = B.glb ? Math.max(0, 0.517 - (B.L.upper + B.L.fore)) * +(new URLSearchParams(location.search).get('rf') || 1.05) : 0, _rd = new THREE.Vector3();
   shadow(body);
 
@@ -511,7 +512,7 @@ export function makeRider(jersey = 0, look = {}) {
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
     effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
-    const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012);
+    const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
     // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
     aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
     const aw = aeroW * aeroW * (3 - 2 * aeroW);
@@ -521,10 +522,10 @@ export function makeRider(jersey = 0, look = {}) {
     const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
     const pump = effort * (1 - stand);   // en selle : épaules qui plongent, assis la tête reste stable
     const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.275 + stand * 0.12 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.29 + stand * 0.03 + effort * 0.008);
-    shC.lerp(V(sway * 0.3, padY + 0.31, padZ + 0.2), aw);   // épaules juste au-dessus des repose-coudes
+    shC.lerp(V(sway * 0.3, padY + 0.31 - AERO_DY, padZ + 0.2 - AERO_DZ * 0.5), aw);   // bras plus courts (nouveau corps) : épaules plus bas, coudes posés   // épaules juste au-dessus des repose-coudes
     if (B.glb) shC.addScaledVector(_rd.copy(shC).sub(hipC).normalize(), TORSO_D * (1 - aw));   // buste plus long que l'ancien corps : épaules plus loin, pas de tassement
     if (REACH_D > 0) shC.addScaledVector(_rd.set(0, stemEnd.y + 0.077, stemEnd.z + 0.02).sub(shC).normalize(), REACH_D * (1 - aw));   // bras plus courts : épaules un peu plus en avant et plus bas
-    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * Math.sin(ang));
+    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02, -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
@@ -538,7 +539,7 @@ export function makeRider(jersey = 0, look = {}) {
       toes.push(tmp.clone().add(V(0, 0.035, 0.11)));
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
       const wr = hd.clone().add(V(s * 0.012, B.glb ? 0.012 : 0.035, -0.07)), hn = hd.clone().add(V(-s * 0.005, 0.0, 0.08));
-      if (aw > 0) { wr.lerp(V(s * 0.05, stemEnd.y + 0.08, stemEnd.z + 0.1).applyAxisAngle(zAxis, roll), aw); hn.lerp(V(s * 0.045, stemEnd.y + 0.075, stemEnd.z + 0.19).applyAxisAngle(zAxis, roll), aw); }
+      if (aw > 0) { wr.lerp(V(s * 0.05, stemEnd.y + 0.08, stemEnd.z + 0.1 - AERO_DZ).applyAxisAngle(zAxis, roll), aw); hn.lerp(V(s * 0.045, stemEnd.y + 0.075, stemEnd.z + 0.19 - AERO_DZ).applyAxisAngle(zAxis, roll), aw); }
       wrists.push(wr); handsT.push(hn);
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
