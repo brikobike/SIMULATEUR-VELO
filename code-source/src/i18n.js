@@ -609,6 +609,8 @@ const D = {
   "Un appui : appel du {n}.": ["One tap: call {n}.", "Ein Tipp: Anruf bei {n}.", "Un tocco: chiamata al {n}.", "Un toque: llamada al {n}."],
   "Alerte en cours…": ["Sending alert…", "Alarm wird gesendet…", "Allerta in corso…", "Enviando alerta…"],
   "✓ SMS envoyé à {k}.": ["✓ Text sent to {k}.", "✓ SMS an {k} gesendet.", "✓ SMS inviato a {k}.", "✓ SMS enviado a {k}."],
+  "Appli Android trop ancienne : installez le nouvel APK pour l'envoi direct du SMS.": ["Android app too old: install the new APK to send the text directly.", "Android-App zu alt: Installieren Sie die neue APK für den direkten SMS-Versand.", "App Android troppo vecchia: installate il nuovo APK per l'invio diretto dell'SMS.", "App Android demasiado antigua: instale el nuevo APK para el envío directo del SMS."],
+  "Autorisez SMS et Téléphone, l'alerte part juste après.": ["Allow SMS and Phone, the alert is sent right after.", "Erlauben Sie SMS und Telefon, der Alarm wird direkt danach gesendet.", "Consentite SMS e Telefono, l'allerta parte subito dopo.", "Permita SMS y Teléfono, la alerta se envía justo después."],
   "SMS non envoyé (autorisation manquante).": ["Text not sent (permission missing).", "SMS nicht gesendet (Berechtigung fehlt).", "SMS non inviato (autorizzazione mancante).", "SMS no enviado (falta el permiso)."],
   "Appuyez sur le bouton vert pour appeler le {n}.": ["Press the green button to call {n}.", "Drücken Sie die grüne Taste, um {n} anzurufen.", "Premete il tasto verde per chiamare il {n}.", "Pulse el botón verde para llamar al {n}."],
   "Appel du {n}…": ["Calling {n}…", "Anruf bei {n}…", "Chiamata al {n}…", "Llamando al {n}…"],

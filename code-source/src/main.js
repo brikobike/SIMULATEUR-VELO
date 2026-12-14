@@ -1146,14 +1146,17 @@ $('sosGo').addEventListener('click', async () => {
   done.hidden = false; done.textContent = t('Alerte en cours…');
   if (P?.sos) {
     let r = {};
+    // autorisations manquantes : demandées tout de suite (une seule fois, ensuite tout part sans question)
+    try { const st = await P.sosStatus(); if (!(st.sms && st.call)) { done.textContent = t('Autorisez SMS et Téléphone, l\'alerte part juste après.'); await P.sosPrepare(); } } catch (e) {}
     try { r = await P.sos({ num: n, kin, text: sosMsg() }); } catch (e) { r = {}; }
-    done.textContent = (kin ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n }));
+    done.textContent = (kin ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + (r.smsErr ? ' (' + r.smsErr + ')' : '') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n }));
     if (kin && !r.sms) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
     return;
   }
+  if (window.SIMVELO_APP === 'android') done.textContent = t('Appli Android trop ancienne : installez le nouvel APK pour l\'envoi direct du SMS.') + ' ';
   // navigateur : l'appel d'abord ; le SMS pré-rempli reste à un appui en revenant
   if (kin) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
-  done.textContent = kin ? t('Appel du {n}… Ensuite : « SMS à un proche » (message déjà écrit).', { n }) : t('Appel du {n}…', { n });
+  done.textContent = (window.SIMVELO_APP === 'android' ? done.textContent : '') + (kin ? t('Appel du {n}… Ensuite : « SMS à un proche » (message déjà écrit).', { n }) : t('Appel du {n}…', { n }));
   location.href = 'tel:' + n;
 });
 // appli Android : autorisations demandées à l'avance (SMS direct, appel, position), jamais pendant l'urgence
@@ -1166,7 +1169,13 @@ async function sosPrepUI(ask) {
   $('sosAutoBtn').hidden = ok;
 }
 $('sosAutoBtn')?.addEventListener('click', () => sosPrepUI(true));
-setTimeout(() => sosPrepUI(false), 1500);
+setTimeout(async () => {
+  await sosPrepUI(false);
+  // appli Android : au premier lancement (proche déjà renseigné), on demande les autorisations une fois pour toutes
+  const P = sosNative(); if (!P?.sosPrepare || !sosKinNum()) return;
+  try { if (localStorage.getItem('simvelo:sosAsked')) return; localStorage.setItem('simvelo:sosAsked', '1'); } catch (e) { return; }
+  sosPrepUI(true);
+}, 2500);
 $('sosKin').addEventListener('change', () => { if (sosKinNum() && sosNative()?.sosPrepare) sosPrepUI(true); });
 for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosAddr']]) {
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
