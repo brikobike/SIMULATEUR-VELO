@@ -723,10 +723,13 @@ function powerBtns() {
   dn.hidden = up.hidden = !show;
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
+const pwrHist = [];
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
-  $('pwr').textContent = fmt(src.power);
+  { // puissance affichée : moyenne sur 3 s (comme les autres applis ; certains home-trainers, Zwift Hub/Ride, donnent des valeurs très irrégulières)
+    const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
+    $('pwr').textContent = fmt(P.reduce((a, x) => a + x[1], 0) / P.length); }
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
   $('cad').textContent = fmt(src.cadence);
   { const c = src.cadence, el = $('cadv'); el.textContent = fmt(c);
@@ -1585,7 +1588,7 @@ $('btHr').addEventListener('click', async () => {
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;
-let vgNeed = 0;
+let vgNeed = 0, vgCad = 0;
 const vgActive = () => vg.mode !== 'off' && src === trainer && trainer.connected;
 // puissance qu'il faut pour rouler à v (m/s) sur cette pente (pente ressentie réglable), vent compris
 function powerAt(v, grade) {
@@ -1593,15 +1596,17 @@ function powerAt(v, grade) {
   return (bike.mass * 9.81 * (bike.crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w)) * v / bike.eff;
 }
 function vgStep(dt, grade) {
-  const cad = src.cadence || 0, vCad = cad / 60 * vg.dev(), s0 = bike.s, v0 = bike.v;
+  // cadence lissée (~1 s) : les à-coups de cadence du capteur faisaient sauter la puissance demandée au home-trainer
+  vgCad += ((src.cadence || 0) - vgCad) * Math.min(1, dt * 1.2); if (!src.cadence) vgCad = 0;
+  const cad = vgCad, vCad = cad / 60 * vg.dev(), s0 = bike.s, v0 = bike.v;
   bike.step(dt, 0, grade);                                   // roue libre (on ne pédale pas, ou la descente va plus vite que les jambes)
   let need = 0;
   if (cad > 15 && vCad > bike.v) {                           // les pédales entraînent la roue : vitesse = cadence × développement
-    bike.v = Math.max(bike.v, v0 + Math.max(-4 * dt, Math.min(3 * dt, vCad - v0)));
+    bike.v = Math.max(bike.v, v0 + Math.max(-2 * dt, Math.min(1 * dt, vCad - v0)));
     bike.s = s0 + bike.v * dt;
     need = powerAt(bike.v, grade) + bike.mass * 1.04 * (bike.v - v0) / Math.max(dt, 1e-3) * bike.v;
   }
-  vgNeed += (Math.max(0, Math.min(1500, need)) - vgNeed) * Math.min(1, dt * 1.5);
+  vgNeed += (Math.max(0, Math.min(1500, need)) - vgNeed) * Math.min(1, dt * 0.8);
   trainer.setTarget(vgNeed);                                 // mode ERG : le home-trainer impose cette puissance
 }
 function vgUI() {
