@@ -1809,9 +1809,11 @@ function chainCheck() {
     if (!c.next) {
       const now = performance.now();
       if (now - (c.look || 0) > 5000) { c.look = now; chainRefresh(); }
+      // compte connecté : le convertisseur PC envoie chaque tronçon sur le compte dès qu'il est fini → on le récupère tout seul
+      if (jeton() && bike.s > c.sj - PRELOAD_M && now - (c.sync || 0) > 45000) { c.sync = now; acctSync(); }
       if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; chainBan(t('Tronçon {n}/{tot} pas encore dans Mes parcours : ajoutez-le (Menu > Parcours > Ajouter) avant la fin de ce tronçon pour continuer sans arrêt.', { n: route.serie.n + 1, tot: route.serie.total }), 12); }
       // au bout du tracé : on attend sur place au lieu de terminer la sortie
-      if (bike.s > route.length - 30) { bike.s = route.length - 30; bike.v = Math.min(bike.v, 0.5); chainBan(t('En attente du tronçon {n}/{tot} : ajoutez-le dans Menu > Parcours > Ajouter un parcours, la sortie reprendra ici.', { n: route.serie.n + 1, tot: route.serie.total }), 0); }
+      if (bike.s > route.length - 30) { bike.s = route.length - 30; bike.v = Math.min(bike.v, 0.5); chainBan(t(jeton() ? 'En attente du tronçon {n}/{tot} : il arrivera tout seul depuis votre compte dès qu\'il sera converti (ou ajoutez-le par le menu).' : 'En attente du tronçon {n}/{tot} : ajoutez-le dans Menu > Parcours > Ajouter un parcours, la sortie reprendra ici.', { n: route.serie.n + 1, tot: route.serie.total }), 0); }
     }
     return;
   }
