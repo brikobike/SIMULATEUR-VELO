@@ -24,7 +24,7 @@ export class FtmsSource {
     const dev = await navigator.bluetooth.requestDevice({
       // + capteurs de puissance (0x1818) : home-trainers plus anciens qui n'annoncent que « Cycling Power » (Xplova Noza S, Elite, Wahoo…)
       filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { services: [U(0x1818)] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }, { namePrefix: 'Noza' }, { namePrefix: 'NOZA' }, { namePrefix: 'Xplova' }, { namePrefix: 'XPLOVA' }],
-      optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818)],
+      optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818), U(0x1816)],
     });
     this.device = dev; this.label = dev.name || 'Home-trainer';
     dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.power = 0; this.cadence = 0; this.onchange?.('déconnecté'); });
@@ -62,7 +62,13 @@ export class FtmsSource {
   }
   // « Cycling Power » seul (0x1818) : puissance + cadence lues ; résistance par l'extension Wahoo si le home-trainer l'a
   async startCps(svc) {
-    this.mode = 'cps'; this.crank = null;
+    this.mode = 'cps'; this.crank = null; this.hasCad = false; this.cpsAt = performance.now();
+    // cadence : dans la mesure de puissance si le home-trainer l'y met, sinon par le service Vitesse/Cadence (0x1816) s'il existe
+    try {
+      const csc = await (await this.device.gatt.getPrimaryService(U(0x1816))).getCharacteristic(U(0x2A5B));
+      csc.addEventListener('characteristicvaluechanged', (e) => { const v = e.target.value, fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0); if (fl & 2 && v.byteLength >= o + 4) this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true)); });
+      await csc.startNotifications();
+    } catch (e) {}
     const m = await svc.getCharacteristic(U(0x2A63));
     m.addEventListener('characteristicvaluechanged', (e) => this.parseCps(e.target.value));
     await m.startNotifications();
@@ -79,17 +85,20 @@ export class FtmsSource {
     const fl = v.getUint16(0, true); let o = 4;
     this.power = Math.max(0, v.getInt16(2, true));
     if (fl & 0x01) o += 1; if (fl & 0x04) o += 2; if (fl & 0x10) o += 6;
-    if (fl & 0x20 && v.byteLength >= o + 4) {
-      const rev = v.getUint16(o, true), t = v.getUint16(o + 2, true), now = performance.now();
-      if (this.crank) {
-        const dr = (rev - this.crank.rev) & 0xFFFF, dt = ((t - this.crank.t) & 0xFFFF) / 1024;
-        if (dr > 0 && dt > 0) { this.cadence = Math.min(200, Math.round(dr / dt * 60)); this.crankAt = now; }
-        else if (now - (this.crankAt || 0) > 2500) this.cadence = 0;
-      }
-      this.crank = { rev, t };
-    }
+    if (fl & 0x20 && v.byteLength >= o + 4) this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true));
     this.lastData = performance.now();
   }
+  crankData(rev, t) {
+    const now = performance.now(); this.hasCad = true;
+    if (this.crank) {
+      const dr = (rev - this.crank.rev) & 0xFFFF, dt = ((t - this.crank.t) & 0xFFFF) / 1024;
+      if (dr > 0 && dt > 0) { this.cadence = Math.min(200, Math.round(dr / dt * 60)); this.crankAt = now; }
+      else if (now - (this.crankAt || 0) > 2500) this.cadence = 0;
+    }
+    this.crank = { rev, t };
+  }
+  // aucun capteur de cadence (ex. Xplova Noza S en Bluetooth) : cadence inconnue, à ne pas afficher
+  get noCad() { return this.mode === 'cps' && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
   // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
   async startFec(svc) {
     this.mode = 'fec';

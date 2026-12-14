@@ -731,8 +731,9 @@ function updateHUD(st) {
     const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
     $('pwr').textContent = fmt(P.reduce((a, x) => a + x[1], 0) / P.length); }
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
-  $('cad').textContent = fmt(src.cadence);
-  { const c = src.cadence, el = $('cadv'); el.textContent = fmt(c);
+  const noCad = src === trainer && trainer.noCad;   // home-trainer sans capteur de cadence
+  $('cad').textContent = noCad ? '–' : fmt(src.cadence);
+  { const c = noCad ? 0 : src.cadence, el = $('cadv'); el.textContent = noCad ? '–' : fmt(c);
     el.parentElement.style.color = c <= 0 ? '' : c < 60 ? '#ff6b5a' : c < 75 ? '#ffa24a' : c <= 100 ? '#62d26f' : '#5fb4ff'; }
   const bpm = hrm.value || (src === trainer ? trainer.hr : src === remote ? remote.hr : 0);
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
@@ -896,7 +897,7 @@ function frame(now) {
   const dash = document.body.classList.contains('dash');
   placeRider(st); placeCamera(dt, false);
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
-  rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence, st.grade, src.power);
+  rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src === trainer && trainer.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
   if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
   fadeU.uNow.value = performance.now() / 1000;
