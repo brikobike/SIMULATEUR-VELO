@@ -7,13 +7,21 @@
 //   const buf = await s.telechargerParcours(h);  await s.supprimerParcours(h);
 //   const fusion = await s.envoyerDonnees({ cle: { v: valeur, t: Date.now() } })   (la plus récente gagne, clé par clé)
 // Le jeton se passe aussi à convertirEnLigne (en-tête Authorization) : le parcours converti rejoint alors le compte.
+// délai maximum par requête : sans lui, une connexion qui ne répond plus laissait « Synchronisation… » affiché pour toujours
 async function appel(url, opts = {}) {
-  const r = await fetch(url, { cache: 'no-store', ...opts });
-  if (opts.binaire && r.ok) return r.arrayBuffer();
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.erreur || 'erreur ' + r.status); e.status = r.status; e.compteRequis = !!j.compte_requis; throw e; }
-  return j;
+  const ctl = new AbortController(), ms = opts.delai || 30000, tm = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { cache: 'no-store', ...opts, signal: ctl.signal });
+    if (opts.binaire && r.ok) return await r.arrayBuffer();
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.erreur || 'erreur ' + r.status); e.status = r.status; e.compteRequis = !!j.compte_requis; throw e; }
+    return j;
+  } catch (e) {
+    if (ctl.signal.aborted) { const x = new Error('délai dépassé (' + Math.round(ms / 1000) + ' s)'); x.status = 'délai'; throw x; }
+    throw e;
+  } finally { clearTimeout(tm); }
 }
+const delaiPour = (octets) => 60000 + octets / 1048576 * 15000;   // 1 min + 15 s par Mo (connexion lente du téléphone)
 const base = (s) => String(s).replace(/\/$/, '');
 
 export const demanderCode = (serveur, email, langue = 'fr') =>
@@ -36,9 +44,9 @@ export class Synchro {
   async envoyerParcours(buf, nom) {
     const h = await empreinte(buf);
     await appel(`${this.url}/parcours/${h}`, { method: 'POST', body: buf,
-      headers: this.h({ 'Content-Type': 'application/octet-stream', 'X-Nom-Fichier': encodeURIComponent(nom || '') }) });
+      headers: this.h({ 'Content-Type': 'application/octet-stream', 'X-Nom-Fichier': encodeURIComponent(nom || '') }), delai: delaiPour(buf.byteLength) });
     return h;
   }
-  telechargerParcours(h) { return appel(`${this.url}/parcours/${h}`, { headers: this.h(), binaire: true }); }
+  telechargerParcours(h, octets = 20e6) { return appel(`${this.url}/parcours/${h}`, { headers: this.h(), binaire: true, delai: delaiPour(octets) }); }
   supprimerParcours(h) { return appel(`${this.url}/parcours/${h}/supprimer`, { method: 'POST', headers: this.h() }); }
 }

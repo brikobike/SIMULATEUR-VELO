@@ -130,6 +130,7 @@ function groundShader(mat, withMap) {
       { float camD = distance(vWp, cameraPosition), fade = 1.0 - smoothstep(70.0, 450.0, camD);
         vec3 base = diffuseColor.rgb;
         float slope = 1.0 - vWn, wr = smoothstep(0.22, 0.5, slope);
+        ${withMap ? 'base = mix(base, vColor.rgb, smoothstep(0.18, 0.4, slope));   // pente raide : la photo vue d\'en haut s\'étire en traînées → couleur du relief + texture de roche' : ''}
         float green = clamp((base.g - max(base.r, base.b)) * 30.0 + 0.45, 0.0, 1.0);
         vec3 G = texture2D(uG, vWp.xz / 3.5).rgb / uGa;
         vec3 S = texture2D(uS, vWp.xz / 2.5).rgb / uSa;
@@ -141,7 +142,7 @@ function groundShader(mat, withMap) {
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground3' + withMap;
+  mat.customProgramCacheKey = () => 'ground4' + withMap;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -748,7 +749,7 @@ function updateHUD(st) {
 const CAMS = [
   { name: 'Poursuite', back: 6, up: 2.1, look: 14, lookUp: 1.0 },
   { name: 'Vue cycliste', back: -0.45, up: 1.62, look: 30, lookUp: 1.2 },
-  { name: 'Drone', back: 28, up: 15, look: 25, lookUp: 0 },
+  { name: 'Drone', back: 28, up: 15, look: 25, lookUp: 0, lookK: 0.35 },   // lookK : on vise près du cycliste (sinon il sortait de l'écran dans les virages / sous les boutons)
   { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
   { name: 'Vue maillot', back: 1.55, up: 1.5, look: 2.2, lookUp: 1.2 },
 ];
@@ -766,6 +767,7 @@ function placeCamera(dt, snap) {
   const here = sampleAt(route, bike.s), hr = [-Math.cos(here.head), Math.sin(here.head)];
   const ref = new THREE.Vector3(here.x + hr[0] * lane, here.e, here.z + hr[1] * lane);
   tp.sub(ref); tl.sub(ref);
+  if (c.lookK) tl.multiplyScalar(c.lookK);
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : camMode === 4 ? 9 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
@@ -1856,13 +1858,13 @@ function backToCorse(load = true) {
   real = defaultReal; ortho = defaultOrtho; packLandmarks = packPlaces = packLakes = packRoads = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
-async function openLib(id) {
+async function openLib(id, auto = false) {
   if (id === 'corse') { backToCorse(); forgetPack(); }
   else {
     const e = (await libList()).find(x => x.id === id), data = await libGet(id);
     if (!e || !data) throw new Error(t('parcours introuvable'));
     if (e.kind === 'pack') { $('err').textContent = t('Chargement du pack…'); await applyPack(data, false); }
-    else { backToCorse(false); loadRoute(parseGPX(data)); }
+    else { if (auto) { backToCorse(); setCur('corse'); } else gpxToConvert(data, e.name); drawLib(); return; }   // GPX brut : plus roulable tel quel, on le convertit
     libTouch(id);
   }
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
@@ -1891,7 +1893,7 @@ async function drawLib() {
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
     const nm = document.createElement('span'); nm.className = 'libname';
-    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.kind === 'gpx' ? ' · GPX' : '');
+    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
@@ -1911,7 +1913,7 @@ $('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => {
   const files = [...e.target.files]; if (!files.length) return;
   try {
-    let open = null;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
+    let open = null, gpx = null;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
     for (const f of files) {
       const buf = await f.arrayBuffer();
       if (isPack(buf)) {
@@ -1919,14 +1921,11 @@ $('gpxfile').addEventListener('change', async (e) => {
         const p = parsePack(await unwrapPack(buf)), n = p.header.serie?.n || 1;
         const id = await libAdd(p.header.name || p.route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, packKm(p), packMeta(p));
         if (!open || n < open[1]) open = [id, n];
-      } else {
-        const txt = new TextDecoder().decode(buf), g = parseGPX(txt);
-        const id = await libAdd(g.name || f.name.replace(/\.gpx$/i, ''), 'gpx', txt, buildRoute(g).length / 1000);
-        if (!open) open = [id, 1];
-      }
+      } else gpx ??= [new TextDecoder().decode(buf), f.name];   // GPX brut : seulement la conversion en ligne
     }
     forgetPack(); $('startkm').value = 0;
     if (open) await openLib(open[0]);
+    if (gpx) { gpxToConvert(...gpx); e.target.value = ''; return; }
     acctSync();
     $('err').textContent = files.length > 1 ? t('{n} fichiers ajoutés à Mes parcours.', { n: files.length }) : '';
   }
@@ -1979,6 +1978,15 @@ $('convFile').addEventListener('change', async (e) => {
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
 });
+// GPX brut (fichier déposé ou ancien parcours de « Mes parcours ») : on ne roule que sur des parcours convertis
+function gpxToConvert(txt, name) {
+  let km = 0;
+  try { km = buildRoute(parseGPX(txt)).length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
+  const f = new File([txt], /\.gpx$/i.test(name || '') ? name : (name || 'parcours') + '.gpx', { type: 'application/gpx+xml' });
+  $('err').textContent = t('Un fichier GPX doit d\'abord être converti en parcours 3D : conversion en ligne lancée (ou utilisez le convertisseur BRIKO-RIDE ULTRA pour PC).');
+  convShow({ etat: 'envoi', avancement: 0 }, km);
+  convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
+}
 $('convStop').addEventListener('click', () => { convCtl?.abort(); try { localStorage.removeItem('simvelo-conversion-en-cours'); } catch (e) {} $('convBox').hidden = true; });
 // conversion lancée avant la fermeture de l'appli : on la reprend
 const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => reprendreConversion({ onEtat, signal }), 0); };
@@ -1992,6 +2000,7 @@ function acctUi() {
   try { $('acctMail').textContent = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
   const L = lastSync();
   if (on && L) $('acctSt').textContent = t('Synchronisé à {h} · {n} parcours sur le compte · {u} Mo sur {m} Mo', { h: new Date(L.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), n: L.n, u: fmtMo(L.place?.utilise || 0), m: fmtMo(L.place?.maxi || 524288000) });
+  if (on && L && L.fail) $('acctSt').textContent += ' · ' + t('{n} parcours pas encore envoyés ({e}) : nouvel essai à la prochaine synchro', { n: L.fail, e: L.err || '?' });
 }
 async function addFromSync(buf, nom) {
   try { const p = parsePack(await unwrapPack(buf)); return await libAdd(p.header.name || p.route.name || nom, 'pack', buf, packKm(p), packMeta(p)); }
@@ -2002,14 +2011,14 @@ async function acctSync(manual = false) {
   if (manual) $('acctSt').textContent = t('Synchronisation…');
   try {
     const r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; } });
-    if (!r) return;
+    if (!r) { if (manual) acctUi(); return; }
     acctUi(); if (r.down || r.gone) drawLib();
     if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
     // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
     if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
-    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.');
+    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.status || e.message || '?') + ')';
   }
 }
 function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }
@@ -2070,7 +2079,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, route: () => route, terrain: () => terrain };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
@@ -2078,7 +2087,7 @@ defaultReal = real; defaultOrtho = ortho;
 loadRoute(DEFAULT_GPX);
 // dernier pack chargé : on le reprend
 if (!new URLSearchParams(location.search).has('test')) {
-  if (curLib !== 'corse') { try { await openLib(curLib); } catch (e) { console.warn('parcours mémorisé illisible', e); setCur('corse'); } }
+  if (curLib !== 'corse') { try { await openLib(curLib, true); } catch (e) { console.warn('parcours mémorisé illisible', e); setCur('corse'); } }
   else {
     // ancienne mémoire (un seul pack) : on la range dans « Mes parcours »
     const saved = await loadSavedPack();

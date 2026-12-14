@@ -46,7 +46,8 @@ async function syncLib(s, st, { add, current, onProgress }) {
   const map = getJ(LIBH, {}), server = new Map((st.parcours || []).map(p => [p.h, p]));
   const list = (await libList()).filter(e => e.kind === 'pack');
   const localH = new Set();
-  let up = 0, down = 0, gone = 0;
+  let up = 0, down = 0, gone = 0, fail = 0, err = '';
+  const todo = list.filter(e => { const m = map[e.id]; return !m || !m.synced; }).length; let k = 0;
   for (const e of list) {
     let m = map[e.id];
     if (!m) { const buf = await libGet(e.id); if (!buf || !buf.byteLength) continue; m = map[e.id] = { h: await empreinte(buf), synced: false }; }
@@ -57,37 +58,42 @@ async function syncLib(s, st, { add, current, onProgress }) {
       continue;
     }
     const buf = await libGet(e.id);
-    onProgress?.(`↑ ${e.name}`);
-    try { await s.envoyerParcours(buf, (e.name || 'Parcours') + '.simvelo'); m.synced = true; up++; }
-    catch (err) { if (err.status === 507) { setJ(LIBH, map); throw err; } }
+    onProgress?.(`↑ ${++k}/${todo} ${e.name} (${(buf.byteLength / 1048576).toFixed(1)} Mo)`);
+    try { await s.envoyerParcours(buf, (e.name || 'Parcours') + '.simvelo'); m.synced = true; up++; setJ(LIBH, map); }
+    catch (x) { if (x.status === 507) { setJ(LIBH, map); throw x; } fail++; err = String(x.status || x.message || x).slice(0, 80); }
   }
   for (const [h, p] of server) {
     if (localH.has(h)) continue;
-    onProgress?.(`↓ ${p.nom || ''}`);
-    const buf = await s.telechargerParcours(h);
-    const id = await add(buf, String(p.nom || 'Parcours').replace(/\.simvelo$/i, ''));
-    if (id) { map[id] = { h, synced: true }; down++; }
+    onProgress?.(`↓ ${p.nom || ''}${p.octets ? ' (' + (p.octets / 1048576).toFixed(1) + ' Mo)' : ''}`);
+    try {
+      const buf = await s.telechargerParcours(h, p.octets);
+      const id = await add(buf, String(p.nom || 'Parcours').replace(/\.simvelo$/i, ''));
+      if (id) { map[id] = { h, synced: true }; down++; setJ(LIBH, map); }
+    } catch (x) { fail++; err = String(x.status || x.message || x).slice(0, 80); }
   }
   // entrées disparues de la bibliothèque
   const ids = new Set((await libList()).map(e => e.id));
   for (const id of Object.keys(map)) if (!ids.has(id)) delete map[id];
   setJ(LIBH, map);
-  return { up, down, gone };
+  return { up, down, gone, fail, err };
 }
 
-let busy = null;
+let busy = null, busyAt = 0;
 export function syncNow(serveur, hooks) {
   if (!jeton() || document.hidden) return Promise.resolve(null);
-  if (busy) return busy;
+  if (busy && Date.now() - busyAt < 15 * 60000) return busy;   // une synchro coincée depuis 15 min ne bloque plus les suivantes
+  const t0 = busyAt = Date.now();
   busy = (async () => {
     const s = new Synchro(serveur, jeton());
+    hooks.onProgress?.('· réglages');
     const changed = await syncData(s);
+    hooks.onProgress?.('· liste des parcours');
     const st = await s.etat();
     const lib = await syncLib(s, st, hooks);
     const res = { changed, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
     setJ(LAST, res);
     return res;
-  })().finally(() => { busy = null; });
+  })().finally(() => { if (busyAt === t0) busy = null; });
   return busy;
 }
 export const lastSync = () => getJ(LAST, null);

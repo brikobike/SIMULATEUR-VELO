@@ -66,6 +66,17 @@ function tower(o, r, h, parts) {
   }
 }
 
+// antenne (type 5) : mât en bandes rouges et blanches (balisage aérien), posé au sol ou sur la tour du même endroit (type 4)
+function mast(o, y0, h, parts) {
+  const { x, z } = o, n = 7, seg = (h - y0) / n;
+  if (seg <= 0.5) return;
+  for (let i = 0; i < n; i++) {
+    const a = y0 + i * seg, r0 = 1.6 - 1.2 * (i / n), r1 = 1.6 - 1.2 * ((i + 1) / n);
+    (i % 2 ? parts.white : parts.red).push(place(new THREE.CylinderGeometry(r1, r0, seg, 10), x, o.y + a + seg / 2, z));
+  }
+  parts.red.push(place(new THREE.SphereGeometry(0.5, 8, 6), x, o.y + h + 0.3, z));
+}
+
 // phare : tour blanche, galerie, lanterne vitrée, coupole
 function lighthouse(o, h, parts) {
   const { x, y, z } = o, r = 2.2;
@@ -84,6 +95,7 @@ export class Landmarks {
       new THREE.MeshStandardMaterial({ color: 0x1b1a18, roughness: 1 }),
       new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.7 }),
       new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0x806a30, roughness: 0.15, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0xc8202a, roughness: 0.6 }),
     ];
   }
   // points [x, z, rayon] où les bâtiments génériques ne doivent pas être dessinés (la tour les remplace)
@@ -96,26 +108,30 @@ export class Landmarks {
     this.count = 0;
     if (!list || !list.length) return;
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
-    const parts = { stone: [], dark: [], white: [], glass: [] };
+    const parts = { stone: [], dark: [], white: [], glass: [], red: [] };
     for (const [lat, lon, kind, hgt, rad] of list) {
-      if (kind !== 1 && kind !== 2) continue;
+      if (kind !== 1 && kind !== 2 && kind !== 5) continue;   // type 4 (tour quelconque) : le bâtiment BD TOPO suffit
       const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz;
       let near = false;                                              // seulement autour du parcours (6 km)
       for (let i = 0; i < route.n && !near; i += 20) near = Math.hypot(route.x[i] - x, route.z[i] - z) < 6000;
       if (!near) continue;
       const s = terrain.sample(x, z);
       const r = Math.max(2.5, Math.min(7, rad || 4));
-      if (s.d < ROAD_HALF + r * 0.6) continue;                      // jamais sur la chaussée
+      if (s.d < ROAD_HALF + r * 0.6 && kind !== 5) continue;                      // jamais sur la chaussée
       let ymin = s.h;
       for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ymin = Math.min(ymin, terrain.sample(x + Math.cos(a) * r, z + Math.sin(a) * r).h); }
       if (s.h < 0.2 && ymin < -2) continue;                          // en mer : rien
       const face = (lat * 1e5) % TAU;
       const o = { x, y: Math.max(ymin, 0) - 0.3, z, face };
+      if (kind === 5) {   // base = haut de la tour (type 4) au même endroit, s'il y en a une
+        const t4 = list.find(l => l[2] === 4 && Math.abs(l[0] - lat) < 2e-5 && Math.abs(l[1] - lon) < 2e-5);
+        mast(o, t4 ? Math.min(+t4[3] || 0, (hgt || 30) - 5) : 0, Math.max(10, Math.min(150, hgt || 30)), parts); this.count++; continue;
+      }
       if (kind === 1) tower(o, r, Math.max(7, Math.min(20, hgt || 12)) + (s.h - ymin) * 0.5, parts);
       else lighthouse(o, Math.max(9, Math.min(30, hgt || 14)), parts);
       this.count++;
     }
-    const groups = ['stone', 'dark', 'white', 'glass'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
+    const groups = ['stone', 'dark', 'white', 'glass', 'red'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
     const geos = [], mats = [];
     groups.forEach((g, i) => { if (g) { geos.push(g); mats.push(this.mats[i]); } });
     if (!geos.length) return;

@@ -213,7 +213,7 @@ export class SideRoads {
     for (const l of this.lines) {
       // partie du tronçon dans la fenêtre
       let seg = [];
-      const emit = () => { if (seg.length >= 2) this.ribbon(seg, l, buf, y); seg = []; };
+      const emit = () => { if (seg.length >= 2) this.ribbon(densify(seg, 4), l, buf, y); seg = []; };
       for (const p of l.pts) { if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < R2) seg.push(p); else emit(); }
       emit();
     }
@@ -237,7 +237,7 @@ export class SideRoads {
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-      if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], y(pts[i][0], pts[i][1]) - y(pts[i - 1][0], pts[i - 1][1]));   // longueur en pente : texture non étirée
       const px = -dz, pz = dx, P = pts[i], cx = P[0], cz = P[1];
       // près du parcours : la chaussée voisine rejoint le niveau de la route (au-dessus de l'accotement, sous l'enrobé)
       const dR = P[2], wR = dR === undefined ? 0 : 1 - Math.min(1, Math.max(0, (dR - 5) / 9)), yR = P[3] + 0.03;
@@ -273,6 +273,22 @@ export class SideRoads {
   }
 }
 
+// Patrick : les chemins ne suivaient pas le relief entre deux points éloignés (rampe droite à travers la pente)
+// → un point tous les ~4 m, chacun posé sur le sol
+function densify(pts, step) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.ceil(L / step);
+    for (let j = 1; j < k; j++) {
+      const t = j / k, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (a[2] !== undefined && b[2] !== undefined) { p[2] = a[2] + (b[2] - a[2]) * t; p[3] = a[3] + (b[3] - a[3]) * t; }
+      else if (a[2] !== undefined || b[2] !== undefined) { const q = t < 0.5 ? a : b; if (q[2] !== undefined) { p[2] = q[2] + L * Math.min(t, 1 - t); p[3] = q[3]; } }
+      out.push(p);
+    }
+    out.push(b);
+  }
+  return out;
+}
 function merge(parts) {
   let nv = 0, ni = 0; for (const p of parts) { nv += p.pos.length / 3; ni += p.idx.length; }
   const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni), hasCol = parts.every(p => p.col), col = hasCol ? new Float32Array(nv * 4) : null;

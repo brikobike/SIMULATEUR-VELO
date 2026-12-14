@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ROAD_HALF } from './road.js';
 import { sideRoadClear } from './roads.js';
+import { bareRock } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
 
 const CELL = 32;
@@ -56,6 +57,7 @@ export class GroundCover {
       let kind = -1;
       if (veg >= 1 && veg <= 3) { if (t < 0.3) kind = 0; else if (t < 0.36) kind = 3; else if (t < 0.4) kind = 2; }   // sous-bois
       else if (veg === 5) { if (t < 0.22) kind = 3; else if (t < 0.6) kind = 0; else if (t < 0.66) kind = 1; else if (t < 0.7) kind = 2; } // maquis
+      else if (veg === 0 && terrain.real && bareRock(col.r, col.g, col.b)) { if (t < 0.28) kind = 2; }   // roche nue : cailloux seulement
       else if (lum > 0.32) { if (t < 0.2) kind = 2; else if (t < 0.5) kind = 0; else if (t < 0.53) kind = 3; }         // zones claires : rocaille
       else { if (t < 0.7) kind = 0; else if (t < 0.77) kind = green > 0 ? 1 : 0; else if (t < 0.85) kind = 3; else if (t < 0.89) kind = 2; }
       if (kind < 0) continue;

@@ -11,7 +11,7 @@ const MAGIC = 'SIMVELO1';
 // 8 octets « SIMVELO2 », 12 octets nonce, puis le pack SIMVELO1 complet chiffré en AES-256-GCM
 // (étiquette de 16 octets à la fin, sans données associées). Format défini avec le convertisseur 1.6.
 // Transition : ACCEPT_PLAIN = true accepte encore les anciens packs SIMVELO1 (mettre false pour les refuser).
-export const ACCEPT_PLAIN = true;
+export const ACCEPT_PLAIN = false;   // décision de Patrick (2026-12-14) : seulement les packs chiffrés
 const KM = 'afda0f8a02c8912b52b0a979e4796fe6ccafa99206e251f6b6b71fd38f420649', KA = '57aaa5cea071e3013d9223d8a86354051e92ce9e919204804effa334df2d3b94';
 const hex = (h) => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
 function keyBytes() { const m = hex(KM), x = hex(KA); return m.map((v, i) => v ^ x[i]); }

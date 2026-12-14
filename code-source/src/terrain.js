@@ -304,7 +304,7 @@ export function scatterTrees(tile, ox, oz, size, density) {
         // hors zones BD TOPO : on lit la photo aérienne (vert sombre = maquis / bois)
         const r = RC[q * 3], g = RC[q * 3 + 1], b = RC[q * 3 + 2], l = r + g + b;
         const green = g > r * 0.95 && g > b * 1.05;
-        dens = !green ? 0.02 : l < 0.09 ? 0.75 : l < 0.16 ? 0.4 : 0.1;
+        dens = !green ? (bareRock(r, g, b) ? 0 : 0.02) : l < 0.09 ? 0.75 : l < 0.16 ? 0.4 : 0.1;
         mix = l < 0.09 ? [0.15, 0.35, 0.5] : [0.05, 0.15, 0.8];
       }
       if (rnd() > dens) continue;
@@ -319,6 +319,12 @@ export function scatterTrees(tile, ox, oz, size, density) {
   return out;
 }
 
+// photo claire et grise (éboulis, roche nue, ex. sommet du Ventoux) : pas d'arbre
+export function bareRock(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return r + g + b > 0.3 && mx - mn < mx * 0.28;
+}
+
 // bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
 export function scatterClumps(tile, ox, oz, size, step) {
   const { H, D, B, st, RC, V } = tile, out = [[], [], []];
@@ -330,7 +336,7 @@ export function scatterClumps(tile, ox, oz, size, step) {
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
     if (D[q] < 12 || H[q] < 2 || sideRoadClear(ox + u, oz + w) < 3) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
-    let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : 0.03;
+    let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (rnd() > p) continue;
     const kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1;
     out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rnd() * 6.28);
