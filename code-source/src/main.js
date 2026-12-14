@@ -1165,7 +1165,7 @@ async function sosPrepUI(ask) {
   box.hidden = !P?.sosPrepare; if (!P?.sosPrepare) return;
   let r = {}; try { r = ask ? await P.sosPrepare() : await P.sosStatus(); } catch (e) {}
   const ok = r.sms && r.call;
-  $('sosAutoSt').textContent = ok ? t('✓ SMS envoyé automatiquement au proche, appel direct.') : t('Pas encore autorisé : le SMS ne partira pas tout seul.');
+  $('sosAutoSt').textContent = ok ? t('✓ SMS envoyé automatiquement au proche, appel direct.') : t('Pas encore autorisé : le SMS ne partira pas tout seul.') + ' ' + t('Si Android refuse (« paramètres restreints ») : Paramètres > Applications > BRIKO-RIDE ULTRA > menu ⋮ en haut à droite > « Autoriser les paramètres restreints », puis Autorisations > SMS > Autoriser.');
   $('sosAutoBtn').hidden = ok;
 }
 $('sosAutoBtn')?.addEventListener('click', () => sosPrepUI(true));
@@ -1759,17 +1759,25 @@ function tvTxStatus() {
   else setSt('tvTxSt', t('En attente de la TV…'));
 }
 function startTx() { tvTx.start(tvCode(), TV_URL); try { localStorage.setItem('simvelo:tvon', '1'); } catch (e) {} tvTxStatus(); }
+// Afficher sur la TV = recopie d'écran du système (marche avec toutes les marques) ; appli Android : un bouton ouvre la liste des TV
 function openTvPanel() {
-  $('tvUrl').textContent = location.host + location.pathname + '?tv';
-  $('tvCodeShow').textContent = tvCode();
-  if (!tvTx.active) startTx();
-  tvTxStatus(); $('tvPanel').hidden = false;
+  const P = window.Capacitor?.Plugins?.SimVelo, ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const os = /Android/i.test(navigator.userAgent) ? 'android' : ios ? 'ios' : 'pc';
+  $('tvCastBox').hidden = !P?.castScreen; $('tvCastSt').textContent = '';
+  for (const el of document.querySelectorAll('#tvPanel [data-os]')) el.hidden = el.dataset.os !== os;
+  $('tvGuideT').textContent = P?.castScreen ? t('Si la liste ne s\'ouvre pas') : t('Recopie d\'écran (rien à installer sur la TV)');
+  $('tvPanel').hidden = false;
 }
+$('tvCast').addEventListener('click', async () => {
+  const P = window.Capacitor?.Plugins?.SimVelo; let r = {};
+  try { r = await P.castScreen(); } catch (e) {}
+  $('tvCastSt').textContent = r.ok ? t('Choisissez votre TV dans la liste.') : t('Ce téléphone n\'a pas ouvert la liste : suivez les étapes ci-dessous.');
+});
 tvTx.onstatus = (m) => { if (m === 'echec') setSt('tvTxSt', t('Impossible de joindre le relais (réseau ?)'), 'err'); else tvTxStatus(); };
 $('tvOpen').addEventListener('click', openTvPanel);
 $('tvClose').addEventListener('click', () => { $('tvPanel').hidden = true; });
 $('tvTxGo').addEventListener('click', () => { if (tvTx.active) { tvTx.stop(); try { localStorage.removeItem('simvelo:tvon'); } catch (e) {} document.body.classList.remove('dash'); $('tvBadge').hidden = true; } else startTx(); tvTxStatus(); });
-try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; if (localStorage.getItem('simvelo:tvon') === '1') startTx(); } catch (e) {}
+try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; localStorage.removeItem('simvelo:tvon'); } catch (e) {}   // ancien mode Écran TV (relais public) retiré du menu
 $('tv3d').addEventListener('change', () => { try { localStorage.setItem('simvelo:tv3d', $('tv3d').checked ? '1' : '0'); } catch (e) {} });
 let tvUiT = 0;
 function tvSend() {
