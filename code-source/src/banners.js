@@ -63,6 +63,16 @@ export class Banners {
     const g = this.arch(s, 6.2, SITE.toUpperCase());
     const half = ROAD_HALF + 1.0, mat = (this.lab ||= {})[label] ||= new THREE.MeshStandardMaterial({ map: bannerTex(label, '#d7262e', '#ffffff', '#12233f'), roughness: 0.75, side: THREE.DoubleSide });
     g.add(this.mesh(this.plane, mat, 0, 6.2 - 0.95 - 0.08 - 0.45, 0, half * 1.1, 0.9, 1));
+    // ligne peinte au sol en damier, sur toute la largeur de la route, juste sous l'arche
+    if (!this.chk) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d');
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f4'; x.fillRect(i * 32, j * 32, 32, 32); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      this.chk = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    }
+    const line = this.mesh(this.plane, this.chk, 0, 0.06, 0, 2 * ROAD_HALF, 0.8, 1);
+    line.rotation.x = -Math.PI / 2; line.castShadow = false; line.receiveShadow = true;
+    g.add(line);
     return g;
   }
   clear() { for (const o of this.group.children.slice()) this.group.remove(o); }
