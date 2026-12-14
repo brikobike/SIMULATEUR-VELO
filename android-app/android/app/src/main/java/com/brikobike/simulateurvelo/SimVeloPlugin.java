@@ -193,10 +193,17 @@ public class SimVeloPlugin extends Plugin {
     public void castScreen(PluginCall call) {
         JSObject r = new JSObject();
         Context c = getContext();
-        Intent[] tries = new Intent[] {
-            c.getPackageManager().getLaunchIntentForPackage("com.samsung.android.smartmirroring"),   // Smart View (Samsung)
-            new Intent().setClassName("com.samsung.android.smartmirroring", "com.samsung.android.smartmirroring.CaptureActivity"),
-            new Intent("android.settings.CAST_SETTINGS"),                                          // « Caster l'écran » (Pixel, Xiaomi, Android TV…)
+        // mode "cast" : Google Cast (TV avec Chromecast intégré : Sony, Philips, TCL, Google TV…)
+        // mode "mirror" : recopie Miracast (Smart View sur Samsung : TV Samsung, LG, et la plupart des autres)
+        String mode = call.getString("mode", "cast");
+        String sm = "com.samsung.android.smartmirroring";
+        Intent[] tries = "mirror".equals(mode) ? new Intent[] {
+            new Intent().setClassName(sm, sm + ".CastingDialog"),
+            new Intent().setClassName(sm, sm + ".CastingActivity"),
+            c.getPackageManager().getLaunchIntentForPackage(sm),
+            new Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
+        } : new Intent[] {
+            new Intent("android.settings.CAST_SETTINGS"),
             new Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
         };
         for (Intent i : tries) {
