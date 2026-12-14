@@ -933,7 +933,7 @@ async function prepareAndStart(resume = null) {
   if (chain && chain.state !== 'missing') chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
-  banners.addStart(km * 1000);
+  if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
@@ -1467,7 +1467,7 @@ function raceAbandon() {
 function raceEnd() {
   if (!race) return;
   if (group.course) group.leave();
-  race = null; $('raceHud').hidden = true; clearGhosts(); $('mplist').hidden = true;
+  race = null; banners.setRace(null); $('raceHud').hidden = true; clearGhosts(); $('mplist').hidden = true;
 }
 try { $('crsName').value = localStorage.getItem('simvelo:name') || ''; } catch (e) {}
 $('crsName').addEventListener('change', () => { const v = $('crsName').value.trim(); $('mpName').value = v; try { localStorage.setItem('simvelo:name', v); } catch (e) {} });

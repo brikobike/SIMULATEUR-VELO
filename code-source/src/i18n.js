@@ -16,6 +16,8 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- courses en ligne (10.46) ----
+  "DÉPART": ["START", "START", "PARTENZA", "SALIDA"],
+  "ARRIVÉE": ["FINISH", "ZIEL", "ARRIVO", "META"],
   "+{pts} points": ["+{pts} points", "+{pts} Punkte", "+{pts} punti", "+{pts} puntos"],
   "Aller sur la ligne de départ": ["Go to the start line", "Zur Startlinie", "Vai alla linea di partenza", "Ir a la línea de salida"],
   "Annuler cette course pour tout le monde ?": ["Cancel this race for everyone?", "Dieses Rennen für alle absagen?", "Annullare questa gara per tutti?", "¿Cancelar esta carrera para todos?"],

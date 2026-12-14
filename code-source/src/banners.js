@@ -7,14 +7,14 @@ import { ROAD_HALF } from './road.js';
 export const SITE = 'www.briko-bike.com';
 const EVERY = 5000;
 
-function bannerTex() {
+function bannerTex(txt = SITE, bg = '#ffffff', fg = '#12233f', band = '#d7262e') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 224;
   const g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1024, 224);
-  g.fillStyle = '#d7262e'; g.fillRect(0, 0, 1024, 22); g.fillRect(0, 202, 1024, 22);
-  g.fillStyle = '#12233f'; g.font = 'bold 118px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  let w = g.measureText(SITE).width; if (w > 960) g.font = `bold ${Math.floor(118 * 960 / w)}px Arial, Helvetica, sans-serif`;
-  g.fillText(SITE, 512, 116);
+  g.fillStyle = bg; g.fillRect(0, 0, 1024, 224);
+  g.fillStyle = band; g.fillRect(0, 0, 1024, 22); g.fillRect(0, 202, 1024, 22);
+  g.fillStyle = fg; g.font = 'bold 118px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let w = g.measureText(txt).width; if (w > 960) g.font = `bold ${Math.floor(118 * 960 / w)}px Arial, Helvetica, sans-serif`;
+  g.fillText(txt, 512, 116);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -48,10 +48,27 @@ export class Banners {
     this.list = this.list.filter(o => !o.start).concat([{ s, kind: 'arch', start: 1 }]).sort((a, b) => a.s - b.s);
     this.built = -1e9;
   }
+  // course en ligne : grande arche « WWW.BRIKO-BIKE.COM » sur la ligne de départ et sur la ligne d'arrivée (null = retirer)
+  setRace(d0, d1, labels = ['DÉPART', 'ARRIVÉE']) {
+    if (!this.route) return;
+    this.list = this.list.filter(o => !o.race && !o.start);
+    if (d0 != null) {
+      this.list = this.list.filter(o => Math.abs(o.s - d0) > 250 && Math.abs(o.s - d1) > 250);
+      this.list.push({ s: d0 + 14, kind: 'race', race: 1, label: labels[0] }, { s: d1, kind: 'race', race: 2, label: labels[1] });
+      this.list.sort((a, b) => a.s - b.s);
+    }
+    this.built = -1e9;
+  }
+  raceArch(s, label) {
+    const g = this.arch(s, 6.2, SITE.toUpperCase());
+    const half = ROAD_HALF + 1.0, mat = (this.lab ||= {})[label] ||= new THREE.MeshStandardMaterial({ map: bannerTex(label, '#d7262e', '#ffffff', '#12233f'), roughness: 0.75, side: THREE.DoubleSide });
+    g.add(this.mesh(this.plane, mat, 0, 6.2 - 0.95 - 0.08 - 0.45, 0, half * 1.1, 0.9, 1));
+    return g;
+  }
   clear() { for (const o of this.group.children.slice()) this.group.remove(o); }
   build(s) {
     this.clear(); this.built = s;
-    for (const b of this.list) if (b.s > s - 400 && b.s < s + 2600) this.group.add(b.kind === 'arch' ? this.arch(b.s) : this.side(b.s, Math.round(b.s / 100) % 2 ? 1 : -1));
+    for (const b of this.list) if (b.s > s - 400 && b.s < s + 2600) this.group.add(b.kind === 'race' ? this.raceArch(b.s, b.label) : b.kind === 'arch' ? this.arch(b.s) : this.side(b.s, Math.round(b.s / 100) % 2 ? 1 : -1));
   }
   mesh(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; }
   // banderole sur deux poteaux, tournée vers les cyclistes qui arrivent
@@ -68,11 +85,12 @@ export class Banners {
     return g;
   }
   // arche au-dessus de la route (départ, cols, arrivée)
-  arch(s) {
+  arch(s, top = 4.6, txt = null) {
     const R = this.route, st = sampleAt(R, s), g = new THREE.Group();
     g.position.set(st.x, st.e, st.z); g.rotation.y = st.head + Math.PI;
-    const half = ROAD_HALF + 1.0, top = 4.6, H = 0.95;
-    g.add(this.mesh(this.plane, this.material(), 0, top - H / 2, 0, 2 * half, H, 1));
+    const half = ROAD_HALF + 1.0, H = 0.95;
+    const mat = txt ? (this.big ||= new THREE.MeshStandardMaterial({ map: bannerTex(txt), roughness: 0.75, side: THREE.DoubleSide })) : this.material();
+    g.add(this.mesh(this.plane, mat, 0, top - H / 2, 0, 2 * half, H, 1));
     const bar = this.bar;
     g.add(this.mesh(bar, this.post, 0, top + 0.04, 0, 2 * half + 0.3, 0.08, 0.08));
     g.add(this.mesh(bar, this.post, 0, top - H - 0.04, 0, 2 * half + 0.3, 0.08, 0.08));
