@@ -22,7 +22,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.5.0'
+VERSION = '1.5.1'
 
 
 def _ip(environ):
@@ -242,6 +242,12 @@ def _api_compte(environ, start, parts, meth):
     if parts == ['api', 'compte', 'supprimer'] and meth == 'POST':
         K.supprimer(c['id'])
         return _json(start, environ, '200 OK', {'ok': True})
+    if parts == ['api', 'compte', 'stats'] and meth == 'GET':   # lien de la page de statistiques, pour l'administrateur seulement
+        import courses as Q, stats as T
+        if not Q.est_admin(c):
+            return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'administrateur'})
+        adr = (C.reglages().get('adresse_serveur') or 'https://convertir.briko-bike.com').rstrip('/')
+        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}'})
     if parts[:2] == ['api', 'synchro']:
         return _api_synchro(environ, start, parts, meth, c)
     if parts == ['api', 'achat'] and meth == 'POST':

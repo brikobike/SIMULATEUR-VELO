@@ -335,6 +335,6 @@ function envoyerPack(S, id, buf, onProg) {
 // Patrick : l'adresse du serveur n'est visible que pour l'administrateur (compte listé dans « admins » côté serveur)
 export function showAdminBits(on) {
   try { if (on) localStorage.setItem('simvelo:isAdmin', '1'); else localStorage.removeItem('simvelo:isAdmin'); } catch (e) {}
-  const b = document.getElementById('convSrvBox'); if (b) b.hidden = !on;
+  for (const id of ['convSrvBox', 'statsBox']) { const b = document.getElementById(id); if (b) b.hidden = !on; }
 }
-try { if (localStorage.getItem('simvelo:isAdmin') === '1') queueMicrotask(() => { const b = document.getElementById('convSrvBox'); if (b) b.hidden = false; }); } catch (e) {}
+try { if (localStorage.getItem('simvelo:isAdmin') === '1') queueMicrotask(() => { for (const id of ['convSrvBox', 'statsBox']) { const b = document.getElementById(id); if (b) b.hidden = false; } }); } catch (e) {}

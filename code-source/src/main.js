@@ -2068,6 +2068,17 @@ $('acctOkBtn').addEventListener('click', async () => {
   finally { $('acctOkBtn').disabled = false; }
 });
 $('acctSyncBtn').addEventListener('click', () => acctSync(true));
+// administrateur : page des statistiques en direct (le serveur ≥ 1.5.1 donne le lien seulement au compte admin)
+$('statsBtn').addEventListener('click', async () => {
+  const w = window.open('', '_blank'); $('statsMsg').textContent = t('Ouverture…');
+  try {
+    const r = await fetch(convSrv() + '/api/compte/stats', { headers: { Authorization: 'Bearer ' + jeton() }, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.erreur || (r.status === 404 ? t('mettez le serveur à jour (1.5.1)') : 'erreur ' + r.status));
+    if (w) w.location = j.url; else location.href = j.url;
+    $('statsMsg').textContent = '';
+  } catch (e) { w?.close(); $('statsMsg').textContent = t('Impossible : {m}', { m: e.message }); }
+});
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
   await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
