@@ -21,7 +21,8 @@ export function decodeRoads(rows) {
 }
 
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
-export function sideRoadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
+let RAILS = null; export function setRailClear(f) { RAILS = f; }
+export function sideRoadClear(x, z) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z) : Infinity, RAILS ? RAILS(x, z) : Infinity); }
 
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 

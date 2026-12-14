@@ -133,6 +133,21 @@ export class Ambience {
     g.gain.linearRampToValueAtTime(0.9, t + 1.1); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);
     s.connect(f).connect(g).connect(this.pan(Math.random() - 0.5)); s.start(t, Math.random() * 3); s.stop(t + 4.6);
   }
+  // train : avertisseur deux tons + roulement
+  train() {
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, out = this.pan(Math.random() - 0.5); let t = c.currentTime + 0.05;
+    for (const [f, d] of [[330, 0.55], [262, 0.9]]) {
+      const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.05); g.gain.setValueAtTime(0.07, t + d - 0.1); g.gain.linearRampToValueAtTime(0, t + d);
+      const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1800; fl.connect(g).connect(out);
+      for (const m of [1, 1.26]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * m; o.connect(fl); o.start(t); o.stop(t + d); }
+      t += d + 0.08;
+    }
+    const s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.6;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300;
+    const g = c.createGain(); g.gain.setValueAtTime(0, t - 1.4); g.gain.linearRampToValueAtTime(0.5, t + 2); g.gain.linearRampToValueAtTime(0, t + 9);
+    s.connect(f).connect(g).connect(out); s.start(t - 1.4, Math.random() * 3); s.stop(t + 9.1);
+  }
   // cri de l'animal qui traverse
   call(kind) {
     if (kind === 'boar') return this.grunt();
