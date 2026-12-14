@@ -7,6 +7,7 @@ from simvelo.gpxread import read_track
 from simvelo.builder import Builder
 from simvelo.net import Net, Cancelled, default_cache_dir
 from simvelo.packcrypt import encrypt_pack, decrypt_pack
+from simvelo import compte
 
 PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (retour en arrière)
 
@@ -49,6 +50,31 @@ T = {
                read='Recorrido «{name}»: {km:.1f} km, {n} puntos.{st}', cache_cleared='Caché vaciada ({mb:.0f} MB liberados).',
                lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} tramos de unos 50 km, encadenados automáticamente mientras pedaleas.', gpxfiles='Archivos GPS', allfiles='Todos los archivos', warn=' ⚠ Foto detallada incompleta (servidor lento): vuelve a intentarlo más tarde.'),
 }
+ACC = {
+    'fr': dict(sent_msg='  ✓ Envoyé dans l\'appli : {n} fichier(s).', acc_off='Compte BRIKO-RIDE : non connecté (les parcours restent sur ce PC)', acc_on='Compte BRIKO-RIDE : {email}',
+               login='Se connecter…', logout='Se déconnecter', send='Envoyer les parcours dans l\'appli (Mes parcours, sur tous vos appareils)',
+               ask_email='Adresse e-mail de votre compte BRIKO-RIDE (la même que dans l\'appli) :', ask_code='Code à 6 chiffres reçu par e-mail à {email} :',
+               login_err='Connexion impossible : '),
+    'en': dict(sent_msg='  ✓ Sent to the app: {n} file(s).', acc_off='BRIKO-RIDE account: not signed in (routes stay on this PC)', acc_on='BRIKO-RIDE account: {email}',
+               login='Sign in…', logout='Sign out', send='Send routes to the app (My routes, on all your devices)',
+               ask_email='E-mail address of your BRIKO-RIDE account (same as in the app):', ask_code='6-digit code sent to {email}:',
+               login_err='Sign-in failed: '),
+    'de': dict(sent_msg='  ✓ An die App gesendet: {n} Datei(en).', acc_off='BRIKO-RIDE-Konto: nicht angemeldet (Strecken bleiben auf diesem PC)', acc_on='BRIKO-RIDE-Konto: {email}',
+               login='Anmelden…', logout='Abmelden', send='Strecken an die App senden (Meine Strecken, auf allen Geräten)',
+               ask_email='E-Mail-Adresse Ihres BRIKO-RIDE-Kontos (wie in der App):', ask_code='6-stelliger Code, gesendet an {email}:',
+               login_err='Anmeldung fehlgeschlagen: '),
+    'it': dict(sent_msg='  ✓ Inviato all\'app: {n} file.', acc_off='Account BRIKO-RIDE: non connesso (i percorsi restano su questo PC)', acc_on='Account BRIKO-RIDE: {email}',
+               login='Accedi…', logout='Esci', send='Invia i percorsi all\'app (I miei percorsi, su tutti i dispositivi)',
+               ask_email='Indirizzo e-mail del tuo account BRIKO-RIDE (lo stesso dell\'app):', ask_code='Codice a 6 cifre inviato a {email}:',
+               login_err='Accesso non riuscito: '),
+    'es': dict(sent_msg='  ✓ Enviado a la app: {n} archivo(s).', acc_off='Cuenta BRIKO-RIDE: sin conectar (los recorridos se quedan en este PC)', acc_on='Cuenta BRIKO-RIDE: {email}',
+               login='Conectarse…', logout='Desconectarse', send='Enviar los recorridos a la app (Mis recorridos, en todos tus dispositivos)',
+               ask_email='Correo de tu cuenta BRIKO-RIDE (el mismo que en la app):', ask_code='Código de 6 cifras enviado a {email}:',
+               login_err='No se pudo conectar: '),
+}
+for _k in ACC:
+    T[_k].update(ACC[_k])
+
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
 
@@ -193,7 +219,7 @@ def stage_out(out, k, n):
     return f'{base} - troncon {k:0{w}d} sur {n}.simvelo'
 
 
-def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None):
+def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None, on_file=None):
     name, pts = read_track(gpx)
     legs = split_legs(pts)
     n = len(legs)
@@ -204,7 +230,7 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
     net = Net(cancel=cancel, log=log)
     tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[], imports=billing_units(pts), stages=n, warn=False)
     try:
-        convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt)
+        convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt, on_file)
     except Cancelled:
         raise
     except Exception as e:
@@ -216,7 +242,7 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
     return tot
 
 
-def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt):
+def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt, on_file=None):
     warn = False
     for k, (sp, km0, nmain) in enumerate(legs, 1):
         sname = name if n == 1 else f'{name} - tronçon {k}/{n}'
@@ -231,6 +257,7 @@ def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ort
                 tot['km'] += float(h.get('km') or 0) * part; tot['dplus'] += float(h.get('dplus') or 0) * part
                 tot['mb'] += os.path.getsize(o) / 1e6; tot['files'].append(o)
                 progress(k / n, f'Tronçon {k}/{n} déjà prêt')
+                if on_file: on_file(o)
                 continue
         t_leg = time.time()
         prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Tronçon {k}/{n} - ' if n > 1 else '') + t))
@@ -251,6 +278,7 @@ def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ort
                 + (f' Reste {left} tronçon(s), environ {dt * left / 3600:.1f} h si le serveur IGN garde ce rythme.' if left else ''))
         part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))   # sans le km de recouvrement
         tot['km'] += b.km * part; tot['dplus'] += b.dplus * part; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
+        if on_file: on_file(o)
         tot['warn'] = warn
 
 
@@ -258,16 +286,25 @@ def cli(args):
     fmt = None
     if '--format' in args:
         i = args.index('--format'); fmt = int(args[i + 1]); args = args[:i] + args[i + 2:]
+    envoi = '--envoyer' in args
+    args = [a for a in args if a != '--envoyer']
     gpx = args[0]
     out = args[1] if len(args) > 1 else default_out(gpx)
     t0 = time.time()
+    jeton = load_config().get('jeton')
+    if envoi and not jeton:
+        print('--envoyer : connectez-vous d\'abord au compte dans la fenêtre du convertisseur'); envoi = False
+    env = compte.Envoyeur(jeton, lambda m: print(m, flush=True)) if envoi else None
     last = [0]
 
     def progress(f, txt=''):
         if time.time() - last[0] > 2 or f >= 0.99:
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
-    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt)
+    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
+                on_file=env.ajouter if env else None)
+    if env:
+        ok, ko = env.finir(); print(f'Envoyé dans l\'appli : {len(ok)} fichier(s), échecs : {len(ko)}')
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
 
 
@@ -284,8 +321,8 @@ def gui(initial=None):
     lang = tk.StringVar(value=guess_lang())
     tr = lambda k: T[lang.get()][k]
     root.title(tr('title') + f'  v{VERSION}')
-    root.geometry('680x560')
-    root.minsize(560, 430)
+    root.geometry('700x660')
+    root.minsize(580, 520)
     try:
         here = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
         root.iconbitmap(os.path.join(here, 'icone.ico'))
@@ -320,6 +357,11 @@ def gui(initial=None):
     cfg = load_config()
     keyvar = tk.StringVar(value=cfg.get('key', ''))
     ttk.Entry(keyrow, textvariable=keyvar, width=28, show='•').pack(side='left', padx=6, fill='x', expand=True)
+    accrow = ttk.Frame(top); accrow.pack(fill='x', pady=(6, 0))
+    acclbl = ttk.Label(accrow); acclbl.pack(side='left')
+    accbtn = ttk.Button(accrow); accbtn.pack(side='right')
+    sendvar = tk.BooleanVar(value=bool(cfg.get('envoyer', True)))
+    sendchk = ttk.Checkbutton(top, variable=sendvar); sendchk.pack(anchor='w')
     btns = ttk.Frame(top); btns.pack(fill='x', pady=8)
     gobtn = ttk.Button(btns, style='Big.TButton'); gobtn.pack(side='left')
     cancelbtn = ttk.Button(btns); cancelbtn.pack(side='left', padx=8)
@@ -340,6 +382,10 @@ def gui(initial=None):
         outlbl.config(text=tr('out')); outbtn.config(text=tr('change'))
         outpath.config(text=st['out'] or '—')
         photochk.config(text=tr('photo')); keylbl.config(text=tr('key'))
+        connected = bool(cfg.get('jeton'))
+        acclbl.config(text=tr('acc_on').format(email=cfg.get('email', '')) if connected else tr('acc_off'))
+        accbtn.config(text=tr('logout') if connected else tr('login'), state='disabled' if st['worker'] else 'normal')
+        sendchk.config(text=tr('send'), state='normal' if connected and not st['worker'] else 'disabled')
         gobtn.config(text=tr('go')); cancelbtn.config(text=tr('cancel'))
         openbtn.config(text=tr('open_folder')); simbtn.config(text=tr('open_sim')); clearbtn.config(text=tr('clear'))
         busy = st['worker'] is not None
@@ -387,11 +433,20 @@ def gui(initial=None):
         try: save_config(cfg)
         except OSError: pass
         key = cfg['key']
+        cfg['envoyer'] = sendvar.get()
+        try: save_config(cfg)
+        except OSError: pass
         logbox.delete('1.0', 'end'); status.config(text=tr('working'))
+        env = compte.Envoyeur(cfg['jeton'], log) if cfg.get('jeton') and sendvar.get() else None
 
         def work():
             try:
-                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key)
+                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
+                            on_file=env.ajouter if env else None)
+                if env:
+                    q.put(('p', 1.0, '…'))
+                    ok, ko = env.finir()
+                    r['sent'] = len(ok); r['notsent'] = len(ko)
                 q.put(('done', r))
             except Cancelled:
                 q.put(('cancelled',))
@@ -399,10 +454,34 @@ def gui(initial=None):
                 if st['cancel'].is_set() and 'Cancelled' in traceback.format_exc():
                     q.put(('cancelled',)); return
                 log(traceback.format_exc())
+                if env: env.finir()   # les tronçons déjà finis partent quand même dans l'appli
                 q.put(('err', str(e)))
         st['worker'] = threading.Thread(target=work, daemon=True); st['worker'].start()
         refresh()
     gobtn.config(command=go)
+
+    def account():
+        from tkinter import simpledialog, messagebox
+        if cfg.get('jeton'):
+            cfg.pop('jeton', None)
+            try: save_config(cfg)
+            except OSError: pass
+            refresh(); return
+        email = simpledialog.askstring(tr('title'), tr('ask_email'), initialvalue=cfg.get('email', ''), parent=root)
+        if not email: return
+        email = email.strip()
+        try:
+            compte.demander_code(email, lang.get())
+            code = simpledialog.askstring(tr('title'), tr('ask_code').format(email=email), parent=root)
+            if not code: return
+            jeton, _ = compte.connexion(email, code.strip())
+        except Exception as e:
+            messagebox.showerror(tr('title'), tr('login_err') + str(e), parent=root); return
+        cfg['jeton'] = jeton; cfg['email'] = email; cfg['envoyer'] = True; sendvar.set(True)
+        try: save_config(cfg)
+        except OSError: pass
+        refresh()
+    accbtn.config(command=account)
     cancelbtn.config(command=lambda: st['cancel'] and st['cancel'].set())
 
     def open_folder():
@@ -440,7 +519,7 @@ def gui(initial=None):
                         st['out'] = m[1]['files'][0]
                         pbar['value'] = 1000
                         el = int(time.time() - st['t0'])
-                        status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60) + (tr('warn') if m[1].get('warn') else ''))
+                        status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60) + (tr('warn') if m[1].get('warn') else '') + (tr('sent_msg').format(n=m[1]['sent']) if m[1].get('sent') else ''))
                     elif m[0] == 'cancelled':
                         pbar['value'] = 0; status.config(text=tr('cancelled'))
                     else:

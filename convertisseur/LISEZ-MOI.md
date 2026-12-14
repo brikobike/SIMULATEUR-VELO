@@ -34,6 +34,12 @@ Si la conversion s'arrête (serveur IGN en panne, PC éteint…), relancez-la su
 faits sont gardés et elle reprend au suivant. Quand un serveur ne répond plus, le convertisseur le réessaie toutes les
 2 minutes et s'arrête avec un message clair au bout d'une heure, au lieu d'attendre indéfiniment.
 
+**Envoi direct dans l'appli** : cliquez **Se connecter…** et entrez l'adresse e-mail de votre compte
+BRIKO-RIDE (la même que dans l'appli), puis le code reçu par e-mail. Avec la case « Envoyer les parcours dans
+l'appli » cochée, chaque pack (ou chaque tronçon de 50 km dès qu'il est fini) part dans « Mes parcours » de votre
+compte : il apparaît sur le téléphone et sur le web à la synchronisation suivante, sans copier de fichier.
+Le fichier reste aussi sur le PC.
+
 Le logiciel parle français, anglais, allemand, italien et espagnol (choix en haut à gauche).
 
 ## D'où viennent les données
