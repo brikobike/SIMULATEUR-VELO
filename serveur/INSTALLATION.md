@@ -81,3 +81,43 @@ Vérifier : `https://convertir.briko-bike.com/api/sante` doit montrer `"version"
 Prix : rubrique `offres` (prix en centimes, TTC). Un import = un parcours jusqu'à environ 200 km ; au-delà, chaque tranche
 de 200 km compte pour un import (indépendant du découpage technique en tronçons). Si une conversion échoue, les imports sont rendus automatiquement.
 Les comptes sont dans `simvelo-serveur/comptes.db` (SQLite) ; un compte inutilisé pendant 3 ans est effacé.
+
+## Version 1.5 : courses en ligne
+
+Le serveur organise des courses : départ groupé à heure fixe sur une portion de parcours, classement en direct,
+points à l'arrivée, points échangeables contre des imports GPX. Seuls les comptes listés dans `admins` peuvent
+créer, modifier ou annuler une course.
+
+### Mise à jour (5 minutes)
+1. cPanel → **Gestionnaire de fichiers** → ton dossier principal → **Charger** `simvelo-serveur-1.5.0-mise-a-jour.zip`.
+2. Clic droit sur le zip → **Extraire** (il remplace 5 fichiers dans `simvelo/serveur` et ajoute `courses.py`).
+3. Ouvre `simvelo-serveur/reglages.json` (clic droit → **Edit**). Ajoute la ligne `admins` avec l'adresse e-mail
+   de TON compte BRIKO-RIDE (celle avec laquelle tu te connectes dans l'appli) :
+   ```
+   {
+     "admins": ["ton-adresse@exemple.fr"],
+     "payant": false
+   }
+   ```
+   Garde les autres lignes s'il y en a déjà (une virgule entre chaque ligne). Si le fichier n'existe pas, crée-le avec ce contenu.
+4. **Setup Python App** → **Restart**.
+5. Vérifie `https://convertir.briko-bike.com/api/sante` : `"version": "1.5.0"`.
+
+### Réglages des courses (dans reglages.json, facultatifs)
+| Réglage | Par défaut | Rôle |
+|---|---|---|
+| `admins` | `[]` | adresses des organisateurs |
+| `points_par_import` | 100 | points échangés contre 1 import GPX |
+| `courses_bareme` | 100, 80, 65, 55, 50, 45, 40, 36, 32, 29, 26, 24, 22, 20, 18, 16, 15, 14, 13, 12 | points par place (au-delà de la 20e : 10 points par arrivant) |
+| `courses_points_arrivee` | 10 | points de chaque arrivant au-delà du barème |
+| `courses_points_clavier` | false | true : des points aussi pour ceux qui roulent sans home-trainer |
+
+Variables d'environnement (Setup Python App) : `SIMVELO_COURSE_MS` (2000 : rythme des positions, 3 s au-delà de 40 coureurs),
+`SIMVELO_COURSE_MAX` (300 inscrits par course).
+
+### Charge
+Pendant une course, chaque appli envoie sa position toutes les 2 s (3 s au-delà de 40 coureurs) ; ces requêtes ne lisent
+qu'un petit fichier par course, jamais la base. Essai avec 100 coureurs simulés : 100 classés sur 100, environ 3 ms
+de calcul par requête (moins d'un dixième de processeur pour toute la course), 9 ms de réponse en moyenne.
+La clôture (classement définitif, points) se fait dès que tout le monde est arrivé, ou au temps limite, et aussi par le
+cron de chaque minute.
