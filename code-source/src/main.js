@@ -1645,15 +1645,29 @@ zr.onpress = (k) => {
     case 'z': if (wk && !wk.done) ACT.skip(); else ACT.snd(); break;
   }
 };
-zr.onpaddle = (ps) => { const on = ps.filter(p => Math.abs(p.val) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
+const zrPad = {};   // dernière valeur de chaque palette (les deux manettes peuvent l'envoyer séparément)
+zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const on = Object.values(zrPad).filter(v => Math.abs(v) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
+// manettes : la gauche et la droite peuvent être deux appareils Bluetooth séparés → on les connecte l'une après l'autre
+function zrUI(err) {
+  const n = zr.count, sides = zr.sides(), bat = zr.devs.map(d => d.battery).filter(b => b != null);
+  $('btZr').hidden = n >= 2; $('btZrOff').hidden = n === 0;
+  $('btZr').textContent = n === 0 ? t('Connecter les manettes Zwift Ride') : t('Ajouter la 2e manette');
+  $('btZr').classList.toggle('on', n > 0);
+  if (err) return;
+  if (!n) { setSt('stZr', t('Non connectées')); return; }
+  const name = (s) => s === 'gauche' ? t('gauche') : s === 'droite' ? t('droite') : t('côté inconnu (appuyez sur un bouton)');
+  const txt = n >= 2 ? t('2 manettes connectées : {a} et {b}', { a: name(sides[0]), b: name(sides[1]) })
+    : t('1 manette connectée : {a}. Si l\'autre ne répond pas, appuyez sur « Ajouter la 2e manette ».', { a: name(sides[0]) });
+  setSt('stZr', txt + (bat.length ? t(' (batterie {b} %)', { b: bat.join(' / ') }) : ''), 'ok');
+}
 $('btZr').addEventListener('click', async () => {
-  if (zr.connected) { zr.disconnect(); setSt('stZr', t('Non connectées')); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
-  setSt('stZr', t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
-  try { const n = await zr.connect(); if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); } setSt('stZr', t('{name} connectées', { name: n }) + (zr.battery != null ? t(' (batterie {b} %)', { b: zr.battery }) : ''), 'ok'); $('btZr').classList.add('on'); $('btZr').textContent = t('Déconnecter'); }
-  catch (e) { setSt('stZr', e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+  setSt('stZr', zr.count ? t('Choisissez l\'autre « Zwift Ride » dans la fenêtre (appuyez sur un bouton de cette manette)') : t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
+  try { await zr.connect(); if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); } zrUI(); }
+  catch (e) { zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
-zr.onchange = (s) => { if (s === 'déconnectée') { setSt('stZr', t('Liaison perdue'), 'err'); $('btZr').classList.remove('on'); $('btZr').textContent = t('Connecter les manettes Zwift Ride'); } };
+$('btZrOff').addEventListener('click', () => { zr.disconnect(); zrUI(); });
+zr.onchange = (s) => { if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI(); };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }

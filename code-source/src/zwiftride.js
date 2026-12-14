@@ -32,37 +32,48 @@ export function parseKeypad(b) {
   return { pressed, paddles };
 }
 
+// Chaque manette (gauche, droite) peut s'annoncer comme un appareil « Zwift Ride » séparé :
+// on en connecte une, puis l'autre (deux fenêtres de choix, le navigateur n'en permet qu'une à la fois).
+const LEFT_KEYS = BTN.left | BTN.up | BTN.right | BTN.down | BTN.shiftUpL | BTN.shiftDnL | BTN.powerL | BTN.onOffL;
+const RIGHT_KEYS = BTN.a | BTN.b | BTN.y | BTN.z | BTN.shiftUpR | BTN.shiftDnR | BTN.powerR | BTN.onOffR;
 export class ZwiftRideCtl {
-  constructor() { this.dev = null; this.connected = false; this.prev = 0; this.onpress = null; this.onpaddle = null; this.onchange = null; this.name = ''; }
+  constructor() { this.devs = []; this.onpress = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; }
+  get connected() { return this.devs.length > 0; }
+  get count() { return this.devs.length; }
+  // côtés reconnus ('gauche' / 'droite') d'après les boutons appuyés
+  sides() { return this.devs.map(d => d.side); }
   async connect() {
     if (!navigator.bluetooth) throw new Error('Bluetooth indisponible dans ce navigateur');
-    this.dev = await navigator.bluetooth.requestDevice({
+    const dev = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: 0x094a }] }],
       optionalServices: [SVC16, SVC, 'battery_service'],
     });
-    this.name = this.dev.name || 'Zwift Ride';
-    this.dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.onchange?.('déconnectée'); });
-    const gatt = await this.dev.gatt.connect();
+    if (this.devs.some(d => d.dev.id === dev.id)) throw new Error('SAME');
+    const d = { dev, prev: 0, side: null, battery: null };
+    this.name = dev.name || 'Zwift Ride';
+    dev.addEventListener('gattserverdisconnected', () => { this.devs = this.devs.filter(x => x !== d); this.onchange?.('déconnectée', d); });
+    const gatt = await dev.gatt.connect();
     let svc = null;
     for (const u of [SVC16, SVC]) { try { svc = await gatt.getPrimaryService(u); break; } catch (e) {} }
     if (!svc) { gatt.disconnect(); throw new Error('LOCKED'); }
     const as = await svc.getCharacteristic(ASYNC), rx = await svc.getCharacteristic(RX);
     let tx = null; try { tx = await svc.getCharacteristic(TX); } catch (e) {}
-    as.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer)));
+    as.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer), d));
     await as.startNotifications();
-    if (tx) { tx.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer))); await tx.startNotifications().catch(() => {}); }
+    if (tx) { tx.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer), d)); await tx.startNotifications().catch(() => {}); }
     const hello = new Uint8Array(RIDE_ON);
     await (rx.writeValueWithoutResponse ? rx.writeValueWithoutResponse(hello) : rx.writeValue(hello)).catch(() => rx.writeValue(hello));
-    try { const bs = await gatt.getPrimaryService('battery_service'); const bl = await bs.getCharacteristic('battery_level'); this.battery = (await bl.readValue()).getUint8(0); } catch (e) {}
-    this.connected = true; this.prev = 0;
+    try { const bs = await gatt.getPrimaryService('battery_service'); const bl = await bs.getCharacteristic('battery_level'); d.battery = this.battery = (await bl.readValue()).getUint8(0); } catch (e) {}
+    this.devs.push(d);
     return this.name;
   }
-  disconnect() { try { this.dev?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
+  disconnect() { for (const d of this.devs.splice(0)) { try { d.dev.gatt.disconnect(); } catch (e) {} } }
   // un message reçu (aussi utilisé par les tests : window.__zr.feed([...]))
-  feed(bytes) {
+  feed(bytes, d = this.devs[0] || (this._t ||= { prev: 0, side: null })) {
     if (!bytes.length || bytes[0] !== 0x23) return;
     const { pressed, paddles } = parseKeypad(bytes.subarray(1));
-    const down = pressed & ~this.prev; this.prev = pressed;
+    const down = pressed & ~d.prev; d.prev = pressed;
+    if (down && !d.side) { const side = down & LEFT_KEYS ? 'gauche' : down & RIGHT_KEYS ? 'droite' : null; if (side) { d.side = side; this.onchange?.('côté', d); } }
     for (const k in BTN) if (down & BTN[k]) this.onpress?.(k);
     this.onpaddle?.(paddles);
   }
