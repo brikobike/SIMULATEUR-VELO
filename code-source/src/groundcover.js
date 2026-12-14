@@ -7,12 +7,14 @@ import { bareRock } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
 
 const CELL = 32;
-function quads(w, h, planes) {
+function quads(w, h, planes, round = false) {
   const pos = [], uv = [], nor = [];
   for (let p = 0; p < planes; p++) {
     const a = p / planes * Math.PI, cx = Math.cos(a) * w / 2, cz = Math.sin(a) * w / 2;
     const P = [[-cx, 0, -cz, 0, 0], [cx, 0, cz, 1, 0], [cx, h, cz, 1, 1], [-cx, h, -cz, 0, 1]];
-    for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { pos.push(P[k][0], P[k][1], P[k][2]); uv.push(P[k][3], P[k][4]); nor.push(0, 1, 0); }
+    for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { pos.push(P[k][0], P[k][1], P[k][2]); uv.push(P[k][3], P[k][4]);
+      if (round) { const nx = P[k][0], ny = P[k][1] - h * 0.35, nz = P[k][2], l = Math.hypot(nx, ny, nz) || 1; nor.push(nx / l * 0.8, ny / l * 0.8 + 0.45, nz / l * 0.8); }   // buisson : normales en boule (côté ombre plus sombre, plus de relief)
+      else nor.push(0, 1, 0); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -29,7 +31,7 @@ function rockGeo() {
 export class GroundCover {
   constructor(scene, shrubTex) {
     this.scene = scene; this.cells = new Map();
-    this.geos = [quads(1.2, 0.6, 2), quads(1.5, 0.75, 2), rockGeo(), quads(2.2, 2.2, 2)];
+    this.geos = [quads(1.2, 0.6, 2), quads(1.5, 0.75, 2), rockGeo(), quads(2.2, 2.2, 3, true)];
     this.mats = [
       new THREE.MeshStandardMaterial({ map: grassTuft(), alphaTest: 0.4, roughness: 1 }),
       new THREE.MeshStandardMaterial({ map: flowerTuft(), alphaTest: 0.4, roughness: 1 }),
@@ -71,7 +73,9 @@ export class GroundCover {
       for (let k = 0; k < n; k++) {
         v.set(L[k * 5], L[k * 5 + 1], L[k * 5 + 2]); const s = L[k * 5 + 3]; S.set(s, s * (kind === 2 ? 1 : 0.8 + (k % 4) * 0.12), s);
         q.setFromAxisAngle(up, L[k * 5 + 4]); im.setMatrixAt(k, m.compose(v, q, S));
-        const b = (kind === 0 ? 0.5 : 0.7) + (k % 7) * 0.05; im.setColorAt(k, c.setRGB(b * (kind === 0 ? 0.92 : 1), b, b * 0.9));
+        const b = (kind === 0 ? 0.5 : kind === 3 ? 0.55 : 0.7) + (k % 7) * 0.05;
+        if (kind === 3) im.setColorAt(k, c.setRGB(b * (0.82 + (k % 3) * 0.06), b, b * 0.78));   // maquis : vert plus profond, teintes variées
+        else im.setColorAt(k, c.setRGB(b * (kind === 0 ? 0.92 : 1), b, b * 0.9));
       }
       im.receiveShadow = true; im.castShadow = kind >= 2; im.computeBoundingSphere();
       this.scene.add(im); meshes.push(im);

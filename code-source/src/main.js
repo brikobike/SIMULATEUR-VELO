@@ -1109,22 +1109,65 @@ const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigato
   b.addEventListener('pointerup', () => { if (moved) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:sosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} } b.classList.remove('drag'); st = null; });
   b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
 }
+// URGENCE en 2 appuis : SOS, puis « Alerter maintenant » = SMS au proche (envoyé tout seul dans l'appli Android) + appel
+const sosNative = () => window.Capacitor?.Plugins?.SimVelo;
+const sosNum = () => ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
+const sosKinNum = () => ($('sosKin').value || '').replace(/[^0-9+]/g, '');
+let sosPos = null;   // dernière position connue (lien carte dans le SMS)
+async function sosLocate() {
+  sosPos = null;
+  try { const P = sosNative(); if (P?.lastLocation) { const r = await P.lastLocation(); if (r && r.lat != null) { sosPos = r; return; } } } catch (e) {}
+  try {   // navigateur : seulement si la localisation est déjà autorisée (jamais de question pendant une urgence)
+    const st = await navigator.permissions?.query({ name: 'geolocation' });
+    if (st?.state === 'granted') navigator.geolocation.getCurrentPosition((p) => { sosPos = { lat: p.coords.latitude, lon: p.coords.longitude }; }, () => {}, { maximumAge: 600000, timeout: 4000 });
+  } catch (e) {}
+}
+function sosMsg() {
+  const addr = ($('sosAddr').value || '').trim();
+  return t('ALERTE : malaise pendant ma séance de vélo. J\'ai besoin d\'aide.') + (addr ? ' ' + t('Adresse : {a}', { a: addr.replace(/\s*\n\s*/g, ', ') }) : '')
+    + (sosPos ? ' ' + t('Position : {u}', { u: `https://maps.google.com/?q=${(+sosPos.lat).toFixed(5)},${(+sosPos.lon).toFixed(5)}` }) : '');
+}
+function sosSmsHref() { const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); return 'sms:' + sosKinNum() + (ios ? '&' : '?') + 'body=' + encodeURIComponent(sosMsg()); }
 $('sos').addEventListener('click', () => {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
-  const n = ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
-  $('sosTxt').textContent = t('Appeler le numéro d\'urgence ?'); $('sosShow').textContent = n;
-  $('sosCall').href = 'tel:' + n; $('sosCall').hidden = !phone; $('sosPc').hidden = phone;
-  // adresse en grand + SMS pré-rempli à un proche
-  const addr = ($('sosAddr').value || '').trim(), kin = ($('sosKin').value || '').replace(/[^0-9+]/g, '');
+  const n = sosNum(), kin = sosKinNum(), addr = ($('sosAddr').value || '').trim();
+  $('sosShow').textContent = n;
   $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
-  const msg = t('ALERTE : malaise pendant ma séance de vélo. J\'ai besoin d\'aide.') + (addr ? ' ' + t('Adresse : {a}', { a: addr.replace(/\s*\n\s*/g, ', ') }) : '');
-  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('sosSms').href = 'sms:' + kin + (ios ? '&' : '?') + 'body=' + encodeURIComponent(msg);
-  $('sosSms').hidden = !(phone && kin);
+  $('sosGo').hidden = !phone; $('sosPc').hidden = phone;
+  $('sosTxt').textContent = phone ? (kin ? t('Un appui : SMS à votre proche avec l\'adresse et la position, puis appel du {n}.', { n }) : t('Un appui : appel du {n}.', { n })) : t('Appeler le numéro d\'urgence ?');
+  $('sosSms').hidden = true; $('sosDone').hidden = true;
   $('sosKinPc').hidden = phone || !kin; $('sosKinPc').textContent = kin ? t('Proche à prévenir : {n}', { n: kin }) : '';
   $('sosPanel').hidden = false;
+  sosLocate();
 });
+$('sosGo').addEventListener('click', async () => {
+  const n = sosNum(), kin = sosKinNum(), P = sosNative(), done = $('sosDone');
+  done.hidden = false; done.textContent = t('Alerte en cours…');
+  if (P?.sos) {
+    let r = {};
+    try { r = await P.sos({ num: n, kin, text: sosMsg() }); } catch (e) { r = {}; }
+    done.textContent = (kin ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n }));
+    if (kin && !r.sms) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
+    return;
+  }
+  // navigateur : l'appel d'abord ; le SMS pré-rempli reste à un appui en revenant
+  if (kin) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
+  done.textContent = kin ? t('Appel du {n}… Ensuite : « SMS à un proche » (message déjà écrit).', { n }) : t('Appel du {n}…', { n });
+  location.href = 'tel:' + n;
+});
+// appli Android : autorisations demandées à l'avance (SMS direct, appel, position), jamais pendant l'urgence
+async function sosPrepUI(ask) {
+  const P = sosNative(), box = $('sosAuto'); if (!box) return;
+  box.hidden = !P?.sosPrepare; if (!P?.sosPrepare) return;
+  let r = {}; try { r = ask ? await P.sosPrepare() : await P.sosStatus(); } catch (e) {}
+  const ok = r.sms && r.call;
+  $('sosAutoSt').textContent = ok ? t('✓ SMS envoyé automatiquement au proche, appel direct.') : t('Pas encore autorisé : le SMS ne partira pas tout seul.');
+  $('sosAutoBtn').hidden = ok;
+}
+$('sosAutoBtn')?.addEventListener('click', () => sosPrepUI(true));
+setTimeout(() => sosPrepUI(false), 1500);
+$('sosKin').addEventListener('change', () => { if (sosKinNum() && sosNative()?.sosPrepare) sosPrepUI(true); });
 for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosAddr']]) {
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
@@ -1595,19 +1638,19 @@ function powerAt(v, grade) {
   const g = grade * trainer.difficulty, th = Math.atan(g), w = v + (bike.wind || 0);
   return (bike.mass * 9.81 * (bike.crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w)) * v / bike.eff;
 }
+let vgCadT = 0;
 function vgStep(dt, grade) {
-  // cadence lissée (~1 s) : les à-coups de cadence du capteur faisaient sauter la puissance demandée au home-trainer
-  vgCad += ((src.cadence || 0) - vgCad) * Math.min(1, dt * 1.2); if (!src.cadence) vgCad = 0;
-  const cad = vgCad, vCad = cad / 60 * vg.dev(), s0 = bike.s, v0 = bike.v;
-  bike.step(dt, 0, grade);                                   // roue libre (on ne pédale pas, ou la descente va plus vite que les jambes)
-  let need = 0;
-  if (cad > 15 && vCad > bike.v) {                           // les pédales entraînent la roue : vitesse = cadence × développement
-    bike.v = Math.max(bike.v, v0 + Math.max(-2 * dt, Math.min(1 * dt, vCad - v0)));
-    bike.s = s0 + bike.v * dt;
-    need = powerAt(bike.v, grade) + bike.mass * 1.04 * (bike.v - v0) / Math.max(dt, 1e-3) * bike.v;
-  }
-  vgNeed += (Math.max(0, Math.min(1500, need)) - vgNeed) * Math.min(1, dt * 0.8);
-  trainer.setTarget(vgNeed);                                 // mode ERG : le home-trainer impose cette puissance
+  // Vitesse = puissance VRAIMENT mesurée par le home-trainer (comme en mode normal) : la puissance affichée et la vitesse restent justes.
+  // Le rapport choisi sert seulement à régler la résistance (consigne ERG) : celle qu'il faut pour rouler à cadence × développement.
+  const now = performance.now(), c = src.cadence || 0;
+  if (c > 0) { vgCadT = now; vgCad += (c - vgCad) * Math.min(1, dt * 1.5); }
+  else if (now - vgCadT > 2500) vgCad = 0;                   // trous de cadence < 2,5 s ignorés (trames perdues) : la résistance ne lâche plus d'un coup
+  bike.step(dt, src.power || 0, grade);
+  const cad = vgCad, vCad = cad / 60 * vg.dev();
+  const goal = cad > 15 ? Math.max(0, Math.min(1500, powerAt(vCad, grade))) : 0;
+  // consigne qui change en douceur (≤ 120 W/s), sauf quand on arrête de pédaler
+  const r = 120 * dt; vgNeed = goal === 0 ? 0 : vgNeed + Math.max(-r, Math.min(r, goal - vgNeed));
+  trainer.setTarget(vgNeed);                                 // mode ERG : le home-trainer impose cette résistance
 }
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
