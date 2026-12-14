@@ -187,4 +187,28 @@ public class SimVeloPlugin extends Plugin {
         }
         call.resolve(r);
     }
+
+    // ---------- TV : ouvre la recopie d'écran du système (liste des TV du Wi-Fi), quelle que soit la marque ----------
+    @PluginMethod
+    public void castScreen(PluginCall call) {
+        JSObject r = new JSObject();
+        Context c = getContext();
+        Intent[] tries = new Intent[] {
+            c.getPackageManager().getLaunchIntentForPackage("com.samsung.android.smartmirroring"),   // Smart View (Samsung)
+            new Intent().setClassName("com.samsung.android.smartmirroring", "com.samsung.android.smartmirroring.CaptureActivity"),
+            new Intent("android.settings.CAST_SETTINGS"),                                          // « Caster l'écran » (Pixel, Xiaomi, Android TV…)
+            new Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
+        };
+        for (Intent i : tries) {
+            if (i == null) continue;
+            try {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                r.put("ok", true); r.put("via", String.valueOf(i.getAction() != null ? i.getAction() : i.getComponent()));
+                call.resolve(r); return;
+            } catch (Exception ignored) {}
+        }
+        r.put("ok", false);
+        call.resolve(r);
+    }
 }

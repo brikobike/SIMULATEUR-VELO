@@ -62,6 +62,8 @@
         <package android:name="deezer.android.app" />
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.apple.android.music" />
+        <!-- bouton TV : Smart View (Samsung) -->
+        <package android:name="com.samsung.android.smartmirroring" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
