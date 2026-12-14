@@ -39,7 +39,7 @@ function logoTex() {
   LOGO = new THREE.CanvasTexture(cv); LOGO.anisotropy = 4; LOGO.generateMipmaps = true;
   return LOGO;
 }
-export function makeBody(J, fem, skinHex = 0xc48a64) {
+function mhMesh(J, fem, skinHex) {
   const R = data(), sex = fem ? 'f' : 'm';
   const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = P[i] / 10000;
@@ -183,9 +183,107 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
   };
   const mesh = new THREE.SkinnedMesh(g, [skinMat, clothMat]);
   mesh.castShadow = true; mesh.frustumCulled = false;
+  return { mesh, H: R['bh' + sex], T: R['bt' + sex], pos, si: R.si, n };
+}
+
+// ---- cycliste détaillé (rider2.bin) : maillage texturé, mêmes os que MakeHuman ----
+const TEXC = new Map();
+function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; }
+// couleurs du maillot : le bleu marine d'origine prend la couleur principale, l'orange celle de la bande
+function recolor(img, J, key) {
+  const k = key + '|' + J.main + J.band;
+  if (TEXC.has(k)) return TEXC.get(k);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0);
+  const d = c.getImageData(0, 0, cv.width, cv.height), a = d.data;
+  const M = new THREE.Color(J.main), Bd = new THREE.Color(J.band);
+  const m = [M.r * 255, M.g * 255, M.b * 255], b = [Bd.r * 255, Bd.g * 255, Bd.b * 255];
+  const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < a.length; i += 4) {
+    const [h, sat, v] = hsv(a[i], a[i + 1], a[i + 2]);
+    let w = 0, tg = null, f = 1;
+    if (h > 190 && h < 255) { w = sm(0.25, 0.45, sat); tg = m; f = Math.min(1.6, v / 102); }
+    else if (h > 8 && h < 48) { w = sm(0.68, 0.8, sat) * sm(150, 190, v); tg = b; f = Math.min(1.2, v / 250); }
+    if (w > 0) for (let k = 0; k < 3; k++) a[i + k] = a[i + k] * (1 - w) + Math.min(255, tg[k] * f) * w;
+  }
+  c.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
+}
+// « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
+function logoOn(mat, bh, J) {
+  const BN = RIDER_META.bones, b = (n, k) => bh[3 * BN.indexOf(n) + k];
+  const spY = b('spine01', 1), spZ = b('spine01', 2);
+  const lum = new THREE.Color(J.main), lightJ = lum.r * 0.3 + lum.g * 0.55 + lum.b * 0.15 > 0.6;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uLogo = { value: logoTex() };
+    sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
+    sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
+    sh.uniforms.uTh = { value: new THREE.Vector4(b('upperleg01.L', 1), b('upperleg01.L', 2), b('lowerleg01.L', 1), b('lowerleg01.L', 2)) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vSh; varying vec3 vRP; varying vec3 vRN; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
+float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          vec3 nn = normalize(vRN); float a = 0.0;
+          bool top = vSh < 0.5;
+          // cuissard tout noir (on garde le relief de la texture)
+          if (!top) diffuseColor.rgb = vec3(0.016, 0.017, 0.019) * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
+          if (top && nn.z < -0.35) a = logoA(vec2((0.12 - vRP.x) / 0.24, (vRP.y - (uSp.x + 0.0)) / 0.045));
+          if (top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + 0.06)) / 0.026)));
+          if (!top && nn.x * sign(vRP.x) > 0.7) {
+            float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
+            float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
+            a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
+        }`);
+  };
+}
+const ARTIST_LOOK = !new URLSearchParams(location.search).has('glbcolors');   // Patrick : garder le visuel de l'artiste sans rien changer
+function glbMesh(J, G) {
+  const { meta, A, imgs } = G, n = A.pos.length / 3;
+  const pos = Float32Array.from(A.pos, v => v / 10000);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(A.nrm, v => v / 127), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(A.uv, v => v / 65535), 2));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(A.si), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(A.sw, x => x / 255), 4));
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(A.idx), 1));
+  g.setAttribute('aSh', new THREE.BufferAttribute(Float32Array.from(A.tag), 1));
+  const used = [...new Set(meta.groups.map(q => q[2]))];
+  for (const [start, count, mi] of meta.groups) g.addGroup(start, count, used.indexOf(mi));
+  const tex = (i, srgb, key) => {
+    const t = key ? recolor(imgs[i], J, key + i) : new THREE.Texture(imgs[i]);
+    t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+  };
+  const mats = used.map(mi => {
+    const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
+    const cloth = e.name === 'CLOTHING' && !ARTIST_LOOK;
+    const o = { map: tex(e.map, true, cloth ? 'c' : null), normalMap: tex(e.nrm), roughnessMap: tex(e.mr), metalnessMap: tex(e.mr),
+      metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
+    if (e.blend && e.alpha < 0.99) Object.assign(o, { transparent: true, opacity: e.alpha, depthWrite: false });
+    else if (e.blend) o.alphaTest = 0.5;
+    const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
+      : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
+    m.name = e.name;
+    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);
+    return m;
+  });
+  const mesh = new THREE.SkinnedMesh(g, mats);
+  mesh.castShadow = true; mesh.frustumCulled = false; mesh.userData.glb = true;
+  return { mesh, H: A.bh, T: A.bt, pos, si: A.si, n, glb: true };
+}
+const HTW = +(new URLSearchParams(location.search).get('htw') || 0);
+export function makeBody(J, fem, skinHex = 0xc48a64, G = null) {
+  const MM = G && !fem ? glbMesh(J, G) : mhMesh(J, fem, skinHex), mesh = MM.mesh, pos = MM.pos, n = MM.n;
 
   // squelette au repos
-  const names = RIDER_META.bones, par = RIDER_META.parent, H = R['bh' + sex], T = R['bt' + sex], nb = names.length;
+  const names = RIDER_META.bones, par = RIDER_META.parent, H = MM.H, T = MM.T, nb = names.length;
   const head = [], tail = [], bones = [], bi = {};
   for (let i = 0; i < nb; i++) { head.push(V(H[3 * i], H[3 * i + 1], H[3 * i + 2])); tail.push(V(T[3 * i], T[3 * i + 1], T[3 * i + 2])); bi[names[i]] = i; }
   for (let i = 0; i < nb; i++) {
@@ -234,11 +332,11 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
   for (const s of ['L', 'R']) for (let f = 1; f <= 5; f++) for (let k = 1; k <= 3; k++) {
     const i = bi[`finger${f}-${k}.${s}`]; if (i == null) continue;
     const ax = V().crossVectors(restDir[i], V(0, -1, 0.2)).normalize();
-    extra[i] = new THREE.Quaternion().setFromAxisAngle(ax, f === 1 ? 0.35 : (k === 1 ? 0.9 : 0.75));
+    extra[i] = new THREE.Quaternion().setFromAxisAngle(ax, (f === 1 ? 0.35 : (k === 1 ? 0.9 : 0.75)));
   }
   // repère de la tête (pour accrocher le casque) : centre et taille du crâne au repos
   const hb = bi.head; const hc = V(), cnt = [0];
-  { const si = R.si, mn = V(1e9, 1e9, 1e9), mx = V(-1e9, -1e9, -1e9);
+  { const si = MM.si, mn = V(1e9, 1e9, 1e9), mx = V(-1e9, -1e9, -1e9);
     for (let i = 0; i < n; i++) if (si[4 * i] === hb && pos[3 * i + 1] > head[hb].y + 0.02) { _a.fromArray(pos, 3 * i); mn.min(_a); mx.max(_a); }
     hc.copy(mn).add(mx).multiplyScalar(0.5); cnt[0] = mx.clone().sub(mn); }
 
@@ -282,12 +380,12 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
         const f1 = len(names[am.ua1]) / L.upper, f2 = len(names[am.la1]) / L.fore;
         tgt[am.ua1] = sh.clone().lerp(el, f1); tgt[am.ua2] = el; tgt[am.la1] = el.clone().lerp(am.wrist, f2); tgt[am.la2] = am.wrist.clone(); tgt[am.wr] = am.hand;
         for (const j of [am.ua1, am.ua2, am.la1, am.la2]) refs[j] = [Z, V(-s * 0.4, 1, 0)];
-        refs[am.wr] = [Z, V(0, 1, 0)];
+        refs[am.wr] = [Z, MM.glb ? V(s * HTW, 1, 0) : V(0, 1, 0)];
       }
       if (i !== 0) solveFrom(i);
     }
     apply();
   }
   const hipOff = head[bi['upperleg01.L']].clone().add(head[bi['upperleg01.R']]).multiplyScalar(0.5).sub(head[0]);
-  return { mesh, pose, L, hipOff, bones, bi, headCenter: hc.sub(head[hb]), headSize: cnt[0], restHead: head };
+  return { glb: !!MM.glb, mesh, pose, L, hipOff, bones, bi, headCenter: hc.sub(head[hb]), headSize: cnt[0], restHead: head };
 }

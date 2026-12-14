@@ -8,6 +8,7 @@ import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
+import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
 import { GroupHub } from './grouphub.js';
 import { TvSender, TvReceiver, newCode } from './tvlink.js';
@@ -1311,6 +1312,8 @@ function setJersey() {
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
+// cycliste détaillé : chargé en arrière-plan, remplace le corps simple dès qu'il est prêt
+loadRider2('rider2.bin?v=10.44').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
 const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();

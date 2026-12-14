@@ -15,6 +15,12 @@ export const ACCEPT_PLAIN = true;
 const KM = 'afda0f8a02c8912b52b0a979e4796fe6ccafa99206e251f6b6b71fd38f420649', KA = '57aaa5cea071e3013d9223d8a86354051e92ce9e919204804effa334df2d3b94';
 const hex = (h) => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
 function keyBytes() { const m = hex(KM), x = hex(KA); return m.map((v, i) => v ^ x[i]); }
+// autre ressource protégée avec la même clé (cycliste « BRRIDER2 » : magic 8 + nonce 12 + AES-GCM)
+export async function decryptAsset(buf) {
+  const u8 = new Uint8Array(buf);
+  const key = await crypto.subtle.importKey('raw', keyBytes(), 'AES-GCM', false, ['decrypt']);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(8, 20) }, key, u8.subarray(20));
+}
 export const packMagic = (buf) => new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)));
 export const isPack = (buf) => { const m = packMagic(buf); return m === 'SIMVELO2' || m === 'SIMVELO1'; };
 // rend le pack SIMVELO1 en clair (ou lève une erreur compréhensible)
