@@ -16,6 +16,11 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- courses en ligne (10.46) ----
+  "🏁 « {n} » a commencé : vous pouvez encore partir !": ["🏁 “{n}” has started: you can still join!", "🏁 „{n}“ hat begonnen: du kannst noch starten!", "🏁 «{n}» è iniziata: puoi ancora partire!", "🏁 «{n}» ha empezado: ¡aún puedes salir!"],
+  "🏁 « {n} » : départ dans {m} min": ["🏁 “{n}”: starts in {m} min", "🏁 „{n}“: Start in {m} Min.", "🏁 «{n}»: partenza tra {m} min", "🏁 «{n}»: salida en {m} min"],
+  "Impossible de rejoindre la course : {m}": ["Could not join the race: {m}", "Teilnahme nicht möglich: {m}", "Impossibile unirsi alla gara: {m}", "No se pudo unir a la carrera: {m}"],
+  "Plus tard": ["Later", "Später", "Più tardi", "Más tarde"],
+  "Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.": ["Your current ride is kept: you can resume it afterwards.", "Deine laufende Fahrt bleibt gespeichert: du kannst sie danach fortsetzen.", "La tua uscita in corso è conservata: potrai riprenderla dopo.", "Tu salida actual se guarda: podrás reanudarla después."],
   "DÉPART": ["START", "START", "PARTENZA", "SALIDA"],
   "ARRIVÉE": ["FINISH", "ZIEL", "ARRIVO", "META"],
   "+{pts} points": ["+{pts} points", "+{pts} Punkte", "+{pts} punti", "+{pts} puntos"],

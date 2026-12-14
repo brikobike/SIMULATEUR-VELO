@@ -1497,6 +1497,38 @@ coursesUI = new CoursesUI({
     await prepareAndStart();
   },
 });
+// alertes pendant une sortie libre : course où l'on est inscrit qui part bientôt (30, 10 et 5 min avant, puis au départ)
+let crsPoll = 0, crsAt = 0, crsSeen = {}, crsShown = null;
+const mesCourses = () => { const ids = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('simvelo:course:')) ids.push(k.slice(15)); } } catch (e) {} return ids; };
+async function crsAlertTick() {
+  if (!running || race || tvMode || finished || !jeton() || !coursesUI.ok) { if (crsShown && (!running || race)) { $('crsAlert').hidden = true; crsShown = null; } return; }
+  if (!mesCourses().length) return;
+  if (Date.now() - crsPoll > 180000 && !document.hidden) { crsPoll = Date.now(); const d = await coursesUI.charger(); if (d) crsAt = Date.now(); }
+  const D = coursesUI.data; if (!D || !crsAt) return;
+  const now = D.maintenant + (Date.now() - crsAt) / 1000, mes = new Set(D.mes_inscriptions || []);
+  for (const c of D.courses || []) {
+    if (!mes.has(c.id) || c.etat === 'annulee' || c.etat === 'sans_pack') continue;
+    const dt = c.depart - now; if (dt > 30 * 60 + 5 || now > c.depart + c.limite_min * 60) continue;
+    const palier = dt <= 0 ? 'go' : dt <= 5 * 60 ? 5 : dt <= 10 * 60 ? 10 : 30;
+    if (crsSeen[c.id + ':' + palier]) { if (crsShown === c.id) crsAlertTxt(c, dt); continue; }
+    crsSeen[c.id + ':' + palier] = 1; crsShown = c.id; $('crsAlert').hidden = false; crsAlertTxt(c, dt);
+    try { navigator.vibrate?.([200, 100, 200]); } catch (e) {}
+    $('crsAlertGo').onclick = () => crsJoin(c);
+    break;
+  }
+}
+function crsAlertTxt(c, dt) {
+  $('crsAlertTxt').textContent = dt <= 0 ? t('🏁 « {n} » a commencé : vous pouvez encore partir !', { n: c.titre }) : t('🏁 « {n} » : départ dans {m} min', { n: c.titre, m: Math.max(1, Math.ceil(dt / 60)) });
+}
+async function crsJoin(c) {
+  $('crsAlert').hidden = true; crsShown = null;
+  // la sortie en cours est gardée : fichier .tcx pour Strava (si home-trainer), et « Reprendre la sortie » plus tard
+  if (rec.trainerOK && rec.pts.length >= 30) { try { await exportRide(); } catch (e) {} }
+  ACT.menu(); $('sumPanel').hidden = true; showTab('courses');
+  try { await coursesUI.partir(c); } catch (e) { toast(t('Impossible de rejoindre la course : {m}', { m: e.message }), 5); }
+}
+$('crsAlertNo').addEventListener('click', () => { $('crsAlert').hidden = true; crsShown = null; });
+setInterval(crsAlertTick, 5000);
 setInterval(() => { if (!running && !$('menu').hidden && coursesUI.data) { coursesUI.annonce(); if (!document.querySelector('section.tab[data-tab="courses"]').hidden && !document.activeElement?.closest?.('#crsBox')) coursesUI.dessiner(); } }, 30000);
 setInterval(() => { if (!running && !document.hidden && coursesUI.ok) coursesUI.charger(); }, 5 * 60000);
 

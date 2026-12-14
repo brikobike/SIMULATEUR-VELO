@@ -179,6 +179,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #raceHud .rcbig{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:#ffd36b}#raceHud .rcbig small{font-size:16px;opacity:.75}
 #raceHud.go .rcbig{font-size:64px;color:#fff;text-shadow:0 0 18px #ff8a2a}
 .rcwarn{color:#ffb37a;font-size:13px}
+#crsAlert{position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:8;padding:10px 14px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-weight:700;box-shadow:0 0 0 2px #ff8a2a inset;max-width:94vw}#crsAlert .dev{width:auto;margin:0}#crsAlert .lab{font-weight:400;font-size:12px}
+@media(max-width:560px){#crsAlert{top:252px;font-size:13px}}
 @media(max-width:560px){#raceHud{top:252px;font-size:12px;padding:5px 12px;min-width:0;max-width:94vw}#raceHud .rcbig{font-size:22px}#raceHud .lab{display:none}#raceHud.go .rcbig{font-size:48px}}
 </style>
 </head>
@@ -188,7 +190,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.50</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.51</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -366,6 +368,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <div id="turn" class="glass" hidden><span id="turnArr">↰</span><div><b id="turnTxt"></b><div id="turnDist"></div></div></div>
   <div id="mplist" class="glass" hidden></div>
   <div id="raceHud" class="glass" hidden></div>
+  <div id="crsAlert" class="glass" hidden><span id="crsAlertTxt"></span><div class="devrow"><button id="crsAlertGo" type="button" class="dev crgo">Rejoindre la course</button><button id="crsAlertNo" type="button" class="dev">Plus tard</button></div><span class="lab">Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.</span></div>
   <div class="top">
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
@@ -459,8 +462,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
-<script src="data.js?v=10.50"></script>
-<script src="data-ortho.js?v=10.50"></script>
-<script src="app.js?v=10.50"></script>
+<script src="data.js?v=10.51"></script>
+<script src="data-ortho.js?v=10.51"></script>
+<script src="app.js?v=10.51"></script>
 </body>
 </html>
