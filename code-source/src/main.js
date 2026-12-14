@@ -2156,15 +2156,23 @@ $('acctOkBtn').addEventListener('click', async () => {
 });
 $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 // administrateur : page des statistiques en direct (le serveur ≥ 1.5.1 donne le lien seulement au compte admin)
+// affichée DANS l'appli (cadre + bouton Fermer) : dans l'appli Android, ouvrir la page à la place du simulateur empêchait d'en revenir
+function statsClose() { const b = $('statsView'); if (b.hidden) return; b.hidden = true; b.querySelector('iframe')?.remove(); }
+$('statsClose').addEventListener('click', () => { const st = history.state?.stats; statsClose(); if (st) history.back(); });
+addEventListener('popstate', () => statsClose());   // bouton Retour du téléphone
 $('statsBtn').addEventListener('click', async () => {
-  const w = window.open('', '_blank'); $('statsMsg').textContent = t('Ouverture…');
+  $('statsMsg').textContent = t('Ouverture…');
   try {
     const r = await fetch(convSrv() + '/api/compte/stats', { headers: { Authorization: 'Bearer ' + jeton() }, cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.url) throw new Error(j.erreur || (r.status === 404 ? t('mettez le serveur à jour (1.5.1)') : 'erreur ' + r.status));
-    if (w) w.location = j.url; else location.href = j.url;
+    // cadre neuf à chaque fois (src posé avant l'insertion : pas d'entrée en plus dans l'historique)
+    $('statsView').querySelector('iframe')?.remove();
+    const f = document.createElement('iframe'); f.title = t('Statistiques'); f.style.cssText = 'flex:1;width:100%;border:0;background:#fff'; f.src = j.url;
+    $('statsView').append(f); $('statsView').hidden = false;
+    try { history.pushState({ stats: 1 }, ''); } catch (e) {}
     $('statsMsg').textContent = '';
-  } catch (e) { w?.close(); $('statsMsg').textContent = t('Impossible : {m}', { m: e.message }); }
+  } catch (e) { $('statsMsg').textContent = t('Impossible : {m}', { m: e.message }); }
 });
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;

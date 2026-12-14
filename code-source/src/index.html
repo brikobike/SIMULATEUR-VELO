@@ -190,7 +190,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.66</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.67</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -432,6 +432,9 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   <div id="sumMenu" class="sum"></div>
   <button id="sumClose" type="button">Continuer</button>
 </div></div>
+<div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b>📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
+</div>
 <div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Télévision</small>Afficher sur la TV</h1>
   <div class="devs" id="tvCastBox" hidden><b class="mptitle">Un appui</b>
@@ -468,7 +471,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.66';
+  var V = '10.67';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -479,8 +482,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.66"></script>
-<script src="data-ortho.js?v=10.66"></script>
-<script src="app.js?v=10.66"></script>
+<script src="data.js?v=10.67"></script>
+<script src="data-ortho.js?v=10.67"></script>
+<script src="app.js?v=10.67"></script>
 </body>
 </html>
