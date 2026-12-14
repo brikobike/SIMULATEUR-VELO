@@ -79,8 +79,8 @@ parcours est beaucoup plus rapide. Le bouton « Vider le cache » libère la pla
 ## Packs chiffrés
 
 Depuis la version 1.6, les packs sont chiffrés (format « SIMVELO2 ») : seul le simulateur sait les ouvrir,
-et un pack modifié est refusé. Pour revenir à l'ancien format lisible : ligne de commande `--format 1`,
-ou `"format": 1` dans `%LOCALAPPDATA%\SimulateurVelo\reglages.json`.
+et un pack modifié est refusé. L'ancien format lisible (`--format 1`) n'est plus accepté par
+l'appli depuis la version 10.52 : il ne sert plus qu'aux essais.
 
 ## En ligne de commande (facultatif)
 

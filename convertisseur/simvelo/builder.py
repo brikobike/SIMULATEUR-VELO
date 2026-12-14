@@ -228,6 +228,7 @@ class Builder:
             q = (f'[out:json][timeout:90];(way["building"]({b});way["landuse"~"^(forest|orchard|vineyard)$"]({b});'
                  f'way["natural"~"^(wood|scrub|heath)$"]({b});way["highway"]({b});nwr["historic"="tower"]({b});'
                  f'nwr["man_made"="lighthouse"]({b});nwr["man_made"="tower"]["tower:type"="defensive"]({b});'
+                 f'nwr["man_made"~"^(mast|tower)$"]["tower:type"="communication"]({b});'
                  f'way["natural"="water"]({b});relation["natural"="water"]({b});node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
             try:
                 raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
@@ -280,10 +281,15 @@ class Builder:
                         roads.append(((pr.get('cleabs'), k), rt, w or 0, [(p[1], p[0]) for p in part]))
             for f in self.net.wfs_all('BDTOPO_V3:construction_ponctuelle', bll[1], bll[0], bll[3], bll[2], 'nature,hauteur,geometrie'):
                 g = f.get('geometry')
-                if f['properties'].get('nature') == 'Phare' and g:
+                nat = f['properties'].get('nature')
+                if nat in ('Phare', 'Antenne') and g:
                     c = g['coordinates']
                     while isinstance(c[0], list): c = c[0]
-                    marks.append([round(c[1], 6), round(c[0], 6), 2, round(float(f['properties'].get('hauteur') or 20), 1), 3.0])
+                    h = float(f['properties'].get('hauteur') or (20 if nat == 'Phare' else 0))
+                    if nat == 'Phare':
+                        marks.append([round(c[1], 6), round(c[0], 6), 2, round(h, 1), 3.0])
+                    elif h >= 25:   # grands pylônes et émetteurs (mont Ventoux, Pic du Midi…), pas les petites antennes
+                        marks.append([round(c[1], 6), round(c[0], 6), 5, round(min(h, 250.0), 1), 1.5])
             for f in self.net.wfs_all('BDTOPO_V3:plan_d_eau', bll[1], bll[0], bll[3], bll[2], 'cleabs,nature,geometrie'):
                 g = f.get('geometry')
                 if not g or f['properties'].get('nature') in ('Marais', 'Lagune'): continue
@@ -319,8 +325,9 @@ class Builder:
                         lo = sum(p[0] for p in ll) / len(ll); la = sum(p[1] for p in ll) / len(ll)
                         xy = [F.xz(p[1], p[0]) for p in ll]
                         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(xy, xy[1:] + xy[:1]))) / 2
-                        hgt = min(20.0, max(7.0, float(pr.get('hauteur') or 12)))
-                        marks.append([round(la, 6), round(lo, 6), 1, round(hgt, 1), round(min(12.0, max(2.5, math.sqrt(area / math.pi))), 1)])
+                        tt = tower_type(la, lo)
+                        hgt = min(20.0 if tt == 1 else 60.0, max(7.0, float(pr.get('hauteur') or 12)))
+                        marks.append([round(la, 6), round(lo, 6), tt, round(hgt, 1), round(min(12.0, max(2.5, math.sqrt(area / math.pi))), 1)])
                 for poly in poly_rings(f['geometry'])[:1]:
                     ring = [F.xz(p[1], p[0]) for p in poly[0]]
                     hgt = pr.get('hauteur') or ((pr.get('nombre_d_etages') or 0) * 3) or 6
@@ -359,6 +366,8 @@ class Builder:
                                 lakes.append((('osm', e.get('id'), k), r))
                         continue
                     lm = 2 if tg.get('man_made') == 'lighthouse' else (1 if tg.get('historic') == 'tower' or (tg.get('man_made') == 'tower' and tg.get('tower:type') == 'defensive') else 0)
+                    if tg.get('tower:type') == 'communication' and tg.get('man_made') in ('mast', 'tower'):
+                        lm = 5 if (_num(tg.get('height')) or 0) >= 25 else 0
                     if lm:
                         if e.get('type') == 'node':
                             la, lo = e.get('lat'), e.get('lon')
@@ -370,7 +379,11 @@ class Builder:
                             x, z = F.xz(la, lo); u, v = int((x - x0) / 10), int((z - z0) / 10)
                             if 0 <= u < W and 0 <= v < H and outside[v, u]:
                                 h = _num(tg.get('height'))
-                                marks.append([round(la, 6), round(lo, 6), lm, round(min(40.0, h), 1) if h else (20.0 if lm == 2 else 12.0), 3.0 if lm == 2 else 4.0])
+                                if lm == 1: lm = tower_type(la, lo)
+                                if lm == 5:
+                                    marks.append([round(la, 6), round(lo, 6), 5, round(min(250.0, h), 1), 1.5])
+                                else:
+                                    marks.append([round(la, 6), round(lo, 6), lm, round(min(40.0, h), 1) if h else (20.0 if lm == 2 else 12.0), 3.0 if lm == 2 else 4.0])
                         if e.get('type') == 'node' or 'building' not in tg:
                             continue
                     if not geo or len(geo) < 2: continue
@@ -404,6 +417,7 @@ class Builder:
             ImageDraw.Draw(limg).polygon([((x - x0) / 10, (z - z0) / 10) for x, z in xy], fill=1)
             m = (np.asarray(limg) > 0) & (dem > -11)
             lake_out.append((key_l, ring, xy, dem[m] if m.sum() >= 3 else np.zeros(0)))
+        veg = bare_ground(veg, col)
         out = {}
         g = np.arange(FN) * FS
         for (i, j) in blocks[key]:
@@ -502,7 +516,7 @@ class Builder:
         self.log(f'Lieux nommés le long du tracé : {len(self.places)}')
         self.landmarks = [m for m in marks.values() if self.dist_route(*F.xz(m[0], m[1]), 6000) < 6000]
         if self.landmarks:
-            self.log(f'Repères : {sum(m[2] == 1 for m in self.landmarks)} tours, {sum(m[2] == 2 for m in self.landmarks)} phares')
+            self.log(f'Repères : {sum(m[2] in (1, 4) for m in self.landmarks)} tours, {sum(m[2] == 2 for m in self.landmarks)} phares, {sum(m[2] == 5 for m in self.landmarks)} antennes')
         buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
         self.log(f'Bâtiments gardés : {len(buildings)}')
 
@@ -674,6 +688,25 @@ class Builder:
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         extra.update(getattr(self, 'extra_header', None) or {})
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
+
+
+CORSE = (41.3, 8.5, 43.1, 9.6)   # lat_min, lon_min, lat_max, lon_max
+
+
+def bare_ground(veg, col):
+    """Roche nue, éboulis calcaires (mont Ventoux, Causses…) : la photo y est claire et grise.
+    Les landes et forêts ouvertes de la carte qui débordent dessus repassent en « sans végétation »."""
+    c = np.asarray(col, np.float32)
+    lum = c.mean(2); sat = c.max(2) - c.min(2)
+    bare = (sat <= 14) & (((lum >= 145) & np.isin(veg, (4, 5))) | ((lum >= 170) & np.isin(veg, (1, 2, 3))))
+    if bare.any():
+        veg = veg.copy(); veg[bare] = 0
+    return veg
+
+
+def tower_type(lat, lon):
+    """Tour génoise (1) seulement en Corse ; ailleurs tour générique (4)."""
+    return 1 if CORSE[0] <= lat <= CORSE[2] and CORSE[1] <= lon <= CORSE[3] else 4
 
 
 def _smooth(a, sigma):
