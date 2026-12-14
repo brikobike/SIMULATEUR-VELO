@@ -11,6 +11,7 @@ import { makeRider, JERSEYS } from './rider.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
 import { GroupHub } from './grouphub.js';
+import { CoursesUI } from './courses.js';
 import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -316,6 +317,7 @@ const rec = new Recorder();
 const trainer = new FtmsSource(), hrm = new HeartRate();       // étape 3 : remplacé par FTMS / ANT+
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
+let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
 function setQuality(name) {
@@ -647,6 +649,7 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
   prof.addEventListener('pointercancel', (e) => end(e, true));
 }
 async function jumpTo(s, friend) {
+  if (race) { toast(t('Pas de saut pendant une course'), 3); return; }
   if (!running || Math.abs(s - bike.s) < 20) return;
   const wasPaused = paused; paused = true;
   startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
@@ -727,7 +730,7 @@ function updateHUD(st) {
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
   { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
     $('dist').textContent = fmt(k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
-    $('rem').textContent = fmt(Math.max(0, S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
+    $('rem').textContent = fmt(Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   $('dplus').textContent = fmt(Math.max(0, st.up - startUp));
   $('time').textContent = hms(elapsed);
@@ -786,6 +789,7 @@ let last = performance.now(), fpsN = 0, fpsT = 0;
 let menuDraw = 0;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
+    if (race && raceWait()) { src.setGrade(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
     const st0 = sampleAt(route, bike.s);
     let target = null;
     if (wk && !wk.done) {
@@ -801,9 +805,10 @@ function simStep(dt, at = Date.now()) {
     bike.wind = trainer.wind = liveHeadwind(st0.head);
     if (vgOn) vgStep(dt, st0.grade);
     else bike.step(dt, src.power, st0.grade);
-    elapsed += dt;
+    elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
     if (chain) chainCheck();
+    if (race && !race.fin && bike.s >= race.c.d1) { const over = (bike.s - race.c.d1) / Math.max(1, bike.v); race.fin = race.live.fin = Math.max(1, elapsed - over); bike.s = race.c.d1; finished = true; showRaceFinish(); return; }
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
 }
 
@@ -813,7 +818,7 @@ function simStep(dt, at = Date.now()) {
 const SESS = 'simvelo:sess';
 let sessT = 0, bgLast = 0;
 function saveSession() {
-  if (!running || tvMode || !route || finished) return;
+  if (!running || tvMode || !route || finished || race) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
@@ -840,6 +845,7 @@ function bgTick() {
   const gap = Math.min(75, (now - bgLast) / 1000); bgLast = now;
   const n = Math.max(1, Math.ceil(gap / 0.1)), h = gap / n;
   for (let k = 0; k < n && !finished; k++) simStep(h, now - (gap - (k + 1) * h) * 1000);
+  if (race && group.course) updateGroup(gap, true);
   if ((sessT += gap) > 10) { sessT = 0; saveSession(); }
 }
 setInterval(bgTick, 1000);
@@ -908,6 +914,7 @@ function frame(now) {
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
   if (group.active) updateGroup(dt);
+  if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
   if (dash) {}
@@ -921,8 +928,9 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
   else clearSession();
+  if (race) { chain = null; $('prog').value = ''; }
   if (chain && chain.state !== 'missing') chainInit();
-  const km = resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
+  const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   banners.addStart(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
@@ -958,7 +966,8 @@ async function prepareAndStart(resume = null) {
   running = true;
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
-  if ($('mpAll').checked && !group.active && !tvMode) {
+  if (race) { group.useCourse(race.live); raceHudOn(); }
+  else if ($('mpAll').checked && !group.active && !tvMode) {
     group.join($('mpName').value.trim() || 'Cycliste', 'tous', route.name + ':' + Math.round(route.length), parseInt($('mpJersey').value, 10) || 0, { serveur: convSrv(), relay: $('mpRelay').checked, mqttUrl: MP_URL });
     group.openRoom = true;
   }
@@ -1114,6 +1123,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
   for (const sec of document.querySelectorAll('section.tab')) sec.hidden = sec.dataset.tab !== name;
   try { localStorage.setItem('simvelo:tab', name); } catch (e) {}
+  if (name === 'courses') coursesUI?.charger();
 }
 for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 { let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
@@ -1123,12 +1133,12 @@ const ACT = {
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
-  stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; },
+  stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished); },
   camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1302,6 +1312,7 @@ function updateWorkoutHud(dt) {
 
 // ---------- rouler à plusieurs ----------
 const group = new GroupHub(), ghosts = new Map();
+const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
 try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
 function setJersey() {
@@ -1348,22 +1359,28 @@ function nameLabel(text, color) {
   return sp;
 }
 let listT = 0;
-function updateGroup(dt) {
+function updateGroup(dt, bgOnly = false) {
   const hrNow = hrm.value || (src === trainer ? trainer.hr : 0);
-  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running });
+  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: src === trainer && trainer.connected });
+  if (bgOnly) return;
   let k = 0;
+  // course : jusqu'à 100 coureurs, on ne dessine que les plus proches ; sur la ligne, ils sont rangés en grille derrière soi
+  const crs = group.course, wait = !!(crs && crs.waiting);
+  const vis = group.peers.size > GHOSTS_MAX ? [...group.peers.entries()].sort((a, b) => Math.abs(a[1].shown - bike.s) - Math.abs(b[1].shown - bike.s)).slice(0, GHOSTS_MAX).map(e => e[0]) : [...group.peers.keys()];
   for (const [id, p] of group.peers) {
     k++;
     let g = ghosts.get(id);
-    const near = Math.abs(p.shown - bike.s) < 450;
+    const slot = vis.indexOf(id);
+    const near = Math.abs(p.shown - bike.s) < 450 && slot >= 0;
     if (!near) { if (g) g.obj.visible = false; continue; }
     if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex) {
       if (g) scene.remove(g.obj);
       const obj = makeRider(p.jersey, { sex: p.sex }); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
       g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
     }
-    const st = sampleAt(route, Math.max(0, Math.min(route.length, p.shown)));
-    const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = LANE + g.lat;
+    const gs = wait ? p.shown + 3 * (1 + Math.floor(slot / 4)) : p.shown;   // sur la ligne : les autres en grille devant soi
+    const st = sampleAt(route, Math.max(0, Math.min(route.length, gs)));
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = LANE + (wait ? ((slot % 4) - 1.5) * 0.85 : g.lat);
     g.obj.visible = true;
     g.obj.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
     g.obj.rotation.set(0, st.head, 0); g.obj.rotateX(-Math.atan(st.grade));
@@ -1376,19 +1393,110 @@ function updateGroup(dt) {
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
   const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused });
+  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
   // liste compacte : replié = soi + les 2 plus proches ; un appui sur l'en-tête déroule tout (défile au-delà)
   let shown = rows;
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
-  const head = `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : dist(r.d)}${r.paused ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
+  const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
   // juste sous le compteur de vitesse
   const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
 }
+
+// ---------- courses en ligne (serveur ≥ 1.5.0) : départ groupé, classement en direct, points ----------
+const raceWait = () => race.live.waiting;
+// place en direct : calculée sur l'appareil (positions estimées des autres), plus réactive que celle du serveur ; après l'arrivée, celle du serveur
+function raceRank() {
+  if (!race || race.fin) return race?.live.rank || 0;
+  let n = 1; for (const p of group.peers.values()) if (p.fin != null || p.shown > bike.s) n++;
+  return n;
+}
+let raceT = 0, raceWas = true;
+function raceHudOn() {
+  raceWas = true; $('raceHud').hidden = false;
+  race.live.onfinal = async () => {
+    try {
+      const d = await (await fetch(`${convSrv()}/api/courses/${race.c.id}`, { cache: 'no-store' })).json();
+      const me = (d.resultats || []).find(r => r.dossard === race.live.dossard);
+      race.final = me || { place: 0 };
+      if (me && !$('finish').hidden) $('finBig').textContent = placeTxt(me.place) + ' / ' + d.resultats.length;
+      if (me && !$('finish').hidden) $('fintxt').textContent = me.statut === 'fini' ? t('Classement définitif : {p} sur {n} en {t}', { p: placeTxt(me.place), n: d.resultats.length, t: hms(me.temps) }) + ' · ' + (me.clavier ? t('roulé sans home-trainer : pas de points') : t('+{pts} points', { pts: me.points })) : t('Classement définitif : {p} sur {n} (abandon)', { p: placeTxt(me.place), n: d.resultats.length });
+      toast(t('Course terminée : classement définitif disponible'), 4);
+      coursesUI?.charger();
+    } catch (e) {}
+  };
+}
+const placeTxt = (n) => LANG === 'fr' ? n + (n === 1 ? 'er' : 'e') : n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th';
+function raceHud() {
+  if ((raceT += 1) % 8 && !raceWait()) return;   // 7 à 8 fois par seconde suffit
+  const L = race.live, el = $('raceHud'), now = L.now();
+  if (L.etat === 'annulee') { toast(t('Course annulée par l\'organisateur'), 5); raceEnd(); return; }
+  const n = Math.max(L.total, group.peers.size + 1);
+  if (raceWait()) {
+    const dt = race.c.depart - now;
+    el.innerHTML = `<div class="rcbig">${dt > 3600 ? t('Départ à {h}', { h: new Date(race.c.depart * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }) : dt <= 10 ? Math.ceil(dt) : t('Départ dans {t}', { t: mmss(dt) })}</div><div>${t('{n} coureur(s) sur la ligne', { n })} · ${fmt((race.c.d1 - race.c.d0) / 1000, 1)} km</div><div class="lab">${t('Échauffez-vous : vous restez sur la ligne jusqu\'au départ.')}</div>` + (src === trainer && trainer.connected ? '' : `<div class="rcwarn">${t('Sans home-trainer connecté : classé, mais sans points.')}</div>`);
+    el.classList.toggle('go', dt <= 10);
+  } else {
+    if (raceWas) { raceWas = false; el.classList.remove('go'); toast(t('C\'est parti !'), 2.5); }
+    const rest = Math.max(0, race.c.d1 - bike.s);
+    el.innerHTML = race.fin
+      ? `<div class="rcbig">🏁 ${L.rank ? placeTxt(L.rank) : '…'} <small>/ ${n}</small></div><div>${t('Arrivé en {t}', { t: hms(race.fin) })}${L.etat === 'finie' ? '' : ' · ' + t('classement provisoire')}</div>`
+      : `<div class="rcbig">${placeTxt(raceRank())} <small>/ ${n}</small></div><div>${t('reste {km} km', { km: fmt(rest / 1000, rest < 10000 ? 2 : 1) })} · ${hms(elapsed)}</div>` + (L.connected ? '' : `<div class="rcwarn">${t('connexion à la course perdue, nouvel essai…')}</div>`);
+    if (race.fin && L.rank && !$('finish').hidden && !race.final) $('finBig').textContent = placeTxt(L.rank) + ' / ' + n;
+  }
+}
+function showRaceFinish() {
+  if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
+  showFinish(false); $('memBox').hidden = true;
+  $('finSmall').textContent = t('Arrivée de la course · {n}', { n: race.c.titre });
+  $('finBig').textContent = race.live.rank ? placeTxt(race.live.rank) : t('Bravo !');
+  $('fintxt').textContent = t('{t} · classement provisoire : les points sont donnés quand tous les coureurs sont arrivés.', { t: hms(race.fin) });
+}
+function raceAbandon() {
+  race.live.leave(); finished = true;
+  showFinish(true); $('memBox').hidden = true;
+  $('finSmall').textContent = t('Course abandonnée'); $('finBig').textContent = race.c.titre;
+  raceEnd();
+}
+function raceEnd() {
+  if (!race) return;
+  if (group.course) group.leave();
+  race = null; $('raceHud').hidden = true; clearGhosts(); $('mplist').hidden = true;
+}
+try { $('crsName').value = localStorage.getItem('simvelo:name') || ''; } catch (e) {}
+$('crsName').addEventListener('change', () => { const v = $('crsName').value.trim(); $('mpName').value = v; try { localStorage.setItem('simvelo:name', v); } catch (e) {} });
+$('mpName').addEventListener('change', () => { $('crsName').value = $('mpName').value.trim(); });
+coursesUI = new CoursesUI({
+  serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: document.querySelector('.tabs [data-tab="courses"]'),
+  compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
+  pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
+  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm',
+  parcoursActuel: () => {
+    if (!route) return null;
+    if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };
+    const e = libCache.find(x => x.id === curLib); if (!e) return null;
+    return { kind: e.kind, nom: e.serie ? (e.serie.nom || e.name) + ' · ' + t('tronçon {n}', { n: e.serie.n }) : e.name, km: route.length / 1000, longueur: route.length, libId: curLib, data: () => libGet(curLib) };
+  },
+  troncon: (d0, d1) => {
+    if (!route || !(d0 >= 0) || !(d1 - d0 >= 500) || d1 > route.length + 1) return null;
+    return { dist: d1 - d0, dplus: Math.max(0, sampleAt(route, Math.min(d1, route.length)).up - sampleAt(route, d0).up) };
+  },
+  libExiste: async (id) => id === 'corse' || !!(await libList()).find(e => e.id === id),
+  libAjout: async (buf, c) => { const p = parsePack(await unwrapPack(buf)); const id = await libAdd(c.parcours || p.header.name || 'Course', 'pack', buf, packKm(p), packMeta(p)); drawLib(); return id; },
+  courir: async (c, live, libId) => {
+    if (running) return;
+    if (curLib !== libId) await openLib(libId);
+    if (c.longueur_route && Math.abs(route.length - c.longueur_route) > 5 && !confirm(t('Votre parcours diffère un peu de celui de l\'organisateur ({a} km au lieu de {b} km). Courir quand même ?', { a: fmt(route.length / 1000, 2), b: fmt(c.longueur_route / 1000, 2) }))) return;
+    race = { c: live.c, live };
+    await prepareAndStart();
+  },
+});
+setInterval(() => { if (!running && !$('menu').hidden && coursesUI.data) { coursesUI.annonce(); if (!document.querySelector('section.tab[data-tab="courses"]').hidden && !document.activeElement?.closest?.('#crsBox')) coursesUI.dessiner(); } }, 30000);
+setInterval(() => { if (!running && !document.hidden && coursesUI.ok) coursesUI.charger(); }, 5 * 60000);
 
 // ---------- home-trainer et ceinture cardio ----------
 const setSt = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + (cls || ''); };
@@ -1518,11 +1626,12 @@ $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (
 $('stopYes').addEventListener('click', () => {
   $('stopPanel').hidden = true; savePos(true); finished = true; paused = false; $('pause').hidden = true; $('pausebtn').textContent = t('Pause');
   if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
+  if (race) { raceAbandon(); return; }
   showFinish(true);
 });
 $('memYes').addEventListener('click', () => { savePos(true); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
 $('memNo').addEventListener('click', () => { try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
-$('again').addEventListener('click', () => { restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
+$('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------
@@ -1726,7 +1835,7 @@ async function openLib(id) {
 }
 async function drawLib() {
   const box = $('lib'); if (!box) return;
-  const list = await libList();
+  const list = await libList(); libCache = list; if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
   // tronçons d'un même parcours : une seule ligne
   const groups = new Map(), flat = [];
   for (const e of list) {
@@ -1888,14 +1997,14 @@ $('acctOkBtn').addEventListener('click', async () => {
   try {
     await connexion(convSrv(), m, c);
     try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
-    resetSync(); acctPanel(false); acctUi(); acctSync(true);
+    resetSync(); acctPanel(false); acctUi(); acctSync(true); coursesUI.charger();
   } catch (e) { $('acctMsg').textContent = t('Code refusé : {m}', { m: e.message }); }
   finally { $('acctOkBtn').disabled = false; }
 });
 $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
-  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi();
+  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
 });
 async function acctInit() {
   if (tvMode || new URLSearchParams(location.search).has('test')) return;
@@ -1941,7 +2050,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
-  drawLib(); convResume(); acctInit();
+  drawLib(); convResume(); acctInit(); coursesUI.charger();
 }
 resize();
 requestAnimationFrame(frame);

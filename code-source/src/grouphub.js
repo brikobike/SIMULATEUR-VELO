@@ -37,6 +37,14 @@ export class GroupHub {
     else this.mq.join(name, code ? `${group}#${code}` : group, routeKey, jersey, mqttUrl);   // le code entre dans le nom du salon
     return this.via;
   }
-  leave() { this.mq.leave(); this.sv.leave(); }
+  // course en ligne (courses.js, CourseLive) : remplace le groupe le temps de la course
+  useCourse(live) {
+    this.leave(); this.openRoom = false;
+    this.cr = live; this.cur = live; this.via = 'course';
+    live.onstatus = (m, c) => { if (this.cur === live) this.onstatus?.(m, c); };
+    live.onpeers = (p) => { if (this.cur === live) this.onpeers?.(p); };
+  }
+  get course() { return this.via === 'course' ? this.cr : null; }
+  leave() { this.mq.leave(); this.sv.leave(); if (this.cr) { this.cr.leave(); this.cr = null; this.cur = this.sv; this.via = ''; } }
   tick(dt, me) { if (this.via === 'serveur' && document.hidden) return; this.cur.tick(dt, me); }   // onglet caché : aucune requête au serveur (il est mutualisé)
 }

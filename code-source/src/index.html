@@ -74,7 +74,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 .mp .mptitle{display:block;margin-bottom:6px}
 #mplist{position:fixed;left:14px;top:200px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer;min-width:230px;max-width:300px}#mplist .mpw{min-width:50px;text-align:right;color:#ffd36b}#mplist .mpb>div>span:nth-child(2){margin-left:auto;opacity:.85}#mplist .mph{font-weight:700;opacity:.85;border-bottom:1px solid var(--line);margin-bottom:2px}#mplist .mpb{display:block;max-height:38vh;overflow:auto}#mplist .mpb>div>span:first-child{flex:1 1 auto;min-width:0}#mplist span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}
+#mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}#mplist span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mplist .mph span:first-child{max-width:none}
 #mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 @media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist .mpb{max-height:30vh}}
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
@@ -160,6 +160,25 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 .stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
 .stvtabs{display:flex;gap:6px;margin-top:10px}.stvtabs button{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.stvtabs button.on{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
 .stvopen{display:block;text-align:center;margin:10px 0;padding:12px;border-radius:12px;background:#fc4c02;color:#fff;font-weight:700;text-decoration:none}.stvclose{width:100%;margin-top:10px}
+
+/* courses en ligne */
+.crsban{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:linear-gradient(90deg,rgba(255,140,40,.28),rgba(255,200,60,.14));box-shadow:0 0 0 1px rgba(255,170,60,.55) inset;font-size:14px}.crsban .dev{flex:0 0 auto;width:auto;margin:0}
+.tabs button.dot{position:relative}.tabs button.dot::after{content:'';position:absolute;top:5px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:#ff8a2a;box-shadow:0 0 0 2px rgba(10,18,22,.8)}
+.crcard{margin:8px 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06)}.crcard.mine{box-shadow:0 0 0 1px #f4d35e inset;background:rgba(244,211,94,.10)}
+.crh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.crh b{font-size:16px}
+.crchip{flex:0 0 auto;font-size:12px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.12)}.crchip.live{background:#d01818;color:#fff;animation:crpulse 1.4s infinite}
+@keyframes crpulse{50%{opacity:.6}}
+.crinfo{font-size:13px;line-height:1.6;opacity:.9;margin:4px 0}.crok{color:#7fe08a}.crtxt{font-size:13px;font-style:italic;opacity:.85;margin:2px 0 4px}
+.crcard .devrow{flex-wrap:wrap}.crgo{background:#1f9d55!important;color:#fff!important;font-weight:700}
+.crpts{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0 10px;padding:8px 10px;border-radius:10px;background:rgba(255,211,107,.10)}.crpts .dev{width:auto;margin:0}
+.crtab{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.crtab th{text-align:left;opacity:.7;font-weight:600}.crtab td,.crtab th{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.08)}.crtab tr.me{color:#f4d35e;font-weight:700}
+.crdet{margin-top:6px;max-height:320px;overflow:auto}.creng{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.creng span{padding:2px 8px;border-radius:12px;background:rgba(255,255,255,.08)}.creng .me{background:rgba(244,211,94,.25)}
+.cradm{margin-top:12px}.err{color:#ff8a8a}
+#raceHud{position:fixed;left:50%;top:12px;transform:translateX(-50%);padding:8px 18px;text-align:center;font-size:14px;line-height:1.45;pointer-events:none;min-width:220px;z-index:6}
+#raceHud .rcbig{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:#ffd36b}#raceHud .rcbig small{font-size:16px;opacity:.75}
+#raceHud.go .rcbig{font-size:64px;color:#fff;text-shadow:0 0 18px #ff8a2a}
+.rcwarn{color:#ffb37a;font-size:13px}
+@media(max-width:560px){#raceHud{top:252px;font-size:12px;padding:5px 12px;min-width:0;max-width:94vw}#raceHud .rcbig{font-size:22px}#raceHud .lab{display:none}#raceHud.go .rcbig{font-size:48px}}
 </style>
 </head>
 <body>
@@ -173,9 +192,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div class="route"><b id="rname"></b><span id="rstats"></span></div>
     <p id="resume" class="resume" hidden></p>
+    <div id="crsBan" class="crsban" hidden></div>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
+      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="courses" role="tab"><i>🏁</i><span>Courses</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
     </div>
     <div class="mbody">
     <section class="tab" data-tab="parcours">
@@ -270,6 +290,13 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <label class="check"><input id="mpAll" type="checkbox"> Me montrer aux autres cyclistes de ce parcours et les voir (même sans groupe) : pratique pour retrouver un ami</label>
     </div>
     </section>
+    <section class="tab" data-tab="courses" hidden>
+      <div class="devs crs">
+      <b class="mptitle">Courses en ligne</b>
+      <div class="row"><label>Votre pseudo de course<input id="crsName" maxlength="20" placeholder="Patrick"></label></div>
+      <div id="crsBox"><p class="st">Chargement…</p></div>
+      </div>
+    </section>
     <section class="tab" data-tab="reglages" hidden>
       <div class="devs"><b class="mptitle">Affichage</b>
       <div class="row"><label>Qualité graphique
@@ -337,6 +364,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <div id="chainBan" class="chainban" hidden></div>
   <div id="turn" class="glass" hidden><span id="turnArr">↰</span><div><b id="turnTxt"></b><div id="turnDist"></div></div></div>
   <div id="mplist" class="glass" hidden></div>
+  <div id="raceHud" class="glass" hidden></div>
   <div class="top">
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
@@ -427,7 +455,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="stopPanel" class="panel" hidden style="z-index:25"><div class="card glass" style="width:min(420px,100%);text-align:center">
-  <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p>
+  <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script src="data.js?v=10.44"></script>
