@@ -8,6 +8,7 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.telephony.PhoneNumberUtils;
 import android.telephony.SmsManager;
+import android.telephony.SubscriptionManager;
 import java.util.ArrayList;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -157,11 +158,20 @@ public class SimVeloPlugin extends Plugin {
         boolean smsOk = false;
         if (kin != null && !kin.trim().isEmpty() && getPermissionState("sms") == PermissionState.GRANTED) {
             try {
-                SmsManager sm = Build.VERSION.SDK_INT >= 31 ? getContext().getSystemService(SmsManager.class) : SmsManager.getDefault();
+                // téléphones à 2 SIM : la SIM « SMS par défaut », sinon la SIM par défaut, sinon le gestionnaire général
+                int sub = SubscriptionManager.getDefaultSmsSubscriptionId();
+                if (sub == SubscriptionManager.INVALID_SUBSCRIPTION_ID) sub = SubscriptionManager.getDefaultSubscriptionId();
+                SmsManager sm;
+                if (Build.VERSION.SDK_INT >= 31) {
+                    SmsManager base = getContext().getSystemService(SmsManager.class);
+                    sm = sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID ? base.createForSubscriptionId(sub) : base;
+                } else {
+                    sm = sub != SubscriptionManager.INVALID_SUBSCRIPTION_ID ? SmsManager.getSmsManagerForSubscriptionId(sub) : SmsManager.getDefault();
+                }
                 ArrayList<String> parts = sm.divideMessage(text);
                 sm.sendMultipartTextMessage(kin.trim(), null, parts, null, null);
                 smsOk = true;
-            } catch (Exception e) { r.put("smsErr", String.valueOf(e.getMessage())); }
+            } catch (Exception e) { r.put("smsErr", e.getClass().getSimpleName() + ": " + e.getMessage()); }
         }
         r.put("sms", smsOk);
         boolean emergency = false;
