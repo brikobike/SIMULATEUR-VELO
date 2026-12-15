@@ -471,8 +471,13 @@ export function makeRider(jersey = 0, look = {}) {
     { const cl = mesh(new THREE.BoxGeometry(0.03, 0.05, 0.05), strapM); cl.position.set(0, 0.035, 0.0); sb.add(cl); }   // attache à la tige de selle
     // cadre : prisme qui remplit le triangle avant
     const sh = new THREE.Shape(), P = (v) => [v.z, v.y];
+    // bord haut collé sous le tube horizontal (Patrick : la sacoche paraissait trop basse, un vide sous le tube)
+    const ttEnd = headTop.clone().add(V(0, -0.02, 0)), ttUnder = (z, gap) => { const k = (z - tt0.z) / (ttEnd.z - tt0.z); return V(0, tt0.y + (ttEnd.y - tt0.y) * k - gap, z); };
+    // même sacoche (taille, forme) remontée d'un bloc : son bord haut vient sous le tube
     const a = seatTop.clone().lerp(BB, 0.12).add(V(0, -0.03, 0.03)), b = headTop.clone().lerp(headBot, 0.25).add(V(0, -0.035, -0.035));
     const c = BB.clone().lerp(headBot, 0.62).add(V(0, 0.04, -0.02)), d = BB.clone().lerp(seatTop, 0.42).add(V(0, 0, 0.035));
+    const lift = Math.min(ttUnder(a.z, 0.012).y - a.y, ttUnder(b.z, 0.004).y - b.y);   // côté selle : juste sous le tube ; côté guidon : rentre dans le tube (caché)
+    for (const q of [a, b, c, d]) q.y += lift;
     sh.moveTo(...P(a)); sh.lineTo(...P(b)); sh.lineTo(...P(c)); sh.lineTo(...P(d)); sh.closePath();
     const fg = new THREE.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
     fg.rotateY(-Math.PI / 2); fg.translate(0.0275, 0, 0);
