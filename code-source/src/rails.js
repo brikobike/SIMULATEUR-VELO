@@ -18,7 +18,7 @@ function ballastTex() {
   for (let i = 0; i < 2600; i++) { const v = 90 + r() * 80 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.fillRect(r() * W, r() * H, 2, 2); }
   for (let y = 8; y < H; y += 32) { g.fillStyle = '#5a4634'; g.fillRect(14, y, W - 28, 12); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(14, y + 10, W - 28, 2); }
   for (const x of [38, W - 42]) { g.fillStyle = '#3b3632'; g.fillRect(x, 0, 5, H); g.fillStyle = '#b9b6b0'; g.fillRect(x + 1, 0, 2, H); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 

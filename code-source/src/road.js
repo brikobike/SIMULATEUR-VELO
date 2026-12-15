@@ -38,7 +38,7 @@ function asphaltTexture() {
   g.fillRect(W / 2 - 3, 0, 6, H * 0.38);                              // axe discontinu
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 

@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { CAS } from './sharp.js';
 
 const Grade = {
   uniforms: { tDiffuse: { value: null }, uVig: { value: 0.32 }, uSat: { value: 1.12 }, uCon: { value: 1.06 }, uWarm: { value: 0.015 } },
@@ -34,8 +35,12 @@ export class Post {
     this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(Grade);
     this.composer.addPass(this.grade);
+    this.cas = new ShaderPass(CAS); this.composer.addPass(this.cas);   // affinage des contours
     this.enabled = false;
   }
-  setSize(w, h) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); }
+  setSize(w, h) {
+    const pr = this.renderer.getPixelRatio(); this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
+    this.cas.uniforms.uTexel.value.set(1 / Math.max(1, Math.floor(w * pr)), 1 / Math.max(1, Math.floor(h * pr)));
+  }
   render(dt) { this.composer.render(dt); }
 }

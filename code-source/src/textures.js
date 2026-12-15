@@ -7,7 +7,7 @@ const tex = (c, srgb = true, repeat = true) => {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8; return t;
+  t.anisotropy = 16; return t;
 };
 // bruit périodique (raccord parfait) par somme de sinus à fréquences entières
 function periodic(N, octaves, seed) {

@@ -17,6 +17,7 @@ import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
+import { Sharp } from './sharp.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
@@ -58,10 +59,10 @@ const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, m
 const QUALITY = {
   basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
   moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
-  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
-  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
-  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
-  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
+  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500, sharp: true, dynMax: 1.5 },
+  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000, sharp: true, dynMax: 1.75 },
+  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32, sharp: true, dynMax: 2 },
+  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true, sharp: true, dynMax: 2 },
 };
 const FTILE = 800, FSEG = 20;
 const TILE = 160, LANE = 1.6;
@@ -326,7 +327,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
+  dynReset(); renderer.setPixelRatio(dyn.pr);
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
   clouds.visible = name !== 'basse';
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
@@ -931,7 +932,9 @@ function frame(now) {
   clouds.update(paused ? 0 : dt, camera);
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
+  else if (q.sharp && SHARP_ON) (sharp ||= new Sharp(renderer, scene, camera), sharp.size !== sizeKey() && (sharp.setSize(innerWidth, innerHeight), sharp.size = sizeKey()), sharp.render(dt));
   else renderer.render(scene, camera);
+  if (!dash) dynRes(rdt);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
@@ -1058,7 +1061,30 @@ function showFinish(manual = false) {
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
 }
 
-let post = null;
+let post = null, sharp = null;
+const SHARP_ON = new URLSearchParams(location.search).get('sharp') !== '0';   // ?sharp=0 : comparaison avant/après
+// résolution adaptative (Haute et plus) : l'image est calculée en plus fin tant que le jeu reste fluide,
+// et redescend dès que ça saccade (un palier qui a fait saccader n'est plus retenté).
+const dyn = { pr: 0, base: 0, ceil: 0, good: 0, t: 0, cool: 0, raisedAt: -1e9, n: 0, fps: 60 };
+function dynReset() {
+  dyn.base = Math.min(devicePixelRatio, q.pr); dyn.pr = parseFloat(new URLSearchParams(location.search).get('pr')) || dyn.base;   // ?pr= : essais
+  dyn.ceil = new URLSearchParams(location.search).get('dyn') === '0' ? dyn.base : Math.max(dyn.base, q.dynMax || 0);
+  dyn.good = 0; dyn.t = 0; dyn.cool = 4; dyn.n = 0; dyn.fps = 60; window.__pr = dyn.pr;
+}
+function dynRes(dt) {
+  if (!q.dynMax || !running || paused || document.hidden || /[?&]pr=/.test(location.search)) return;
+  dyn.fps += (1 / Math.max(dt, 1e-3) - dyn.fps) * 0.05; dyn.t += dt; dyn.cool -= dt;
+  if (dyn.t < 1) return;
+  dyn.t = 0;
+  const now = performance.now() / 1000, floor = Math.max(0.75, dyn.base * 0.75);
+  if (dyn.fps < 47 && dyn.pr > floor && dyn.cool <= 0) {
+    if (now - dyn.raisedAt < 12) dyn.ceil = Math.max(dyn.base, dyn.pr - 0.25);   // ce palier fait saccader : on n'y revient plus
+    setDynPr(Math.max(floor, dyn.pr - 0.25)); dyn.cool = 6; dyn.good = 0;
+  } else if (dyn.fps >= 56) {
+    if (++dyn.good >= 5 && dyn.cool <= 0 && dyn.pr < dyn.ceil) { setDynPr(Math.min(dyn.ceil, dyn.pr + 0.25)); dyn.raisedAt = now; dyn.cool = 5; dyn.good = 0; }
+  } else dyn.good = 0;
+}
+function setDynPr(pr) { dyn.pr = pr; window.__pr = pr; renderer.setPixelRatio(pr); resize(); }
 const sizeKey = () => `${innerWidth}x${innerHeight}@${renderer.getPixelRatio()}`;
 function resize() {
   const w = innerWidth, h = innerHeight;

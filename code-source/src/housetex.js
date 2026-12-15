@@ -6,7 +6,7 @@ import { rng } from './textures.js';
 
 const S = 256, WX = 98, WY = 70, WW = 60, WH = 100;
 const cv = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; };
-const tx = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+const tx = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t; };
 function grain(g, r, k = 16) { const img = g.getImageData(0, 0, S, S); for (let i = 0; i < img.data.length; i += 4) { const d = (r() - 0.5) * k; img.data[i] += d; img.data[i + 1] += d; img.data[i + 2] += d; } g.putImageData(img, 0, 0); }
 function dirt(g) { const gr = g.createLinearGradient(0, S * 0.75, 0, S); gr.addColorStop(0, 'rgba(60,50,40,0)'); gr.addColorStop(1, 'rgba(60,50,40,.22)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
 function windowGlass(g, frame = '#d9d4c9', cross = true) {
