@@ -244,6 +244,31 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
         }`);
   };
 }
+// 🎒 vestes (imperméable, doudoune) : haut du corps et bras (sauf les mains) recolorés, gonflés pour la doudoune, matelassage
+export const COAT = { uCoat: { value: new THREE.Vector4(0, 0, 0, 0) }, uPuff: { value: 0 }, uQuilt: { value: 0 } };
+function coatOn(mat, arm, bh) {
+  const BN = RIDER_META.bones, wr = Math.abs(bh[3 * BN.indexOf('wrist.L')]) - 0.03;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    Object.assign(sh.uniforms, COAT); sh.uniforms.uWr = { value: wr };
+    const decl = sh.vertexShader.includes('attribute float aSh') ? '' : 'attribute float aSh; ';
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + decl + 'uniform vec4 uCoat; uniform float uPuff; uniform float uWr; varying vec3 vCP; varying float vCSh;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vCP = position; vCSh = aSh;
+if (uCoat.w > 0.5 && ${arm ? 'abs(position.x) < uWr' : 'aSh < 0.5'}) transformed += normal * uPuff;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform float uQuilt; uniform float uWr; varying vec3 vCP; varying float vCSh;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+if (uCoat.w > 0.5 && ${arm ? 'abs(vCP.x) < uWr' : 'vCSh < 0.5'}) {
+  float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+  vec3 c = uCoat.rgb * clamp(0.75 + 0.9 * l, 0.75, 1.2);
+  if (uQuilt > 0.5) c *= 0.55 + 0.45 * smoothstep(0.08, 0.42, abs(fract(vCP.y / 0.075) - 0.5));
+  diffuseColor.rgb = c;
+}`);
+  };
+  const pk = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'coat' + (arm ? 'a' : 'c');
+}
 const ARTIST_LOOK = !new URLSearchParams(location.search).has('glbcolors');   // Patrick : garder le visuel de l'artiste sans rien changer
 function glbMesh(J, G) {
   const { meta, A, imgs } = G, n = A.pos.length / 3;
@@ -291,7 +316,8 @@ function glbMesh(J, G) {
     const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
       : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
     m.name = e.name;
-    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);   // visuel de l'artiste : « briko-bike.com » est peint dans la texture (make_rider_glb.py)
+    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);
+    if (e.name === 'CLOTHING' || e.name === 'ARM') coatOn(m, e.name === 'ARM', A.bh);   // visuel de l'artiste : « briko-bike.com » est peint dans la texture (make_rider_glb.py)
     return m;
   });
   const mesh = new THREE.SkinnedMesh(g, mats);

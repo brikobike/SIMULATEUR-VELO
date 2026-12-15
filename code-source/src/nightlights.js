@@ -48,10 +48,11 @@ export function bikeLights(rider, withLights) {
     head = new THREE.SpotLight(0xf4f6ff, 0, 60, 0.3, 0.6, 1.4); head.position.set(0, 0, 0.02);
     head.target.position.set(0, -0.15, 10); hl.anchor.add(head, head.target);
   }
-  return (night, t, frontal = true) => {
-    const on = night > 0.3 ? 1 : night / 0.3;
-    front.emissiveIntensity = 3 * on; rear.emissiveIntensity = 2 * on;
-    if (spot) { spot.intensity = 900 * on; red.intensity = 1.5 * on; }
+  return (night, t, frontal = true, frontOn = true) => {
+    const on = night > 0.3 ? 1 : night / 0.3, fo = frontOn ? on : 0;   // frontOn : feu avant pris dans les sacoches 🎒
+    front.emissiveIntensity = 3 * fo; rear.emissiveIntensity = 2 * on;
+    f.visible = frontOn;
+    if (spot) { spot.intensity = 900 * fo; red.intensity = 1.5 * on; }
     const h = frontal ? on : 0;
     if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }
     if (head) head.intensity = 500 * h;
