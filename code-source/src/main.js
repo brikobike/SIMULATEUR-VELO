@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -2248,7 +2248,7 @@ function installPack(p, r, o) {
   route.serie = p.header.serie && p.header.serie.id ? p.header.serie : null;
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
 }
-const packMeta = (p) => ({ serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
+const packMeta = (p) => ({ dplus: packDplus(p), serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
 // ---------- « Mes parcours » ----------
 let pretCache = [];
 let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
@@ -2294,7 +2294,10 @@ async function drawLib() {
     if (ids.includes(curLib)) { g.id = curLib; g.curName = t('tronçon {n}', { n: g.members.find(m => m.id === curLib).serie.n }); }
     g.ids = ids;
   }
-  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack' }, ...flat];
+  if (corseDplus == null) try { const r = buildRoute(DEFAULT_GPX); corseDplus = Math.round(sampleAt(r, r.length).up); } catch (e) { corseDplus = 0; }
+  for (const g of groups.values()) g.dplus = g.members.every(m => m.dplus != null) ? g.members.reduce((a, m) => a + (m.dplus || 0), 0) : null;
+  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack', dplus: corseDplus }, ...flat];
+  if (list.some(e => e.dplus == null && e.kind === 'pack')) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
   if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
   box.textContent = '';
@@ -2303,7 +2306,7 @@ async function drawLib() {
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
     const nm = document.createElement('span'); nm.className = 'libname';
-    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
+    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + ' m D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
@@ -2370,6 +2373,18 @@ function convShow(e, km) {
     e.etat === 'attente' ? t('En file d\'attente{p}', { p: e.place ? t(' : place {n}', { n: e.place }) : '' }) + eta :
     e.etat === 'encours' ? t('Préparation du décor : {p} %', { p: Math.round((e.avancement || 0) * 100) }) + (e.texte ? ' · ' + e.texte : '') + eta :
     e.etat === 'telechargement' ? t('Téléchargement du pack…') : e.etat === 'fini' ? t('Prêt !') : (e.texte || '');
+}
+// D+ d'un pack (Patrick, 10.80 : affiché à côté du nom dans Mes parcours), même calcul que le compteur D+ de la sortie
+function packDplus(p) { try { const r = buildRoute({ name: '', pts: p.route.pts }); return Math.round(sampleAt(r, r.length).up); } catch (e) { return undefined; } }
+let corseDplus = null, dplusFill = false;
+async function libFillDplus() {   // parcours ajoutés avant la 10.80 : D+ calculé une fois, en tâche de fond
+  if (dplusFill) return; dplusFill = true; let n = 0;
+  for (const e of await libList()) {
+    if (e.dplus != null || e.kind !== 'pack') continue;
+    try { const d = await libGet(e.id); const v = d && packDplus(parsePack(await unwrapPack(d))); await libPatch(e.id, { dplus: v ?? 0 }); n++; } catch (err) { await libPatch(e.id, { dplus: 0 }); }
+    await new Promise(r => setTimeout(r, 50));
+  }
+  if (n) await drawLib();
 }
 const packKm = (p) => { let d = 0; const P = p.route.pts; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], la = (a[0] + b[0]) / 2 * Math.PI / 180; d += Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos(la)); } return d / 1000; };
 async function convFinish(packs) {

@@ -77,6 +77,7 @@ export async function libRename(ids, name) {
   for (const e of list) if (ids.includes(e.id)) { if (e.serie) e.serie = { ...e.serie, nom: name }; else e.name = name; }
   await idbPut('libindex', list);
 }
+export async function libPatch(id, o) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { Object.assign(e, o); await idbPut('libindex', list); } }
 export async function libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }
 
 // ---------- parcours prêtés (course, invitation de groupe) : gardés à part de « Mes parcours », jamais synchronisés,
