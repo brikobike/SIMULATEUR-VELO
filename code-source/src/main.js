@@ -102,7 +102,7 @@ Object.assign(sky.material.uniforms, {});
 sky.material.uniforms.turbidity.value = 1.2; sky.material.uniforms.rayleigh.value = 3.2;
 sky.material.uniforms.mieCoefficient.value = 0.003; sky.material.uniforms.mieDirectionalG.value = 0.8;
 sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
-sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( min(retColor, vec3(400.0)) * vec3(0.5, 0.56, 0.66), 1.0 );');
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( min(retColor, vec3(400.0)) * ' + (LOOK_ON ? 'mix(vec3(0.5, 0.56, 0.66), vec3(0.30, 0.46, 0.86), smoothstep(0.0, 0.5, normalize(vWorldPosition - cameraPosition).y))' : 'vec3(0.5, 0.56, 0.66)') + ', 1.0 );');
 scene.add(sky);
 const clouds = new Clouds(SUN_DIR, HORIZON); scene.add(clouds.mesh);
 const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
@@ -149,11 +149,24 @@ function groundShader(mat, withMap) {
         vec3 det = mix(mix(S, G, green), Rk, wr);
         float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;
         base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
-        diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade); }`)
+        diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade);
+        ${LOOK_ON ? `{ // rendu « jeu » : près de la caméra, vraies couleurs d'herbe / terre / roche (la photo ne donne que la répartition)
+          float nf = 1.0 - smoothstep(60.0, 900.0, camD);
+          vec3 pc = base;
+          float l = dot(pc, vec3(0.3, 0.55, 0.15));
+          float veg = clamp((pc.g - 0.92 * max(pc.r, pc.b)) * 40.0 + 0.7, 0.0, 1.0) * (1.0 - smoothstep(0.24, 0.5, l));
+          float dry = smoothstep(0.03, 0.12, l);
+          vec3 grassC = mix(vec3(0.075, 0.19, 0.03), vec3(0.24, 0.26, 0.07), dry * 0.7);
+          vec3 soilC = mix(vec3(0.26, 0.19, 0.11), vec3(0.42, 0.36, 0.26), dry);
+          vec3 rockC = vec3(0.30, 0.29, 0.27) * (0.7 + l * 2.0);
+          vec3 Gd = mix(vec3(1.0), G, 0.9 * fade + 0.1), Sd = mix(vec3(1.0), S, 0.9 * fade + 0.1), Rd = mix(vec3(1.0), Rk, 0.9 * fade + 0.1);
+          vec3 sty = mix(mix(soilC * Sd, grassC * Gd, veg), rockC * Rd, wr) * (0.75 + 0.35 * macro);
+          diffuseColor.rgb = mix(diffuseColor.rgb, sty, nf * 0.85);
+        }` : ''} }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground4' + withMap;
+  mat.customProgramCacheKey = () => 'ground5' + withMap + LOOK_ON;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -230,7 +243,7 @@ function instTrees(lists, mats, shadow) {
 }
 let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
-const cover = new GroundCover(scene, FOL[2]);
+const cover = new GroundCover(scene, FOL[2]); cover.use3dShrubs();
 const boars = new Boars(scene);
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------

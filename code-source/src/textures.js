@@ -27,6 +27,7 @@ function periodic(N, octaves, seed) {
   return out;
 }
 
+const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0';
 // grain du sol : multiplicateur autour de 1 (cailloux, herbe, terre)
 export function groundDetail() {
   const N = 256, c = cv(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), r = rng(7);
@@ -144,20 +145,19 @@ export function flatRoof() {
 }
 
 // ---------- asphalte ----------
-const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0';
 export function asphalt(marks = true) {
   const W = 512, H = 1024, c = cv(W, H), g = c.getContext('2d'), r = rng(3);
   const img = g.createImageData(W, H), low = periodic(256, 4, 17);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, l = low[((y >> 2) % 256) * 256 + ((x >> 1) % 256)];
-    let v = (LOOK_ROAD ? 86 : 70) + l * 16 + (r() - 0.5) * 30;
+    let v = (LOOK_ROAD ? 98 : 70) + l * 16 + (r() - 0.5) * 30;
     if (r() < (LOOK_ROAD ? 0.05 : 0.02)) v += 40 * r();          // gravillons clairs
     else if (LOOK_ROAD && r() < 0.04) v -= 25 * r();          // gravillons clairs
     img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v * 1.03; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   // usure des bandes de roulement
-  g.fillStyle = 'rgba(25,25,28,.16)'; for (const x of [0.17, 0.33, 0.67, 0.83]) g.fillRect(W * x - 22, 0, 44, H);
+  g.fillStyle = LOOK_ROAD ? 'rgba(25,25,28,.07)' : 'rgba(25,25,28,.16)'; for (const x of [0.17, 0.33, 0.67, 0.83]) g.fillRect(W * x - 22, 0, 44, H);
   // fissures et reprises
   g.strokeStyle = 'rgba(20,20,20,.35)'; g.lineWidth = 1.5;
   for (let k = 0; k < 14; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
@@ -180,7 +180,7 @@ export function grassTuft() {
   const W = 256, H = 128, c = cv(W, H), g = c.getContext('2d'), r = rng(77);
   for (let k = 0; k < 260; k++) {
     const x = 20 + r() * 216, h = 40 + r() * 80 * (1 - Math.abs(x - 128) / 150), lean = (r() - 0.5) * 40;
-    const t = r(), col = t < 0.45 ? [120 + r() * 40, 130 + r() * 30, 60] : t < 0.8 ? [80 + r() * 30, 110 + r() * 30, 50] : [170, 160, 100];
+    const t = r(), col = LOOK_ROAD ? (t < 0.5 ? [60 + r() * 30, 120 + r() * 40, 30] : t < 0.85 ? [40 + r() * 20, 95 + r() * 30, 25] : [140, 150, 70]) : t < 0.45 ? [120 + r() * 40, 130 + r() * 30, 60] : t < 0.8 ? [80 + r() * 30, 110 + r() * 30, 50] : [170, 160, 100];
     g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 1.5 + r() * 1.5;
     g.beginPath(); g.moveTo(x, H); g.quadraticCurveTo(x + lean * 0.3, H - h * 0.6, x + lean, H - h); g.stroke();
   }

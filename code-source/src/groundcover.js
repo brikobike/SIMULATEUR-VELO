@@ -5,6 +5,8 @@ import { ROAD_HALF } from './road.js';
 import { sideRoadClear } from './roads.js';
 import { bareRock } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
+import { LOOK_ON } from './look.js';
+import { TREE3D_KINDS, TREE3D_MATS } from './tree3d.js';
 
 const CELL = 32;
 function quads(w, h, planes, round = false) {
@@ -39,14 +41,16 @@ export class GroundCover {
       new THREE.MeshStandardMaterial({ map: shrubTex, alphaTest: 0.45, roughness: 0.95 }),
     ];
   }
-  setAA(aa) { for (const m of [this.mats[0], this.mats[1], this.mats[3]]) { m.alphaToCoverage = aa; m.needsUpdate = true; } }
+  // rendu « jeu » : buissons de maquis en vrai 3D (même modèle que les buissons au bord de la route)
+  use3dShrubs() { if (!LOOK_ON) return; const g = TREE3D_KINDS[2].clone(); g.scale(0.75, 0.75, 0.75); this.geos[3] = g; this.mats[3] = TREE3D_MATS[2]; }
+  setAA(aa) { for (const m of [this.mats[0], this.mats[1], ...[this.mats[3]].flat()]) { m.alphaToCoverage = aa; m.needsUpdate = true; } }
   clear() { for (const c of this.cells.values()) this.drop(c); this.cells.clear(); }
   drop(c) { for (const m of c) { this.scene.remove(m); m.dispose(); } }
   build(terrain, ci, cj, density) {
     const out = [[], [], [], []], col = new THREE.Color();
     let seed = (ci * 73856093) ^ (cj * 19349663);
     const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
-    const tries = Math.floor(CELL * CELL / 3 * density);
+    const tries = Math.floor(CELL * CELL / 3 * density * (LOOK_ON ? 1.6 : 1));
     for (let k = 0; k < tries; k++) {
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;

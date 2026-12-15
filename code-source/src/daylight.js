@@ -1,6 +1,7 @@
 // Jour et nuit : position réelle du soleil selon la date, l'heure et le lieu du parcours,
 // couleurs du ciel / de la lumière / du brouillard, étoiles et clair de lune la nuit.
 import * as THREE from 'three';
+import { LOOK_ON } from './look.js';
 
 const RAD = Math.PI / 180;
 // facteur de nuit partagé (0 jour → 1 nuit noire) : fenêtres allumées, lampadaires, feux du vélo
@@ -97,8 +98,8 @@ export class Daylight {
     this.lightDir.copy(alt > -1 ? sd : moonDir);
     if (alt > -1 && alt < 3) this.lightDir.y = Math.max(this.lightDir.y, 0.05);
     this.sun.color.copy(k.sunCol);
-    this.sun.intensity = alt > -1 ? k.sunI : k.sunI;
-    this.hemi.color.copy(k.hemiSky); this.hemi.groundColor.copy(k.hemiGround); this.hemi.intensity = k.hemiI;
+    this.sun.intensity = k.sunI * (LOOK_ON ? 1.25 : 1);
+    this.hemi.color.copy(k.hemiSky); this.hemi.groundColor.copy(k.hemiGround); this.hemi.intensity = k.hemiI * (LOOK_ON ? 0.8 : 1);
     this.horizon.copy(k.horizon);
     this.scene.fog.color.copy(k.horizon);
     this.scene.environmentIntensity = k.env;
