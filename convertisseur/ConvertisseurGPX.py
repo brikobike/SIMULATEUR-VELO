@@ -51,23 +51,23 @@ T = {
                lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} tramos de unos 50 km, encadenados automáticamente mientras pedaleas.', gpxfiles='Archivos GPS', allfiles='Todos los archivos', warn=' ⚠ Foto detallada incompleta (servidor lento): vuelve a intentarlo más tarde.'),
 }
 ACC = {
-    'fr': dict(sent_msg='  ✓ Envoyé dans l\'appli : {n} fichier(s).', acc_off='Compte BRIKO-RIDE : non connecté (les parcours restent sur ce PC)', acc_on='Compte BRIKO-RIDE : {email}',
+    'fr': dict(upd_new='Nouvelle version {v} disponible.', upd_btn='Mettre à jour', upd_run='Mise à jour en cours… le convertisseur va se fermer puis se rouvrir.', sent_msg='  ✓ Envoyé dans l\'appli : {n} fichier(s).', acc_off='Compte BRIKO-RIDE : non connecté (les parcours restent sur ce PC)', acc_on='Compte BRIKO-RIDE : {email}',
                login='Se connecter…', logout='Se déconnecter', send='Envoyer les parcours dans l\'appli (Mes parcours, sur tous vos appareils)',
                ask_email='Adresse e-mail de votre compte BRIKO-RIDE (la même que dans l\'appli) :', ask_code='Code à 6 chiffres reçu par e-mail à {email} :',
                login_err='Connexion impossible : '),
-    'en': dict(sent_msg='  ✓ Sent to the app: {n} file(s).', acc_off='BRIKO-RIDE account: not signed in (routes stay on this PC)', acc_on='BRIKO-RIDE account: {email}',
+    'en': dict(upd_new='New version {v} available.', upd_btn='Update', upd_run='Updating… the converter will close and reopen.', sent_msg='  ✓ Sent to the app: {n} file(s).', acc_off='BRIKO-RIDE account: not signed in (routes stay on this PC)', acc_on='BRIKO-RIDE account: {email}',
                login='Sign in…', logout='Sign out', send='Send routes to the app (My routes, on all your devices)',
                ask_email='E-mail address of your BRIKO-RIDE account (same as in the app):', ask_code='6-digit code sent to {email}:',
                login_err='Sign-in failed: '),
-    'de': dict(sent_msg='  ✓ An die App gesendet: {n} Datei(en).', acc_off='BRIKO-RIDE-Konto: nicht angemeldet (Strecken bleiben auf diesem PC)', acc_on='BRIKO-RIDE-Konto: {email}',
+    'de': dict(upd_new='Neue Version {v} verfügbar.', upd_btn='Aktualisieren', upd_run='Aktualisierung… der Konverter wird geschlossen und wieder geöffnet.', sent_msg='  ✓ An die App gesendet: {n} Datei(en).', acc_off='BRIKO-RIDE-Konto: nicht angemeldet (Strecken bleiben auf diesem PC)', acc_on='BRIKO-RIDE-Konto: {email}',
                login='Anmelden…', logout='Abmelden', send='Strecken an die App senden (Meine Strecken, auf allen Geräten)',
                ask_email='E-Mail-Adresse Ihres BRIKO-RIDE-Kontos (wie in der App):', ask_code='6-stelliger Code, gesendet an {email}:',
                login_err='Anmeldung fehlgeschlagen: '),
-    'it': dict(sent_msg='  ✓ Inviato all\'app: {n} file.', acc_off='Account BRIKO-RIDE: non connesso (i percorsi restano su questo PC)', acc_on='Account BRIKO-RIDE: {email}',
+    'it': dict(upd_new='Nuova versione {v} disponibile.', upd_btn='Aggiorna', upd_run='Aggiornamento… il convertitore si chiuderà e si riaprirà.', sent_msg='  ✓ Inviato all\'app: {n} file.', acc_off='Account BRIKO-RIDE: non connesso (i percorsi restano su questo PC)', acc_on='Account BRIKO-RIDE: {email}',
                login='Accedi…', logout='Esci', send='Invia i percorsi all\'app (I miei percorsi, su tutti i dispositivi)',
                ask_email='Indirizzo e-mail del tuo account BRIKO-RIDE (lo stesso dell\'app):', ask_code='Codice a 6 cifre inviato a {email}:',
                login_err='Accesso non riuscito: '),
-    'es': dict(sent_msg='  ✓ Enviado a la app: {n} archivo(s).', acc_off='Cuenta BRIKO-RIDE: sin conectar (los recorridos se quedan en este PC)', acc_on='Cuenta BRIKO-RIDE: {email}',
+    'es': dict(upd_new='Nueva versión {v} disponible.', upd_btn='Actualizar', upd_run='Actualizando… el conversor se cerrará y se volverá a abrir.', sent_msg='  ✓ Enviado a la app: {n} archivo(s).', acc_off='Cuenta BRIKO-RIDE: sin conectar (los recorridos se quedan en este PC)', acc_on='Cuenta BRIKO-RIDE: {email}',
                login='Conectarse…', logout='Desconectarse', send='Enviar los recorridos a la app (Mis recorridos, en todos tus dispositivos)',
                ask_email='Correo de tu cuenta BRIKO-RIDE (el mismo que en la app):', ask_code='Código de 6 cifras enviado a {email}:',
                login_err='No se pudo conectar: '),
@@ -270,7 +270,12 @@ def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ort
         tmp = o + '.part'
         with open(tmp, 'wb') as f:
             f.write(data)
-        os.replace(tmp, o)
+        for t in range(10):   # sous Windows, un fichier ouvert (antivirus, aperçu) refuse d'être remplacé un instant
+            try:
+                os.replace(tmp, o); break
+            except PermissionError:
+                if t == 9: raise PermissionError(f'Impossible d\'écrire {o} : fermez le programme qui l\'utilise puis relancez.')
+                time.sleep(1)
         warn = warn or b.ortho_warn
         if n > 1:
             dt = time.time() - t_leg; left = n - k
@@ -340,6 +345,8 @@ def gui(initial=None):
 
     top = ttk.Frame(root, padding=12); top.pack(fill='both', expand=True)
     bar = ttk.Frame(top); bar.pack(fill='x')
+    upd = dict(v=None, url=None)
+    updbtn = ttk.Button(bar); updlbl = ttk.Label(bar, foreground='#b00020')
     ttk.Label(bar, text='🌍').pack(side='left')
     langbox = ttk.Combobox(bar, state='readonly', width=10, values=[n for _, n in LANGS])
     langbox.current([k for k, _ in LANGS].index(lang.get()))
@@ -395,8 +402,38 @@ def gui(initial=None):
         clearbtn.config(state='disabled' if busy else 'normal')
         openbtn.config(state='normal' if st['out'] and os.path.exists(st['out']) else 'disabled')
 
+    def upd_show():
+        if not upd['v']: return
+        updlbl.config(text=tr('upd_new').format(v=upd['v'])); updbtn.config(text=tr('upd_btn'), state='disabled' if st['worker'] else 'normal')
+        if not updbtn.winfo_ismapped():
+            updbtn.pack(side='right'); updlbl.pack(side='right', padx=8)
+
+    def upd_check():
+        def w():
+            try:
+                from simvelo import maj
+                r = maj.derniere(VERSION)
+                if r: q.put(('upd', r))
+            except Exception:
+                pass   # pas de réseau ou GitHub injoignable : on réessaiera au prochain démarrage
+        threading.Thread(target=w, daemon=True).start()
+
+    def upd_go():
+        if st['worker']: return
+        updbtn.config(state='disabled'); status.config(text=tr('upd_run'))
+
+        def w():
+            try:
+                from simvelo import maj
+                maj.installer(upd['url'], lambda f: q.put(('p', f, '')))
+                q.put(('quit',))
+            except Exception as e:
+                q.put(('err', str(e)))
+        st['worker'] = threading.Thread(target=w, daemon=True); st['worker'].start()
+    updbtn.config(command=upd_go)
+
     def set_lang(_=None):
-        lang.set(LANGS[langbox.current()][0]); refresh()
+        lang.set(LANGS[langbox.current()][0]); refresh(); upd_show()
     langbox.bind('<<ComboboxSelected>>', set_lang)
 
     def set_gpx(p):
@@ -513,6 +550,10 @@ def gui(initial=None):
                     status.config(text=f'{m[2]}   ({tr("elapsed").format(m=el // 60, s=el % 60)})')
                 elif m[0] == 'log':
                     logbox.insert('end', m[1] + '\n'); logbox.see('end')
+                elif m[0] == 'upd':
+                    upd['v'], upd['url'] = m[1]; upd_show()
+                elif m[0] == 'quit':
+                    root.destroy(); return
                 else:
                     st['worker'] = None
                     if m[0] == 'done':
@@ -524,7 +565,7 @@ def gui(initial=None):
                         pbar['value'] = 0; status.config(text=tr('cancelled'))
                     else:
                         status.config(text=tr('error') + m[1])
-                    refresh()
+                    refresh(); upd_show()
         except queue.Empty:
             pass
         root.after(150, poll)
@@ -534,6 +575,8 @@ def gui(initial=None):
     if initial:
         set_gpx(initial)
     poll()
+    if getattr(sys, 'frozen', False) or os.environ.get('SIMVELO_MAJ_TEST'):
+        upd_check()
     root.mainloop()
 
 

@@ -125,6 +125,43 @@ class Net:
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, h)
 
+    @staticmethod
+    def _read_cache(p):
+        """Lit un fichier du cache ; sous Windows il peut être bloqué un instant (antivirus, autre fil)."""
+        for k in range(5):
+            try:
+                with open(p, 'rb') as f:
+                    return f.read()
+            except FileNotFoundError:
+                return None
+            except OSError:
+                time.sleep(0.1 * (k + 1))
+        return None   # on retélécharge plutôt que d'échouer
+
+    @staticmethod
+    def _store(p, data):
+        """Écrit dans le cache sans jamais faire échouer la conversion : sous Windows, le remplacement
+        d'un fichier ouvert par un autre fil ou par l'antivirus est refusé (WinError 5) ; le cache n'est
+        qu'une aide, la donnée téléchargée est de toute façon utilisée."""
+        tmp = p + '.tmp%d' % threading.get_ident()
+        try:
+            with open(tmp, 'wb') as f:
+                f.write(data)
+        except OSError:
+            return
+        for k in range(8):
+            try:
+                os.replace(tmp, p)
+                return
+            except OSError:
+                if os.path.exists(p):   # un autre fil a déjà écrit la même donnée
+                    break
+                time.sleep(0.1 * (k + 1))
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
     def get(self, url, params=None, binary=True, tries=6, headers=None, method='GET', data=None,
             ok404=False, timeout=(15, 60), cache=True):
         """Télécharge (avec cache). binary=True refuse une réponse XML (erreur WMS).
@@ -133,8 +170,9 @@ class Net:
         key = json.dumps([url, params, headers, data], sort_keys=True)
         p = self._path(key)
         if cache and os.path.exists(p):
-            b = open(p, 'rb').read()
-            return None if b == b'\0404' else b
+            b = self._read_cache(p)
+            if b is not None:
+                return None if b == b'\0404' else b
         err = ''
         host = urlsplit(url).netloc
         t = busy = 0
@@ -160,13 +198,11 @@ class Net:
                     self._pace_ok(host)
                 if ok404 and r.status_code in (403, 404):
                     if cache:
-                        open(p, 'wb').write(b'\0404')
+                        self._store(p, b'\0404')
                     return None
                 if r.status_code in (200, 206) and ('xml' not in ct or not binary):
                     if cache:
-                        tmp = p + '.tmp%d' % threading.get_ident()
-                        open(tmp, 'wb').write(r.content)
-                        os.replace(tmp, p)
+                        self._store(p, r.content)
                     return r.content
                 err = f'{r.status_code} {r.reason or ""}'.strip()
                 if 'xml' in ct or 'json' in ct:

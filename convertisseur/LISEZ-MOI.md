@@ -40,6 +40,10 @@ l'appli » cochée, chaque pack (ou chaque tronçon de 50 km dès qu'il est fini
 compte : il apparaît sur le téléphone et sur le web à la synchronisation suivante, sans copier de fichier.
 Le fichier reste aussi sur le PC.
 
+**Mises à jour** : à l'ouverture, le convertisseur (version 1.13 ou plus) regarde s'il existe une version plus récente.
+Si c'est le cas, un bouton **Mettre à jour** apparaît en haut à droite : un clic télécharge et installe la nouvelle
+version, puis le convertisseur se rouvre tout seul.
+
 Le logiciel parle français, anglais, allemand, italien et espagnol (choix en haut à gauche).
 
 ## D'où viennent les données

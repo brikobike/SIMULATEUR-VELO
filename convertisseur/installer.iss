@@ -42,6 +42,8 @@ Name: "{autodesktop}\Convertisseur GPX BRIKO-RIDE"; Filename: "{app}\Convertisse
 
 [Run]
 Filename: "{app}\ConvertisseurGPX.exe"; Description: "{cm:LaunchProgram,Convertisseur GPX}"; Flags: nowait postinstall skipifsilent
+; mise à jour automatique (installeur lancé en silencieux par le convertisseur) : on le rouvre
+Filename: "{app}\ConvertisseurGPX.exe"; Flags: nowait; Check: WizardSilent
 
 [InstallDelete]
 ; anciens raccourcis (avant le nom BRIKO-RIDE ULTRA)
