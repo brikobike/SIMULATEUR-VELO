@@ -154,6 +154,11 @@ def supprimer(cid):
         courses.effacer_compte(cid)
     except Exception:
         pass
+    try:
+        import partage
+        partage.effacer_compte(cid)
+    except Exception:
+        pass
 
 
 def nettoyer():

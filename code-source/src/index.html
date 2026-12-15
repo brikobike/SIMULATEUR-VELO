@@ -89,7 +89,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:900px){#turn{top:200px;left:50%}}
 @media(max-width:520px) and (orientation:portrait){#turn{top:235px;font-size:15px}#turnArr{font-size:32px}}
 @media(max-height:500px){#turn{top:4px;transform:translateX(-50%) scale(.75);transform-origin:top center}}
-.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
+.invbox{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.15);border-radius:10px;display:flex;flex-direction:column;gap:6px}.invout{font-size:15px}.invcode{font-size:22px;letter-spacing:3px;color:#ffd84a;margin:0 6px;user-select:all}.offbox summary{cursor:pointer}#offList{display:flex;flex-direction:column;gap:4px;margin:6px 0}.offrow{display:flex;gap:6px;align-items:center}.offrow .libname{flex:1}.offrow small{display:block;opacity:.7}.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
 .librow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.06)}.librow.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
 .libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}
 .mapps{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.mapps .devrow{margin:6px 0}.mapp[data-app=spotify]{border-color:#1db954}.mapp[data-app=deezer]{border-color:#a238ff}.mapp[data-app=ytm]{border-color:#ff0033}.mapp[data-app=apple]{border-color:#fa2d48}
@@ -190,7 +190,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.69</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.70</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -203,6 +203,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="mbody">
     <section class="tab" data-tab="parcours">
       <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
+      <details id="offBox" class="libbox offbox"><summary class="libt">⭐ Parcours officiels <span class="lab">(gratuits pour tous, pour se retrouver)</span></summary>
+        <div id="offList"><p class="st">Chargement…</p></div>
+        <div id="offAdmin" class="devrow" hidden><button id="offPub" class="dev" type="button">Publier le parcours chargé comme parcours officiel</button></div>
+        <span id="offSt" class="st"></span></details>
       <label class="dev addfile" for="gpxfile">＋ Ajouter un parcours (pack .simvelo, ou .gpx à convertir)</label>
       <input id="gpxfile" type="file" multiple accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
       <label class="dev addfile conv" for="convFile">☁️ Convertir un GPX en ligne (décor réel, sans PC)</label>
@@ -279,6 +283,16 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <section class="tab" data-tab="groupe" hidden>
       <div class="devs mp">
       <b class="mptitle">Rouler à plusieurs, en direct</b>
+      <div class="invbox">
+        <b>📨 Inviter sur mon parcours</b>
+        <p class="note">Vos invités reçoivent votre parcours le temps de la sortie (24 h), sans qu'il aille dans leurs parcours. Il faut être connecté à son compte pour inviter, pas pour être invité.</p>
+        <div class="devrow"><button id="mpInvite" class="dev" type="button">Créer une invitation pour le parcours chargé</button></div>
+        <div id="mpInvOut" class="invout" hidden>Code à donner : <b id="mpInvCode" class="invcode"></b> <button id="mpInvShare" class="dev" type="button">Partager</button></div>
+        <div class="row"><label>Code d'invitation reçu<input id="mpInvIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
+        <div class="devrow" style="align-self:end"><button id="mpInvGo" class="dev" type="button">Rejoindre l'invitation</button></div></div>
+        <span id="mpInvSt" class="st"></span>
+      </div>
+      <b class="mptitle" style="margin-top:8px">Ou bien : même nom de groupe, même parcours</b>
       <div class="row">
         <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
         <label>Nom du groupe<input id="mpGroup" maxlength="40" placeholder="corse-samedi"></label>
@@ -289,6 +303,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev" type="button">Rejoindre le groupe</button></div>
       </div>
       <span id="mpSt" class="st">Chacun tape le même nom de groupe, le même code secret, et choisit le même parcours.</span>
+
       <details class="more"><summary>Serveur du groupe</summary><label class="check"><input id="mpRelay" type="checkbox"> Passer par le relais public (secours si le serveur privé ne répond pas)</label><p class="note">Par défaut, les positions passent par le serveur privé briko-bike.com : le nom du groupe et le code ne sont jamais envoyés (seule une empreinte l'est).</p></details>
       <label class="check"><input id="mpAll" type="checkbox"> Me montrer aux autres cyclistes de ce parcours et les voir (même sans groupe) : pratique pour retrouver un ami</label>
     </div>
@@ -471,7 +486,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.69';
+  var V = '10.70';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -482,8 +497,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.69"></script>
-<script src="data-ortho.js?v=10.69"></script>
-<script src="app.js?v=10.69"></script>
+<script src="data.js?v=10.70"></script>
+<script src="data-ortho.js?v=10.70"></script>
+<script src="app.js?v=10.70"></script>
 </body>
 </html>

@@ -72,3 +72,22 @@ export async function libAdd(name, kind, data, km, extra = null) {
 export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
 export async function libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
 export async function libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }
+
+// ---------- parcours prêtés (course, invitation de groupe) : gardés à part de « Mes parcours », jamais synchronisés,
+// effacés à l'expiration. index 'pretindex' = [{id:'p_…', name, km, src:'course'|'groupe', ref, expire}], contenu 'pret:<id>'
+export const isPret = (id) => typeof id === 'string' && id.startsWith('p_');
+export async function pretList() { try { return (await idbGet('pretindex')) || []; } catch (e) { return []; } }
+export async function pretAdd(name, data, km, src, ref, expire, extra = null) {
+  const list = await pretList();
+  const old = list.find(e => e.src === src && e.ref === ref);
+  const id = old ? old.id : 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await idbPut('pret:' + id, data);
+  await idbPut('pretindex', [{ id, name, km, src, ref, expire, size: data.byteLength || 0, ...(extra || {}) }, ...list.filter(e => e.id !== id)]);
+  return id;
+}
+export async function pretGet(id) { try { return await idbGet('pret:' + id); } catch (e) { return null; } }
+export async function pretDel(id) { try { await idbDel('pret:' + id); await idbPut('pretindex', (await pretList()).filter(e => e.id !== id)); } catch (e) {} }
+export async function pretPurge(keep = null) {   // efface les prêts expirés (sauf celui en cours d'utilisation)
+  const now = Date.now() / 1000;
+  for (const e of await pretList()) if (e.expire < now && e.id !== keep) await pretDel(e.id);
+}

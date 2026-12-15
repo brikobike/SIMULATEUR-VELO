@@ -121,3 +121,27 @@ qu'un petit fichier par course, jamais la base. Essai avec 100 coureurs simulés
 de calcul par requête (moins d'un dixième de processeur pour toute la course), 9 ms de réponse en moyenne.
 La clôture (classement définitif, points) se fait dès que tout le monde est arrivé, ou au temps limite, et aussi par le
 cron de chaque minute.
+
+## Version 1.6 : parcours prêtés et parcours officiels
+
+Pour que tout le monde roule sur la même carte sans se donner ses parcours :
+- **Courses** : le parcours d'une course n'est plus donné qu'aux inscrits (et aux organisateurs). L'appli le garde à part
+  de « Mes parcours » et l'efface une heure après le temps limite de la course.
+- **Invitations de groupe** : un cycliste connecté à son compte crée une invitation pour le parcours qu'il a chargé.
+  Il reçoit un code de 8 caractères. Ses copains tapent ce code (sans compte) : le parcours leur est prêté 24 h, hors de
+  « Mes parcours », et ils sont mis dans le même groupe. 3 invitations au plus par compte ; le serveur efface les
+  invitations expirées (cron de chaque minute). Dossier : `simvelo-serveur/prets/`.
+- **Parcours officiels** : les organisateurs (`admins`) publient des parcours gratuits pour tous (onglet Parcours →
+  « ⭐ Parcours officiels » → « Publier le parcours chargé… »). Chacun peut les ajouter à « Mes parcours ».
+  Dossier : `simvelo-serveur/officiels/`.
+
+### Mise à jour (5 minutes)
+1. cPanel → **Gestionnaire de fichiers** → ton dossier principal (`/home/mopa4709`) → **Charger**
+   `simvelo-serveur-1.6.0-code-complet.zip`.
+2. Clic droit sur le zip → **Extraire** → dossier `/home/mopa4709` : il remplace tous les fichiers `.py` de
+   `simvelo/serveur` et ajoute `partage.py`. Rien à changer dans `reglages.json`.
+3. **Setup Python App** → **Restart**.
+4. Vérifie `https://convertir.briko-bike.com/api/sante` : `"version": "1.6.0"`.
+
+Variables d'environnement facultatives : `SIMVELO_PRET_HEURES` (24 : durée d'une invitation), `SIMVELO_PRETS_MO`
+(3000 : place totale des parcours prêtés, en Mo).

@@ -22,7 +22,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.5.2'
+VERSION = '1.6.0'
 
 
 def _ip(environ):
@@ -307,18 +307,17 @@ def _api_courses(environ, start, parts, meth):
     if len(parts) == 3 and parts[1] == 'courses' and meth == 'GET':
         code, obj = Q.detail(cid, _compte(environ) if _jeton(environ) else None)
         return _json(start, environ, code, obj)
-    if len(parts) == 4 and parts[1] == 'courses' and parts[3] == 'pack' and meth == 'GET':
-        p = Q.chemin_pack(cid)
-        if not p:
-            return _json(start, environ, '404 Not Found', {'erreur': 'parcours absent'})
-        start('200 OK', [('Content-Type', 'application/octet-stream'), ('Content-Length', str(os.path.getsize(p))),
-                         ('Cache-Control', 'public, max-age=86400')] + _cors(environ))
-        fh = open(p, 'rb')
-        w = environ.get('wsgi.file_wrapper')
-        return w(fh, 65536) if w else iter(lambda: fh.read(65536), b'')
     c = _compte(environ)
     if not c:
         return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    if len(parts) == 4 and parts[1] == 'courses' and parts[3] == 'pack' and meth == 'GET':
+        # 1.6.0 : le parcours d'une course n'est prêté qu'aux inscrits (et à l'organisateur)
+        if not (Q.est_admin(c) or Q.est_inscrit(cid, c['id'])):
+            return _json(start, environ, '403 Forbidden', {'erreur': 'inscrivez-vous d\'abord à la course'})
+        p = Q.chemin_pack(cid)
+        if not p:
+            return _json(start, environ, '404 Not Found', {'erreur': 'parcours absent'})
+        return _envoyer_fichier(environ, start, p)
     if parts == ['api', 'points'] and meth == 'GET':
         return _json(start, environ, '200 OK', {'points': Q.solde(c['id']), 'historique': Q.historique(c['id']),
                                                 'points_par_import': Q.points_par_import(), 'credits': c['credits']})
@@ -346,6 +345,53 @@ def _api_courses(environ, start, parts, meth):
     if len(parts) == 4 and parts[3] == 'annuler' and meth == 'POST':
         code, obj = Q.annuler(cid)
         return _json(start, environ, code, obj)
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _envoyer_fichier(environ, start, p):
+    start('200 OK', [('Content-Type', 'application/octet-stream'), ('Content-Length', str(os.path.getsize(p))),
+                     ('Cache-Control', 'private, no-store')] + _cors(environ))
+    fh = open(p, 'rb')
+    w = environ.get('wsgi.file_wrapper')
+    return w(fh, 65536) if w else iter(lambda: fh.read(65536), b'')
+
+
+def _api_partage(environ, start, parts, meth):
+    import partage as P, courses as Q
+    from urllib.parse import parse_qs
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    if parts[1] == 'pret':
+        if len(parts) == 3 and meth == 'GET':
+            code, obj = P.info_pret(parts[2])
+            return _json(start, environ, code, obj)
+        if len(parts) == 4 and parts[3] == 'pack' and meth == 'GET':
+            p = P.chemin_pret(parts[2])
+            return _envoyer_fichier(environ, start, p) if p else _json(start, environ, '404 Not Found', {'erreur': 'invitation inconnue ou expirée'})
+        c = _compte(environ)
+        if not c:
+            return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+        if len(parts) == 2 and meth == 'POST':
+            code, obj = P.creer_pret(c, environ, q)
+            return _json(start, environ, code, obj)
+        if len(parts) == 4 and parts[3] == 'retirer' and meth == 'POST':
+            code, obj = P.retirer_pret(c, parts[2])
+            return _json(start, environ, code, obj)
+    else:
+        if len(parts) == 2 and meth == 'GET':
+            code, obj = P.liste_officiels()
+            return _json(start, environ, code, obj)
+        if len(parts) == 4 and parts[3] == 'pack' and meth == 'GET':
+            p = P.chemin_officiel(parts[2])
+            return _envoyer_fichier(environ, start, p) if p else _json(start, environ, '404 Not Found', {'erreur': 'parcours inconnu'})
+        c = _compte(environ)
+        if not Q.est_admin(c):
+            return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'organisateur'})
+        if len(parts) == 2 and meth == 'POST':
+            code, obj = P.ajouter_officiel(environ, q)
+            return _json(start, environ, code, obj)
+        if len(parts) == 4 and parts[3] == 'retirer' and meth == 'POST':
+            code, obj = P.retirer_officiel(parts[2])
+            return _json(start, environ, code, obj)
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
 
 
@@ -399,6 +445,8 @@ def application(environ, start):
                 stats.enregistrer_alerte(form)
             code, texte = stats.page(k)
             return _html(start, code, texte)
+        if parts[:2] in (['api', 'pret'], ['api', 'officiels']):
+            return _api_partage(environ, start, parts, meth)
         if parts[:2] in (['api', 'courses'], ['api', 'points']):
             return _api_courses(environ, start, parts, meth)
         if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':

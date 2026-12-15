@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -1411,6 +1411,151 @@ $('mpJoin').addEventListener('click', () => {
     .then(via => { if (via === 'relais' && !$('mpRelay').checked && !MP_URL) toast(t('Serveur pas encore prêt pour les groupes : relais public utilisé'), 4); });
   $('mpJoin').textContent = t('Quitter le groupe'); $('mpJoin').classList.add('on');
 });
+// ---------- invitations de groupe (serveur ≥ 1.6) : le parcours du créateur est prêté aux invités pendant 24 h ----------
+const partageOk = () => { const [a, b] = String(srvVersion || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 6); };
+let srvVersion = '';
+async function srvCheck() { try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); srvVersion = (await r.json()).version || ''; } catch (e) {} return partageOk(); }
+async function dlPack(url, onProg, auth = false) {
+  const r = await fetch(url, { cache: 'no-store', headers: auth && jeton() ? { Authorization: 'Bearer ' + jeton() } : {} });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.erreur || 'erreur ' + r.status); }
+  const tot = +r.headers.get('Content-Length') || 0, rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (tot) onProg?.(n / tot); }
+  const buf = new Uint8Array(n); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf.buffer;
+}
+function upPack(url, buf, onProg) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open('POST', url); x.setRequestHeader('Authorization', 'Bearer ' + jeton());
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProg(e.loaded / e.total); };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} x.status === 200 ? res(j) : rej(new Error(j.erreur || 'erreur ' + x.status)); };
+    x.onerror = () => rej(new Error(t('réseau indisponible'))); x.send(buf || null);
+  });
+}
+const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[IO01]/g, c => ({ I: 'J', O: 'Q', 0: 'Q', 1: 'J' }[c])).slice(0, 8);
+const heureFin = (ep) => new Date(ep * 1000).toLocaleString(LOCALE, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+function joinInviteGroup(code) {
+  if (group.openRoom) { group.leave(); group.openRoom = false; }
+  if (group.active) group.leave();
+  clearGhosts();
+  if (!$('mpName').value.trim()) $('mpName').value = $('crsName').value.trim() || t('Cycliste');
+  $('mpGroup').value = t('Invitation') + ' ' + code; $('mpCode').value = code;
+  $('mpJoin').textContent = t('Rejoindre le groupe'); $('mpJoin').classList.remove('on');
+  $('mpJoin').click();
+}
+function showInvite(code, expire) {
+  $('mpInvOut').hidden = false; $('mpInvCode').textContent = code;
+  setSt('mpInvSt', t('Invitation valable jusqu\'à {h}. Vous êtes déjà dans le groupe : vos invités tapent ce code puis « Rouler ».', { h: heureFin(expire) }), 'ok');
+}
+$('mpInvite').addEventListener('click', async () => {
+  if (race) return;
+  if (!jeton()) { setSt('mpInvSt', t('Connectez-vous à votre compte (onglet Réglages) pour créer une invitation.'), 'err'); acctPanel(true); return; }
+  const b = $('mpInvite'); b.disabled = true;
+  try {
+    if (!await srvCheck()) throw new Error(t('le serveur doit être en version 1.6 ou plus'));
+    const pa = coursesUI.h.parcoursActuel(); if (!pa) throw new Error(t('aucun parcours chargé'));
+    const q = new URLSearchParams({ nom: pa.nom, km: (route.length / 1000).toFixed(2), pseudo: $('mpName').value.trim() || $('crsName').value.trim() });
+    let buf = null;
+    if (pa.kind === 'corse') q.set('corse', '1');
+    else { buf = await pa.data(); if (!buf) throw new Error(t('parcours introuvable')); }
+    setSt('mpInvSt', t('Envoi du parcours…'));
+    const r = await upPack(convSrv() + '/api/pret?' + q, buf, (x) => setSt('mpInvSt', t('Envoi du parcours : {p} %', { p: Math.round(x * 100) })));
+    try { localStorage.setItem('simvelo:invite', JSON.stringify({ code: r.code, expire: r.expire, k: routeKey() })); } catch (e) {}
+    joinInviteGroup(r.code); showInvite(r.code, r.expire);
+  } catch (e) { setSt('mpInvSt', t('Invitation impossible : {m}', { m: e.message }), 'err'); }
+  b.disabled = false;
+});
+$('mpInvShare').addEventListener('click', async () => {
+  const code = $('mpInvCode').textContent, txt = t('Viens rouler avec moi sur BRIKO-RIDE ULTRA : onglet Groupe, code d\'invitation {c}', { c: code }) + '\nhttps://brikobike.github.io/SIMULATEUR-VELO/?invit=' + code;
+  try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(txt); toast(t('Invitation copiée'), 2); } catch (e) {}
+});
+async function acceptInvite(raw) {
+  const code = cleanCode(raw);
+  if (code.length !== 8) { setSt('mpInvSt', t('Le code d\'invitation a 8 caractères.'), 'err'); return; }
+  if (running) { setSt('mpInvSt', t('Terminez d\'abord la sortie en cours.'), 'err'); return; }
+  const b = $('mpInvGo'); b.disabled = true;
+  try {
+    if (!await srvCheck()) throw new Error(t('le serveur doit être en version 1.6 ou plus'));
+    setSt('mpInvSt', t('Recherche de l\'invitation…'));
+    const r = await fetch(convSrv() + '/api/pret/' + code, { cache: 'no-store' }), inf = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(inf.erreur || 'erreur ' + r.status);
+    if (inf.corse) await openLib('corse');
+    else {
+      let id = (await pretList()).find(e => e.src === 'groupe' && e.ref === code)?.id;
+      if (!id) {
+        const buf = await dlPack(convSrv() + '/api/pret/' + code + '/pack', (x) => setSt('mpInvSt', t('Téléchargement du parcours : {p} %', { p: Math.round(x * 100) })));
+        const p = parsePack(await unwrapPack(buf));
+        id = await pretAdd(inf.nom || p.header.name || 'Parcours', buf, inf.km || packKm(p), 'groupe', code, inf.expire, packMeta(p));
+      }
+      await openLib(id);
+    }
+    $('mpInvIn').value = code; joinInviteGroup(code);
+    setSt('mpInvSt', t('Parcours « {n} » prêté par {p} jusqu\'à {h}. Vous êtes dans le groupe : appuyez sur Rouler.', { n: inf.nom, p: inf.cree_par || t('l\'organisateur'), h: heureFin(inf.expire) }), 'ok');
+  } catch (e) { setSt('mpInvSt', t('Invitation impossible : {m}', { m: e.message }), 'err'); }
+  b.disabled = false;
+}
+$('mpInvGo').addEventListener('click', () => acceptInvite($('mpInvIn').value));
+$('mpInvIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') acceptInvite($('mpInvIn').value); });
+// ---------- parcours officiels (publiés par l'organisateur, gratuits pour tous) ----------
+let offData = null;
+async function offLoad() {
+  if (!await srvCheck()) { $('offList').innerHTML = '<p class="st">' + t('Bientôt disponible (serveur à mettre à jour).') + '</p>'; return; }
+  try { const r = await fetch(convSrv() + '/api/officiels', { cache: 'no-store' }); offData = (await r.json()).officiels || []; } catch (e) { $('offList').innerHTML = '<p class="st err">' + t('réseau indisponible') + '</p>'; return; }
+  offDraw();
+}
+function offDraw() {
+  const box = $('offList'); box.textContent = '';
+  const admin = !!coursesUI?.data?.admin; $('offAdmin').hidden = !admin;
+  if (!offData?.length) { box.innerHTML = '<p class="st">' + t('Aucun parcours officiel pour l\'instant.') + '</p>'; return; }
+  for (const o of offData) {
+    const row = document.createElement('div'); row.className = 'librow offrow';
+    const nm = document.createElement('span'); nm.className = 'libname';
+    nm.textContent = o.nom + ' · ' + fmt(o.km, 1) + ' km' + (o.dplus ? ' · ' + fmt(o.dplus) + ' m D+' : '');
+    if (o.texte) { const sm = document.createElement('small'); sm.textContent = o.texte; nm.append(sm); }
+    const mine = libCache.find(e => e.offId === o.id || (e.name === o.nom && e.kind === 'pack'));
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'dev';
+    go.textContent = mine ? (mine.id === curLib ? t('chargé') : t('Charger')) : t('Ajouter (gratuit)'); go.disabled = !!mine && mine.id === curLib;
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        let id = mine?.id;
+        if (!id) {
+          const buf = await dlPack(convSrv() + '/api/officiels/' + o.id + '/pack', (x) => { go.textContent = Math.round(x * 100) + ' %'; });
+          const p = parsePack(await unwrapPack(buf));
+          id = await libAdd(o.nom, 'pack', buf, o.km || packKm(p), { ...packMeta(p), offId: o.id });
+        }
+        await openLib(id); offDraw(); setSt('offSt', t('« {n} » est dans Mes parcours et chargé.', { n: o.nom }), 'ok');
+      } catch (e) { setSt('offSt', t('Impossible de lire ce fichier : {m}', { m: e.message }), 'err'); go.disabled = false; }
+    };
+    row.append(nm, go);
+    if (admin) {
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer des parcours officiels');
+      del.onclick = async () => {
+        if (!confirm(t('Retirer « {n} » des parcours officiels ? (les cyclistes qui l\'ont déjà le gardent)', { n: o.nom }))) return;
+        try { await upPack(convSrv() + '/api/officiels/' + o.id + '/retirer', null, () => {}); } catch (e) { setSt('offSt', e.message, 'err'); }
+        offLoad();
+      };
+      row.append(del);
+    }
+    box.append(row);
+  }
+}
+$('offBox').addEventListener('toggle', () => { if ($('offBox').open) offLoad(); });
+$('offPub').addEventListener('click', async () => {
+  const pa = coursesUI.h.parcoursActuel();
+  if (!pa || pa.kind !== 'pack') { setSt('offSt', t('Chargez d\'abord un de vos parcours (pas le Cap Corse intégré, déjà commun à tous).'), 'err'); return; }
+  const texte = prompt(t('Petite description du parcours « {n} » (facultatif) :', { n: pa.nom }), '');
+  if (texte === null) return;
+  const b = $('offPub'); b.disabled = true;
+  try {
+    const buf = await pa.data();
+    const q = new URLSearchParams({ nom: pa.nom, texte, km: (route.length / 1000).toFixed(2), dplus: String(Math.round(sampleAt(route, route.length).up)) });
+    await upPack(convSrv() + '/api/officiels?' + q, buf, (x) => setSt('offSt', t('Envoi du parcours : {p} %', { p: Math.round(x * 100) })));
+    setSt('offSt', t('« {n} » est publié : tout le monde peut l\'ajouter gratuitement.', { n: pa.nom }), 'ok');
+    offLoad();
+  } catch (e) { setSt('offSt', e.message, 'err'); }
+  b.disabled = false;
+});
 function clearGhosts() { for (const g of ghosts.values()) { scene.remove(g.obj); } ghosts.clear(); }
 function nameLabel(text, color) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -1543,6 +1688,7 @@ coursesUI = new CoursesUI({
   parcoursActuel: () => {
     if (!route) return null;
     if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };
+    if (isPret(curLib)) { const e = pretCache.find(x => x.id === curLib); return e ? { kind: 'pret', nom: e.name, km: route.length / 1000, longueur: route.length, libId: curLib, data: () => pretGet(curLib) } : null; }
     const e = libCache.find(x => x.id === curLib); if (!e) return null;
     return { kind: e.kind, nom: e.serie ? (e.serie.nom || e.name) + ' · ' + t('tronçon {n}', { n: e.serie.n }) : e.name, km: route.length / 1000, longueur: route.length, libId: curLib, data: () => libGet(curLib) };
   },
@@ -1550,7 +1696,8 @@ coursesUI = new CoursesUI({
     if (!route || !(d0 >= 0) || !(d1 - d0 >= 500) || d1 > route.length + 1) return null;
     return { dist: d1 - d0, dplus: Math.max(0, sampleAt(route, Math.min(d1, route.length)).up - sampleAt(route, d0).up) };
   },
-  libExiste: async (id) => id === 'corse' || !!(await libList()).find(e => e.id === id),
+  libExiste: async (id) => id === 'corse' || !!(await (isPret(id) ? pretList() : libList())).find(e => e.id === id),
+  pretAjout: async (buf, c) => { const p = parsePack(await unwrapPack(buf)); return pretAdd(c.parcours || p.header.name || 'Course', buf, packKm(p), 'course', c.id, c.depart + (c.limite_min || 240) * 60 + 3600, packMeta(p)); },
   libAjout: async (buf, c) => { const p = parsePack(await unwrapPack(buf)); const id = await libAdd(c.parcours || p.header.name || 'Course', 'pack', buf, packKm(p), packMeta(p)); drawLib(); return id; },
   courir: async (c, live, libId) => {
     if (running) return;
@@ -1959,6 +2106,7 @@ function installPack(p, r, o) {
 }
 const packMeta = (p) => ({ serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
 // ---------- « Mes parcours » ----------
+let pretCache = [];
 let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
@@ -1968,6 +2116,11 @@ function backToCorse(load = true) {
 }
 async function openLib(id, auto = false) {
   if (id === 'corse') { backToCorse(); forgetPack(); }
+  else if (isPret(id)) {   // parcours prêté (course ou invitation de groupe) : hors « Mes parcours »
+    const e = (await pretList()).find(x => x.id === id), data = await pretGet(id);
+    if (!e || !data) throw new Error(t('parcours prêté expiré'));
+    $('err').textContent = t('Chargement du pack…'); await applyPack(data, false);
+  }
   else {
     const e = (await libList()).find(x => x.id === id), data = await libGet(id);
     if (!e || !data) throw new Error(t('parcours introuvable'));
@@ -1980,6 +2133,7 @@ async function openLib(id, auto = false) {
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const list = await libList(); libCache = list; if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
+  await pretPurge(curLib); pretCache = await pretList();
   // tronçons d'un même parcours : une seule ligne
   const groups = new Map(), flat = [];
   for (const e of list) {
@@ -1997,6 +2151,8 @@ async function drawLib() {
     g.ids = ids;
   }
   const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 204.6, kind: 'pack' }, ...flat];
+  const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
+  if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
   box.textContent = '';
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
@@ -2009,7 +2165,7 @@ async function drawLib() {
       go.onclick = async () => { go.disabled = true; try { await openLib(e.id); } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); go.disabled = false; } };
       row.append(go);
     }
-    if (e.id !== 'corse') {
+    if (e.id !== 'corse' && !e.pret) {
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
@@ -2217,6 +2373,7 @@ defaultReal = real; defaultOrtho = ortho;
 loadRoute(DEFAULT_GPX);
 // dernier pack chargé : on le reprend
 if (!new URLSearchParams(location.search).has('test')) {
+  await pretPurge();   // prêts expirés effacés (si c'était le parcours chargé : retour au Cap Corse)
   if (curLib !== 'corse') { try { await openLib(curLib, true); } catch (e) { console.warn('parcours mémorisé illisible', e); setCur('corse'); } }
   else {
     // ancienne mémoire (un seul pack) : on la range dans « Mes parcours »
@@ -2224,6 +2381,9 @@ if (!new URLSearchParams(location.search).has('test')) {
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
   drawLib(); convResume(); acctInit(); coursesUI.charger();
+  const inv = new URLSearchParams(location.search).get('invit');
+  if (inv) { showTab('groupe'); $('mpInvIn').value = cleanCode(inv); acceptInvite(inv); history.replaceState(null, '', location.pathname); }
+  else { try { const v = JSON.parse(localStorage.getItem('simvelo:invite') || 'null'); if (v && v.expire > Date.now() / 1000 && v.k === routeKey()) showInvite(v.code, v.expire); } catch (e) {} }
 }
 resize();
 requestAnimationFrame(frame);

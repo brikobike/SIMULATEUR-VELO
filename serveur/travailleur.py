@@ -155,6 +155,11 @@ def main():
         courses.entretien()
     except Exception:
         log('courses', traceback.format_exc())
+    try:   # invitations de groupe expirées (parcours prêtés 24 h)
+        import partage
+        partage.entretien()
+    except Exception:
+        log('partage', traceback.format_exc())
     # Rien en attente : on s'arrête tout de suite (c'est le cas presque à chaque minute)
     if not any(e['etat'] in ('attente', 'encours') for _, e in C.tous_les_travaux()):
         return

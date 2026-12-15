@@ -5,7 +5,7 @@
 #
 #   GET  /api/courses                     courses à venir + dernières finies (+ mes inscriptions, mes points si connecté)
 #   GET  /api/courses/<id>                détail, inscrits, résultats
-#   GET  /api/courses/<id>/pack           le parcours (pack .simvelo) de la course
+#   GET  /api/courses/<id>/pack           le parcours (pack .simvelo) de la course, prêté aux seuls inscrits (1.6.0)
 #   POST /api/courses                     (organisateur) créer : {titre, texte, depart, d0, d1, longueur_route, ...}
 #   POST /api/courses/<id>/pack           (organisateur) envoyer le pack (corps = fichier brut)
 #   POST /api/courses/<id>/modifier       (organisateur) changer titre, texte, heure…
@@ -134,6 +134,12 @@ def recevoir_pack(cid, environ):
     db().execute('UPDATE courses SET pack = ?, pack_octets = ?, etat = CASE etat WHEN \'sans_pack\' THEN \'prevue\' ELSE etat END WHERE id = ?',
                  (sha.hexdigest(), n, cid))
     return '200 OK', {'ok': True, 'h': sha.hexdigest()}
+
+
+def est_inscrit(cid, compte_id):
+    if not ID_RE.match(cid or ''):
+        return False
+    return db().execute('SELECT 1 FROM inscrits WHERE course = ? AND compte = ?', (cid, compte_id)).fetchone() is not None
 
 
 def chemin_pack(cid):

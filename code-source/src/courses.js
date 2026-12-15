@@ -12,7 +12,7 @@ const fmt = (v, d = 0) => Number(v).toLocaleString(LOCALE, { minimumFractionDigi
 export const hms = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 const quand = (ep) => new Date(ep * 1000).toLocaleString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const CLE = (id) => 'simvelo:course:' + id;             // {cle, dossard} : clé du dossard de cette course sur cet appareil
-const PACK = (id) => 'simvelo:coursepack:' + id;        // identifiant du parcours de la course dans « Mes parcours »
+const PACK = (id) => 'simvelo:coursepack:' + id;        // identifiant du parcours prêté pour la course
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 export const SAS_MIN = 30;                               // la ligne de départ ouvre 30 min avant
 
@@ -261,7 +261,7 @@ export class CoursesUI {
         b.disabled = true;
         const c = [...(this.data?.courses || [])].find(x => x.id === ds.ins);
         await inscrire(S, ds.ins, this.h);
-        this.msg = c && c.pack !== 'corse' ? t('Inscription enregistrée : le parcours est téléchargé maintenant, pour partir sans attendre.') : t('Inscription enregistrée.');
+        this.msg = c && c.pack !== 'corse' ? t('Inscription enregistrée : le parcours vous est prêté pour la course (téléchargé maintenant, effacé après).') : t('Inscription enregistrée.');
         await this.charger();
         if (c) { if (c.depart <= Date.now() / 1000) await this.partir(c); else prepPack(S, c, this.h).catch(() => {}); }   // course déjà partie : « S'inscrire et partir »
         return;
@@ -305,17 +305,18 @@ async function inscrire(S, id, h) {
   const k = { cle: r.cle, dossard: r.dossard }; ls.set(CLE(id), k); return k;
 }
 
-// parcours de la course : téléchargé une fois, rangé dans « Mes parcours »
+// parcours de la course : téléchargé une fois, prêté le temps de la course (10.70)
 async function prepPack(S, c, h, onProg) {
   if (c.pack === 'corse') return 'corse';
   const known = ls.get(PACK(c.id));
   if (known && await h.libExiste(known)) return known;
-  const r = await fetch(`${S}/api/courses/${c.id}/pack`);
+  const r = await fetch(`${S}/api/courses/${c.id}/pack`, { headers: jeton() ? { Authorization: 'Bearer ' + jeton() } : {}, cache: 'no-store' });
+  if (r.status === 403) throw new Error(t('inscrivez-vous d\'abord à la course'));
   if (!r.ok) throw new Error(t('parcours de la course introuvable'));
   const tot = +r.headers.get('Content-Length') || c.pack_octets || 0, rd = r.body.getReader(), parts = []; let n = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; if (tot) onProg?.(n / tot); }
   const buf = new Uint8Array(n); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
-  const id = await h.libAjout(buf.buffer, c);
+  const id = await h.pretAjout(buf.buffer, c);   // prêté pour la course : pas dans « Mes parcours », effacé ensuite
   ls.set(PACK(c.id), id);
   return id;
 }
