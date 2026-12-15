@@ -16,6 +16,7 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- parcours prêtés et officiels (10.70) ----
+  "Cette course se court dans Bastia, qui n'est plus dans le Cap Corse intégré.": ["This race is in Bastia, which is no longer part of the built-in Cap Corse.", "Dieses Rennen findet in Bastia statt, das nicht mehr zum eingebauten Cap Corse gehört.", "Questa gara si corre a Bastia, che non fa più parte del Cap Corse integrato.", "Esta carrera se corre en Bastia, que ya no forma parte del Cap Corse integrado."],
   "Ajouter (gratuit)": ["Add (free)", "Hinzufügen (gratis)", "Aggiungi (gratis)", "Añadir (gratis)"],
   "Aucun parcours officiel pour l'instant.": ["No official routes yet.", "Noch keine offiziellen Strecken.", "Nessun percorso ufficiale per ora.", "Aún no hay recorridos oficiales."],
   "Bientôt disponible (serveur à mettre à jour).": ["Coming soon (server needs updating).", "Bald verfügbar (Server muss aktualisiert werden).", "Presto disponibile (server da aggiornare).", "Próximamente (hay que actualizar el servidor)."],

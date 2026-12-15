@@ -1794,7 +1794,13 @@ coursesUI = new CoursesUI({
   courir: async (c, live, libId) => {
     if (running) return;
     if (curLib !== libId) await openLib(libId);
-    if (c.longueur_route && Math.abs(route.length - c.longueur_route) > 5 && !confirm(t('Votre parcours diffère un peu de celui de l\'organisateur ({a} km au lieu de {b} km). Courir quand même ?', { a: fmt(route.length / 1000, 2), b: fmt(c.longueur_route / 1000, 2) }))) return;
+    // course « Cap Corse » créée avant la 10.79 (parcours complet depuis Bastia) : même fin, début coupé de ~14,5 km
+    if (c.pack === 'corse' && c.longueur_route && c.longueur_route - route.length > 10000 && c.longueur_route - route.length < 20000) {
+      const off = c.longueur_route - route.length;
+      if (c.d0 - off < 0) { alert(t('Cette course se court dans Bastia, qui n\'est plus dans le Cap Corse intégré.')); return; }
+      live.c.d0 = c.d0 - off; live.c.d1 = c.d1 - off; live.c.longueur_route = route.length;
+    }
+    if (live.c.longueur_route && Math.abs(route.length - live.c.longueur_route) > 5 && !confirm(t('Votre parcours diffère un peu de celui de l\'organisateur ({a} km au lieu de {b} km). Courir quand même ?', { a: fmt(route.length / 1000, 2), b: fmt(live.c.longueur_route / 1000, 2) }))) return;
     race = { c: live.c, live };
     await prepareAndStart();
   },
