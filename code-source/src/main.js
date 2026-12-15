@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOOK_EXP, LOOK_ON } from './look.js';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
@@ -18,6 +19,7 @@ import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
+import { TREE3D_KINDS, TREE3D_MATS, TREE3D_U, treeImpostors } from './tree3d.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
@@ -63,12 +65,12 @@ $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}
 $('lang').addEventListener('change', (e) => { setLang(e.target.value); location.reload(); });
 const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const QUALITY = {
-  basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
-  moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
-  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
-  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
-  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
-  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
+  basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200, shadowFar: 30, tree3d: 0 },
+  moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200, shadowFar: 42, tree3d: 70 },
+  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500, shadowFar: 60, tree3d: 100 },
+  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000, shadowFar: 80, tree3d: 130 },
+  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32, shadowFar: 90, tree3d: 170 },
+  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true, shadowFar: 100, tree3d: 220 },
 };
 const FTILE = 800, FSEG = 20;
 const TILE = 160, LANE = 1.6;
@@ -100,7 +102,7 @@ Object.assign(sky.material.uniforms, {});
 sky.material.uniforms.turbidity.value = 1.2; sky.material.uniforms.rayleigh.value = 3.2;
 sky.material.uniforms.mieCoefficient.value = 0.003; sky.material.uniforms.mieDirectionalG.value = 0.8;
 sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
-sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * vec3(0.5, 0.56, 0.66), 1.0 );');
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( min(retColor, vec3(400.0)) * vec3(0.5, 0.56, 0.66), 1.0 );');
 scene.add(sky);
 const clouds = new Clouds(SUN_DIR, HORIZON); scene.add(clouds.mesh);
 const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
@@ -171,7 +173,9 @@ terrainFarMat.onBeforeCompile = (sh) => {
 };
 const farTiles = new Map();
 const FOL = foliage();
-const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
+// plans croisés : images rendues depuis les arbres 3D (?imp=0 : anciens dessins)
+const IMP = (() => { if (new URLSearchParams(location.search).get('imp') === '0') return FOL; try { const t = treeImpostors(renderer); return [t[0], t[1], FOL[2]]; } catch (e) { console.warn(e); return FOL; } })();
+const treeMats = IMP.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
 bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
@@ -190,10 +194,11 @@ function addFade(mt, key) {
   return mt;
 }
 treeMats.forEach((m, i) => addFade(m, 't' + i));
+TREE3D_MATS.forEach((ms, i) => ms.forEach((m, j) => addFade(m, '3d' + i + j)));
 (Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
-const treeFarMats = FOL.map((t) => {
+const treeFarMats = IMP.map((t) => {
   const mt = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9 });
   mt.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, farUni);
@@ -304,7 +309,7 @@ function applyDayWeather(st, dt) {
   const far = q.far * 1.6;
   if (W.fog) { scene.fog.far = Math.min(far, W.fog * (1 - 0.4 * d.night)); scene.fog.near = W.fog < 1000 ? 8 : 150; } else { scene.fog.far = far; scene.fog.near = 300; }
   const thick = W.fog && W.fog < 1000; sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
-  renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
+  renderer.toneMappingExposure = (0.5 + 0.4 * d.night + 0.08 * W.grey) * (1 + (LOOK_EXP - 1) * (1 - d.night));
   road.mat.roughness = 0.88 - 0.62 * W.wet; road.mat.color.setScalar(1 - 0.38 * W.wet); road.mat.envMapIntensity = 1 + 1.5 * W.wet;
   if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
   // orage : éclairs et tonnerre
@@ -330,6 +335,7 @@ const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+const _shF = new THREE.Vector3(), _shC = new THREE.Vector3(), _shR = new THREE.Vector3(), _shU = new THREE.Vector3(), _shUp = new THREE.Vector3();
 
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
@@ -341,7 +347,7 @@ function setQuality(name) {
   for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
   cover.setAA(q.aa); cover.clear();
   scene.fog.far = q.far * 1.6; scene.fog.near = 300;
-  { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
+  { const B = +URLQ.get('shb') || q.shadowFar || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
   for (const t of tiles.values()) disposeTile(t);
   tiles.clear();
   for (const t of farTiles.values()) disposeTile(t);
@@ -388,6 +394,47 @@ function wantedTiles(x, z) {
   return out.sort((a, b) => a.d - b.d);
 }
 
+// arbres d'une tuile : vrais arbres 3D près de la route (q.tree3d), plans croisés plus loin, bosquets au-delà
+const URLQ = new URLSearchParams(location.search);
+if (URLQ.has('dbg')) { window.__r = renderer; window.__s = scene; }
+// téléphones et tablettes : vrais arbres 3D sur une distance plus courte (fluidité)
+const MOBILE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const tree3dDist = () => (URLQ.has('t3d') ? +URLQ.get('t3d') : q.tree3d * (MOBILE ? 0.7 : 1)) || 0;
+function tileTrees(t, ox, oz, w, clumps, born) {
+  const out = [];
+  const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12) : scatterTrees(t, ox, oz, TILE, q.trees);
+  const hi = !clumps && w.d < tree3dDist();
+  // dans une tuile proche, seuls les arbres à moins de « near » m de la route passent en 3D (les autres restent en plans)
+  const near = tree3dDist() * 0.5, { D, B, st } = t;
+  const col = new THREE.Color();
+  const add = (list, kind, three) => {
+    const n = list.length / 5;
+    if (!n) return;
+    const tg = (three ? TREE3D_KINDS : TREE_KINDS)[kind].clone(); tg.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(born), 1));
+    const im = new THREE.InstancedMesh(tg, three ? TREE3D_MATS[kind] : treeMats[kind], n);
+    const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < n; k++) {
+      p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
+      const s = list[k * 5 + 3], h = Math.round(p.x * 7 + p.z * 13); sc.set(s, s * (0.85 + (h % 5 + 5) % 5 * 0.08), s);
+      qq.setFromAxisAngle(up, list[k * 5 + 4]);
+      im.setMatrixAt(k, m.compose(p, qq, sc));
+      const v = 0.8 + ((h * 2654435761) >>> 0) % 1000 / 2500;
+      im.setColorAt(k, col.setRGB(v * (0.95 + (h % 3 + 3) % 3 * 0.04), v, v * 0.92));
+    }
+    im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
+    scene.add(im); out.push(im);
+  };
+  lists.forEach((list, kind) => {
+    if (!hi) return add(list, kind, false);
+    const a = [], b = [];
+    for (let k = 0; k < list.length; k += 5) {
+      const i = Math.min(B - 2, Math.max(0, Math.floor((list[k] - ox) / st) + 1)), j = Math.min(B - 2, Math.max(0, Math.floor((list[k + 2] - oz) / st) + 1));
+      (D[j * B + i] < near ? a : b).push(list[k], list[k + 1], list[k + 2], list[k + 3], list[k + 4]);
+    }
+    add(a, kind, true); add(b, kind, false);
+  });
+  return out;
+}
 function makeTile(w, otex) {
   const ox = w.i * TILE, oz = w.j * TILE;
   const OT = ortho ? ortho.OT : 1;
@@ -397,33 +444,12 @@ function makeTile(w, otex) {
   mesh.receiveShadow = true; scene.add(mesh);
   let trees = null, blds = null;
   const clumps = !(w.d < q.treeDist) && w.d < q.clumpDist && realOn;
-  if (w.d < q.treeDist || clumps) {
-    trees = [];
-    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12) : scatterTrees(t, ox, oz, TILE, q.trees);
-    const col = new THREE.Color();
-    lists.forEach((list, kind) => {
-      const n = list.length / 5;
-      if (!n) return;
-      const tg = TREE_KINDS[kind].clone(); tg.setAttribute('aBorn', bornAttr(n));
-      const im = new THREE.InstancedMesh(tg, treeMats[kind], n);
-      const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-      for (let k = 0; k < n; k++) {
-        p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
-        const s = list[k * 5 + 3]; sc.set(s, s * (0.85 + (k % 5) * 0.08), s);
-        qq.setFromAxisAngle(up, list[k * 5 + 4]);
-        im.setMatrixAt(k, m.compose(p, qq, sc));
-        const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500;
-        im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
-      }
-      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
-      scene.add(im); trees.push(im);
-    });
-  }
+  if (w.d < q.treeDist || clumps) trees = tileTrees(t, ox, oz, w, clumps, bornAt);
   if (realOn && w.d < q.bldDist) {
     const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
     if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
   }
-  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
+  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist, t3: w.d < tree3dDist(), td: t, ox, oz };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
@@ -442,6 +468,13 @@ function updateTiles(x, z, budgetMs) {
       if (ortho.has(cx, cz)) { usedO.add(ortho.keyOf(cx, cz)); otex = ortho.get(cx, cz); waitO = !otex; }
     }
     const ok = cur && cur.seg >= w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
+    if (ok && cur.trees && !cur.t3 && w.d < tree3dDist() && cur.td && cur.treesWanted) {
+      // la tuile s'approche : ses arbres passent en vrais arbres 3D (mêmes emplacements, sans fondu)
+      if (performance.now() - t0 > budgetMs) continue;
+      for (const m of cur.trees) { scene.remove(m); m.dispose(); m.geometry.dispose(); }
+      cur.trees = tileTrees(cur.td, cur.ox, cur.oz, w, false, -100); cur.t3 = true;
+      continue;
+    }
     if (ok) continue;
     const isNear = !(w.d > NEAR_START);
     if (waitO && !cur) { pending++; if (isNear) near++; continue; }
@@ -798,8 +831,18 @@ function placeRider(st) {
   rider.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
   rider.rotation.set(0, st.head, 0);
   rider.rotateX(-Math.atan(st.grade)); // inclinaison dans la pente
-  sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
-  sun.target.position.copy(rider.position);
+  {
+    // zone d'ombres portées : décalée vers l'avant (ce que voit la caméra), calée sur les texels (pas de scintillement)
+    const L = daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, B = sun.shadow.camera.right;
+    camera.getWorldDirection(_shF); _shF.y = 0; if (_shF.lengthSq() < 1e-4) _shF.set(0, 0, -1); _shF.normalize();
+    _shC.copy(rider.position).addScaledVector(_shF, Math.max(0, B - 25) * 0.7);
+    _shR.crossVectors(_shUp.set(0, 1, 0), L); if (_shR.lengthSq() < 1e-6) _shR.set(1, 0, 0); _shR.normalize(); _shU.crossVectors(L, _shR);
+    const tx = 2 * B / (sun.shadow.mapSize.x || 2048), a = _shC.dot(_shR), b = _shC.dot(_shU);
+    _shC.addScaledVector(_shR, Math.round(a / tx) * tx - a).addScaledVector(_shU, Math.round(b / tx) * tx - b);
+    sun.position.copy(_shC).addScaledVector(L, 200);
+    sun.target.position.copy(_shC);
+  }
+  TREE3D_U.uTime.value = performance.now() / 1000; TREE3D_U.uSunW.value.copy(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR); TREE3D_U.uTrans.value = 0.09 * sun.intensity;
   sky.position.copy(camera.position);
   waterNorm.offset.set(performance.now() * 2e-6, performance.now() * 1.3e-6);
   water.position.x = rider.position.x; water.position.z = rider.position.z;

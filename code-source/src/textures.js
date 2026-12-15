@@ -144,13 +144,15 @@ export function flatRoof() {
 }
 
 // ---------- asphalte ----------
+const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0';
 export function asphalt(marks = true) {
   const W = 512, H = 1024, c = cv(W, H), g = c.getContext('2d'), r = rng(3);
   const img = g.createImageData(W, H), low = periodic(256, 4, 17);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, l = low[((y >> 2) % 256) * 256 + ((x >> 1) % 256)];
-    let v = 70 + l * 16 + (r() - 0.5) * 30;
-    if (r() < 0.02) v += 40 * r();          // gravillons clairs
+    let v = (LOOK_ROAD ? 86 : 70) + l * 16 + (r() - 0.5) * 30;
+    if (r() < (LOOK_ROAD ? 0.05 : 0.02)) v += 40 * r();          // gravillons clairs
+    else if (LOOK_ROAD && r() < 0.04) v -= 25 * r();          // gravillons clairs
     img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v * 1.03; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
