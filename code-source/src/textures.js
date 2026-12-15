@@ -1,5 +1,6 @@
 // Textures générées au chargement (aucun fichier image) : grain du sol, mer, feuillages, façades, tuiles, asphalte.
 import * as THREE from 'three';
+import { asphaltImage } from './phtex.js';
 
 export function rng(seed) { let s = seed | 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; }; }
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -156,15 +157,24 @@ export function asphalt(marks = true) {
     img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v * 1.03; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  // usure des bandes de roulement
-  g.fillStyle = LOOK_ROAD ? 'rgba(25,25,28,.07)' : 'rgba(25,25,28,.16)'; for (const x of [0.17, 0.33, 0.67, 0.83]) g.fillRect(W * x - 22, 0, 44, H);
-  // fissures et reprises
-  g.strokeStyle = 'rgba(20,20,20,.35)'; g.lineWidth = 1.5;
-  for (let k = 0; k < 14; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
-  // marquages (peinture un peu usée)
-  const paint = (x, y, w, h) => { g.fillStyle = '#e8e6dd'; g.fillRect(x, y, w, h); for (let k = 0; k < w * h / 30; k++) { g.fillStyle = 'rgba(80,80,80,.5)'; g.fillRect(x + r() * w, y + r() * h, 2, 2); } };
-  if (marks) { paint(W * 0.035, 0, 9, H); paint(W * 0.965 - 9, 0, 9, H); paint(W / 2 - 6, 0, 12, H * 0.38); }
+  const over = (r) => {
+    // usure des bandes de roulement
+    g.fillStyle = LOOK_ROAD ? 'rgba(25,25,28,.07)' : 'rgba(25,25,28,.16)'; for (const x of [0.17, 0.33, 0.67, 0.83]) g.fillRect(W * x - 22, 0, 44, H);
+    // fissures et reprises
+    g.strokeStyle = 'rgba(20,20,20,.35)'; g.lineWidth = 1.5;
+    for (let k = 0; k < 14; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
+    // marquages (peinture un peu usée)
+    const paint = (x, y, w, h) => { g.fillStyle = '#e8e6dd'; g.fillRect(x, y, w, h); for (let k = 0; k < w * h / 30; k++) { g.fillStyle = 'rgba(80,80,80,.5)'; g.fillRect(x + r() * w, y + r() * h, 2, 2); } };
+    if (marks) { paint(W * 0.035, 0, 9, H); paint(W * 0.965 - 9, 0, 9, H); paint(W / 2 - 6, 0, 12, H * 0.38); }
+  };
+  over(r);
   const t = tex(c); t.wrapS = THREE.ClampToEdgeWrapping; t.anisotropy = 16;
+  // rendu « jeu » : vrai asphalte photographié (Poly Haven, CC0) sous les marquages
+  if (LOOK_ROAD) asphaltImage((im) => {
+    const S = W / 3; g.filter = 'brightness(1.08) saturate(0.6)';
+    for (let y = 0; y < H; y += S) for (let x = 0; x < W; x += S) g.drawImage(im, x, y, S, S);
+    g.filter = 'none'; over(rng(3)); t.needsUpdate = true;
+  });
   return t;
 }
 export function gravel() {

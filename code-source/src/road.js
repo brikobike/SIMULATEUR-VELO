@@ -1,6 +1,7 @@
 // Route (ruban d'asphalte) construite par tronçons le long du parcours
 import * as THREE from 'three';
 import { LOOK_ON } from './look.js';
+import { PH } from './phtex.js';
 import { asphalt, gravel, trackTex } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -47,8 +48,8 @@ export class Road {
   constructor(route, scene) {
     this.r = route; this.scene = scene; this.chunks = new Map(); this.chunkLen = 300; // échantillons (1,5 km)
     const at = asphalt(); this.mat = new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 0.9, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    const gv = gravel(); gv.repeat.set(1, 0.6);
-    this.matSh = new THREE.MeshStandardMaterial({ map: gv, bumpMap: LOOK_ON ? gv : null, bumpScale: 1.5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const gv = LOOK_ON ? PH.soil.clone() : gravel(); gv.repeat.set(1, LOOK_ON ? 12 : 0.6);
+    this.matSh = new THREE.MeshStandardMaterial({ map: gv, color: LOOK_ON ? 0xe8e2d8 : 0xffffff, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.trackMats = [];
   }
   trackMat(k) {
