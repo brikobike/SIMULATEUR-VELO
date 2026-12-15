@@ -195,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.75</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.76</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -253,8 +253,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="devs"><b class="mptitle">Le cycliste et son vélo</b>
       <div class="row"><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label><label>Poids du cycliste (kg)<input id="mass" type="number" min="30" max="170" step="1" value="75"></label></div>
       <div class="row"><label>Poids du vélo (kg)<input id="bmass" type="number" min="5" max="40" step="0.1" value="8.5"></label><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
-      <label class="check"><input id="aero" type="checkbox"> Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l'air)</label>
-      <label class="check"><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
+      <label class="check" hidden><input id="aero" type="checkbox"> Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l'air)</label>
+      <label class="check" hidden><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
       <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
       </div>
       <div class="devs" id="tnBox"><b class="mptitle">Mon vélo et ma tenue</b>
@@ -499,7 +499,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.75';
+  var V = '10.76';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -510,8 +510,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.75"></script>
-<script src="data-ortho.js?v=10.75"></script>
-<script src="app.js?v=10.75"></script>
+<script src="data.js?v=10.76"></script>
+<script src="data-ortho.js?v=10.76"></script>
+<script src="app.js?v=10.76"></script>
 </body>
 </html>
