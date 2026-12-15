@@ -71,6 +71,12 @@ export async function libAdd(name, kind, data, km, extra = null) {
 }
 export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
 export async function libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
+// renommer (Patrick, 10.79) : pour un parcours en tronçons, le nom de la série change sur tous les tronçons
+export async function libRename(ids, name) {
+  const list = await libList();
+  for (const e of list) if (ids.includes(e.id)) { if (e.serie) e.serie = { ...e.serie, nom: name }; else e.name = name; }
+  await idbPut('libindex', list);
+}
 export async function libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }
 
 // ---------- parcours prêtés (course, invitation de groupe) : gardés à part de « Mes parcours », jamais synchronisés,

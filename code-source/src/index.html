@@ -195,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.78</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.79</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -514,7 +514,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.78';
+  var V = '10.79';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -525,8 +525,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.78"></script>
-<script src="data-ortho.js?v=10.78"></script>
-<script src="app.js?v=10.78"></script>
+<script src="data.js?v=10.79"></script>
+<script src="data-ortho.js?v=10.79"></script>
+<script src="app.js?v=10.79"></script>
 </body>
 </html>

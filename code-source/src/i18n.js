@@ -723,6 +723,8 @@ const D = {
   "Allongé sur le plat : moins de frein à l'air.": ["Tucked on the flat: less air drag.", "Flach liegend in der Ebene: weniger Luftwiderstand.", "Disteso in pianura: meno resistenza dell'aria.", "Acoplado en llano: menos resistencia al aire."],
   "SCx −{c} m²": ["CdA −{c} m²", "CdA −{c} m²", "CdA −{c} m²", "CdA −{c} m²"],
   "≈ −{w} W à 30 km/h (sur le plat)": ["≈ −{w} W at 30 km/h (on the flat)", "≈ −{w} W bei 30 km/h (in der Ebene)", "≈ −{w} W a 30 km/h (in pianura)", "≈ −{w} W a 30 km/h (en llano)"],
+  "Renommer": ["Rename", "Umbenennen", "Rinomina", "Renombrar"],
+  "Nouveau nom du parcours :": ["New route name:", "Neuer Name der Strecke:", "Nuovo nome del percorso:", "Nuevo nombre del recorrido:"],
   "Gants chauds": ["Warm gloves", "Warme Handschuhe", "Guanti caldi", "Guantes de abrigo"],
   "Doigts au chaud la nuit et par temps froid.": ["Warm fingers at night and in cold weather.", "Warme Finger nachts und bei Kälte.", "Dita al caldo di notte e col freddo.", "Dedos calientes de noche y con frío."],
   "SCx +{c} m²": ["CdA +{c} m²", "CdA +{c} m²", "CdA +{c} m²", "CdA +{c} m²"],

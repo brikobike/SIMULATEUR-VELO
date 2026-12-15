@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -48,7 +48,13 @@ import { CORSE_ROADS } from './roadsCorse.js';
 import { strava } from './strava.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
-import { DEFAULT_GPX } from './defaultRoute.js';
+import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
+// Patrick (10.79) : le Cap Corse intégré démarre après Bastia et Pietranera (ancien km 14,5), centre-ville évité
+const DEFAULT_GPX = ((g, cut) => {
+  const R = 6371000, rad = Math.PI / 180; let d = 0, i = 1;
+  for (; i < g.pts.length && d < cut; i++) { const [a, b] = g.pts[i - 1], [c, e] = g.pts[i]; d += 2 * R * Math.asin(Math.sqrt(Math.sin((c - a) * rad / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin((e - b) * rad / 2) ** 2)); }
+  return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
+})(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -2288,10 +2294,12 @@ async function drawLib() {
     if (ids.includes(curLib)) { g.id = curLib; g.curName = t('tronçon {n}', { n: g.members.find(m => m.id === curLib).serie.n }); }
     g.ids = ids;
   }
-  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 204.6, kind: 'pack' }, ...flat];
+  const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack' }, ...flat];
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
   if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
   box.textContent = '';
+  { const c = flat.find(e => e.id === curLib || (e.ids || []).includes(curLib));   // nom choisi dans Mes parcours (renommage) affiché en tête
+    if (c) { const n = c.serie ? (c.serie.nom || c.name.split(' · ')[0]) : c.name; $('rname').textContent = n; if (!$('packRow').hidden) $('packSt').textContent = t('Pack chargé : {n}', { n }); } }
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
     const nm = document.createElement('span'); nm.className = 'libname';
@@ -2304,6 +2312,14 @@ async function drawLib() {
       row.append(go);
     }
     if (e.id !== 'corse' && !e.pret) {
+      const ren = document.createElement('button'); ren.type = 'button'; ren.className = 'dev libdel'; ren.textContent = '✏️'; ren.title = t('Renommer');
+      ren.onclick = async () => {
+        const old = e.serie ? (e.serie.nom || e.name.split(' · ')[0]) : e.name;
+        const n = (prompt(t('Nouveau nom du parcours :'), old) || '').trim().slice(0, 80);
+        if (!n || n === old) return;
+        await libRename(e.ids || [e.id], n); drawLib();
+      };
+      row.append(ren);
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
