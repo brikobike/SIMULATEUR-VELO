@@ -21,23 +21,11 @@ export function makeBuildingMaterials() {
   for (const st of FAC_STYLES) for (let n = 0; n < (NV[st] || 4); n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
   ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? roofTiles() : PLACE, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
   mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));
-  // pied des murs assombri (occlusion au contact du sol) et relief tiré de la texture (fenêtres en retrait, tuiles)
-  for (const m of mats) {
-    m.bumpScale = m.userData.facade ? 1.2 : 0.8; if (m.map !== PLACE && !m.normalMap) m.bumpMap = m.map;
-    const prev = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => {
-      prev?.call(m, sh, r);
-      sh.vertexShader = 'attribute float aH; varying float vAH;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAH = aH;');
-      sh.fragmentShader = 'varying float vAH;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(-0.3, 3.2, vAH));');
-    };
-    const pk = m.customProgramCacheKey?.bind(m);
-    m.customProgramCacheKey = () => (pk ? pk() : '') + 'ao';
-  }
   MATS = mats;
   return mats;
 }
 // peint la texture d'un matériau la première fois qu'il sert
-function ensure(i) { const m = MATS && MATS[i]; if (m && m.userData.lazy) { m.map = m.bumpMap = m.userData.lazy(); m.userData.lazy = null; m.needsUpdate = true; } }
+function ensure(i) { const m = MATS && MATS[i]; if (m && m.userData.lazy) { m.map = m.userData.lazy(); m.userData.lazy = null; } }
 
 function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return (n ^ (n >>> 16)) >>> 0; }
 
@@ -61,7 +49,7 @@ function cleanRing(pts) {
 }
 export function buildBuildings(terrain, list) {
   // un tampon par matériau
-  const B = Array.from({ length: NMAT }, () => ({ pos: [], uv: [], h: [] }));
+  const B = Array.from({ length: NMAT }, () => ({ pos: [], uv: [] }));
   for (const b of list) {
     let pts = cleanRing(b.pts);
     if (pts.length < 3) continue;
@@ -72,9 +60,8 @@ export function buildBuildings(terrain, list) {
     if (area < 6) continue;
     if (MASK.length) { let mx = 0, mz = 0; for (const [x, z] of pts) { mx += x; mz += z; } mx /= pts.length; mz /= pts.length; if (MASK.some(([x, z, r]) => Math.hypot(x - mx, z - mz) < r)) continue; }
     let ymin = Infinity, ymax = -Infinity, tooClose = false, cx = 0, cz = 0;
-    const gh = [];   // sol à chaque coin (pied de mur assombri)
     for (const [x, z] of pts) {
-      const s = terrain.sample(x, z); gh.push(s.h);
+      const s = terrain.sample(x, z);
       if (s.d < ROAD_HALF + 1.2) { tooClose = true; break; }
       ymin = Math.min(ymin, s.h); ymax = Math.max(ymax, s.h); cx += x; cz += z;
     }
@@ -115,8 +102,6 @@ export function buildBuildings(terrain, list) {
         const u0 = run / 3.4, u1 = (run + l) / 3.4, v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
         W.pos.push(ax, y0, az, bx, top, bz, bx, y0, bz, ax, y0, az, ax, top, az, bx, top, bz);
         W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
-        const ga = gh[i] + (gh[(i + 1) % pts.length] - gh[i]) * fa, gb = gh[i] + (gh[(i + 1) % pts.length] - gh[i]) * fb;
-        W.h.push(y0 - ga, top - gb, y0 - gb, y0 - ga, top - ga, top - gb);
         run += l;
       }
     }
@@ -137,41 +122,26 @@ export function buildBuildings(terrain, list) {
         const ux = ex / L, uz = ez / L, along = (cx - x1) * ux + (cz - z1) * uz;
         const dist = Math.hypot(cx - x1 - ux * along, cz - z1 - uz * along), slope = Math.hypot(dist, rh);
         R.pos.push(x1, ey, z1, cx, top + rh, cz, x2, ey, z2);
-        R.uv.push(0, 0, along / 1.6, slope / 1.6, L / 1.6, 0); R.h.push(99, 99, 99);
-      }
-      // cheminée sur une maison sur deux (enduit de la façade, chapeau en tuiles)
-      if (house && (hsh >>> 13) % 2 === 0 && area > 40) {
-        const k = (hsh >>> 15) % pts.length, [px, pz] = pts[k], t = 0.45 + ((hsh >>> 17) % 20) / 100;
-        const hx = cx + (px - cx) * t, hz = cz + (pz - cz) * t, w = 0.35, yb = top + rh * (1 - t) - 0.4, yt = top + rh + 0.7;
-        const Wc = B[wi], C = [[hx - w, hz - w], [hx + w, hz - w], [hx + w, hz + w], [hx - w, hz + w]];
-        for (let e = 0; e < 4; e++) {
-          const [x1, z1] = C[e], [x2, z2] = C[(e + 1) % 4];
-          Wc.pos.push(x1, yb, z1, x2, yt, z2, x2, yb, z2, x1, yb, z1, x1, yt, z1, x2, yt, z2);
-          Wc.uv.push(0.02, 0.98, 0.2, 0.75, 0.2, 0.98, 0.02, 0.98, 0.02, 0.75, 0.2, 0.75); Wc.h.push(99, 99, 99, 99, 99, 99);
-        }
-        const yc = yt + 0.12, c = w + 0.1;
-        R.pos.push(hx - c, yc, hz - c, hx + c, yc, hz + c, hx + c, yc, hz - c, hx - c, yc, hz - c, hx - c, yc, hz + c, hx + c, yc, hz + c);
-        R.uv.push(0, 0, 0.4, 0.4, 0.4, 0, 0, 0, 0, 0.4, 0.4, 0.4); R.h.push(99, 99, 99, 99, 99, 99);
+        R.uv.push(0, 0, along / 1.6, slope / 1.6, L / 1.6, 0);
       }
     } else {
       const F = B[FLAT];
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
-      if (tri.length) for (const [a, bb, cc] of tri) for (const k of [a, bb, cc]) { F.pos.push(pts[k][0], top, pts[k][1]); F.uv.push(pts[k][0] / 6, pts[k][1] / 6); F.h.push(99); }
-      else for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; F.pos.push(cx, top, cz, p2[0], top, p2[1], p1[0], top, p1[1]); F.uv.push(cx / 6, cz / 6, p2[0] / 6, p2[1] / 6, p1[0] / 6, p1[1] / 6); F.h.push(99, 99, 99); }   // emprise tordue : toit en éventail
+      if (tri.length) for (const [a, bb, cc] of tri) for (const k of [a, bb, cc]) { F.pos.push(pts[k][0], top, pts[k][1]); F.uv.push(pts[k][0] / 6, pts[k][1] / 6); }
+      else for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; F.pos.push(cx, top, cz, p2[0], top, p2[1], p1[0], top, p1[1]); F.uv.push(cx / 6, cz / 6, p2[0] / 6, p2[1] / 6, p1[0] / 6, p1[1] / 6); }   // emprise tordue : toit en éventail
     }
   }
-  const pos = [], uv = [], hh = [], g = new THREE.BufferGeometry();
+  const pos = [], uv = [], g = new THREE.BufferGeometry();
   let start = 0;
   B.forEach((buf, m) => {
     if (!buf.pos.length) return;
     ensure(m);
-    for (const v of buf.pos) pos.push(v); for (const v of buf.uv) uv.push(v); for (const v of buf.h) hh.push(v);
+    for (const v of buf.pos) pos.push(v); for (const v of buf.uv) uv.push(v);
     const n = buf.pos.length / 3; g.addGroup(start, n, m); start += n;
   });
   if (!pos.length) return null;
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('aH', new THREE.Float32BufferAttribute(hh, 1));
   g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
 }

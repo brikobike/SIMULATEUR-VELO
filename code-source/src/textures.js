@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { asphaltImage } from './phtex.js';
 
+const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0'; // ?look=0 = ancien asphalte dessiné
 export function rng(seed) { let s = seed | 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; }; }
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const tex = (c, srgb = true, repeat = true) => {
@@ -28,7 +29,6 @@ function periodic(N, octaves, seed) {
   return out;
 }
 
-const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0';
 // grain du sol : multiplicateur autour de 1 (cailloux, herbe, terre)
 export function groundDetail() {
   const N = 256, c = cv(N, N), g = c.getContext('2d'), img = g.createImageData(N, N), r = rng(7);
@@ -151,9 +151,8 @@ export function asphalt(marks = true) {
   const img = g.createImageData(W, H), low = periodic(256, 4, 17);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = (y * W + x) * 4, l = low[((y >> 2) % 256) * 256 + ((x >> 1) % 256)];
-    let v = (LOOK_ROAD ? 98 : 70) + l * 16 + (r() - 0.5) * 30;
-    if (r() < (LOOK_ROAD ? 0.05 : 0.02)) v += 40 * r();          // gravillons clairs
-    else if (LOOK_ROAD && r() < 0.04) v -= 25 * r();          // gravillons clairs
+    let v = 70 + l * 16 + (r() - 0.5) * 30;
+    if (r() < 0.02) v += 40 * r();          // gravillons clairs
     img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v * 1.03; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
@@ -169,7 +168,7 @@ export function asphalt(marks = true) {
   };
   over(r);
   const t = tex(c); t.wrapS = THREE.ClampToEdgeWrapping; t.anisotropy = 16;
-  // rendu « jeu » : vrai asphalte photographié (Poly Haven, CC0) sous les marquages
+  // vrai asphalte photographié (Poly Haven, CC0) sous les marquages
   if (LOOK_ROAD) asphaltImage((im) => {
     const S = W / 3; g.filter = 'brightness(1.08) saturate(0.6)';
     for (let y = 0; y < H; y += S) for (let x = 0; x < W; x += S) g.drawImage(im, x, y, S, S);
@@ -190,7 +189,7 @@ export function grassTuft() {
   const W = 256, H = 128, c = cv(W, H), g = c.getContext('2d'), r = rng(77);
   for (let k = 0; k < 260; k++) {
     const x = 20 + r() * 216, h = 40 + r() * 80 * (1 - Math.abs(x - 128) / 150), lean = (r() - 0.5) * 40;
-    const t = r(), col = LOOK_ROAD ? (t < 0.5 ? [60 + r() * 30, 120 + r() * 40, 30] : t < 0.85 ? [40 + r() * 20, 95 + r() * 30, 25] : [140, 150, 70]) : t < 0.45 ? [120 + r() * 40, 130 + r() * 30, 60] : t < 0.8 ? [80 + r() * 30, 110 + r() * 30, 50] : [170, 160, 100];
+    const t = r(), col = t < 0.45 ? [120 + r() * 40, 130 + r() * 30, 60] : t < 0.8 ? [80 + r() * 30, 110 + r() * 30, 50] : [170, 160, 100];
     g.strokeStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`; g.lineWidth = 1.5 + r() * 1.5;
     g.beginPath(); g.moveTo(x, H); g.quadraticCurveTo(x + lean * 0.3, H - h * 0.6, x + lean, H - h); g.stroke();
   }
