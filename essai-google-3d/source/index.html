@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Essai décor Google 3D – BRIKO-RIDE ULTRA</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; font: 15px/1.4 system-ui, sans-serif; color: #fff; }
+  canvas { display: block; }
+  #accueil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; }
+  .carte { max-width: 520px; background: #18263a; border-radius: 14px; padding: 22px 24px; box-shadow: 0 8px 40px #0008; }
+  .carte h1 { font-size: 20px; margin: 0 0 8px; }
+  .carte p { margin: 8px 0; color: #c9d6e6; }
+  input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #3c5272; background: #0d1620; color: #fff; font-size: 15px; }
+  button, select { background: #2b6ee8; color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  button.sec { background: #33465f; }
+  #hud { position: fixed; left: 8px; right: 8px; top: 8px; display: none; flex-wrap: wrap; gap: 6px; align-items: center; z-index: 3; }
+  #hud .bloc { background: #000a; border-radius: 10px; padding: 6px 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #hud select { background: #33465f; padding: 6px 8px; }
+  #hud button { padding: 6px 10px; }
+  #km { width: 160px; }
+  #etat { position: fixed; left: 10px; bottom: 34px; background: #000a; padding: 4px 8px; border-radius: 6px; font-size: 13px; z-index: 3; }
+  #etat.err { background: #b3261ecc; }
+  #attrib { position: fixed; left: 10px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 2px #000; z-index: 3; max-width: 90vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #attrib::first-letter { font-weight: 700; }
+  #charge { color: #ffd36b; }
+</style>
+</head>
+<body>
+<div id="accueil"><div class="carte">
+  <h1>Essai : décor Google Photorealistic 3D</h1>
+  <p>Page d'essai séparée de l'appli. Elle montre le parcours Cap Corse (<span id="total"></span> km, départ Bastia) avec le décor 3D de Google à la place du nôtre.</p>
+  <p>Colle ta clé API Google (Map Tiles API). Elle reste seulement dans ce navigateur, elle n'est envoyée qu'à Google.</p>
+  <input id="cle" type="password" placeholder="AIza…" autocomplete="off">
+  <p><label><input id="retenir" type="checkbox" checked> Retenir la clé sur cet appareil</label> · <a href="#" id="oublier" style="color:#9cc6ff">oublier la clé</a></p>
+  <p style="font-size:13px">Chaque ouverture = 1 « session » facturable par Google (environ 3 h). Ouvertures sur cet appareil : <b id="nbSessions">0</b></p>
+  <button id="go">Ouvrir le décor Google</button>
+</div></div>
+
+<div id="hud">
+  <div class="bloc">
+    <button id="play">▶ Rouler</button>
+    <select id="vitesse"><option value="1">25 km/h</option><option value="3">×3</option><option value="10">×10</option><option value="40">×40</option></select>
+    <select id="vue"><option value="velo">Vue cycliste</option><option value="suivi">Vue de suivi</option><option value="drone">Vue drone</option></select>
+    <select id="detail" title="Finesse du décor"><option value="6">Détail max</option><option value="12" selected>Détail normal</option><option value="24">Détail léger</option></select>
+  </div>
+  <div class="bloc">
+    km <b id="kmTxt">0</b> <input id="km" type="range" min="0" value="0" step="1">
+    <button class="sec" data-km="0">Bastia</button>
+    <button class="sec" data-km="14.5">Pietranera</button>
+    <button class="sec" data-km="40">km 40</button>
+    <button class="sec" data-km="80">km 80</button>
+    <button class="sec" data-km="120">km 120</button>
+    <span id="charge"></span>
+  </div>
+</div>
+<div id="etat">Connexion à Google…</div>
+<div id="attrib">Google</div>
+<script src="./essai.js"></script>
+</body>
+</html>
