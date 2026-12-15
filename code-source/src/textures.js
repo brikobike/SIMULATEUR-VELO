@@ -174,7 +174,8 @@ export function asphalt(marks = true, variant = 0) {
   // vrai asphalte photographié (Poly Haven, CC0) sous les marquages
   if (LOOK_ROAD) asphaltImage((im) => {
     const S = W / 3, oy = (variant * 0.37 % 1) * S; g.filter = variant === 3 ? 'brightness(0.86) saturate(0.5)' : variant === 1 ? 'brightness(1.13) saturate(0.6)' : 'brightness(1.08) saturate(0.6)';
-    for (let y = -oy; y < H; y += S) for (let x = 0; x < W; x += S) g.drawImage(im, x, y, S, S);
+    const mir = variant & 1;   // revêtements 1 et 3 : photo en miroir (fissures ailleurs)
+    for (let y = -oy; y < H; y += S) for (let x = 0; x < W; x += S) { if (mir) { g.save(); g.translate(x + S, y); g.scale(-1, 1); g.drawImage(im, 0, 0, S, S); g.restore(); } else g.drawImage(im, x, y, S, S); }
     g.filter = 'none'; over(rng(3 + variant * 11)); t.needsUpdate = true;
   });
   return t;
