@@ -607,8 +607,11 @@ function drawProfile(rebuild) {
 }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
 // carrefours : annonce du prochain changement de direction
+const SHOW_TURNS = new URLSearchParams(location.search).has('turns');
 function turnHint() {
   const box = $('turn');
+  // Patrick (10.74) : on ne choisit pas sa route, les annonces de direction sont inutiles → bandeau toujours caché (?turns pour le revoir)
+  if (!SHOW_TURNS) { box.hidden = true; return; }
   // demi-tour (aller-retour) : petit rond-point
   const ut = (route.turns || []).find(u => u.s1 > bike.s - 5 && u.s - bike.s < 300);
   if (ut) {
@@ -813,7 +816,7 @@ function simStep(dt, at = Date.now()) {
     const vgOn = vgActive() && target == null;
     if (!vgOn) src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
-    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0) + kitDrag();   // allongé sur les prolongateurs : moins de traînée ; vestes et sac 🎒 : un peu plus
     bike.wind = trainer.wind = liveHeadwind(st0.head);
     if (vgOn) vgStep(dt, st0.grade);
     else bike.step(dt, src.power, st0.grade);
@@ -921,7 +924,8 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light);
+    kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
@@ -1196,6 +1200,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
   tv() { openTvPanel(); },
+  kit() { kitUI(); $('kitPanel').hidden = false; },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
@@ -1400,7 +1405,7 @@ function setJersey() {
   if (rider.userData.jersey === j && rider.userData.sex === sx && rider.userData.tkey === L.key) return;
   scene.remove(rider); rider = makeRider(j, L.look); rider.userData.jersey = j; rider.userData.sex = sx; rider.userData.tkey = L.key; scene.add(rider); group.sex = sx;
   group.tenue = TN.encode(tenue);
-  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked);
+  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked); rider.userData.setKit?.(kit);
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
@@ -1426,7 +1431,7 @@ function tenueDepuisForm() {
 }
 function appliquerTenue(o) {
   tenue = TN.nettoyer(o); TN.sauver(tenue); $('tnForm').hidden = !tenue.perso;
-  if (tenue.velo === 'chrono' && tenue.perso && !$('aero').checked) $('aero').checked = true;   // vélo de chrono : prolongateurs
+  if (tenue.velo === 'chrono' && tenue.perso && !$('aero').checked) { $('aero').checked = true; $('aero').dispatchEvent(new Event('change', { bubbles: true })); }   // vélo de chrono : prolongateurs
   setJersey(); envoyerLogoPlusTard();
 }
 // le logo doit être sur le serveur pour que les autres le voient ; s'il n'a pas pu partir, nouvel essai à la prochaine ouverture
@@ -1693,8 +1698,9 @@ async function btReady() { const t0 = performance.now(); while (!btAvailable() &
 function btNoteUpdate() {
   const ok = btAvailable(), ua = navigator.userAgent, iosV = (/OS (\d+)_(\d+)/.exec(ua) || []).slice(1).join('.');
   $('btNote').hidden = ok; if (!ok) $('btNote').textContent = btHelp(); $('btBluefy').hidden = ok || !IOS;
-  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '');
+  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '');
 }
+setInterval(() => { if (trainer.connected) btNoteUpdate(); }, 2000);
 btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
 // erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
 const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
@@ -1803,18 +1809,69 @@ $('btZr').addEventListener('click', async () => {
 $('btZrOff').addEventListener('click', () => { zr.disconnect(); zrUI(); });
 zr.onchange = (s) => { if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI(); };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
+// ---------- 🎒 Sacoches (équipement pendant la sortie) ----------
+// lampe casque (= case du menu), feu avant, imperméable ou doudoune (frein à l'air), sac d'hydratation 2 L (+2,3 kg)
+var CAMEL_KG = 2.3;   // var : lu par setJersey() avant cette ligne
+var kit = { light: true, coat: 'none', camel: false };
+try { Object.assign(kit, JSON.parse(localStorage.getItem('simvelo:kit') || '{}')); } catch (e) {}
+const KIT_CDA = { aero: -0.06, lamp: 0, light: 0, rain: 0.012, puffy: 0.03, gloves: 0.002, camel: 0.006 };   // SCx ajouté (m²)
+function kitDrag() { return (kit.coat === 'puffy' ? KIT_CDA.puffy : kit.coat === 'rain' ? KIT_CDA.rain : 0) + (kit.camel ? KIT_CDA.camel : 0) + (kit.gloves ? KIT_CDA.gloves : 0); }
+// watts en plus : air à 30 km/h (½·ρ·ΔSCx·v³, ρ = 1,2) ; poids en montée à 5 % et 15 km/h
+function kitWatts(k) {
+  const v = 30 / 3.6, a = 0.5 * 1.2 * KIT_CDA[k] * v * v * v;
+  const f = (x) => Math.abs(x) < 0.95 ? Math.abs(x).toFixed(1).replace('.', ',') : Math.round(Math.abs(x));
+  let s = a < 0 ? t('SCx −{c} m²', { c: (-KIT_CDA[k]).toFixed(3).replace('.', ',') }) + ' · ' + t('≈ −{w} W à 30 km/h (sur le plat)', { w: f(a) })
+    : t('SCx +{c} m²', { c: KIT_CDA[k].toFixed(3).replace('.', ',') }) + ' · ' + t('≈ +{w} W à 30 km/h', { w: f(a) });
+  if (k === 'camel') s += ' · ' + t('+{w} W en montée à 5 %', { w: Math.round(CAMEL_KG * 9.81 * 0.05 * 15 / 3.6) });
+  return s;
+}
+const KIT_ITEMS = [
+  ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
+  ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
+  ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
+  ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
+  ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
+  ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
+];
+const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
+function kitUI() {
+  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+}
+function kitToggle(k) {
+  if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
+  if (k === 'lamp') $('frontal').checked = !$('frontal').checked;
+  else if (k === 'light') kit.light = !kit.light;
+  else if (k === 'camel') kit.camel = !kit.camel;
+  else if (k === 'gloves') kit.gloves = !kit.gloves;
+  else kit.coat = kit.coat === k ? 'none' : k;
+  try { localStorage.setItem('simvelo:kit', JSON.stringify(kit)); } catch (e) {}
+  applyMass(); kitUI();
+}
+$('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
+$('kitClose').addEventListener('click', () => { $('kitPanel').hidden = true; });
+// suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
+const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
+function kitHints(night, W) {
+  if (!running || paused || (kitHintT -= 0.2) > 0) return; kitHintT = 2;
+  if (night > 0.35 && !kitHint.night && !(kit.light && $('frontal').checked)) { kitHint.night = true; toast(t('La nuit tombe : 🎒 prenez la lampe et le feu avant.'), 6); }
+  else if (W.rain > 0.3 && !kitHint.rain && kit.coat !== 'rain') { kitHint.rain = true; toast(t('Il pleut : 🎒 enfilez l\'imperméable.'), 6); }
+  else if (night > 0.6 && !kitHint.cold && kit.coat === 'none') { kitHint.cold = true; toast(t('Il fait frais la nuit : 🎒 une doudoune ?'), 6); }
+}
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }
 function applyMass() {
   // poids du cycliste et du vélo séparés (avant la 10.18, un seul champ « cycliste + vélo »)
-  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg();
+  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg() + (kit.camel ? CAMEL_KG : 0);
   bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
+  rider.userData.setKit?.(kit);
   rider.userData.setAero?.($('aero').checked);
-  rider.userData.setBags?.(b);
-  try { localStorage.setItem('simvelo:bags', String(b)); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
+  rider.userData.setBags?.(bagsKg());
+  try { localStorage.setItem('simvelo:bags', String(bagsKg())); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
 }
 try { const b = localStorage.getItem('simvelo:bags'); if (b) $('bags').value = b; $('frontal').checked = localStorage.getItem('simvelo:frontal') !== '0'; } catch (e) {}
 for (const id of ['mass', 'bmass', 'bags', 'frontal', 'aero']) $(id).addEventListener('change', applyMass);
+$('frontal').addEventListener('change', kitUI);
 applyMass();
 $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
 $('stopYes').addEventListener('click', () => {

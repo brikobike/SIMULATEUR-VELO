@@ -19,7 +19,8 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--ink);font:16px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
-[hidden]{display:none!important}
+[hidden]{display:none!important}.kitlist{display:grid;gap:8px;margin:10px 0}.kititem{color:#eef3f6;display:flex;align-items:center;gap:12px;text-align:left;margin:0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}.kititem i{font-style:normal;font-size:28px}.kititem span{flex:1}.kititem small{display:block;opacity:.75;font-weight:400}.kititem em{font-style:normal;font-size:13px;padding:4px 10px;border-radius:20px;background:rgba(255,255,255,.12)}.kititem small.kitw{opacity:1;color:#ffd166;font-size:12px;margin-top:2px}.kititem.on{border-color:#62d26f;background:rgba(98,210,111,.14)}.kititem.on em{background:#62d26f;color:#0c1418;font-weight:700}
+
 .glass{background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px}
 #hud .top{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;pointer-events:none}
 .meter{display:grid;grid-template-columns:auto auto;gap:4px 22px;padding:14px 18px}
@@ -194,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.69</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.75</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -244,7 +245,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <details class="more"><summary>Boutons des manettes</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details>
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
-      <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
+      <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
       </div>
       <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
       <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
@@ -411,7 +412,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
@@ -456,6 +457,12 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
   <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b>📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
+<div id="kitPanel" class="panel" hidden style="z-index:25"><div class="card glass">
+  <h1><small>Équipement</small>🎒 Sacoches</h1>
+  <p class="lab">Touchez un objet pour le prendre ou le ranger. Il se voit sur le cycliste.</p>
+  <div id="kitList" class="kitlist"></div>
+  <button id="kitClose" type="button">Fermer</button>
+</div></div>
 <div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Télévision</small>Afficher sur la TV</h1>
   <div class="devs" id="tvCastBox" hidden><b class="mptitle">Un appui</b>
@@ -492,7 +499,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.69';
+  var V = '10.75';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -503,8 +510,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.69"></script>
-<script src="data-ortho.js?v=10.69"></script>
-<script src="app.js?v=10.69"></script>
+<script src="data.js?v=10.75"></script>
+<script src="data-ortho.js?v=10.75"></script>
+<script src="app.js?v=10.75"></script>
 </body>
 </html>

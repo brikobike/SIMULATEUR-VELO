@@ -5,7 +5,7 @@
 // Animation : pédalage synchronisé sur la cadence (cinématique inverse), roues, balancement du bassin,
 // danseuse dans les fortes pentes à forte puissance.
 import * as THREE from 'three';
-import { makeBody } from './riderbody.js';
+import { makeBody, COAT } from './riderbody.js';
 import { rider2 } from './riderglb.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -515,6 +515,28 @@ export function makeRider(jersey = 0, look = {}) {
     const ln = new THREE.Mesh(new THREE.CircleGeometry(0.011, 14), lensM); ln.position.z = 0.0155; lamp.add(ln);
     box.visible = ln.visible = false;   // la frontale n'apparaît que la nuit (voir nightlights.js)
     root.userData.headlamp = { anchor: lamp, lensM, parts: [box, ln] };
+  }
+  // ---------- 🎒 équipement : sac d'hydratation (dos) et vestes (imperméable, doudoune) ----------
+  {
+    const sp = B.bi.spine03 ?? B.bi.spine02, P = B.mesh.geometry.attributes.position, h0 = B.restHead[sp];
+    let zb = 0;   // surface du dos (z le plus petit) à hauteur de l'os
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) < 0.08 && Math.abs(y - (h0.y - 0.05)) < 0.06 && z < zb) zb = z; }
+    const pack = new THREE.Group(); pack.visible = false; B.bones[sp].add(pack);
+    pack.position.set(0, -0.06, zb - h0.z - 0.012);
+    const packM = new THREE.MeshStandardMaterial({ color: 0x1d2a3a, roughness: 0.8 }), strapM = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.9 });
+    const bag = mesh(new THREE.CapsuleGeometry(0.1, 0.16, 4, 12), packM); bag.scale.set(1.1, 1, 0.55); pack.add(bag);
+    const lid = mesh(new THREE.BoxGeometry(0.17, 0.05, 0.025), strapM); lid.position.set(0, 0.06, -0.035); pack.add(lid);
+    for (const sx of [-1, 1]) { const st = mesh(new THREE.BoxGeometry(0.03, 0.3, 0.008), strapM); st.position.set(sx * 0.075, 0.05, 0.03); st.rotation.x = -0.25; pack.add(st); }
+    const hose = mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.34, 6), strapM); hose.position.set(0.1, 0.12, 0.02); hose.rotation.set(-0.5, 0, -0.35); pack.add(hose);
+    root.userData.setKit = (k) => {
+      if (!k) return;
+      pack.visible = !!k.camel;
+      const C = COAT, col = k.coat === 'rain' ? [0.78, 0.95, 0.08] : k.coat === 'puffy' ? [0.09, 0.1, 0.13] : null;
+      C.uCoat.value.set(col ? col[0] : 0, col ? col[1] : 0, col ? col[2] : 0, col ? 1 : 0);
+      C.uPuff.value = k.coat === 'puffy' ? 0.014 : k.coat === 'rain' ? 0.004 : 0;
+      C.uQuilt.value = k.coat === 'puffy' ? 1 : 0;
+      C.uGlove.value = k.gloves ? 1 : 0;
+    };
   }
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
