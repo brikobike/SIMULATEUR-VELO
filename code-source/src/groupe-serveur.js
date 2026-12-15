@@ -67,7 +67,7 @@ export class GroupeServeur {
       let p = this.peers.get(id);
       if (!p) { p = { id, s: m.s, shown: m.s }; this.peers.set(id, p); changed = true; }
       p.name = String(m.n || 'Cycliste').slice(0, 20); p.s = m.s; p.v = +m.v || 0; p.power = +m.p || 0; p.cad = +m.c || 0; p.hr = +m.h || 0;
-      p.jersey = (+m.j || 1); p.sex = m.x === 'f' ? 'f' : 'm'; p.paused = !!m.z;
+      p.jersey = (+m.j || 1); p.sex = m.x === 'f' ? 'f' : 'm'; p.paused = !!m.z; p.k = typeof m.k === 'string' ? m.k.slice(0, 100) : '';
       p.at = now - Math.min(5, +age || 0) * 1000;     // âge du message côté serveur
     }
     for (const id of this.peers.keys()) if (!(id in pairs)) { this.peers.delete(id); changed = true; }
@@ -79,6 +79,7 @@ export class GroupeServeur {
     if (this.running && this.url && !this.enVol && now - this.lastPub > this.intervalle * (this.echecs ? Math.min(8, 1 + this.echecs) : 1)) {
       this.lastPub = now;
       const msg = { n: this.name, s: Math.round(me.s * 10) / 10, v: Math.round(me.v * 100) / 100, p: Math.round(me.power), c: Math.round(me.cad), h: me.hr || 0, j: this.jersey, x: this.sex === 'f' ? 'f' : 'm', z: me.paused ? 1 : 0 };
+      if (this.tenue) msg.k = this.tenue;   // tenue et vélo personnalisés (tenue.js)
       this.envoyer(msg);
     }
     let changed = false;

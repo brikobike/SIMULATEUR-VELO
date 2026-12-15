@@ -8,6 +8,7 @@ import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
+import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
 import { GroupHub } from './grouphub.js';
@@ -1380,10 +1381,25 @@ const group = new GroupHub(), ghosts = new Map();
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
 try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
+// tenue et vélo personnalisés (onglet Matériel) : voir tenue.js
+let tenue = TN.charger();
+const tenueSrv = () => {   // (convSrv n'est pas encore défini au tout début)
+  try { return convSrv(); } catch (e) { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; }
+};
+// look passé à makeRider ; logo = image déjà chargée (sinon le cycliste est refait quand elle arrive)
+function lookDe(sex, code) {
+  const tn = TN.decode(code || '');
+  if (!tn) return { look: { sex }, key: '' };
+  const img = TN.logoPret(tn.logo, tenueSrv());
+  return { look: { sex, tenue: { J: TN.versJersey(tn), velo: tn.velo, logo: img, sur: tn.sur } }, key: code + (img ? '+' : ''), main: tn.maillot };
+}
+const couleurDe = (j, code) => TN.decode(code || '')?.maillot || JERSEYS[j % JERSEYS.length].main;
 function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
-  if (rider.userData.jersey === j && rider.userData.sex === sx) return;
-  scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
+  const L = lookDe(sx, TN.encode(tenue));
+  if (rider.userData.jersey === j && rider.userData.sex === sx && rider.userData.tkey === L.key) return;
+  scene.remove(rider); rider = makeRider(j, L.look); rider.userData.jersey = j; rider.userData.sex = sx; rider.userData.tkey = L.key; scene.add(rider); group.sex = sx;
+  group.tenue = TN.encode(tenue);
   bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked);
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
@@ -1392,6 +1408,69 @@ rider.userData.jersey = 0; setJersey();
 loadRider2('rider2.bin?v=10.46').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
+// ---------- onglet Matériel : mon vélo et ma tenue ----------
+const TN_COUL = { tnCadre: 'cadre', tnDeco: 'deco', tnMaillot: 'maillot', tnBande: 'bande', tnCuissard: 'cuissard', tnCasque: 'casque' };
+function tenueVersForm() {
+  $('tnOn').checked = tenue.perso; $('tnForm').hidden = !tenue.perso; $('tnVelo').value = tenue.velo;
+  for (const [id, k] of Object.entries(TN_COUL)) $(id).value = tenue[k];
+  $('tnSurM').checked = !!(tenue.sur & 1); $('tnSurC').checked = !!(tenue.sur & 2); $('tnSurV').checked = !!(tenue.sur & 4);
+  const url = tenue.logo && localStorage.getItem('simvelo:logo:' + tenue.logo);
+  $('tnLogoImg').hidden = $('tnLogoDel').hidden = !tenue.logo;
+  if (tenue.logo) $('tnLogoImg').src = url || `${tenueSrv()}/api/logo/${tenue.logo}`;
+}
+function tenueDepuisForm() {
+  const o = { ...tenue, perso: $('tnOn').checked, velo: $('tnVelo').value,
+    sur: ($('tnSurM').checked ? 1 : 0) | ($('tnSurC').checked ? 2 : 0) | ($('tnSurV').checked ? 4 : 0) };
+  for (const [id, k] of Object.entries(TN_COUL)) o[k] = $(id).value;
+  appliquerTenue(o);
+}
+function appliquerTenue(o) {
+  tenue = TN.nettoyer(o); TN.sauver(tenue); $('tnForm').hidden = !tenue.perso;
+  if (tenue.velo === 'chrono' && tenue.perso && !$('aero').checked) $('aero').checked = true;   // vélo de chrono : prolongateurs
+  setJersey(); envoyerLogoPlusTard();
+}
+// le logo doit être sur le serveur pour que les autres le voient ; s'il n'a pas pu partir, nouvel essai à la prochaine ouverture
+async function envoyerLogoPlusTard() {
+  const id = tenue.perso && tenue.logo; if (!id || localStorage.getItem('simvelo:logoEnvoye') === id) return;
+  try { if (await TN.envoyerLogo(tenueSrv(), id)) { localStorage.setItem('simvelo:logoEnvoye', id); setSt('tnLogoSt', t('Logo enregistré : les autres le voient sur votre tenue.'), 'ok'); } }
+  catch (e) { setSt('tnLogoSt', t('Logo gardé sur cet appareil : il sera envoyé dès que le serveur répondra.'), 'err'); }
+}
+tenueVersForm();
+setTimeout(envoyerLogoPlusTard, 8000);
+TN.surLogoPret((id) => { if (id === tenue.logo) { rider.userData.tkey = null; setJersey(); } });
+for (const id of ['tnOn', 'tnVelo', 'tnSurM', 'tnSurC', 'tnSurV', ...Object.keys(TN_COUL)]) $(id).addEventListener('change', tenueDepuisForm);
+for (const id of Object.keys(TN_COUL)) $(id).addEventListener('input', () => { clearTimeout($(id)._tt); $(id)._tt = setTimeout(tenueDepuisForm, 250); });
+$('tnLogoBtn').addEventListener('click', () => $('tnLogoFile').click());
+$('tnLogoFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  setSt('tnLogoSt', t('Préparation du logo…'));
+  try {
+    const L = await TN.preparerLogo(f);
+    const o = { ...tenue, logo: L.id };
+    if (!(o.sur & 7)) o.sur = 1;
+    tenue = TN.nettoyer(o); tenueVersForm(); appliquerTenue(tenue);
+    setSt('tnLogoSt', t('Logo prêt.'), 'ok');
+  } catch (err) { setSt('tnLogoSt', t('Image illisible ou trop lourde : essayez un autre fichier (PNG ou JPG).'), 'err'); }
+});
+$('tnLogoDel').addEventListener('click', () => { appliquerTenue({ ...tenue, logo: '' }); tenueVersForm(); setSt('tnLogoSt', t('Logo retiré.')); });
+$('tnPhotoBtn').addEventListener('click', () => $('tnPhotoFile').click());
+$('tnPhotoFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  setSt('tnPhotoSt', t('Lecture des couleurs de la photo…'));
+  try {
+    const pal = (await TN.couleursPhoto(f)).slice(0, 6);
+    if (!pal.length) throw new Error('vide');
+    // la couleur la plus présente (vive en priorité) pour le cadre, la suivante pour les inscriptions
+    appliquerTenue({ ...tenue, perso: true, cadre: pal[0].hex, deco: (pal[1] || pal[0]).hex }); tenueVersForm();
+    const box = $('tnPal'); $('tnPalRow').hidden = false; box.innerHTML = '';
+    for (const c of pal) {
+      const d = document.createElement('button'); d.type = 'button'; d.style.background = c.hex; d.title = c.hex;
+      d.addEventListener('click', () => { appliquerTenue({ ...tenue, perso: true, [$('tnPalK').value]: c.hex }); tenueVersForm(); });
+      box.appendChild(d);
+    }
+    setSt('tnPhotoSt', t('Couleurs appliquées au cadre. Touchez une autre couleur pour changer.'), 'ok');
+  } catch (err) { setSt('tnPhotoSt', t('Photo illisible : essayez une autre image.'), 'err'); }
+});
 const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();
 group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: gName() }) : '') + t(m), cls);
 group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${gName()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}` + (group.via === 'serveur' ? t(' · par le serveur privé') : t(' · par le relais public')), 'ok'); };
@@ -1438,10 +1517,12 @@ function updateGroup(dt, bgOnly = false) {
     const slot = vis.indexOf(id);
     const near = Math.abs(p.shown - bike.s) < 450 && slot >= 0;
     if (!near) { if (g) g.obj.visible = false; continue; }
-    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex) {
+    const L = lookDe(p.sex, p.k);
+    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key) {
       if (g) scene.remove(g.obj);
-      const obj = makeRider(p.jersey, { sex: p.sex }); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
-      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
+      const obj = makeRider(p.jersey, L.look); obj.add(nameLabel(p.name, couleurDe(p.jersey, p.k))); scene.add(obj);
+      obj.userData.setAero?.(false);
+      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, tkey: L.key, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
     }
     const gs = wait ? p.shown + 3 * (1 + Math.floor(slot / 4)) : p.shown;   // sur la ligne : les autres en grille devant soi
     const st = sampleAt(route, Math.max(0, Math.min(route.length, gs)));
@@ -1457,8 +1538,8 @@ function updateGroup(dt, bgOnly = false) {
   const el = $('mplist');
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
-  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused, fin: p.fin != null });
+  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
+  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
@@ -1466,7 +1547,7 @@ function updateGroup(dt, bgOnly = false) {
   let shown = rows;
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
   // juste sous le compteur de vitesse
   const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
@@ -1539,7 +1620,7 @@ coursesUI = new CoursesUI({
   serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: document.querySelector('.tabs [data-tab="courses"]'),
   compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
-  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm',
+  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue),
   parcoursActuel: () => {
     if (!route) return null;
     if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };

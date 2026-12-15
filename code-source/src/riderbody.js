@@ -39,7 +39,41 @@ function logoTex() {
   LOGO = new THREE.CanvasTexture(cv); LOGO.anisotropy = 4; LOGO.generateMipmaps = true;
   return LOGO;
 }
-function mhMesh(J, fem, skinHex) {
+// logo du club (tenue personnalisée) : demi-largeur et demi-hauteur (m) qui tiennent dans maxW × maxH sans le déformer
+const clubHalf = (asp, maxW, maxH) => { let w = maxW, h = w / asp; if (h > maxH) { h = maxH; w = h * asp; } return new THREE.Vector2(w / 2, h / 2); };
+const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
+// texture du logo (une par image) : copiée dans un canevas, comme les autres inscriptions
+const CLUBT = new WeakMap();
+function clubTex(img) {
+  if (CLUBT.has(img)) return CLUBT.get(img);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  cv.getContext('2d').drawImage(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; CLUBT.set(img, t); return t;
+}
+function clubUniforms(sh, club) {
+
+  const img = club && club.img, asp = img ? img.width / img.height : 1;
+  let t = BLANK;
+  if (img) t = clubTex(img);
+  sh.uniforms.uClub = { value: t };
+  sh.uniforms.uClubOn = { value: new THREE.Vector2(img && (club.sur & 1) ? 1 : 0, img && (club.sur & 2) ? 1 : 0) };   // maillot, cuissard
+  sh.uniforms.uClubBack = { value: clubHalf(asp, 0.2, 0.12) };
+  sh.uniforms.uClubChest = { value: clubHalf(asp, 0.1, 0.045) };
+  sh.uniforms.uClubThigh = { value: clubHalf(asp, 0.18, 0.085) };
+}
+const CLUB_GLSL = `uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
+vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0); vec4 c = texture2D(uClub, uv); return vec4(pow(c.rgb, vec3(2.2)), c.a); }`;
+// p : position au repos ; nn : normale au repos ; top : maillot ; sh : cuissard ; ys : hauteur de référence du dos ; th : cuisse
+const clubCode = (backY, chestY) => `
+          if (uClubOn.x > 0.5 && top && nn.z < -0.35) { vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
+          if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
+          if (uClubOn.y > 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
+            a = 0.0;
+            float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
+            float u = (vRP.y - yc) / (2.0 * uClubThigh.x) + 0.5; if (vRP.x < 0.0) u = 1.0 - u;
+            vec4 c = clubC(vec2(u, (vRP.z - zc) / (2.0 * uClubThigh.y) + 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a);
+          }`;
+function mhMesh(J, fem, skinHex, club) {
   const R = data(), sex = fem ? 'f' : 'm';
   const P = R['p' + sex], n = P.length / 3, pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = P[i] / 10000;
@@ -65,7 +99,7 @@ function mhMesh(J, fem, skinHex) {
     for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && Math.abs(pos[3 * i]) > 0.08 && Math.abs(pos[3 * i]) < 0.14 && pos[3 * i + 1] > -0.1) hem = Math.min(hem, pos[3 * i + 1]); }
     if (hem < Infinity) for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && pos[3 * i + 1] < hem - 0.004 && Math.abs(pos[3 * i]) < 0.1) zone[i] = 4; } }
   const C = (h) => new THREE.Color(h);
-  const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
+  const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(J.shorts || 0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
   for (let i = 0; i < n; i++) pal[zone[i]].toArray(col, i * 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -130,12 +164,14 @@ function mhMesh(J, fem, skinHex) {
     sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: thigh };
-    sh.uniforms.uShort = { value: new THREE.Color(0x141518) };
+    sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
+    clubUniforms(sh, club);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; attribute float aC; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vC = aC; vRY = position.y; vRP = position; vRN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec3 uBand; uniform vec3 uBandCol; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;
 uniform vec3 uShort; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
+${CLUB_GLSL}
 float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (vC < 0.5) discard;
@@ -171,6 +207,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
+          bool top = vJ > 0.5, shorts = vS > 0.5;${clubCode('-0.18', '0.084')}
           diffuseColor.rgb = mix(diffuseColor.rgb, vS > 0.5 ? vec3(0.93) : uLogoCol, a);
         }
         if (vJ > 0.5) {
@@ -212,7 +249,7 @@ function recolor(img, J, key) {
   const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
 }
 // « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
-function logoOn(mat, bh, J, backOnly = false) {
+function logoOn(mat, bh, J, backOnly = false, club = null) {
   const BN = RIDER_META.bones, b = (n, k) => bh[3 * BN.indexOf(n) + k];
   const spY = b('spine03', 1) - 0.12, spZ = b('spine03', 2);   // milieu du dos (colonne du rig de l'artiste)
   const lum = new THREE.Color(J.main), lightJ = lum.r * 0.3 + lum.g * 0.55 + lum.b * 0.15 > 0.6;
@@ -221,18 +258,21 @@ function logoOn(mat, bh, J, backOnly = false) {
     sh.uniforms.uLogoCol = { value: new THREE.Color(lightJ ? 0x10233f : 0xffffff) };
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: new THREE.Vector4(b('upperleg01.L', 1), b('upperleg01.L', 2), b('lowerleg01.L', 1), b('lowerleg01.L', 2)) };
+    sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
+    clubUniforms(sh, club);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 #define BACKONLY ${backOnly ? 'true' : 'false'}
-varying float vSh; varying vec3 vRP; varying vec3 vRN; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh;
+varying float vSh; varying vec3 vRP; varying vec3 vRN; uniform sampler2D uLogo; uniform vec3 uLogoCol; uniform vec2 uSp; uniform vec4 uTh; uniform vec3 uShort;
+${CLUB_GLSL}
 float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0; return texture2D(uLogo, uv).a; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 nn = normalize(vRN); float a = 0.0;
           bool top = vSh < 0.5;
           // cuissard tout noir (on garde le relief de la texture)
-          if (!top && !BACKONLY) diffuseColor.rgb = vec3(0.016, 0.017, 0.019) * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
+          if (!top && !BACKONLY) diffuseColor.rgb = uShort * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
           if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / (BACKONLY ? 0.1 : 0.045)));
           if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + 0.06)) / 0.026)));
           if (!BACKONLY && !top && nn.x * sign(vRP.x) > 0.7) {
@@ -240,12 +280,13 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
+          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073')}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
 }
 const ARTIST_LOOK = !new URLSearchParams(location.search).has('glbcolors');   // Patrick : garder le visuel de l'artiste sans rien changer
-function glbMesh(J, G) {
+function glbMesh(J, G, club) {
   const { meta, A, imgs } = G, n = A.pos.length / 3;
   const pos = Float32Array.from(A.pos, v => v / 10000);
   const g = new THREE.BufferGeometry();
@@ -283,7 +324,7 @@ function glbMesh(J, G) {
   };
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
-    const cloth = e.name === 'CLOTHING' && !ARTIST_LOOK;
+    const cloth = e.name === 'CLOTHING' && (!ARTIST_LOOK || !!club);   // tenue personnalisée : couleurs et logo choisis par le cycliste
     const o = { map: tex(e.map, true, cloth ? 'c' : null), normalMap: tex(e.nrm), roughnessMap: tex(e.mr), metalnessMap: tex(e.mr),
       metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
     if (e.blend && e.alpha < 0.99) Object.assign(o, { transparent: true, opacity: e.alpha, depthWrite: false });
@@ -291,7 +332,7 @@ function glbMesh(J, G) {
     const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
       : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
     m.name = e.name;
-    if (e.name === 'CLOTHING' && !ARTIST_LOOK) logoOn(m, A.bh, J);   // visuel de l'artiste : « briko-bike.com » est peint dans la texture (make_rider_glb.py)
+    if (cloth) logoOn(m, A.bh, J, false, club);   // visuel de l'artiste : « briko-bike.com » est peint dans la texture (make_rider_glb.py)
     return m;
   });
   const mesh = new THREE.SkinnedMesh(g, mats);
@@ -299,8 +340,8 @@ function glbMesh(J, G) {
   return { mesh, H: A.bh, T: A.bt, pos, si: A.si, n, glb: true };
 }
 const HTW = +(new URLSearchParams(location.search).get('htw') || 0);
-export function makeBody(J, fem, skinHex = 0xc48a64, G = null) {
-  const MM = G && !fem ? glbMesh(J, G) : mhMesh(J, fem, skinHex), mesh = MM.mesh, pos = MM.pos, n = MM.n;
+export function makeBody(J, fem, skinHex = 0xc48a64, G = null, club = null) {
+  const MM = G && !fem ? glbMesh(J, G, club) : mhMesh(J, fem, skinHex, club), mesh = MM.mesh, pos = MM.pos, n = MM.n;
 
   // squelette au repos
   const names = RIDER_META.bones, par = RIDER_META.parent, H = MM.H, T = MM.T, nb = names.length;

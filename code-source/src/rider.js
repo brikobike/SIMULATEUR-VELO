@@ -136,9 +136,9 @@ const armTex = (J) => canvasTex(256, 512, (g, w, h) => {
   fabric(g, w, h, 0.04);
 });
 // casque : sphère, u = longitude, v = latitude (0 = sommet)
-const helmetTex = () => canvasTex(1024, 512, (g, w, h) => {
+const helmetTex = (coque = C.white) => canvasTex(1024, 512, (g, w, h) => {
   // coque blanche, filet rouge, larges aérations sombres en arêtes avant-arrière, bord inférieur gris foncé (polystyrène)
-  g.fillStyle = C.white; g.fillRect(0, 0, w, h);
+  g.fillStyle = coque; g.fillRect(0, 0, w, h);
   const lg = g.createLinearGradient(0, h * 0.35, 0, h); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(40,45,55,.18)'); g.fillStyle = lg; g.fillRect(0, 0, w, h);
   g.fillStyle = '#16171a';
   for (let k = 0; k < 18; k++) {
@@ -160,10 +160,20 @@ const rimTex = () => canvasTex(512, 512, (g, w, h) => {
   }
 });
 // tube diagonal : décor « CORSICA » sur les deux flancs (u = 0 et u = 0.5), v le long du tube
-const downTubeTex = (base) => canvasTex(256, 1024, (g, w, h) => {
+// tenue personnalisée : « deco » = couleur des inscriptions et du filet, logo du club à la place du nom
+const downTubeTex = (base, deco = C.white, logo = null) => canvasTex(256, 1024, (g, w, h) => {
   g.fillStyle = base; g.fillRect(0, 0, w, h);
-  g.fillStyle = C.white; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const u of [0.25, 0.75]) { g.save(); g.translate(u * w, h * 0.5); g.rotate(-Math.PI / 2); g.fillText('CORSICA', 0, 0); g.restore(); }
+  g.fillStyle = deco; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const u of [0.25, 0.75]) {
+    g.save(); g.translate(u * w, h * (logo ? 0.25 : 0.5)); g.rotate(-Math.PI / 2);
+    if (logo) {   // logo du club côté douille de direction (le bidon cache le milieu du tube), filets de la couleur des inscriptions
+      const k = Math.min(380 / logo.width, 140 / logo.height), lw = logo.width * k, lh = logo.height * k;
+      g.drawImage(logo, -lw / 2, -lh / 2, lw, lh);
+      g.fillRect(-lw / 2 - 40, -4, 26, 8); g.fillRect(lw / 2 + 14, -4, 26, 8);
+      g.save(); g.translate(-540, 0); g.fillText('CORSICA', 0, 0); g.restore();
+    } else g.fillText('CORSICA', 0, 0);
+    g.restore();
+  }
   g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 
@@ -178,13 +188,15 @@ export const JERSEYS = [
   { main: '#f5f5f5', dark: '#c9c9c9', band: '#2e86c1', frame: 0x922b21 },
 ];
 // look : { sex: 'm' | 'f' } (silhouette, visage, cheveux)
+//        tenue : { J (couleurs, voir versJersey dans tenue.js), velo: 'route' | 'gravel' | 'chrono', logo (image), sur (1 maillot, 2 cuissard, 4 cadre) }
 export function makeRider(jersey = 0, look = {}) {
-  const J = JERSEYS[jersey % JERSEYS.length], fem = look.sex === 'f';
+  const T = look.tenue || null, velo = T?.velo || 'route';
+  const J = T ? T.J : JERSEYS[jersey % JERSEYS.length], fem = look.sex === 'f';
   const root = new THREE.Group();      // posé au sol, suit la route
   const bike = new THREE.Group();      // inclinaison latérale du vélo en danseuse
   root.add(bike);
   const M = (c, r = 0.6, m = 0, x = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, ...x });
-  const dtTex = downTubeTex('#' + J.frame.toString(16).padStart(6, '0')); dtTex.offset.x = 0.25; dtTex.wrapS = THREE.RepeatWrapping;
+  const dtTex = downTubeTex('#' + J.frame.toString(16).padStart(6, '0'), J.deco || C.white, T && (T.sur & 4) ? T.logo : null); dtTex.offset.x = 0.25; dtTex.wrapS = THREE.RepeatWrapping;
   const mat = {
     frame: M(J.frame, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06 }),
     frameDT: M(0xffffff, 0.32, 0.15, { clearcoat: 1, clearcoatRoughness: 0.06, map: dtTex }),
@@ -196,7 +208,7 @@ export function makeRider(jersey = 0, look = {}) {
     arm: M(0xffffff, 0.65, 0, { map: armTex(J), sheen: 0.4, sheenColor: 0x99aabb }),
     skin: M(0xc48a64, 0.55, 0, { sheen: 0.35, sheenColor: 0xffc8a8 }), hair: M(fem ? 0x6b4428 : 0x3a2a1e, 0.75, 0, { sheen: 0.8, sheenRoughness: 0.35, sheenColor: 0xc89a6a }), cable: M(0x101113, 0.5, 0, { clearcoat: 0.4 }),
     screen: M(0x0d1a14, 0.15, 0, { emissive: 0x1d3b2c, emissiveIntensity: 0.6, clearcoat: 1 }),
-    helmet: M(0xffffff, 0.3, 0, { clearcoat: 1, clearcoatRoughness: 0.1, map: helmetTex(), side: THREE.DoubleSide }),
+    helmet: M(0xffffff, 0.3, 0, { clearcoat: 1, clearcoatRoughness: 0.1, map: helmetTex(J.helmet || C.white), side: THREE.DoubleSide }),
     lens: M(0x1a1024, 0.05, 0.9, { clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [250, 600] }),
     shoe: M(0xf5f5f3, 0.4, 0, { clearcoat: 0.6 }), sole: M(0x111111, 0.5, 0.2), glove: M(0x18191b, 0.8),
     saddle: M(0x161616, 0.55, 0, { clearcoat: 0.3 }), bottle: M(0x2b8fd6, 0.3, 0, { transmission: 0, clearcoat: 0.5 }),
@@ -208,7 +220,7 @@ export function makeRider(jersey = 0, look = {}) {
   const cyl = (r, h, m, seg = 16) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
 
   // ---------- corps d'abord : la hauteur de selle dépend de la longueur des jambes ----------
-  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2());
+  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(), T ? { img: T.logo, sur: T.sur } : null);
   const legLen = B.L.thigh + B.L.shin;
   // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale
   const HIP_Z = -0.165, ANK_Y = 0.18, ANK_Z = -0.07;
@@ -262,7 +274,7 @@ export function makeRider(jersey = 0, look = {}) {
   for (const s of [-1, 1]) {
     const x = s * 0.225;
     const path = new THREE.CatmullRomCurve3([V(s * 0.215, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.07), V(x, stemEnd.y - 0.045, stemEnd.z + 0.115),
-      V(x, stemEnd.y - 0.12, stemEnd.z + 0.085), V(x, stemEnd.y - 0.135, stemEnd.z + 0.005)]);
+      V(x * (velo === 'gravel' ? 1.1 : 1), stemEnd.y - 0.12, stemEnd.z + 0.085), V(x * (velo === 'gravel' ? 1.16 : 1), stemEnd.y - 0.135, stemEnd.z + 0.005)]);
     bike.add(mesh(new THREE.TubeGeometry(path, 24, 0.0125, 10), mat.tape));
     // cocotte de frein + levier
     const hood = new Sweep(10, 12, mat.carbon, true);
@@ -288,11 +300,14 @@ export function makeRider(jersey = 0, look = {}) {
   { const b2 = bottle.clone(); b2.material = M(0xf2f2f0, 0.35, 0, { clearcoat: 0.5 }); b2.position.copy(BB).lerp(seatTop, 0.42).add(V(0, 0, 0.045)); b2.quaternion.setFromUnitVectors(UP, seatTop.clone().sub(BB).normalize()); bike.add(b2);
     for (const [b, p] of [[bottle, 0], [b2, 1]]) { const cage = mesh(new THREE.TorusGeometry(0.037, 0.003, 4, 16, Math.PI * 1.2), mat.carbon); cage.position.copy(b.position); cage.quaternion.copy(b.quaternion); cage.rotateX(Math.PI / 2); cage.rotateZ(p ? Math.PI * 0.9 : -Math.PI * 0.1); bike.add(cage); } }
   // roues
-  const wheels = [], rimGeo = new THREE.RingGeometry(R - 0.072, R - 0.024, 64, 1);
+  // route : jantes carbone 45 mm ; gravel : jantes basses, pneus larges à flancs beiges ; chrono : roue avant profonde, roue lenticulaire à l'arrière
+  const wheels = [], RIM_IN = velo === 'gravel' ? 0.05 : 0.072, rimGeo = new THREE.RingGeometry(R - RIM_IN, R - 0.024, 64, 1);
+  const TIRE_R = velo === 'gravel' ? 0.021 : 0.0135;
+  const tanM = M(0xa77b4a, 0.85), discM = M(0x17181b, 0.3, 0.3, { clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide });
   const spokeGeos = [];
   for (let k = 0; k < 20; k++) {
     const a = k / 20 * TAU, s = k % 2 ? 1 : -1;
-    const A = V(s * 0.028, Math.cos(a) * 0.022, Math.sin(a) * 0.022), B = V(s * 0.006, Math.cos(a + 0.05 * s) * (R - 0.07), Math.sin(a + 0.05 * s) * (R - 0.07));
+    const A = V(s * 0.028, Math.cos(a) * 0.022, Math.sin(a) * 0.022), B = V(s * 0.006, Math.cos(a + 0.05 * s) * (R - RIM_IN + 0.002), Math.sin(a + 0.05 * s) * (R - RIM_IN + 0.002));
     const d = B.clone().sub(A), g = new THREE.CylinderGeometry(0.0011, 0.0011, d.length(), 4);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize())); g.translate(...A.clone().addScaledVector(d, 0.5).toArray());
     spokeGeos.push(g);
@@ -300,14 +315,19 @@ export function makeRider(jersey = 0, look = {}) {
   const spokes = mergeGeometries(spokeGeos);
   for (const hub of [rearHub, frontHub]) {
     const w = new THREE.Group(); w.position.copy(hub);
-    const tire = mesh(new THREE.TorusGeometry(R - 0.0135, 0.0135, 12, 72), mat.tire); tire.rotation.y = Math.PI / 2;
+    const disc = velo === 'chrono' && hub === rearHub, deep = velo === 'chrono' && !disc;
+    const rIn = deep ? 0.115 : RIM_IN, rg = deep ? new THREE.RingGeometry(R - rIn, R - 0.024, 64, 1) : rimGeo;
+    const tire = mesh(new THREE.TorusGeometry(R - TIRE_R, TIRE_R, 12, 72), mat.tire); tire.rotation.y = Math.PI / 2;
     const rimO = mesh(new THREE.CylinderGeometry(R - 0.024, R - 0.024, 0.026, 72, 1, true), mat.carbon); rimO.rotation.z = Math.PI / 2;
-    const rimI = mesh(new THREE.CylinderGeometry(R - 0.072, R - 0.072, 0.02, 72, 1, true), mat.carbon); rimI.rotation.z = Math.PI / 2;
+    const rimI = mesh(new THREE.CylinderGeometry(R - rIn, R - rIn, 0.02, 72, 1, true), mat.carbon); rimI.rotation.z = Math.PI / 2;
     w.add(tire, rimO, rimI);
-    for (const s of [-1, 1]) {
-      const side = mesh(rimGeo, mat.rim); side.position.x = s * 0.0128; side.rotation.y = s * Math.PI / 2; if (s < 0) side.scale.x = -1; w.add(side);
+    if (velo === 'gravel') for (const s of [-1, 1]) {   // flancs beiges
+      const tw = mesh(new THREE.RingGeometry(R - 0.036, R - 0.011, 72, 1), tanM); tw.position.x = s * 0.0213; tw.rotation.y = s * Math.PI / 2; if (s < 0) tw.scale.x = -1; w.add(tw);
     }
-    w.add(mesh(spokes, mat.spoke));
+    for (const s of [-1, 1]) {
+      const side = mesh(disc ? new THREE.CircleGeometry(R - 0.024, 64) : rg, disc ? discM : velo === 'gravel' ? mat.carbon : mat.rim); side.position.x = s * (disc ? 0.016 : 0.0128); side.rotation.y = s * Math.PI / 2; if (s < 0) side.scale.x = -1; w.add(side);
+    }
+    if (!disc) w.add(mesh(spokes, mat.spoke));
     const hubM = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 14), mat.alu); hubM.rotation.z = Math.PI / 2; w.add(hubM);
     for (const s of [-1, 1]) { const fl = mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.004, 16), mat.alu); fl.rotation.z = Math.PI / 2; fl.position.x = s * 0.028; w.add(fl); }
     bike.add(w); wheels.push(w);
@@ -483,7 +503,8 @@ export function makeRider(jersey = 0, look = {}) {
     const bar = cyl(0.008, PADX * 2, mat.carbon, 8); bar.rotation.z = Math.PI / 2; bar.position.set(0, stemEnd.y + 0.012, padZ); if (s > 0) aeroG.add(bar);
   }
   let aeroOn = false, aeroW = 0;
-  root.userData.setAero = (on) => { aeroOn = !!on; aeroG.visible = aeroOn; };
+  root.userData.setAero = (on) => { aeroOn = !!on || velo === 'chrono'; aeroG.visible = aeroOn; };   // vélo chrono : prolongateurs toujours montés
+  root.userData.velo = velo;
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque ----------
   {
