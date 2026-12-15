@@ -28,9 +28,10 @@ async function api(serveur, chemin, { methode = 'GET', corps, auth = true } = {}
 
 // ---------------------------------------------------------------- course en direct
 export class CourseLive {
-  constructor(serveur, course, cle, dossard, { name, jersey, sex }) {
+  constructor(serveur, course, cle, dossard, { name, jersey, sex, tenue = '' }) {
     this.serveur = serveur; this.c = course; this.cle = cle; this.dossard = dossard;
-    this.name = name; this.jersey = jersey; this.sex = sex;
+    this.name = name; this.jersey = jersey; this.sex = sex; this.tenue = tenue;
+    this.tenues = {}; this.tenuesT = -1e9;   // tenues personnalisées des coureurs (dossard -> code), relues toutes les 30 s
     this.peers = new Map(); this.rows = []; this.connected = false; this.running = true;
     this.offset = 0; this.bestRtt = 1e9; this.intervalle = 2000; this.lastPub = -1e9; this.enVol = false; this.echecs = 0;
     this.etat = 'prevue'; this.fin = null; this.rank = 0; this.total = 0;
@@ -87,7 +88,7 @@ export class CourseLive {
       let q = this.peers.get(id);
       const s = this.c.d0 + d;
       if (!q) { q = { id, s, shown: s }; this.peers.set(id, q); }
-      Object.assign(q, { name: String(pseudo || 'Cycliste').slice(0, 20), s, v: f != null ? 0 : +v || 0, power: f != null ? 0 : +p || 0, cad: v > 0.5 ? 85 : 0, jersey: +maillot || 0, sex: sexe === 'f' ? 'f' : 'm', paused: f != null || (+v || 0) < 0.3, fin: f, at: now - Math.min(8, +age || 0) * 1000, dos });
+      Object.assign(q, { name: String(pseudo || 'Cycliste').slice(0, 20), s, v: f != null ? 0 : +v || 0, power: f != null ? 0 : +p || 0, cad: v > 0.5 ? 85 : 0, jersey: +maillot || 0, k: this.tenues[dos] || '', sex: sexe === 'f' ? 'f' : 'm', paused: f != null || (+v || 0) < 0.3, fin: f, at: now - Math.min(8, +age || 0) * 1000, dos });
     }
     let changed = false;
     for (const id of [...this.peers.keys()]) if (!seen.has(id)) { this.peers.delete(id); changed = true; }
@@ -95,8 +96,15 @@ export class CourseLive {
     if (this.etat === 'finie' && prev !== 'finie') this.onfinal?.(this);
   }
   // me = { s, v, power, cad, hr, paused, ht }
+  async lireTenues() {
+    try {
+      const r = await fetch(`${this.serveur}/api/courses/${this.c.id}/tenues`, { cache: 'no-store' });
+      if (r.ok) { const j = await r.json(); if (j && typeof j.tenues === 'object') this.tenues = j.tenues; }
+    } catch (e) {}
+  }
   tick(dt, me) {
     const now = performance.now();
+    if (this.running && now - this.tenuesT > 30000) { this.tenuesT = now; this.lireTenues(); }
     if (this.running && !this.enVol && now - this.lastPub > this.intervalle * (this.echecs ? Math.min(6, 1 + this.echecs) : 1) && this.etat !== 'finie' && this.etat !== 'annulee') {
       this.lastPub = now;
       const corps = { k: this.cle, d: Math.round((me.s - this.c.d0) * 10) / 10, v: Math.round(me.v * 100) / 100, p: Math.round(me.power || 0), c: Math.round(me.cad || 0), h: me.hr || 0, ht: me.ht ? 1 : 0 };
@@ -292,16 +300,17 @@ export class CoursesUI {
     const S = this.h.serveur();
     let k = ls.get(CLE(c.id));
     if (!k) k = await inscrire(S, c.id, this.h);
+    else try { k = await inscrire(S, c.id, this.h); } catch (e) {}   // met à jour pseudo, maillot et tenue
     this.msg = t('Téléchargement du parcours de la course…'); this.dessiner();
     const libId = await prepPack(S, c, this.h, (x) => { this.msg = t('Téléchargement du parcours de la course : {p} %', { p: Math.round(x * 100) }); this.dessiner(); });
     this.msg = ''; this.dessiner();
-    const live = new CourseLive(S, { ...c }, k.cle, k.dossard, { name: this.h.pseudo(), jersey: this.h.maillot(), sex: this.h.sexe() });
+    const live = new CourseLive(S, { ...c }, k.cle, k.dossard, { name: this.h.pseudo(), jersey: this.h.maillot(), sex: this.h.sexe(), tenue: this.h.tenue?.() || '' });
     await this.h.courir(c, live, libId);
   }
 }
 
 async function inscrire(S, id, h) {
-  const r = await api(S, `/api/courses/${id}/inscription`, { methode: 'POST', corps: { pseudo: h.pseudo(), maillot: h.maillot(), sexe: h.sexe() } });
+  const r = await api(S, `/api/courses/${id}/inscription`, { methode: 'POST', corps: { pseudo: h.pseudo(), maillot: h.maillot(), sexe: h.sexe(), tenue: h.tenue?.() || '' } });
   const k = { cle: r.cle, dossard: r.dossard }; ls.set(CLE(id), k); return k;
 }
 

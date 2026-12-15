@@ -20,6 +20,8 @@ export class GroupHub {
   get jersey() { return this.cur.jersey; }
   set jersey(v) { this.mq.jersey = this.sv.jersey = v; }
   set sex(v) { this.mq.sex = this.sv.sex = v; }
+  set tenue(v) { this.mq.tenue = this.sv.tenue = v; }   // code de tenue.js (vide = tenue par défaut)
+  get tenue() { return this.cur.tenue; }
   get sex() { return this.cur.sex; }
   // serveur : adresse du serveur de Patrick ; relay : true = relais public imposé ; mqttUrl : relais local (tests)
   async join(name, group, routeKey, jersey, { serveur, code = '', relay = false, mqttUrl = null } = {}) {

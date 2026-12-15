@@ -66,7 +66,7 @@ export class Ambience {
     this.nat.gain.setTargetAtTime(natOn ? this.natureVol : 0, t, 0.6);
     if (natOn) {
       const sp = Math.min(1, v / 14);
-      this.windG.gain.setTargetAtTime(0.025 + 0.32 * sp * sp, t, 0.4);
+      this.windG.gain.setTargetAtTime(0.015 + 0.18 * sp * sp, t, 0.4);   // Patrick (10.77) : bruit du roulage plus discret pour mieux entendre la nature
       this.windF.frequency.setTargetAtTime(250 + 700 * sp, t, 0.5);
       this.leafG.gain.setTargetAtTime(0.008 * (1 - sea * 0.7), t, 1);
       this.rainG.gain.setTargetAtTime(Math.min(1.6, this.rain || 0) * 0.16, t, 0.8);
@@ -76,7 +76,7 @@ export class Ambience {
       this.waveF.frequency.setTargetAtTime(350 + 700 * swell, t, 0.3);
       // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
       this.nextSong -= dt;
-      if (this.nextSong < 0) { this.song(); this.nextSong = (2 + Math.random() * 7) * (1 + sea * 2); }
+      if (this.nextSong < 0) { this.song(); this.nextSong = (1.5 + Math.random() * 5.5) * (1 + sea * 2); }
       if (sea > 0.3) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 8 + Math.random() * 25; } }
     }
     // musique

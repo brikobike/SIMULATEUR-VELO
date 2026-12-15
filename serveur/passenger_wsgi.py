@@ -6,6 +6,7 @@
 #   POST /api/presence        signal anonyme « je roule » (voir stats.py) ; GET /stats?cle=… page de fréquentation
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
+#   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -22,7 +23,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.6.0'
+VERSION = '1.7.0'
 
 
 def _ip(environ):
@@ -304,6 +305,9 @@ def _api_courses(environ, start, parts, meth):
     if len(parts) == 4 and parts[3] == 'direct' and meth == 'POST':     # le plus fréquent : sans base SQLite
         code, obj = Q.direct(cid, _corps_json(environ, 2000))
         return _json(start, environ, code, obj)
+    if len(parts) == 4 and parts[1] == 'courses' and parts[3] == 'tenues' and meth == 'GET':
+        code, obj = Q.tenues_course(cid)
+        return _json(start, environ, code, obj)
     if len(parts) == 3 and parts[1] == 'courses' and meth == 'GET':
         code, obj = Q.detail(cid, _compte(environ) if _jeton(environ) else None)
         return _json(start, environ, code, obj)
@@ -453,6 +457,22 @@ def application(environ, start):
             import groupe
             code, obj = groupe.echanger(parts[2], _corps_json(environ, 2000))
             return _json(start, environ, code, obj)
+        if parts == ['api', 'logo'] and meth == 'POST':
+            import tenues
+            code, obj = tenues.recevoir(environ)
+            return _json(start, environ, code, obj)
+        if len(parts) == 3 and parts[:2] == ['api', 'logo'] and meth == 'GET':
+            import tenues
+            p, mime = tenues.chemin(parts[2])
+            if not p:
+                return _json(start, environ, '404 Not Found', {'erreur': 'logo inconnu'})
+            with open(p, 'rb') as fh:
+                body = fh.read()
+            # image publique : ouverte à toutes les origines (sinon une copie mise en cache par une balise <img>,
+            # sans en-tête CORS, bloquerait ensuite le téléchargement par l'appli)
+            start('200 OK', [('Content-Type', mime), ('Content-Length', str(len(body))),
+                             ('Cache-Control', 'public, max-age=31536000, immutable'), ('Access-Control-Allow-Origin', '*')])
+            return [body]
         if parts == ['api', 'travaux'] and meth == 'POST':
             return _creer(environ, start)
         if len(parts) == 3 and parts[:2] == ['api', 'travaux'] and meth == 'GET':

@@ -32,11 +32,26 @@ function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^
 // emplacements des repères (tours, phares) : le bâtiment générique y est remplacé par le repère
 let MASK = [];
 export function setBuildingMask(m) { MASK = m || []; }
+// Patrick (10.75) : sur les parcours convertis, pas de longues barres d'immeubles mais des maisons individuelles
+// et des petits bâtiments de 2-3 étages, de styles et couleurs variés (Cap Corse intégré : hauteurs IGN réelles)
+let SMALL = false;
+export function setBuildingSmall(v) { SMALL = !!v && !new URLSearchParams(location.search).has('realh'); }
+// nettoie une emprise : points en double (arrondis du pack, point de fermeture) et pointes aller-retour
+function cleanRing(pts) {
+  const out = [];
+  for (const p of pts) { const q = out[out.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.35) out.push(p); }
+  while (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= 0.35) out.pop();
+  for (let k = 0; k < out.length && out.length > 3; ) {   // a-b-a : pointe de largeur nulle
+    const a = out[(k + out.length - 1) % out.length], c = out[(k + 1) % out.length];
+    if (Math.hypot(a[0] - c[0], a[1] - c[1]) < 0.35) { out.splice(k, 1); } else k++;
+  }
+  return out;
+}
 export function buildBuildings(terrain, list) {
   // un tampon par matériau
   const B = Array.from({ length: NMAT }, () => ({ pos: [], uv: [] }));
   for (const b of list) {
-    let pts = b.pts;
+    let pts = cleanRing(b.pts);
     if (pts.length < 3) continue;
     let area = 0;
     for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; area += x1 * z2 - x2 * z1; }
@@ -53,11 +68,17 @@ export function buildBuildings(terrain, list) {
     if (tooClose || ymin < 0.3) continue;
     cx /= pts.length; cz /= pts.length;
     const hsh = hashi(b.id + 1);
-    const hgt = Math.max(3, Math.min(45, b.h || 6));
+    let hgt = Math.max(3, Math.min(45, b.h || 6));
+    const smallOn = SMALL && b.use !== 4 && b.use !== 3;
+    let villa = false;
+    if (smallOn) {
+      villa = area < 220;                                                        // maison individuelle : 1 ou 2 niveaux
+      hgt = villa ? ((hsh >>> 11) % 3 ? 6.2 : 3.4) : Math.min(hgt, (hsh >>> 11) % 3 ? 9.4 : 6.4);   // sinon 2 ou 3 étages au plus
+    }
     const y0 = ymin - 0.8, top = Math.max(ymin + hgt, ymax + 2.6);
     // style : région du bâtiment ; en ville (haut ou très grand) : immeuble
     let style = regionXZ(cx, cz, ymin);
-    const big = hgt >= 12 || area > 450;
+    const big = !villa && (hgt >= 12 || area > 450 || (smallOn && hgt > 7));
     // vieux centres (Corse, Méditerranée) : immeubles anciens de 3 à 8 étages, pas des tours modernes.
     // La hauteur vient de l'IGN (BD TOPO) ; seuls les très hauts ou très grands bâtiments gardent l'allure moderne.
     const euro = style === 'corse' || style === 'med' || style === 'nord' || style === 'alpes';
@@ -68,18 +89,25 @@ export function buildBuildings(terrain, list) {
     else if (big && b.use !== 4) wi = FAC0.ville + (hsh % 4);
     else if (style === 'med' || (style === 'corse' && (hsh >>> 3) % 2)) wi = b.use === 4 ? 3 : hsh % 6;
     else wi = FAC0[style] + (hsh % 4);
-    const W = B[wi];
-    let run = (hsh % 7) * 0.37;
+    // façades possibles pour découper une longue barre en « maisons » mitoyennes de couleurs différentes
+    const mixF = style === 'med' || style === 'corse' ? [0, 1, 2, 4, 5, FAC0.vieux, FAC0.vieux + 1, FAC0.vieux + 2, FAC0.vieux + 3, FAC0.vieux + 4, FAC0.vieux + 5]
+      : [0, 1, 2, 4, 5, FAC0[style], FAC0[style] + 1, FAC0[style] + 2, FAC0[style] + 3];
+    let run = (hsh % 7) * 0.37, seg = 0;
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length], L = Math.hypot(x2 - x1, z2 - z1);
-      const u0 = run / 3.4, u1 = (run + L) / 3.4, v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
-      W.pos.push(x1, y0, z1, x2, top, z2, x2, y0, z2, x1, y0, z1, x1, top, z1, x2, top, z2);
-      W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
-      run += L;
+      const n = smallOn && !villa && L > 14 ? Math.round(L / 10) : 1;
+      for (let j = 0; j < n; j++) {
+        const fa = j / n, fb = (j + 1) / n, ax = x1 + (x2 - x1) * fa, az = z1 + (z2 - z1) * fa, bx = x1 + (x2 - x1) * fb, bz = z1 + (z2 - z1) * fb, l = L / n;
+        const W = B[n > 1 ? mixF[hashi(b.id * 131 + seg) % mixF.length] : wi]; seg++;
+        const u0 = run / 3.4, u1 = (run + l) / 3.4, v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
+        W.pos.push(ax, y0, az, bx, top, bz, bx, y0, bz, ax, y0, az, ax, top, az, bx, top, bz);
+        W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
+        run += l;
+      }
     }
     const ST = STYLES[style] || STYLES.med;
-    const house = (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15 && ((hsh >>> 5) % 100) / 100 >= ST.flat;
-    const pitched = house || (oldTown && area < 1200 && (hsh >>> 7) % 10 !== 0);   // immeubles anciens : toit à pans, quelques terrasses
+    const house = villa || (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15 && ((hsh >>> 5) % 100) / 100 >= ST.flat;
+    const pitched = house || ((oldTown || (smallOn && big)) && area < 1200 && (hsh >>> 7) % 10 !== 0);   // immeubles anciens : toit à pans, quelques terrasses
     if (pitched) {
       // lauze (schiste) : petites maisons des villages de montagne corses seulement ; tuiles ailleurs en Corse
       const rname = !house ? (style === 'nord' ? 'slate' : 'tile') : ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 && area < 250 ? 'lauze' : ST.roof);
@@ -99,7 +127,8 @@ export function buildBuildings(terrain, list) {
     } else {
       const F = B[FLAT];
       const tri = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
-      for (const [a, bb, cc] of tri) for (const k of [a, bb, cc]) { F.pos.push(pts[k][0], top, pts[k][1]); F.uv.push(pts[k][0] / 6, pts[k][1] / 6); }
+      if (tri.length) for (const [a, bb, cc] of tri) for (const k of [a, bb, cc]) { F.pos.push(pts[k][0], top, pts[k][1]); F.uv.push(pts[k][0] / 6, pts[k][1] / 6); }
+      else for (let i = 0; i < pts.length; i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; F.pos.push(cx, top, cz, p2[0], top, p2[1], p1[0], top, p1[1]); F.uv.push(cx / 6, cz / 6, p2[0] / 6, p2[1] / 6, p1[0] / 6, p1[1] / 6); }   // emprise tordue : toit en éventail
     }
   }
   const pos = [], uv = [], g = new THREE.BufferGeometry();

@@ -3,11 +3,12 @@ import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
-import { buildBuildings, makeBuildingMaterials, setBuildingMask } from './buildings.js';
+import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
+import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
 import { GroupHub } from './grouphub.js';
@@ -484,7 +485,7 @@ function loadRoute(gpx) {
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
-    setBuildingMask(landmarks.maskFor(lm, route)); landmarks.build(lm, route, terrain, q.shadows); }
+    setBuildingMask(landmarks.maskFor(lm, route)); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
@@ -606,8 +607,11 @@ function drawProfile(rebuild) {
 }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
 // carrefours : annonce du prochain changement de direction
+const SHOW_TURNS = new URLSearchParams(location.search).has('turns');
 function turnHint() {
   const box = $('turn');
+  // Patrick (10.74) : on ne choisit pas sa route, les annonces de direction sont inutiles → bandeau toujours caché (?turns pour le revoir)
+  if (!SHOW_TURNS) { box.hidden = true; return; }
   // demi-tour (aller-retour) : petit rond-point
   const ut = (route.turns || []).find(u => u.s1 > bike.s - 5 && u.s - bike.s < 300);
   if (ut) {
@@ -812,7 +816,7 @@ function simStep(dt, at = Date.now()) {
     const vgOn = vgActive() && target == null;
     if (!vgOn) src.setTarget?.(target);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
-    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0);   // allongé sur les prolongateurs : moins de traînée
+    bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0) + kitDrag();   // allongé sur les prolongateurs : moins de traînée ; vestes et sac 🎒 : un peu plus
     bike.wind = trainer.wind = liveHeadwind(st0.head);
     if (vgOn) vgStep(dt, st0.grade);
     else bike.step(dt, src.power, st0.grade);
@@ -920,7 +924,8 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light);
+    kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
@@ -1195,6 +1200,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 const ACT = {
   tv() { openTvPanel(); },
+  kit() { kitUI(); $('kitPanel').hidden = false; },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
@@ -1380,11 +1386,26 @@ const group = new GroupHub(), ghosts = new Map();
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
 try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
+// tenue et vélo personnalisés (onglet Matériel) : voir tenue.js
+let tenue = TN.charger();
+const tenueSrv = () => {   // (convSrv n'est pas encore défini au tout début)
+  try { return convSrv(); } catch (e) { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; }
+};
+// look passé à makeRider ; logo = image déjà chargée (sinon le cycliste est refait quand elle arrive)
+function lookDe(sex, code) {
+  const tn = TN.decode(code || '');
+  if (!tn) return { look: { sex }, key: '' };
+  const img = TN.logoPret(tn.logo, tenueSrv());
+  return { look: { sex, tenue: { J: TN.versJersey(tn), velo: tn.velo, logo: img, sur: tn.sur } }, key: code + (img ? '+' : ''), main: tn.maillot };
+}
+const couleurDe = (j, code) => TN.decode(code || '')?.maillot || JERSEYS[j % JERSEYS.length].main;
 function setJersey() {
   const j = parseInt($('mpJersey').value, 10) || 0, sx = $('sex').value === 'f' ? 'f' : 'm';
-  if (rider.userData.jersey === j && rider.userData.sex === sx) return;
-  scene.remove(rider); rider = makeRider(j, { sex: sx }); rider.userData.jersey = j; rider.userData.sex = sx; scene.add(rider); group.sex = sx;
-  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked);
+  const L = lookDe(sx, TN.encode(tenue));
+  if (rider.userData.jersey === j && rider.userData.sex === sx && rider.userData.tkey === L.key) return;
+  scene.remove(rider); rider = makeRider(j, L.look); rider.userData.jersey = j; rider.userData.sex = sx; rider.userData.tkey = L.key; scene.add(rider); group.sex = sx;
+  group.tenue = TN.encode(tenue);
+  bikeLightFn = bikeLights(rider, true); rider.userData.setBags?.(bagsKg()); rider.userData.setAero?.($('aero')?.checked); rider.userData.setKit?.(kit);
   if (route) { const st = sampleAt(route, bike.s); placeRider(st); }
 }
 rider.userData.jersey = 0; setJersey();
@@ -1392,6 +1413,69 @@ rider.userData.jersey = 0; setJersey();
 loadRider2('rider2.bin?v=10.46').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
+// ---------- onglet Matériel : mon vélo et ma tenue ----------
+const TN_COUL = { tnCadre: 'cadre', tnDeco: 'deco', tnMaillot: 'maillot', tnBande: 'bande', tnCuissard: 'cuissard', tnCasque: 'casque' };
+function tenueVersForm() {
+  $('tnOn').checked = tenue.perso; $('tnForm').hidden = !tenue.perso; $('tnVelo').value = tenue.velo;
+  for (const [id, k] of Object.entries(TN_COUL)) $(id).value = tenue[k];
+  $('tnSurM').checked = !!(tenue.sur & 1); $('tnSurC').checked = !!(tenue.sur & 2); $('tnSurV').checked = !!(tenue.sur & 4);
+  const url = tenue.logo && localStorage.getItem('simvelo:logo:' + tenue.logo);
+  $('tnLogoImg').hidden = $('tnLogoDel').hidden = !tenue.logo;
+  if (tenue.logo) $('tnLogoImg').src = url || `${tenueSrv()}/api/logo/${tenue.logo}`;
+}
+function tenueDepuisForm() {
+  const o = { ...tenue, perso: $('tnOn').checked, velo: $('tnVelo').value,
+    sur: ($('tnSurM').checked ? 1 : 0) | ($('tnSurC').checked ? 2 : 0) | ($('tnSurV').checked ? 4 : 0) };
+  for (const [id, k] of Object.entries(TN_COUL)) o[k] = $(id).value;
+  appliquerTenue(o);
+}
+function appliquerTenue(o) {
+  tenue = TN.nettoyer(o); TN.sauver(tenue); $('tnForm').hidden = !tenue.perso;
+  if (tenue.velo === 'chrono' && tenue.perso && !$('aero').checked) { $('aero').checked = true; $('aero').dispatchEvent(new Event('change', { bubbles: true })); }   // vélo de chrono : prolongateurs
+  setJersey(); envoyerLogoPlusTard();
+}
+// le logo doit être sur le serveur pour que les autres le voient ; s'il n'a pas pu partir, nouvel essai à la prochaine ouverture
+async function envoyerLogoPlusTard() {
+  const id = tenue.perso && tenue.logo; if (!id || localStorage.getItem('simvelo:logoEnvoye') === id) return;
+  try { if (await TN.envoyerLogo(tenueSrv(), id)) { localStorage.setItem('simvelo:logoEnvoye', id); setSt('tnLogoSt', t('Logo enregistré : les autres le voient sur votre tenue.'), 'ok'); } }
+  catch (e) { setSt('tnLogoSt', t('Logo gardé sur cet appareil : il sera envoyé dès que le serveur répondra.'), 'err'); }
+}
+tenueVersForm();
+setTimeout(envoyerLogoPlusTard, 8000);
+TN.surLogoPret((id) => { if (id === tenue.logo) { rider.userData.tkey = null; setJersey(); } });
+for (const id of ['tnOn', 'tnVelo', 'tnSurM', 'tnSurC', 'tnSurV', ...Object.keys(TN_COUL)]) $(id).addEventListener('change', tenueDepuisForm);
+for (const id of Object.keys(TN_COUL)) $(id).addEventListener('input', () => { clearTimeout($(id)._tt); $(id)._tt = setTimeout(tenueDepuisForm, 250); });
+$('tnLogoBtn').addEventListener('click', () => $('tnLogoFile').click());
+$('tnLogoFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  setSt('tnLogoSt', t('Préparation du logo…'));
+  try {
+    const L = await TN.preparerLogo(f);
+    const o = { ...tenue, logo: L.id };
+    if (!(o.sur & 7)) o.sur = 1;
+    tenue = TN.nettoyer(o); tenueVersForm(); appliquerTenue(tenue);
+    setSt('tnLogoSt', t('Logo prêt.'), 'ok');
+  } catch (err) { setSt('tnLogoSt', t('Image illisible ou trop lourde : essayez un autre fichier (PNG ou JPG).'), 'err'); }
+});
+$('tnLogoDel').addEventListener('click', () => { appliquerTenue({ ...tenue, logo: '' }); tenueVersForm(); setSt('tnLogoSt', t('Logo retiré.')); });
+$('tnPhotoBtn').addEventListener('click', () => $('tnPhotoFile').click());
+$('tnPhotoFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  setSt('tnPhotoSt', t('Lecture des couleurs de la photo…'));
+  try {
+    const pal = (await TN.couleursPhoto(f)).slice(0, 6);
+    if (!pal.length) throw new Error('vide');
+    // la couleur la plus présente (vive en priorité) pour le cadre, la suivante pour les inscriptions
+    appliquerTenue({ ...tenue, perso: true, cadre: pal[0].hex, deco: (pal[1] || pal[0]).hex }); tenueVersForm();
+    const box = $('tnPal'); $('tnPalRow').hidden = false; box.innerHTML = '';
+    for (const c of pal) {
+      const d = document.createElement('button'); d.type = 'button'; d.style.background = c.hex; d.title = c.hex;
+      d.addEventListener('click', () => { appliquerTenue({ ...tenue, perso: true, [$('tnPalK').value]: c.hex }); tenueVersForm(); });
+      box.appendChild(d);
+    }
+    setSt('tnPhotoSt', t('Couleurs appliquées au cadre. Touchez une autre couleur pour changer.'), 'ok');
+  } catch (err) { setSt('tnPhotoSt', t('Photo illisible : essayez une autre image.'), 'err'); }
+});
 const gName = () => group.openRoom ? t('cyclistes du parcours') : $('mpGroup').value.trim();
 group.onstatus = (m, cls) => setSt('mpSt', (cls === 'ok' ? t('Groupe « {g} » : ', { g: gName() }) : '') + t(m), cls);
 group.onpeers = () => { if (group.connected) setSt('mpSt', `Groupe « ${gName()} » : ${group.peers.size ? group.peers.size + ' autre(s) cycliste(s) connecté(s)' : 'en attente des autres…'}` + (group.via === 'serveur' ? t(' · par le serveur privé') : t(' · par le relais public')), 'ok'); };
@@ -1583,10 +1667,12 @@ function updateGroup(dt, bgOnly = false) {
     const slot = vis.indexOf(id);
     const near = Math.abs(p.shown - bike.s) < 450 && slot >= 0;
     if (!near) { if (g) g.obj.visible = false; continue; }
-    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex) {
+    const L = lookDe(p.sex, p.k);
+    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key) {
       if (g) scene.remove(g.obj);
-      const obj = makeRider(p.jersey, { sex: p.sex }); obj.add(nameLabel(p.name, JERSEYS[p.jersey % JERSEYS.length].main)); scene.add(obj);
-      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
+      const obj = makeRider(p.jersey, L.look); obj.add(nameLabel(p.name, couleurDe(p.jersey, p.k))); scene.add(obj);
+      obj.userData.setAero?.(false);
+      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, tkey: L.key, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
     }
     const gs = wait ? p.shown + 3 * (1 + Math.floor(slot / 4)) : p.shown;   // sur la ligne : les autres en grille devant soi
     const st = sampleAt(route, Math.max(0, Math.min(route.length, gs)));
@@ -1602,8 +1688,8 @@ function updateGroup(dt, bgOnly = false) {
   const el = $('mplist');
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
-  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, paused: p.paused, fin: p.fin != null });
+  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
+  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
@@ -1611,7 +1697,7 @@ function updateGroup(dt, bgOnly = false) {
   let shown = rows;
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${JERSEYS[r.j % JERSEYS.length].main}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
   // juste sous le compteur de vitesse
   const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
@@ -1684,7 +1770,7 @@ coursesUI = new CoursesUI({
   serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: document.querySelector('.tabs [data-tab="courses"]'),
   compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
-  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm',
+  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue),
   parcoursActuel: () => {
     if (!route) return null;
     if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };
@@ -1759,8 +1845,9 @@ async function btReady() { const t0 = performance.now(); while (!btAvailable() &
 function btNoteUpdate() {
   const ok = btAvailable(), ua = navigator.userAgent, iosV = (/OS (\d+)_(\d+)/.exec(ua) || []).slice(1).join('.');
   $('btNote').hidden = ok; if (!ok) $('btNote').textContent = btHelp(); $('btBluefy').hidden = ok || !IOS;
-  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '');
+  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '');
 }
+setInterval(() => { if (trainer.connected) btNoteUpdate(); }, 2000);
 btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
 // erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
 const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
@@ -1869,18 +1956,69 @@ $('btZr').addEventListener('click', async () => {
 $('btZrOff').addEventListener('click', () => { zr.disconnect(); zrUI(); });
 zr.onchange = (s) => { if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI(); };
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
+// ---------- 🎒 Sacoches (équipement pendant la sortie) ----------
+// lampe casque (= case du menu), feu avant, imperméable ou doudoune (frein à l'air), sac d'hydratation 2 L (+2,3 kg)
+var CAMEL_KG = 2.3;   // var : lu par setJersey() avant cette ligne
+var kit = { light: true, coat: 'none', camel: false };
+try { Object.assign(kit, JSON.parse(localStorage.getItem('simvelo:kit') || '{}')); } catch (e) {}
+const KIT_CDA = { aero: -0.06, lamp: 0, light: 0, rain: 0.012, puffy: 0.03, gloves: 0.002, camel: 0.006 };   // SCx ajouté (m²)
+function kitDrag() { return (kit.coat === 'puffy' ? KIT_CDA.puffy : kit.coat === 'rain' ? KIT_CDA.rain : 0) + (kit.camel ? KIT_CDA.camel : 0) + (kit.gloves ? KIT_CDA.gloves : 0); }
+// watts en plus : air à 30 km/h (½·ρ·ΔSCx·v³, ρ = 1,2) ; poids en montée à 5 % et 15 km/h
+function kitWatts(k) {
+  const v = 30 / 3.6, a = 0.5 * 1.2 * KIT_CDA[k] * v * v * v;
+  const f = (x) => Math.abs(x) < 0.95 ? Math.abs(x).toFixed(1).replace('.', ',') : Math.round(Math.abs(x));
+  let s = a < 0 ? t('SCx −{c} m²', { c: (-KIT_CDA[k]).toFixed(3).replace('.', ',') }) + ' · ' + t('≈ −{w} W à 30 km/h (sur le plat)', { w: f(a) })
+    : t('SCx +{c} m²', { c: KIT_CDA[k].toFixed(3).replace('.', ',') }) + ' · ' + t('≈ +{w} W à 30 km/h', { w: f(a) });
+  if (k === 'camel') s += ' · ' + t('+{w} W en montée à 5 %', { w: Math.round(CAMEL_KG * 9.81 * 0.05 * 15 / 3.6) });
+  return s;
+}
+const KIT_ITEMS = [
+  ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
+  ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
+  ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
+  ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
+  ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
+  ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
+];
+const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
+function kitUI() {
+  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+}
+function kitToggle(k) {
+  if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
+  if (k === 'lamp') $('frontal').checked = !$('frontal').checked;
+  else if (k === 'light') kit.light = !kit.light;
+  else if (k === 'camel') kit.camel = !kit.camel;
+  else if (k === 'gloves') kit.gloves = !kit.gloves;
+  else kit.coat = kit.coat === k ? 'none' : k;
+  try { localStorage.setItem('simvelo:kit', JSON.stringify(kit)); } catch (e) {}
+  applyMass(); kitUI();
+}
+$('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
+$('kitClose').addEventListener('click', () => { $('kitPanel').hidden = true; });
+// suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
+const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
+function kitHints(night, W) {
+  if (!running || paused || (kitHintT -= 0.2) > 0) return; kitHintT = 2;
+  if (night > 0.35 && !kitHint.night && !(kit.light && $('frontal').checked)) { kitHint.night = true; toast(t('La nuit tombe : 🎒 prenez la lampe et le feu avant.'), 6); }
+  else if (W.rain > 0.3 && !kitHint.rain && kit.coat !== 'rain') { kitHint.rain = true; toast(t('Il pleut : 🎒 enfilez l\'imperméable.'), 6); }
+  else if (night > 0.6 && !kitHint.cold && kit.coat === 'none') { kitHint.cold = true; toast(t('Il fait frais la nuit : 🎒 une doudoune ?'), 6); }
+}
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
 function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.min(40, v) : 0; }
 function applyMass() {
   // poids du cycliste et du vélo séparés (avant la 10.18, un seul champ « cycliste + vélo »)
-  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg();
+  const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg() + (kit.camel ? CAMEL_KG : 0);
   bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
+  rider.userData.setKit?.(kit);
   rider.userData.setAero?.($('aero').checked);
-  rider.userData.setBags?.(b);
-  try { localStorage.setItem('simvelo:bags', String(b)); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
+  rider.userData.setBags?.(bagsKg());
+  try { localStorage.setItem('simvelo:bags', String(bagsKg())); localStorage.setItem('simvelo:frontal', $('frontal').checked ? '1' : '0'); } catch (e) {}
 }
 try { const b = localStorage.getItem('simvelo:bags'); if (b) $('bags').value = b; $('frontal').checked = localStorage.getItem('simvelo:frontal') !== '0'; } catch (e) {}
 for (const id of ['mass', 'bmass', 'bags', 'frontal', 'aero']) $(id).addEventListener('change', applyMass);
+$('frontal').addEventListener('change', kitUI);
 applyMass();
 $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
 $('stopYes').addEventListener('click', () => {

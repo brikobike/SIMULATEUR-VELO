@@ -10,7 +10,8 @@
 #   POST /api/courses/<id>/pack           (organisateur) envoyer le pack (corps = fichier brut)
 #   POST /api/courses/<id>/modifier       (organisateur) changer titre, texte, heure…
 #   POST /api/courses/<id>/annuler        (organisateur)
-#   POST /api/courses/<id>/inscription    {pseudo, maillot, sexe} -> {dossard, cle}
+#   POST /api/courses/<id>/inscription    {pseudo, maillot, sexe, tenue} -> {dossard, cle}
+#   GET  /api/courses/<id>/tenues         tenues personnalisées des inscrits (voir tenues.py)
 #   POST /api/courses/<id>/desinscription
 #   POST /api/courses/<id>/direct         {k: clé de dossard, d, v, p, c, h, ht, f} -> classement en direct
 #   GET  /api/points                      solde et historique des points
@@ -242,6 +243,8 @@ def inscrire(cid, compte, b):
     pseudo = _texte(b.get('pseudo'), 20) or 'Cycliste'
     maillot = int(_nombre(b.get('maillot'), 0, 50, 0))
     sexe = 'f' if b.get('sexe') == 'f' else 'm'
+    import tenues
+    tenue = tenues.code_valide(b.get('tenue'))
     c = db()
     c.execute('BEGIN IMMEDIATE')
     try:
@@ -269,6 +272,10 @@ def inscrire(cid, compte, b):
                 del L['cles'][k]
         L['cles'][_h(cle)] = dossard
         L.setdefault('info', {})[str(dossard)] = [pseudo, maillot, sexe, compte['id']]
+        if tenue:
+            L.setdefault('tenues', {})[str(dossard)] = tenue
+        else:
+            L.get('tenues', {}).pop(str(dossard), None)
     _live_maj(cid, maj, r)
     return '200 OK', {'dossard': dossard, 'cle': cle}
 
@@ -396,6 +403,12 @@ def direct(cid, b):
            'intervalle': intervalle_ms(len(rows)), 'limite': L.get('limite'),
            'r': [[x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], round(maintenant - x[8], 1), x[9]] for x in rows]}
     return '200 OK', rep
+
+
+def tenues_course(cid):
+    if not ID_RE.match(cid or ''):
+        return '404 Not Found', {'erreur': 'course inconnue'}
+    return '200 OK', {'tenues': _lire_live(cid).get('tenues', {})}
 
 
 def _lire_live(cid):
