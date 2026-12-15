@@ -68,6 +68,8 @@ def envoyer_pack(path, nom, jeton, serveur=None, essais=3, log=print):
         except requests.RequestException as e:
             err = e
         time.sleep(5 * (t + 1))
+    if isinstance(err, requests.RequestException):
+        raise CompteErreur('serveur BRIKO-RIDE injoignable (connexion Internet ?)')
     raise CompteErreur(f'envoi impossible ({err})')
 
 

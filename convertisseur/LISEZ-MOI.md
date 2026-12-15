@@ -40,6 +40,9 @@ l'appli » cochée, chaque pack (ou chaque tronçon de 50 km dès qu'il est fini
 compte : il apparaît sur le téléphone et sur le web à la synchronisation suivante, sans copier de fichier.
 Le fichier reste aussi sur le PC.
 
+**Une partie seulement du GPX** : remplissez « du km … au km … » (par exemple 22 et 85) pour ne convertir que
+cette portion ; laissez vide pour tout le parcours. Le fichier porte la partie dans son nom (« … (km 22-85).simvelo »).
+
 **Mises à jour** : à l'ouverture, le convertisseur (version 1.13 ou plus) regarde s'il existe une version plus récente.
 Si c'est le cas, un bouton **Mettre à jour** apparaît en haut à droite : un clic télécharge et installe la nouvelle
 version, puis le convertisseur se rouvre tout seul.

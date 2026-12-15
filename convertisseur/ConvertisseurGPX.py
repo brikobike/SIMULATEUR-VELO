@@ -51,23 +51,23 @@ T = {
                lang='Idioma', elapsed='Duración: {m} min {s} s', key='Clave MapTiler o Mapbox (opcional, foto fuera de Europa/EE. UU.):', stages=' Se dividirá en {n} tramos de unos 50 km, encadenados automáticamente mientras pedaleas.', gpxfiles='Archivos GPS', allfiles='Todos los archivos', warn=' ⚠ Foto detallada incompleta (servidor lento): vuelve a intentarlo más tarde.'),
 }
 ACC = {
-    'fr': dict(upd_new='Nouvelle version {v} disponible.', upd_btn='Mettre à jour', upd_run='Mise à jour en cours… le convertisseur va se fermer puis se rouvrir.', sent_msg='  ✓ Envoyé dans l\'appli : {n} fichier(s).', acc_off='Compte BRIKO-RIDE : non connecté (les parcours restent sur ce PC)', acc_on='Compte BRIKO-RIDE : {email}',
+    'fr': dict(part='Partie du parcours : du km', part_to='au km', part_all='vide = tout le parcours ({km:.1f} km)', part_err='Kilomètres invalides : ', upd_new='Nouvelle version {v} disponible.', upd_btn='Mettre à jour', upd_run='Mise à jour en cours… le convertisseur va se fermer puis se rouvrir.', sent_msg='  ✓ Envoyé dans l\'appli : {n} fichier(s).', acc_off='Compte BRIKO-RIDE : non connecté (les parcours restent sur ce PC)', acc_on='Compte BRIKO-RIDE : {email}',
                login='Se connecter…', logout='Se déconnecter', send='Envoyer les parcours dans l\'appli (Mes parcours, sur tous vos appareils)',
                ask_email='Adresse e-mail de votre compte BRIKO-RIDE (la même que dans l\'appli) :', ask_code='Code à 6 chiffres reçu par e-mail à {email} :',
                login_err='Connexion impossible : '),
-    'en': dict(upd_new='New version {v} available.', upd_btn='Update', upd_run='Updating… the converter will close and reopen.', sent_msg='  ✓ Sent to the app: {n} file(s).', acc_off='BRIKO-RIDE account: not signed in (routes stay on this PC)', acc_on='BRIKO-RIDE account: {email}',
+    'en': dict(part='Part of the route: from km', part_to='to km', part_all='empty = whole route ({km:.1f} km)', part_err='Invalid kilometres: ', upd_new='New version {v} available.', upd_btn='Update', upd_run='Updating… the converter will close and reopen.', sent_msg='  ✓ Sent to the app: {n} file(s).', acc_off='BRIKO-RIDE account: not signed in (routes stay on this PC)', acc_on='BRIKO-RIDE account: {email}',
                login='Sign in…', logout='Sign out', send='Send routes to the app (My routes, on all your devices)',
                ask_email='E-mail address of your BRIKO-RIDE account (same as in the app):', ask_code='6-digit code sent to {email}:',
                login_err='Sign-in failed: '),
-    'de': dict(upd_new='Neue Version {v} verfügbar.', upd_btn='Aktualisieren', upd_run='Aktualisierung… der Konverter wird geschlossen und wieder geöffnet.', sent_msg='  ✓ An die App gesendet: {n} Datei(en).', acc_off='BRIKO-RIDE-Konto: nicht angemeldet (Strecken bleiben auf diesem PC)', acc_on='BRIKO-RIDE-Konto: {email}',
+    'de': dict(part='Teil der Strecke: von km', part_to='bis km', part_all='leer = ganze Strecke ({km:.1f} km)', part_err='Ungültige Kilometer: ', upd_new='Neue Version {v} verfügbar.', upd_btn='Aktualisieren', upd_run='Aktualisierung… der Konverter wird geschlossen und wieder geöffnet.', sent_msg='  ✓ An die App gesendet: {n} Datei(en).', acc_off='BRIKO-RIDE-Konto: nicht angemeldet (Strecken bleiben auf diesem PC)', acc_on='BRIKO-RIDE-Konto: {email}',
                login='Anmelden…', logout='Abmelden', send='Strecken an die App senden (Meine Strecken, auf allen Geräten)',
                ask_email='E-Mail-Adresse Ihres BRIKO-RIDE-Kontos (wie in der App):', ask_code='6-stelliger Code, gesendet an {email}:',
                login_err='Anmeldung fehlgeschlagen: '),
-    'it': dict(upd_new='Nuova versione {v} disponibile.', upd_btn='Aggiorna', upd_run='Aggiornamento… il convertitore si chiuderà e si riaprirà.', sent_msg='  ✓ Inviato all\'app: {n} file.', acc_off='Account BRIKO-RIDE: non connesso (i percorsi restano su questo PC)', acc_on='Account BRIKO-RIDE: {email}',
+    'it': dict(part='Parte del percorso: dal km', part_to='al km', part_all='vuoto = tutto il percorso ({km:.1f} km)', part_err='Chilometri non validi: ', upd_new='Nuova versione {v} disponibile.', upd_btn='Aggiorna', upd_run='Aggiornamento… il convertitore si chiuderà e si riaprirà.', sent_msg='  ✓ Inviato all\'app: {n} file.', acc_off='Account BRIKO-RIDE: non connesso (i percorsi restano su questo PC)', acc_on='Account BRIKO-RIDE: {email}',
                login='Accedi…', logout='Esci', send='Invia i percorsi all\'app (I miei percorsi, su tutti i dispositivi)',
                ask_email='Indirizzo e-mail del tuo account BRIKO-RIDE (lo stesso dell\'app):', ask_code='Codice a 6 cifre inviato a {email}:',
                login_err='Accesso non riuscito: '),
-    'es': dict(upd_new='Nueva versión {v} disponible.', upd_btn='Actualizar', upd_run='Actualizando… el conversor se cerrará y se volverá a abrir.', sent_msg='  ✓ Enviado a la app: {n} archivo(s).', acc_off='Cuenta BRIKO-RIDE: sin conectar (los recorridos se quedan en este PC)', acc_on='Cuenta BRIKO-RIDE: {email}',
+    'es': dict(part='Parte del recorrido: del km', part_to='al km', part_all='vacío = todo el recorrido ({km:.1f} km)', part_err='Kilómetros no válidos: ', upd_new='Nueva versión {v} disponible.', upd_btn='Actualizar', upd_run='Actualizando… el conversor se cerrará y se volverá a abrir.', sent_msg='  ✓ Enviado a la app: {n} archivo(s).', acc_off='Cuenta BRIKO-RIDE: sin conectar (los recorridos se quedan en este PC)', acc_on='Cuenta BRIKO-RIDE: {email}',
                login='Conectarse…', logout='Desconectarse', send='Enviar los recorridos a la app (Mis recorridos, en todos tus dispositivos)',
                ask_email='Correo de tu cuenta BRIKO-RIDE (el mismo que en la app):', ask_code='Código de 6 cifras enviado a {email}:',
                login_err='No se pudo conectar: '),
@@ -205,6 +205,41 @@ def leg_done(path, sid, k, n):
         return False, None
 
 
+def cut_km(pts, km_from=None, km_to=None):
+    """Garde seulement la partie du tracé entre deux km (bornes interpolées entre deux points)."""
+    import math
+    total = route_km(pts)
+    a = max(0.0, float(km_from or 0)); b = min(total, float(km_to)) if km_to not in (None, '') else total
+    if a <= 0 and b >= total:
+        return pts
+    if b - a < 0.5:
+        raise ValueError(f'Partie trop courte : du km {a:g} au km {b:g} (le parcours fait {total:.1f} km).')
+    out, d = [], 0.0
+
+    def lerp(p, q, f):
+        return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f] + ([p[2] + (q[2] - p[2]) * f] if len(p) > 2 and len(q) > 2 and p[2] is not None and q[2] is not None else ([p[2]] if len(p) > 2 else []))
+    for p, q in zip(pts, pts[1:]):
+        kx = math.cos(math.radians(p[0])) * 111320
+        l = math.hypot((q[1] - p[1]) * kx, (q[0] - p[0]) * 110540) / 1000
+        d0, d1 = d, d + l
+        if d1 >= a and d0 <= b and l > 0:
+            if not out:
+                out.append(lerp(p, q, max(0.0, (a - d0) / l)))
+            if d1 <= b:
+                out.append(list(q))
+            else:
+                out.append(lerp(p, q, (b - d0) / l)); break
+        d = d1
+    return out
+
+
+def km_label(km_from, km_to):
+    if km_from in (None, '') and km_to in (None, ''):
+        return ''
+    f = lambda v: f'{float(v):g}'
+    return f'km {f(km_from or 0)}-{f(km_to) if km_to not in (None, "") else "fin"}'
+
+
 def file_id(path):
     import hashlib
     with open(path, 'rb') as f:
@@ -219,14 +254,23 @@ def stage_out(out, k, n):
     return f'{base} - troncon {k:0{w}d} sur {n}.simvelo'
 
 
-def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None, on_file=None):
+def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fmt=None, on_file=None, km_from=None, km_to=None):
     name, pts = read_track(gpx)
+    lab = km_label(km_from, km_to)
+    if lab:
+        full = route_km(pts)
+        pts = cut_km(pts, km_from, km_to)
+        name = f'{name} ({lab})'
+        log(f'Partie choisie : {lab} sur {full:.1f} km, soit {route_km(pts):.1f} km')
     legs = split_legs(pts)
     n = len(legs)
     total_km = route_km(pts)
     if n > 1:
         log(f'Parcours de {total_km:.0f} km : découpé en {n} tronçons d\'environ {total_km / n:.0f} km, enchaînés en roulant')
     sid = file_id(gpx)
+    if lab:
+        import hashlib
+        sid = hashlib.sha1((sid + lab).encode()).hexdigest()[:12]
     net = Net(cancel=cancel, log=log)
     tot = dict(km=0.0, dplus=0.0, mb=0.0, name=name, n=len(pts), files=[], imports=billing_units(pts), stages=n, warn=False)
     try:
@@ -291,6 +335,9 @@ def cli(args):
     fmt = None
     if '--format' in args:
         i = args.index('--format'); fmt = int(args[i + 1]); args = args[:i] + args[i + 2:]
+    km_from = km_to = None
+    if '--km' in args:
+        i = args.index('--km'); a, _, b = args[i + 1].partition('-'); km_from, km_to = (a or None), (b or None); args = args[:i] + args[i + 2:]
     envoi = '--envoyer' in args
     args = [a for a in args if a != '--envoyer']
     gpx = args[0]
@@ -307,7 +354,7 @@ def cli(args):
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
     r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
-                on_file=env.ajouter if env else None)
+                on_file=env.ajouter if env else None, km_from=km_from, km_to=km_to)
     if env:
         ok, ko = env.finir(); print(f'Envoyé dans l\'appli : {len(ok)} fichier(s), échecs : {len(ko)}')
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
@@ -357,6 +404,13 @@ def gui(initial=None):
     outlbl = ttk.Label(outrow); outlbl.pack(side='left')
     outbtn = ttk.Button(outrow); outbtn.pack(side='right')
     outpath = ttk.Label(top, foreground='#555', wraplength=600); outpath.pack(fill='x', pady=(2, 6))
+    partrow = ttk.Frame(top); partrow.pack(fill='x', pady=(0, 6))
+    partlbl = ttk.Label(partrow); partlbl.pack(side='left')
+    kmfrom = tk.StringVar(); kmto = tk.StringVar()
+    ttk.Entry(partrow, textvariable=kmfrom, width=7, justify='right').pack(side='left', padx=4)
+    parttolbl = ttk.Label(partrow); parttolbl.pack(side='left')
+    ttk.Entry(partrow, textvariable=kmto, width=7, justify='right').pack(side='left', padx=4)
+    partall = ttk.Label(partrow, foreground='#555'); partall.pack(side='left', padx=6)
     photo = tk.BooleanVar(value=True)
     photochk = ttk.Checkbutton(top, variable=photo); photochk.pack(anchor='w')
     keyrow = ttk.Frame(top); keyrow.pack(fill='x', pady=(4, 0))
@@ -387,7 +441,9 @@ def gui(initial=None):
         root.title(tr('title') + f'  v{VERSION}')
         drop.config(text=(os.path.basename(st['gpx']) if st['gpx'] else tr('drop')))
         outlbl.config(text=tr('out')); outbtn.config(text=tr('change'))
-        outpath.config(text=st['out'] or '—')
+        outpath.config(text=out_path() or '—')
+        partlbl.config(text=tr('part')); parttolbl.config(text=tr('part_to'))
+        partall.config(text=tr('part_all').format(km=st.get('km', 0)) if st['gpx'] else '')
         photochk.config(text=tr('photo')); keylbl.config(text=tr('key'))
         connected = bool(cfg.get('jeton'))
         acclbl.config(text=tr('acc_on').format(email=cfg.get('email', '')) if connected else tr('acc_off'))
@@ -400,7 +456,7 @@ def gui(initial=None):
         cancelbtn.config(state='normal' if busy else 'disabled')
         outbtn.config(state='disabled' if busy else 'normal')
         clearbtn.config(state='disabled' if busy else 'normal')
-        openbtn.config(state='normal' if st['out'] and os.path.exists(st['out']) else 'disabled')
+        openbtn.config(state='normal' if st.get('last') and os.path.exists(st['last']) else 'disabled')
 
     def upd_show():
         if not upd['v']: return
@@ -432,6 +488,25 @@ def gui(initial=None):
         st['worker'] = threading.Thread(target=w, daemon=True); st['worker'].start()
     updbtn.config(command=upd_go)
 
+    def km_range():
+        def num(v):
+            v = v.strip().replace(',', '.')
+            return float(v) if v else None
+        a, b = num(kmfrom.get()), num(kmto.get())
+        if a is not None and b is not None and b <= a:
+            raise ValueError(f'{a:g} → {b:g}')
+        return a, b
+
+    def out_path():
+        o = st['out']
+        if not o or st.get('out_custom'): return o
+        try:
+            lab = km_label(*km_range())
+        except ValueError:
+            lab = ''
+        return o[:-8] + f' ({lab}).simvelo' if lab else o
+    for v in (kmfrom, kmto): v.trace_add('write', lambda *_: refresh())
+
     def set_lang(_=None):
         lang.set(LANGS[langbox.current()][0]); refresh(); upd_show()
     langbox.bind('<<ComboboxSelected>>', set_lang)
@@ -443,7 +518,8 @@ def gui(initial=None):
             name, pts = read_track(p)
         except Exception as e:
             status.config(text=tr('error') + str(e)); return
-        st['gpx'] = p; st['out'] = default_out(p)
+        st['gpx'] = p; st['out'] = default_out(p); st['out_custom'] = False; st['km'] = route_km(pts)
+        kmfrom.set(''); kmto.set('')
         ns = len(split_legs(pts))
         status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts), st=tr('stages').format(n=ns) if ns > 1 else ''))
         pbar['value'] = 0
@@ -461,10 +537,15 @@ def gui(initial=None):
         p = filedialog.asksaveasfilename(defaultextension='.simvelo', initialfile=os.path.basename(st['out'] or 'parcours.simvelo'),
                                          initialdir=os.path.dirname(st['out'] or os.path.expanduser('~')),
                                          filetypes=[('BRIKO-RIDE ULTRA', '*.simvelo')])
-        if p: st['out'] = os.path.normpath(p); refresh()
+        if p: st['out'] = os.path.normpath(p); st['out_custom'] = True; refresh()
     outbtn.config(command=change_out)
 
     def go():
+        try:
+            kf, kt = km_range()
+        except ValueError as e:
+            status.config(text=tr('part_err') + str(e)); return
+        out = out_path()
         st['cancel'] = threading.Event(); st['t0'] = time.time()
         cfg['key'] = keyvar.get().strip()
         try: save_config(cfg)
@@ -478,8 +559,8 @@ def gui(initial=None):
 
         def work():
             try:
-                r = convert(st['gpx'], st['out'], lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
-                            on_file=env.ajouter if env else None)
+                r = convert(st['gpx'], out, lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
+                            on_file=env.ajouter if env else None, km_from=kf, km_to=kt)
                 if env:
                     q.put(('p', 1.0, '…'))
                     ok, ko = env.finir()
@@ -522,7 +603,7 @@ def gui(initial=None):
     cancelbtn.config(command=lambda: st['cancel'] and st['cancel'].set())
 
     def open_folder():
-        p = st['out']
+        p = st.get('last') or out_path()
         if sys.platform == 'win32':
             subprocess.Popen(['explorer', '/select,', p])
         else:
@@ -557,7 +638,7 @@ def gui(initial=None):
                 else:
                     st['worker'] = None
                     if m[0] == 'done':
-                        st['out'] = m[1]['files'][0]
+                        st['last'] = m[1]['files'][0]
                         pbar['value'] = 1000
                         el = int(time.time() - st['t0'])
                         status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60) + (tr('warn') if m[1].get('warn') else '') + (tr('sent_msg').format(n=m[1]['sent']) if m[1].get('sent') else ''))
