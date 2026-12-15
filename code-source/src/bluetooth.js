@@ -33,6 +33,8 @@ export class FtmsSource {
       try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
     }
     if (!server) throw err;
+    this.svcIds = [];   // pour le diagnostic : services vus sur l'appareil
+    try { this.svcIds = (await server.getPrimaryServices()).map(x => { const m = /^0000([0-9a-f]{4})-0000-1000/.exec(x.uuid); return m ? m[1] : x.uuid.slice(0, 8); }); } catch (e) {}
     let svc = null;
     try { svc = await server.getPrimaryService(U(0x1826)); } catch (e) {}
     let fec = null;
@@ -66,7 +68,7 @@ export class FtmsSource {
     // cadence : dans la mesure de puissance si le home-trainer l'y met, sinon par le service Vitesse/Cadence (0x1816) s'il existe
     try {
       const csc = await (await this.device.gatt.getPrimaryService(U(0x1816))).getCharacteristic(U(0x2A5B));
-      csc.addEventListener('characteristicvaluechanged', (e) => { const v = e.target.value, fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0); if (fl & 2 && v.byteLength >= o + 4) this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true)); });
+      csc.addEventListener('characteristicvaluechanged', (e) => { const v = e.target.value, fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0); this.cscFl = fl; if (fl & 2 && v.byteLength >= o + 4) { this.cadSrc = 'csc'; this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true)); } });
       await csc.startNotifications();
     } catch (e) {}
     const m = await svc.getCharacteristic(U(0x2A63));
@@ -85,7 +87,9 @@ export class FtmsSource {
     const fl = v.getUint16(0, true); let o = 4;
     this.power = Math.max(0, v.getInt16(2, true));
     if (fl & 0x01) o += 1; if (fl & 0x04) o += 2; if (fl & 0x10) o += 6;
-    if (fl & 0x20 && v.byteLength >= o + 4) this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true));
+    this.cpsFl = fl;
+    if (fl & 0x20 && v.byteLength >= o + 4 && this.cadSrc !== 'csc') this.cadSrc = 'cps';
+    if (fl & 0x20 && v.byteLength >= o + 4 && this.cadSrc === 'cps') this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true));
     this.lastData = performance.now();
   }
   crankData(rev, t) {
@@ -93,11 +97,19 @@ export class FtmsSource {
     if (this.crank) {
       const dr = (rev - this.crank.rev) & 0xFFFF, dt = ((t - this.crank.t) & 0xFFFF) / 1024;
       if (dr > 0 && dt > 0) { this.cadence = Math.min(200, Math.round(dr / dt * 60)); this.crankAt = now; }
+      // certains home-trainers comptent les tours sans mettre à jour l'heure du dernier tour : on prend l'horloge
+      else if (dr > 0 && this.crankAt) { const w = (now - this.crankAt) / 1000; if (w > 0.25) { this.cadence = Math.min(200, Math.round(dr / w * 60)); this.crankAt = now; } else return; }
+      else if (dr > 0) this.crankAt = now;
       else if (now - (this.crankAt || 0) > 2500) this.cadence = 0;
     }
     this.crank = { rev, t };
   }
   // aucun capteur de cadence (ex. Xplova Noza S en Bluetooth) : cadence inconnue, à ne pas afficher
+  // texte du diagnostic (onglet Matériel) : d'où vient la cadence
+  get cadInfo() {
+    const src = this.mode === 'ftms' ? 'FTMS' : this.mode === 'fec' ? 'FE-C' : this.cadSrc === 'csc' ? 'capteur vitesse/cadence (1816)' : this.cadSrc === 'cps' ? 'manivelle (Cycling Power)' : 'non envoyée';
+    return this.label + ' · ' + this.mode + ' · cadence : ' + src + (this.mode === 'cps' ? ' · flags ' + (this.cpsFl ?? '?').toString(16) + (this.cscFl != null ? '/' + this.cscFl.toString(16) : '') : '') + (this.svcIds?.length ? ' · services ' + this.svcIds.join(',') : '');
+  }
   get noCad() { return this.mode === 'cps' && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
   // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
   async startFec(svc) {
