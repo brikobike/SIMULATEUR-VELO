@@ -245,7 +245,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
   };
 }
 // 🎒 vestes (imperméable, doudoune) : haut du corps et bras (sauf les mains) recolorés, gonflés pour la doudoune, matelassage
-export const COAT = { uCoat: { value: new THREE.Vector4(0, 0, 0, 0) }, uPuff: { value: 0 }, uQuilt: { value: 0 } };
+export const COAT = { uCoat: { value: new THREE.Vector4(0, 0, 0, 0) }, uPuff: { value: 0 }, uQuilt: { value: 0 }, uGlove: { value: 0 } };
 function coatOn(mat, arm, bh) {
   const BN = RIDER_META.bones, wr = Math.abs(bh[3 * BN.indexOf('wrist.L')]) - 0.03;
   const prev = mat.onBeforeCompile;
@@ -253,18 +253,23 @@ function coatOn(mat, arm, bh) {
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, COAT); sh.uniforms.uWr = { value: wr };
     const decl = sh.vertexShader.includes('attribute float aSh') ? '' : 'attribute float aSh; ';
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + decl + 'uniform vec4 uCoat; uniform float uPuff; uniform float uWr; varying vec3 vCP; varying float vCSh;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + decl + 'uniform vec4 uCoat; uniform float uPuff; uniform float uGlove; uniform float uWr; varying vec3 vCP; varying float vCSh;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vCP = position; vCSh = aSh;
-if (uCoat.w > 0.5 && ${arm ? 'abs(position.x) < uWr' : 'aSh < 0.5'}) transformed += normal * uPuff;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform float uQuilt; uniform float uWr; varying vec3 vCP; varying float vCSh;')
+if (uCoat.w > 0.5 && ${arm ? 'abs(position.x) < uWr' : 'aSh < 0.5'}) transformed += normal * uPuff;
+${arm ? 'if (uGlove > 0.5 && abs(position.x) > uWr - 0.01) transformed += normal * 0.004;' : ''}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform float uQuilt; uniform float uGlove; uniform float uWr; varying vec3 vCP; varying float vCSh;')
       .replace('#include <map_fragment>', `#include <map_fragment>
 if (uCoat.w > 0.5 && ${arm ? 'abs(vCP.x) < uWr' : 'vCSh < 0.5'}) {
   float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
   vec3 c = uCoat.rgb * clamp(0.75 + 0.9 * l, 0.75, 1.2);
   if (uQuilt > 0.5) c *= 0.55 + 0.45 * smoothstep(0.08, 0.42, abs(fract(vCP.y / 0.075) - 0.5));
   diffuseColor.rgb = c;
-}`);
+}
+${arm ? `if (uGlove > 0.5 && abs(vCP.x) > uWr - 0.01) {   // gants d'hiver : main entière + manchette
+  float cuff = 1.0 - smoothstep(0.0, 0.03, abs(vCP.x) - uWr + 0.01);
+  diffuseColor.rgb = mix(vec3(0.07, 0.075, 0.085), vec3(0.75, 0.12, 0.1), cuff * 0.85);
+}` : ''}`);
   };
   const pk = mat.customProgramCacheKey?.bind(mat);
   mat.customProgramCacheKey = () => (pk ? pk() : '') + 'coat' + (arm ? 'a' : 'c');

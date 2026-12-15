@@ -1730,22 +1730,36 @@ $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFlo
 var CAMEL_KG = 2.3;   // var : lu par setJersey() avant cette ligne
 var kit = { light: true, coat: 'none', camel: false };
 try { Object.assign(kit, JSON.parse(localStorage.getItem('simvelo:kit') || '{}')); } catch (e) {}
-function kitDrag() { return (kit.coat === 'puffy' ? 0.03 : kit.coat === 'rain' ? 0.012 : 0) + (kit.camel ? 0.006 : 0); }
+const KIT_CDA = { aero: -0.06, lamp: 0, light: 0, rain: 0.012, puffy: 0.03, gloves: 0.002, camel: 0.006 };   // SCx ajouté (m²)
+function kitDrag() { return (kit.coat === 'puffy' ? KIT_CDA.puffy : kit.coat === 'rain' ? KIT_CDA.rain : 0) + (kit.camel ? KIT_CDA.camel : 0) + (kit.gloves ? KIT_CDA.gloves : 0); }
+// watts en plus : air à 30 km/h (½·ρ·ΔSCx·v³, ρ = 1,2) ; poids en montée à 5 % et 15 km/h
+function kitWatts(k) {
+  const v = 30 / 3.6, a = 0.5 * 1.2 * KIT_CDA[k] * v * v * v;
+  const f = (x) => Math.abs(x) < 0.95 ? Math.abs(x).toFixed(1).replace('.', ',') : Math.round(Math.abs(x));
+  let s = a < 0 ? t('SCx −{c} m²', { c: (-KIT_CDA[k]).toFixed(3).replace('.', ',') }) + ' · ' + t('≈ −{w} W à 30 km/h (sur le plat)', { w: f(a) })
+    : t('SCx +{c} m²', { c: KIT_CDA[k].toFixed(3).replace('.', ',') }) + ' · ' + t('≈ +{w} W à 30 km/h', { w: f(a) });
+  if (k === 'camel') s += ' · ' + t('+{w} W en montée à 5 %', { w: Math.round(CAMEL_KG * 9.81 * 0.05 * 15 / 3.6) });
+  return s;
+}
 const KIT_ITEMS = [
-  ['lamp', '🔦', 'Lampe sur le casque', 'Éclaire là où vous regardez, la nuit.'],
+  ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
   ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
   ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
   ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
+  ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
   ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
 ];
-const kitOn = (k) => k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : kit.camel;
+const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
-  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
 }
 function kitToggle(k) {
+  if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
   if (k === 'lamp') $('frontal').checked = !$('frontal').checked;
   else if (k === 'light') kit.light = !kit.light;
   else if (k === 'camel') kit.camel = !kit.camel;
+  else if (k === 'gloves') kit.gloves = !kit.gloves;
   else kit.coat = kit.coat === k ? 'none' : k;
   try { localStorage.setItem('simvelo:kit', JSON.stringify(kit)); } catch (e) {}
   applyMass(); kitUI();

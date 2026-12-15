@@ -514,6 +514,7 @@ export function makeRider(jersey = 0, look = {}) {
       C.uCoat.value.set(col ? col[0] : 0, col ? col[1] : 0, col ? col[2] : 0, col ? 1 : 0);
       C.uPuff.value = k.coat === 'puffy' ? 0.014 : k.coat === 'rain' ? 0.004 : 0;
       C.uQuilt.value = k.coat === 'puffy' ? 1 : 0;
+      C.uGlove.value = k.gloves ? 1 : 0;
     };
   }
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
