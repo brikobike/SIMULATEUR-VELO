@@ -606,8 +606,11 @@ function drawProfile(rebuild) {
 }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
 // carrefours : annonce du prochain changement de direction
+const SHOW_TURNS = new URLSearchParams(location.search).has('turns');
 function turnHint() {
   const box = $('turn');
+  // Patrick (10.74) : on ne choisit pas sa route, les annonces de direction sont inutiles → bandeau toujours caché (?turns pour le revoir)
+  if (!SHOW_TURNS) { box.hidden = true; return; }
   // demi-tour (aller-retour) : petit rond-point
   const ut = (route.turns || []).find(u => u.s1 > bike.s - 5 && u.s - bike.s < 300);
   if (ut) {
