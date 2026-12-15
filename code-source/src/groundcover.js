@@ -6,7 +6,6 @@ import { sideRoadClear } from './roads.js';
 import { bareRock } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
 import { LOOK_ON } from './look.js';
-import { PH } from './phtex.js';
 import { TREE3D_KINDS, TREE3D_MATS } from './tree3d.js';
 
 const CELL = 32;
@@ -38,7 +37,7 @@ export class GroundCover {
     this.mats = [
       new THREE.MeshStandardMaterial({ map: grassTuft(), alphaTest: 0.4, roughness: 1 }),
       new THREE.MeshStandardMaterial({ map: flowerTuft(), alphaTest: 0.4, roughness: 1 }),
-      LOOK_ON ? new THREE.MeshStandardMaterial({ map: PH.rock, normalMap: PH.rockN, color: 0xd0ccc4, roughness: 0.95 }) : new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 }),
       new THREE.MeshStandardMaterial({ map: shrubTex, alphaTest: 0.45, roughness: 0.95 }),
     ];
   }

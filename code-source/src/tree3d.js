@@ -5,8 +5,7 @@
 // Au-delà de q.tree3d, les arbres restent en plans croisés (terrain.js) : mêmes emplacements, mêmes tailles.
 import * as THREE from 'three';
 import { rng } from './textures.js';
-import { PH } from './phtex.js';
-import { LOOK_ON } from './look.js';
+
 
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const tex = (c, srgb = true) => {
@@ -218,9 +217,9 @@ function windy(mat, leaves) {
   mat.customProgramCacheKey = () => leaves ? 'tree3dLeaf' : 'tree3dBark';
   return mat;
 }
-const BARK = LOOK_ON ? PH.bark : barkTex();
+const BARK = barkTex();
 export const TREE3D_MATS = [0, 1, 2].map((kind) => {
-  const bark = windy(new THREE.MeshStandardMaterial({ map: BARK, normalMap: LOOK_ON ? PH.barkN : null, vertexColors: true, roughness: 0.95, color: kind === 0 ? 0xe8cdb8 : 0xd8c4b4 }), false);
+  const bark = windy(new THREE.MeshStandardMaterial({ map: BARK, vertexColors: true, roughness: 0.95, color: kind === 0 ? 0xe8cdb8 : 0xd8c4b4 }), false);
   const leaf = windy(new THREE.MeshStandardMaterial({ map: leafCard(kind), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78, envMapIntensity: 0.6 }), true);
   return [bark, leaf];
 });

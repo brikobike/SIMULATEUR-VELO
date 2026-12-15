@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { LOOK_EXP, LOOK_ON } from './look.js';
-import { PH } from './phtex.js';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
@@ -131,12 +130,12 @@ const SPL = groundSplats();
 function groundShader(mat, withMap) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      uDetail: { value: detailTex }, uPG: { value: PH.grass }, uPS: { value: PH.soil }, uPR: { value: PH.rock }, uG: { value: SPL.grass }, uR: { value: SPL.rock }, uS: { value: SPL.soil },
+      uDetail: { value: detailTex }, uG: { value: SPL.grass }, uR: { value: SPL.rock }, uS: { value: SPL.soil },
       uGa: { value: new THREE.Vector3(...SPL.avg[0]) }, uRa: { value: new THREE.Vector3(...SPL.avg[1]) }, uSa: { value: new THREE.Vector3(...SPL.avg[2]) },
     });
     sh.vertexShader = 'varying vec3 vWp; varying float vWn; attribute float ow; varying float vOw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;' + (withMap ? 'vOw = ow;' : ''));
-    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS, uPG, uPS, uPR; uniform vec3 uGa, uRa, uSa;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', withMap ? 'diffuseColor.rgb = mix(vColor.rgb, diffuseColor.rgb, vOw);' : '#include <color_fragment>')
       .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
       { float camD = distance(vWp, cameraPosition), fade = 1.0 - smoothstep(70.0, 450.0, camD);
@@ -157,23 +156,17 @@ function groundShader(mat, withMap) {
           float l = dot(pc, vec3(0.3, 0.55, 0.15));
           float veg = clamp((pc.g - 0.92 * max(pc.r, pc.b)) * 40.0 + 0.7, 0.0, 1.0) * (1.0 - smoothstep(0.24, 0.5, l));
           float dry = smoothstep(0.03, 0.12, l);
-          vec3 grassC = mix(vec3(0.075, 0.19, 0.03), vec3(0.25, 0.25, 0.11), dry * 0.7);
+          vec3 grassC = mix(vec3(0.075, 0.19, 0.03), vec3(0.24, 0.26, 0.07), dry * 0.7);
           vec3 soilC = mix(vec3(0.26, 0.19, 0.11), vec3(0.42, 0.36, 0.26), dry);
           vec3 rockC = vec3(0.30, 0.29, 0.27) * (0.7 + l * 2.0);
-          // textures photo (Poly Haven) : herbe, terre, roche (projetée de côté sur les pentes)
-          vec3 Gp = texture2D(uPG, vWp.xz / 3.2).rgb, Gp2 = texture2D(uPG, vWp.xz / 13.0 + 0.31).rgb;
-          vec3 Sp = texture2D(uPS, vWp.xz / 3.0).rgb;
-          vec3 Rp = 0.5 * (texture2D(uPR, vWp.xy / 4.0).rgb + texture2D(uPR, vWp.zy / 4.0).rgb);
-          vec3 gp = mix(Gp, Gp2, 0.35);
-          float gl = dot(gp, vec3(0.3, 0.55, 0.15));
-          vec3 grassP = mix(grassC * (gl / 0.075), gp * vec3(0.95, 1.0, 0.75), 0.45);
-          vec3 sty = mix(mix(soilC * (Sp / 0.16), grassP, veg), rockC * (Rp / 0.22), wr) * (0.8 + 0.25 * macro);
+          vec3 Gd = mix(vec3(1.0), G, 0.9 * fade + 0.1), Sd = mix(vec3(1.0), S, 0.9 * fade + 0.1), Rd = mix(vec3(1.0), Rk, 0.9 * fade + 0.1);
+          vec3 sty = mix(mix(soilC * Sd, grassC * Gd, veg), rockC * Rd, wr) * (0.75 + 0.35 * macro);
           diffuseColor.rgb = mix(diffuseColor.rgb, sty, nf * 0.85);
         }` : ''} }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground6' + withMap + LOOK_ON;
+  mat.customProgramCacheKey = () => 'ground5' + withMap + LOOK_ON;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);

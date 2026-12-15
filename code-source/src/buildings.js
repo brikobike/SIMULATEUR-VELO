@@ -3,8 +3,6 @@
 // maisons chinoises, etc. ; immeubles en ville (bâtiments hauts ou très grands).
 // Une fenêtre par travée de 3,4 m et par étage de 3 m ; toits à quatre pans (pente et débord selon la région) ou plats.
 import * as THREE from 'three';
-import { LOOK_ON } from './look.js';
-import { PH } from './phtex.js';
 import { ROAD_HALF } from './road.js';
 import { facades, roofTiles, flatRoof } from './textures.js';
 import { regionXZ } from './regions.js';
@@ -21,7 +19,7 @@ export function makeBuildingMaterials() {
   const f = facades(), mats = [];
   for (let i = 0; i < 6; i++) { const m = new THREE.MeshStandardMaterial({ map: f[i], roughness: 0.9 }); m.userData.facade = true; mats.push(m); }
   for (const st of FAC_STYLES) for (let n = 0; n < (NV[st] || 4); n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
-  ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? (LOOK_ON ? PH.roof : roofTiles()) : PLACE, normalMap: i === 0 && LOOK_ON ? PH.roofN : null, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
+  ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? roofTiles() : PLACE, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
   mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));
   // pied des murs assombri (occlusion au contact du sol) et relief tiré de la texture (fenêtres en retrait, tuiles)
   for (const m of mats) {
