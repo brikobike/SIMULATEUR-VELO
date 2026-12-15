@@ -1,6 +1,6 @@
 // Route (ruban d'asphalte) construite par tronçons le long du parcours
 import * as THREE from 'three';
-import { asphalt, gravel, trackTex } from './textures.js';
+import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // balise de bord de route (blanche à bande noire et catadioptre orange)
@@ -42,10 +42,13 @@ function asphaltTexture() {
   return t;
 }
 
+const asphVar = (c) => { let h = Math.imul(c ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) % ASPHALT_VARIANTS; };
 export class Road {
   constructor(route, scene) {
     this.r = route; this.scene = scene; this.chunks = new Map(); this.chunkLen = 300; // échantillons (1,5 km)
-    const at = asphalt(); this.mat = new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 0.9, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    // plusieurs revêtements alternés d'un tronçon de 1,5 km à l'autre (raccords de bitume moins répétitifs)
+    this.mats = []; for (let v = 0; v < ASPHALT_VARIANTS; v++) { const at = asphalt(true, v); this.mats.push(new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 0.9, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); }
+    this.mat = this.mats[0];
     const gv = gravel(); gv.repeat.set(1, 0.6);
     this.matSh = new THREE.MeshStandardMaterial({ map: gv, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.trackMats = [];
@@ -100,7 +103,7 @@ export class Road {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
         // 2e passage sur la même route : un poil plus bas, pour que le 1er passage gagne quand les deux sont affichés
         const lo = run.dp ? -0.018 : 0;
-        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo), this.mat); road.receiveShadow = true;
+        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo), this.mats[asphVar(c)]); road.receiveShadow = true;
         const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo), this.matSh);
         const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;

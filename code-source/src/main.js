@@ -305,7 +305,7 @@ function applyDayWeather(st, dt) {
   if (W.fog) { scene.fog.far = Math.min(far, W.fog * (1 - 0.4 * d.night)); scene.fog.near = W.fog < 1000 ? 8 : 150; } else { scene.fog.far = far; scene.fog.near = 300; }
   const thick = W.fog && W.fog < 1000; sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
   renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
-  road.mat.roughness = 0.88 - 0.62 * W.wet; road.mat.color.setScalar(1 - 0.38 * W.wet); road.mat.envMapIntensity = 1 + 1.5 * W.wet;
+  for (const m of road.mats) { m.roughness = 0.88 - 0.62 * W.wet; m.color.setScalar(1 - 0.38 * W.wet); m.envMapIntensity = 1 + 1.5 * W.wet; }
   if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
   // orage : éclairs et tonnerre
   if (W.thunder) { thunderT -= dt; if (thunderT < 0) { thunderT = 15 + Math.random() * 40; flash = 0.35; setTimeout(() => amb.thunder?.(), 600 + Math.random() * 2500); } }

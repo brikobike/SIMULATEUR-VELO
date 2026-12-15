@@ -146,7 +146,9 @@ export function flatRoof() {
 }
 
 // ---------- asphalte ----------
-export function asphalt(marks = true) {
+// variant : 0 = quelques raccords, 1 = sans raccord, 2 = raccords fins et pâles, 3 = enrobé neuf plus sombre (alternés le long de la route)
+export const ASPHALT_VARIANTS = 4;
+export function asphalt(marks = true, variant = 0) {
   const W = 512, H = 1024, c = cv(W, H), g = c.getContext('2d'), r = rng(3);
   const img = g.createImageData(W, H), low = periodic(256, 4, 17);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -156,12 +158,13 @@ export function asphalt(marks = true) {
     img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v * 1.03; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
+  const NCR = LOOK_ROAD ? [3, 0, 6, 0][variant] : 14, CRA = variant === 2 ? 'rgba(20,20,20,.2)' : 'rgba(20,20,20,.35)';
   const over = (r) => {
     // usure des bandes de roulement
     g.fillStyle = LOOK_ROAD ? 'rgba(25,25,28,.07)' : 'rgba(25,25,28,.16)'; for (const x of [0.17, 0.33, 0.67, 0.83]) g.fillRect(W * x - 22, 0, 44, H);
     // fissures et reprises
-    g.strokeStyle = 'rgba(20,20,20,.35)'; g.lineWidth = 1.5;
-    for (let k = 0; k < 14; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
+    g.strokeStyle = CRA; g.lineWidth = variant === 2 ? 1 : 1.5;
+    for (let k = 0; k < NCR; k++) { g.beginPath(); let x = r() * W, y = r() * H; g.moveTo(x, y); for (let s = 0; s < 8; s++) { x += (r() - 0.5) * 30; y += r() * 25; g.lineTo(x, y); } g.stroke(); }
     // marquages (peinture un peu usée)
     const paint = (x, y, w, h) => { g.fillStyle = '#e8e6dd'; g.fillRect(x, y, w, h); for (let k = 0; k < w * h / 30; k++) { g.fillStyle = 'rgba(80,80,80,.5)'; g.fillRect(x + r() * w, y + r() * h, 2, 2); } };
     if (marks) { paint(W * 0.035, 0, 9, H); paint(W * 0.965 - 9, 0, 9, H); paint(W / 2 - 6, 0, 12, H * 0.38); }
@@ -170,9 +173,9 @@ export function asphalt(marks = true) {
   const t = tex(c); t.wrapS = THREE.ClampToEdgeWrapping; t.anisotropy = 16;
   // vrai asphalte photographié (Poly Haven, CC0) sous les marquages
   if (LOOK_ROAD) asphaltImage((im) => {
-    const S = W / 3; g.filter = 'brightness(1.08) saturate(0.6)';
-    for (let y = 0; y < H; y += S) for (let x = 0; x < W; x += S) g.drawImage(im, x, y, S, S);
-    g.filter = 'none'; over(rng(3)); t.needsUpdate = true;
+    const S = W / 3, oy = (variant * 0.37 % 1) * S; g.filter = variant === 3 ? 'brightness(0.86) saturate(0.5)' : variant === 1 ? 'brightness(1.13) saturate(0.6)' : 'brightness(1.08) saturate(0.6)';
+    for (let y = -oy; y < H; y += S) for (let x = 0; x < W; x += S) g.drawImage(im, x, y, S, S);
+    g.filter = 'none'; over(rng(3 + variant * 11)); t.needsUpdate = true;
   });
   return t;
 }
