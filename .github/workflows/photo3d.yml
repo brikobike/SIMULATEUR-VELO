@@ -1,0 +1,68 @@
+# Fabrique « BRIKO Photo 3D » (photo -> objet 3D léger pour BRIKO-RIDE ULTRA) et le publie dans la Release « photo3d ».
+# Lien fixe : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/photo3d/Installer-BRIKO-Photo-3D.exe
+name: BRIKO Photo 3D (Windows)
+
+on:
+  push:
+    paths:
+      - 'photo3d/**'
+      - '.github/workflows/photo3d.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dépendances
+        working-directory: photo3d
+        run: npm ci
+      - name: Interface
+        working-directory: photo3d
+        run: node build.mjs
+      - name: Installeur (electron-builder)
+        working-directory: photo3d
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx electron-builder --win --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder a échoué' }
+          Move-Item dist\Installer-BRIKO-Photo-3D.zip dist\BRIKO-Photo-3D-portable.zip -Force
+          Get-ChildItem dist
+      - name: Essai de démarrage (20 s)
+        working-directory: photo3d
+        run: |
+          $p = Start-Process -FilePath 'dist\win-unpacked\BRIKO Photo 3D.exe' -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "l'appli s'est arrêtée (code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briko-photo-3d
+          path: |
+            photo3d/dist/Installer-BRIKO-Photo-3D.exe
+            photo3d/dist/BRIKO-Photo-3D-portable.zip
+      - name: Publier dans la Release « photo3d »
+        working-directory: photo3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $note = "BRIKO Photo 3D $v pour Windows : une photo -> un objet 3D léger pour BRIKO-RIDE ULTRA (IA TRELLIS.2 chez Runware, payée à l'objet). Compilé le $(Get-Date -AsUTC -Format 'dd/MM/yyyy HH:mm') UTC."
+          gh release view photo3d 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create photo3d --target $env:GITHUB_SHA --prerelease --title "BRIKO Photo 3D (Windows)" --notes $note
+          } else {
+            gh release edit photo3d --notes $note --prerelease
+          }
+          gh release upload photo3d dist\Installer-BRIKO-Photo-3D.exe dist\BRIKO-Photo-3D-portable.zip --clobber
+          $global:LASTEXITCODE = 0

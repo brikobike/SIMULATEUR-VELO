@@ -1,0 +1,72 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #15181d; color: #e8ebef; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+header { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: #0f1115; border-bottom: 1px solid #262b33; }
+header .titre b { font-size: 16px; color: #f2a33a; letter-spacing: .3px; }
+header #version { color: #7d8694; font-size: 12px; margin-left: 6px; }
+header .droite { display: flex; gap: 10px; align-items: center; }
+.pastille { background: #20252d; border: 1px solid #333a45; border-radius: 14px; padding: 4px 10px; font-size: 12px; color: #b9c1cc; }
+.pastille.ok { color: #9be39b; border-color: #2f5a35; }
+.pastille.ko { color: #ffb2a6; border-color: #6a3029; }
+main { position: absolute; top: 48px; bottom: 0; left: 0; right: 0; display: flex; }
+aside { width: 360px; flex: none; overflow-y: auto; padding: 12px 14px 24px; border-right: 1px solid #262b33; background: #181b21; }
+section { margin-bottom: 18px; }
+section.bloque { opacity: .4; pointer-events: none; }
+h2 { font-size: 15px; margin: 6px 0 10px; display: flex; align-items: center; gap: 8px; }
+h3 { font-size: 13px; margin: 16px 0 6px; color: #b9c1cc; }
+.num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #f2a33a; color: #15181d; font-size: 13px; }
+label { display: block; margin: 8px 0; color: #b9c1cc; }
+label input[type=text], label input[type=number], label input[type=password], label select { display: block; width: 100%; margin-top: 4px; padding: 7px 8px; background: #0f1115; color: #e8ebef; border: 1px solid #333a45; border-radius: 6px; font: inherit; }
+label input[type=range] { display: block; width: 100%; margin-top: 4px; accent-color: #f2a33a; }
+label.case { display: flex; gap: 8px; align-items: center; }
+label b { color: #e8ebef; float: right; font-weight: 600; }
+button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid #3a414d; background: #232832; color: #e8ebef; cursor: pointer; width: 100%; margin-top: 6px; }
+button:hover:not(:disabled) { background: #2b313c; }
+button:disabled { opacity: .45; cursor: default; }
+button.principal { background: #f2a33a; border-color: #f2a33a; color: #15181d; font-weight: 600; }
+button.principal:hover:not(:disabled) { background: #ffb44f; }
+button.discret { background: transparent; border-color: transparent; color: #9aa4b2; width: auto; }
+header button.discret { margin: 0; }
+.depot { position: relative; height: 180px; border: 2px dashed #3a414d; border-radius: 10px; display: grid; place-items: center; text-align: center; color: #9aa4b2; cursor: pointer; overflow: hidden; background: #12151a; }
+.depot.survol { border-color: #f2a33a; color: #f2a33a; }
+.depot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.qualites { display: flex; gap: 6px; margin: 8px 0; }
+.qualites label { flex: 1; margin: 0; padding: 6px; border: 1px solid #333a45; border-radius: 6px; text-align: center; cursor: pointer; font-size: 13px; }
+.qualites label:has(input:checked) { border-color: #f2a33a; color: #f2a33a; }
+.qualites input { display: none; }
+.qualites small { display: block; color: #7d8694; font-size: 11px; }
+.ou { text-align: center; color: #6b7380; margin: 6px 0 0; font-size: 12px; }
+.conseil, .petit { color: #7d8694; font-size: 12px; margin-top: 8px; }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.presets button { margin: 0; font-size: 13px; }
+.presets button.actif { border-color: #f2a33a; color: #f2a33a; }
+.stats { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+.stats th { color: #7d8694; font-weight: 500; text-align: right; padding: 3px 4px; }
+.stats td { padding: 3px 4px; text-align: right; border-top: 1px solid #262b33; }
+.stats td:first-child { text-align: left; color: #9aa4b2; }
+.stats td:last-child { color: #9be39b; font-weight: 600; }
+.avis { font-size: 12px; color: #9aa4b2; margin-top: 8px; min-height: 16px; }
+.avis.ko { color: #ffb2a6; }
+.avis.ok { color: #9be39b; }
+#vue { position: relative; flex: 1; min-width: 0; }
+#canvas3d { position: absolute; inset: 0; }
+.etiquettes { position: absolute; top: 10px; left: 0; right: 0; display: flex; pointer-events: none; }
+.etiquettes span { flex: 1; text-align: center; color: #c9d0da; font-size: 13px; text-shadow: 0 1px 3px #000; }
+.etiquettes.seul span:first-child { display: none; }
+.outilsVue { position: absolute; bottom: 10px; right: 12px; display: flex; gap: 14px; background: #0f1115cc; padding: 4px 10px; border-radius: 8px; }
+.outilsVue label { margin: 0; }
+.attente { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: #15181dd9; z-index: 5; font-size: 15px; }
+.roue { width: 42px; height: 42px; border-radius: 50%; border: 4px solid #333a45; border-top-color: #f2a33a; animation: tourne 1s linear infinite; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.barre { width: 260px; height: 6px; background: #262b33; border-radius: 3px; overflow: hidden; }
+.barre div { height: 100%; width: 0; background: #f2a33a; transition: width .4s; }
+.vide { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: #6b7380; font-size: 15px; pointer-events: none; }
+.fenetre { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 20; }
+.fenetre .boite { width: 520px; max-height: 90vh; overflow-y: auto; background: #1c2027; border: 1px solid #333a45; border-radius: 12px; padding: 18px 22px; }
+.fenetre a { color: #f2a33a; }
+.boutons { display: flex; gap: 8px; justify-content: flex-end; }
+.boutons button { width: auto; }
+.historique { font-size: 12px; color: #9aa4b2; }
+.historique div { padding: 3px 0; border-top: 1px solid #262b33; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #232832; border: 1px solid #3a414d; padding: 10px 16px; border-radius: 8px; z-index: 30; max-width: 70vw; }
+.toast.ko { border-color: #6a3029; color: #ffb2a6; }

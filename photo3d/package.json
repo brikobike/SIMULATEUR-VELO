@@ -1,0 +1,64 @@
+{
+  "name": "briko-photo-3d",
+  "productName": "BRIKO Photo 3D",
+  "version": "1.0.0",
+  "description": "Transforme une photo en objet 3D léger pour BRIKO-RIDE ULTRA",
+  "main": "main.js",
+  "author": "briko-bike",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron ."
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.3.0",
+    "@gltf-transform/extensions": "^4.3.0",
+    "@gltf-transform/functions": "^4.3.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "meshoptimizer": "^1.3.0",
+    "three": "0.170.0"
+  },
+  "build": {
+    "appId": "com.briko-bike.photo3d",
+    "productName": "BRIKO Photo 3D",
+    "files": [
+      "main.js",
+      "preload.js",
+      "runware.js",
+      "app/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Installer-BRIKO-Photo-3D.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "BRIKO Photo 3D",
+      "language": "1036"
+    }
+  }
+}

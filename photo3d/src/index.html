@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>BRIKO Photo 3D</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="titre"><b>BRIKO Photo 3D</b> <span id="version"></span></div>
+  <div class="droite">
+    <span id="solde" class="pastille">Runware : pas de clé</span>
+    <button id="btnReglages" class="discret">⚙ Réglages</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <section>
+      <h2><span class="num">1</span> Photo</h2>
+      <div id="depot" class="depot">
+        <img id="photo" alt="" hidden>
+        <div id="depotTexte">Glisse une photo ici<br><small>ou clique pour la choisir (JPG, PNG, WebP, AVIF)</small></div>
+        <input id="fichierPhoto" type="file" accept="image/*" hidden>
+      </div>
+      <label>Nom de l'objet <input id="nom" type="text" placeholder="ex. Chapelle Saint-Roch" maxlength="60"></label>
+      <div class="qualites" id="qualites">
+        <label><input type="radio" name="qualite" value="rapide"> Rapide <small id="prix-rapide"></small></label>
+        <label><input type="radio" name="qualite" value="normale" checked> Normale <small id="prix-normale"></small></label>
+        <label><input type="radio" name="qualite" value="max"> Maximum <small id="prix-max"></small></label>
+      </div>
+      <button id="btnCreer" class="principal" disabled>Créer l'objet 3D</button>
+      <div class="ou">ou</div>
+      <button id="btnOuvrir">Ouvrir un objet 3D (.glb)</button>
+      <div class="conseil">Conseil : un objet seul, entier, bien éclairé, sur un fond simple. L'IA invente la face cachée.</div>
+    </section>
+
+    <section id="secCompression" class="bloque">
+      <h2><span class="num">2</span> Compression</h2>
+      <div class="presets">
+        <button data-preset="max">Qualité max</button>
+        <button data-preset="equilibre">Équilibré</button>
+        <button data-preset="leger">Léger (mobile)</button>
+        <button data-preset="tresleger">Très léger</button>
+      </div>
+      <label>Faces <b id="facesVal"></b>
+        <input id="faces" type="range" min="0" max="1000" value="600">
+      </label>
+      <label>Textures
+        <select id="texture">
+          <option value="256">256 px</option>
+          <option value="512">512 px</option>
+          <option value="1024" selected>1024 px</option>
+          <option value="2048">2048 px</option>
+          <option value="0">Garder l'originale</option>
+        </select>
+      </label>
+      <label>Qualité des images <b id="webpVal"></b>
+        <input id="webp" type="range" min="50" max="100" value="85">
+      </label>
+      <label class="case"><input id="meshopt" type="checkbox" checked> Compresser la géométrie (recommandé)</label>
+      <table class="stats">
+        <tr><th></th><th>Avant</th><th>Après</th></tr>
+        <tr><td>Faces</td><td id="fAvant">–</td><td id="fApres">–</td></tr>
+        <tr><td>Poids</td><td id="pAvant">–</td><td id="pApres">–</td></tr>
+        <tr><td>Textures</td><td id="tAvant">–</td><td id="tApres">–</td></tr>
+      </table>
+      <div id="avis" class="avis"></div>
+    </section>
+
+    <section id="secExport" class="bloque">
+      <h2><span class="num">3</span> Pour l'appli</h2>
+      <label>Hauteur réelle (m) <input id="hauteur" type="number" min="0.05" max="300" step="0.05" value="1"></label>
+      <label>Catégorie
+        <select id="categorie">
+          <option value="decor">Décor</option>
+          <option value="monument">Monument</option>
+          <option value="maison">Maison / bâtiment</option>
+          <option value="arbre">Arbre / plante</option>
+          <option value="velo">Vélo</option>
+          <option value="personnage">Personnage / animal</option>
+          <option value="panneau">Panneau / mobilier</option>
+          <option value="autre">Autre</option>
+        </select>
+      </label>
+      <button id="btnExporter" class="principal">Exporter pour BRIKO-RIDE</button>
+      <button id="btnDossier" class="discret">Ouvrir le dossier des objets</button>
+    </section>
+  </aside>
+
+  <div id="vue">
+    <div id="canvas3d"></div>
+    <div class="etiquettes" id="etiquettes"><span>Avant</span><span>Après</span></div>
+    <div class="outilsVue">
+      <label class="case"><input id="coteACote" type="checkbox" checked> Avant / après</label>
+      <label class="case"><input id="repere" type="checkbox"> Repère 1,80 m</label>
+    </div>
+    <div id="attente" class="attente" hidden>
+      <div class="roue"></div>
+      <div id="attenteTexte">…</div>
+      <div class="barre"><div id="attenteBarre"></div></div>
+    </div>
+    <div id="vide" class="vide">Choisis une photo puis « Créer l'objet 3D »,<br>ou ouvre un objet 3D déjà fait.</div>
+  </div>
+</main>
+
+<div id="fenReglages" class="fenetre" hidden>
+  <div class="boite">
+    <h2>Réglages</h2>
+    <p>L'IA tourne chez <b>Runware</b>, payée à l'objet (2 à 8 centimes), sans abonnement.</p>
+    <ol>
+      <li>Crée un compte sur <a href="#" data-lien="https://my.runware.ai/signup">runware.ai</a> et recharge (20 $ minimum, sans date limite).</li>
+      <li>Dans le tableau de bord, crée une <b>clé API</b> et colle-la ici.</li>
+    </ol>
+    <label>Clé API Runware <input id="cle" type="password" placeholder="colle ta clé ici" autocomplete="off"></label>
+    <div id="cleEtat" class="avis"></div>
+    <div class="boutons">
+      <button id="btnCleEffacer" class="discret">Effacer la clé</button>
+      <button id="btnFermer">Fermer</button>
+      <button id="btnCleOk" class="principal">Enregistrer</button>
+    </div>
+    <p class="petit">La clé reste sur ce PC, chiffrée par Windows. Elle n'est envoyée qu'à Runware.</p>
+    <h3>Dernières créations</h3>
+    <div id="historique" class="historique"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="renderer.js"></script>
+</body>
+</html>
