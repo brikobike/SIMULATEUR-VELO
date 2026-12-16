@@ -283,6 +283,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="devs"><b class="mptitle">Heure et météo</b>
         <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du téléphone)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
         <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option><option value="live">Météo du jour (là où vous êtes)</option></select></label></div>
+        <div class="row"><label>Saison<select id="sea"><option value="auto">Saison du jour (selon la date)</option><option value="spring">Printemps (arbres en fleurs)</option><option value="summer">Été</option><option value="autumn">Automne (feuillages colorés)</option><option value="winter">Hiver (sommets enneigés)</option><option value="snow">Hiver, tout enneigé</option></select></label></div>
+        <span id="seaNote" class="st" hidden></span>
         <span id="wxNote" class="st" hidden></span>
         <div class="row" id="todTimeRow" hidden><label>Heure de départ<input id="todTime" type="time" value="21:00"></label></div>
         <span id="todNote" class="st"></span>
