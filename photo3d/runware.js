@@ -18,6 +18,7 @@ class ErreurRunware extends Error {
 }
 
 function messageHttp(status, corps) {
+  if (/insufficient credits|minimum balance/i.test(corps || '')) return 'Crédit Runware trop bas : Runware demande au moins 1 $ sur le compte pour lancer un objet. Recharge sur runware.ai (20 $ minimum).';
   if (status === 401 || status === 403) return 'Clé Runware refusée : vérifie la clé dans Réglages.';
   if (status === 402) return 'Crédit Runware épuisé : recharge ton compte sur runware.ai.';
   if (status === 429) return 'Runware est très occupé : réessaie dans une minute.';
@@ -45,7 +46,8 @@ async function appel(cle, taches) {
   }
   if (json && json.errors && json.errors.length) {
     const e = json.errors[0];
-    throw new ErreurRunware('Runware : ' + (e.message || e.code || 'erreur inconnue'), e.code || 'erreur');
+    const fr = /insufficient credits|minimum balance/i.test(e.message || '') ? messageHttp(402, e.message) : 'Runware : ' + (e.message || e.code || 'erreur inconnue');
+    throw new ErreurRunware(fr, e.code || 'erreur');
   }
   return json || { data: [] };
 }
