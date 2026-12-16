@@ -33,6 +33,7 @@ import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync
 import { TownSigns } from './townsigns.js';
 import { VGear, FRONTS, CASSETTES } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
+import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason } from './season.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
@@ -129,17 +130,18 @@ function groundShader(mat, withMap) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uDetail: { value: detailTex }, uG: { value: SPL.grass }, uR: { value: SPL.rock }, uS: { value: SPL.soil },
-      uGa: { value: new THREE.Vector3(...SPL.avg[0]) }, uRa: { value: new THREE.Vector3(...SPL.avg[1]) }, uSa: { value: new THREE.Vector3(...SPL.avg[2]) },
+      ...SEASON_U, uGa: { value: new THREE.Vector3(...SPL.avg[0]) }, uRa: { value: new THREE.Vector3(...SPL.avg[1]) }, uSa: { value: new THREE.Vector3(...SPL.avg[2]) },
     });
     sh.vertexShader = 'varying vec3 vWp; varying float vWn; attribute float ow; varying float vOw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;' + (withMap ? 'vOw = ow;' : ''));
-    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + SEA_GLSL + sh.fragmentShader
       .replace('#include <color_fragment>', withMap ? 'diffuseColor.rgb = mix(vColor.rgb, diffuseColor.rgb, vOw);' : '#include <color_fragment>')
       .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
       { float camD = distance(vWp, cameraPosition), fade = 1.0 - smoothstep(70.0, 450.0, camD);
         vec3 base = diffuseColor.rgb;
         float slope = 1.0 - vWn, wr = smoothstep(0.22, 0.5, slope);
         ${withMap ? 'base = mix(base, vColor.rgb, smoothstep(0.18, 0.4, slope));   // pente raide : la photo vue d\'en haut s\'étire en traînées → couleur du relief + texture de roche' : ''}
+        base = seaGround(base, vWp);
         float green = clamp((base.g - max(base.r, base.b)) * 30.0 + 0.45, 0.0, 1.0);
         vec3 G = texture2D(uG, vWp.xz / 3.5).rgb / uGa;
         vec3 S = texture2D(uS, vWp.xz / 2.5).rgb / uSa;
@@ -147,11 +149,12 @@ function groundShader(mat, withMap) {
         vec3 det = mix(mix(S, G, green), Rk, wr);
         float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;
         base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
-        diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade); }`)
+        diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade);
+        float sn = seaSnow(vWp, slope); if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW * mix(1.0, 0.8 + 0.2 * macro, fade), sn); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground4' + withMap;
+  mat.customProgramCacheKey = () => 'ground4s' + withMap;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -165,10 +168,12 @@ function orthoMat(tex) {
 const farUni = { uC: { value: new THREE.Vector2() }, uR: { value: 0 } };
 const terrainFarMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.4 });
 terrainFarMat.onBeforeCompile = (sh) => {
-  Object.assign(sh.uniforms, farUni);
-  sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = 'varying vec3 vWp; uniform vec2 uC; uniform float uR;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;');
+  Object.assign(sh.uniforms, farUni, SEASON_U);
+  sh.vertexShader = 'varying vec3 vWp; varying float vWn;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
+  sh.fragmentShader = 'varying vec3 vWp; varying float vWn; uniform vec2 uC; uniform float uR;\n' + SEA_GLSL + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = seaGround(diffuseColor.rgb, vWp); diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW, seaSnow(vWp, 1.0 - vWn));');
 };
+terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
@@ -189,7 +194,8 @@ function addFade(mt, key) {
   mt.customProgramCacheKey = () => (pk ? pk() : '') + 'fade' + key;
   return mt;
 }
-treeMats.forEach((m, i) => addFade(m, 't' + i));
+const SEA_KIND = ['pine', 'broad', 'bush'];
+treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
 (Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
@@ -201,6 +207,9 @@ const treeFarMats = FOL.map((t) => {
     sh.fragmentShader = 'varying vec3 vWp; uniform vec2 uC; uniform float uR;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;');
   };
   mt.customProgramCacheKey = () => 'farTree';
+  return mt;
+}).map((mt, i) => {
+  seasonize(mt, SEA_KIND[i]);
   return mt;
 });
 function instTrees(lists, mats, shadow) {
@@ -275,6 +284,7 @@ async function liveWeather(force = false) {
     if ($('wx').value !== 'live') return;
     liveWx = w; wxKey = w.key; dayT = 0;
     note.textContent = t('Dehors : {c}, {temp} °C, vent {v} km/h.', { c: t(CODE_FR(w.code)), temp: fmt(w.temp ?? 0), v: fmt(w.wind * 3.6) }) + where;
+    applySeason();
   } catch (e) { note.textContent = t('Météo du jour indisponible (pas de réseau ?) : beau temps en attendant.'); wxKey = liveWx?.key || 'sun'; }
   finally { liveBusy = false; }
 }
@@ -285,6 +295,22 @@ function liveHeadwind(head) {
   const bearing = Math.PI - head, from = liveWx.dir * Math.PI / 180;
   return liveWx.wind * 0.6 * Math.cos(from - bearing);
 }
+// ---------- saisons : selon la date (et l'hémisphère du parcours) ou au choix ----------
+const SEA_NAME = { spring: 'printemps', summer: 'été', autumn: 'automne', winter: 'hiver', snow: 'hiver' };
+const LIVE_SNOW = (c) => c >= 71 && c <= 77 || c === 85 || c === 86;
+function applySeason() {
+  const v = $('sea').value, lat = route ? route.lat0 : 45;
+  let s = v === 'auto' ? seasonFromDate(simDate(), lat) : SEASONS[v] || SEASONS.summer;
+  if (v === 'auto' && liveWx && $('wx').value === 'live' && LIVE_SNOW(liveWx.code)) s = { ...s, winter: Math.max(s.winter, 0.8), line: -200 };   // il neige dehors : neige partout
+  const ql = new URLSearchParams(location.search).get('sealine'); if (ql) s = { ...s, line: +ql };   // essais : limite de la neige imposée
+  setSeason(s);
+  const k = seasonKey(s), note = $('seaNote');
+  let txt = v === 'auto' ? t('Aujourd\'hui : {s}.', { s: t(SEA_NAME[k]) }) : '';
+  if (s.line < 0) txt += ' ' + t('Neige jusqu\'en bas.');
+  else if (s.line < 3600) txt += ' ' + t('Neige au-dessus de {h} m environ.', { h: Math.round(s.line / 100) * 100 });
+  note.textContent = txt.trim(); note.hidden = !note.textContent;
+}
+setInterval(() => { if ($('sea').value === 'auto') applySeason(); }, 60e3);
 function todNote() {
   if (!route) return;
   const [lat, lon] = routeLatLon(0, 0), now = new Date(), f = (d) => d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '—';
@@ -478,7 +504,7 @@ function updateTiles(x, z, budgetMs) {
 
 // ---------- chargement d'un parcours ----------
 function loadRoute(gpx) {
-  route = buildRoute(gpx); setOrigin(route.lat0, route.lon0);
+  route = buildRoute(gpx); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   terrain = new Terrain(route, realOn ? real : null);
@@ -1299,10 +1325,11 @@ $('sndClear').addEventListener('click', () => amb.clearTracks());
 amb.loadTracks().then(sndUi); sndUi();
 { let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
   const qs = new URLSearchParams(location.search);
-  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
-  const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
+  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; applySeason(); wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
+  const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value, sea: $('sea').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
   for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
-  $('wx').addEventListener('change', () => { if ($('wx').value === 'live') liveWeather(true); else { wxKey = $('wx').value; liveWx = null; $('wxNote').hidden = true; } saveTod(); });
+  $('sea').addEventListener('change', () => { applySeason(); saveTod(); });
+  $('wx').addEventListener('change', () => { if ($('wx').value === 'live') liveWeather(true); else { wxKey = $('wx').value; liveWx = null; $('wxNote').hidden = true; applySeason(); } saveTod(); });
   $('todTimeRow').hidden = $('tod').value !== 'custom';
   setTimeout(todNote, 500);
 }

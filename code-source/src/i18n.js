@@ -15,6 +15,21 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- saisons (10.84) ----
+  "Saison": ["Season", "Jahreszeit", "Stagione", "Estación"],
+  "Saison du jour (selon la date)": ["Today's season (by date)", "Heutige Jahreszeit (nach Datum)", "Stagione di oggi (in base alla data)", "Estación del día (según la fecha)"],
+  "Printemps (arbres en fleurs)": ["Spring (trees in blossom)", "Frühling (blühende Bäume)", "Primavera (alberi in fiore)", "Primavera (árboles en flor)"],
+  "Été": ["Summer", "Sommer", "Estate", "Verano"],
+  "Automne (feuillages colorés)": ["Autumn (coloured leaves)", "Herbst (bunte Blätter)", "Autunno (foglie colorate)", "Otoño (hojas de colores)"],
+  "Hiver (sommets enneigés)": ["Winter (snowy peaks)", "Winter (verschneite Gipfel)", "Inverno (cime innevate)", "Invierno (cumbres nevadas)"],
+  "Hiver, tout enneigé": ["Winter, snow everywhere", "Winter, alles verschneit", "Inverno, tutto innevato", "Invierno, todo nevado"],
+  "Aujourd'hui : {s}.": ["Today: {s}.", "Heute: {s}.", "Oggi: {s}.", "Hoy: {s}."],
+  "printemps": ["spring", "Frühling", "primavera", "primavera"],
+  "été": ["summer", "Sommer", "estate", "verano"],
+  "automne": ["autumn", "Herbst", "autunno", "otoño"],
+  "hiver": ["winter", "Winter", "inverno", "invierno"],
+  "Neige jusqu'en bas.": ["Snow all the way down.", "Schnee bis ganz unten.", "Neve fino a valle.", "Nieve hasta abajo."],
+  "Neige au-dessus de {h} m environ.": ["Snow above about {h} m.", "Schnee oberhalb von etwa {h} m.", "Neve sopra i {h} m circa.", "Nieve por encima de unos {h} m."],
   // ---- parcours prêtés et officiels (10.70) ----
   "Cette course se court dans Bastia, qui n'est plus dans le Cap Corse intégré.": ["This race is in Bastia, which is no longer part of the built-in Cap Corse.", "Dieses Rennen findet in Bastia statt, das nicht mehr zum eingebauten Cap Corse gehört.", "Questa gara si corre a Bastia, che non fa più parte del Cap Corse integrato.", "Esta carrera se corre en Bastia, que ya no forma parte del Cap Corse integrado."],
   "Ajouter (gratuit)": ["Add (free)", "Hinzufügen (gratis)", "Aggiungi (gratis)", "Añadir (gratis)"],

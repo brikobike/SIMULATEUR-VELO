@@ -5,6 +5,7 @@ import { ROAD_HALF } from './road.js';
 import { sideRoadClear } from './roads.js';
 import { bareRock } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
+import { seasonize } from './season.js';
 
 const CELL = 32;
 function quads(w, h, planes, round = false) {
@@ -38,6 +39,7 @@ export class GroundCover {
       new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 }),
       new THREE.MeshStandardMaterial({ map: shrubTex, alphaTest: 0.45, roughness: 0.95 }),
     ];
+    ['grass', 'flower', 'rock', 'bush'].forEach((k, i) => seasonize(this.mats[i], k));
   }
   setAA(aa) { for (const m of [this.mats[0], this.mats[1], this.mats[3]]) { m.alphaToCoverage = aa; m.needsUpdate = true; } }
   clear() { for (const c of this.cells.values()) this.drop(c); this.cells.clear(); }
