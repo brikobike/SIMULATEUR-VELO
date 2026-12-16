@@ -6,7 +6,7 @@ import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, lib
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
-import { FtmsSource, HeartRate, btAvailable } from './bluetooth.js';
+import { FtmsSource, HeartRate, CadenceSensor, btAvailable } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
@@ -351,7 +351,7 @@ let src = kbd;                           // remplacé par le home-trainer une fo
 const remote = { power: 0, cadence: 0, hr: 0, grade: 0, label: 'Téléphone', setGrade() {}, update() {}, setTarget() {} };
 let tvMode = false, tvState = null, tvStarting = false;
 const rec = new Recorder();
-const trainer = new FtmsSource(), hrm = new HeartRate();       // étape 3 : remplacé par FTMS / ANT+
+const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(); trainer.ext = cadS;       // étape 3 : remplacé par FTMS / ANT+
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
@@ -1884,9 +1884,9 @@ async function btReady() { const t0 = performance.now(); while (!btAvailable() &
 function btNoteUpdate() {
   const ok = btAvailable(), ua = navigator.userAgent, iosV = (/OS (\d+)_(\d+)/.exec(ua) || []).slice(1).join('.');
   $('btNote').hidden = ok; if (!ok) $('btNote').textContent = btHelp(); $('btBluefy').hidden = ok || !IOS;
-  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '');
+  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '') + (cadS.connected ? '\n' + cadS.label + ' · ' + fmt(cadS.fresh ? cadS.cadence : 0) + ' tr/min' : '');
 }
-setInterval(() => { if (trainer.connected) btNoteUpdate(); }, 2000);
+setInterval(() => { if (trainer.connected || cadS.connected) btNoteUpdate(); }, 2000);
 btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
 // erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
 const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
@@ -1911,6 +1911,14 @@ $('btHr').addEventListener('click', async () => {
   try { const n = await hrm.connect(); setSt('stHr', t('{name} connectée', { name: n }), 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = t('Déconnecter'); }
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
+$('btCad').addEventListener('click', async () => {
+  if (cadS.connected) { cadS.disconnect(); setSt('stCad', t('Non connecté')); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stCad', btHelp(), 'err'); return; }
+  setSt('stCad', t('Recherche… faites tourner les pédales et choisissez le capteur dans la fenêtre'));
+  try { const n = await cadS.connect(); setSt('stCad', t('{name} connecté : la cadence vient de ce capteur', { name: n }), 'ok'); $('btCad').classList.add('on'); $('btCad').textContent = t('Déconnecter'); }
+  catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+});
+cadS.onchange = (s) => { if (s === 'déconnecté') { setSt('stCad', t('Liaison perdue'), 'err'); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); } };
 hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;

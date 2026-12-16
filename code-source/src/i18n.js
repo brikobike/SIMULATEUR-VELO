@@ -15,6 +15,12 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- capteur de cadence séparé (10.85) ----
+  "Connecter un capteur de cadence": ["Connect a cadence sensor", "Trittfrequenzsensor verbinden", "Collega un sensore di cadenza", "Conectar un sensor de cadencia"],
+  "Non connecté": ["Not connected", "Nicht verbunden", "Non collegato", "No conectado"],
+  "Recherche… faites tourner les pédales et choisissez le capteur dans la fenêtre": ["Searching… turn the pedals and choose the sensor in the window", "Suche… Pedale drehen und den Sensor im Fenster wählen", "Ricerca… gira i pedali e scegli il sensore nella finestra", "Buscando… gire los pedales y elija el sensor en la ventana"],
+  "{name} connecté : la cadence vient de ce capteur": ["{name} connected: cadence comes from this sensor", "{name} verbunden: Trittfrequenz kommt von diesem Sensor", "{name} collegato: la cadenza viene da questo sensore", "{name} conectado: la cadencia viene de este sensor"],
+  "Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…) ou pédales à capteur de puissance.": ["Cadence sensor: only if your smart trainer shows no cadence (Xplova Noza S, some Elite…). Crank sensor (Garmin, Wahoo RPM, Magene…) or power-meter pedals.", "Trittfrequenzsensor: nur wenn Ihr Smart-Trainer keine Trittfrequenz anzeigt (Xplova Noza S, manche Elite…). Kurbelsensor (Garmin, Wahoo RPM, Magene…) oder Powermeter-Pedale.", "Sensore di cadenza: solo se il rullo non mostra la cadenza (Xplova Noza S, alcuni Elite…). Sensore sulla pedivella (Garmin, Wahoo RPM, Magene…) o pedali con misuratore di potenza.", "Sensor de cadencia: solo si su rodillo no muestra la cadencia (Xplova Noza S, algunos Elite…). Sensor en la biela (Garmin, Wahoo RPM, Magene…) o pedales con potenciómetro."],
   // ---- saisons (10.84) ----
   "Saison": ["Season", "Jahreszeit", "Stagione", "Estación"],
   "Saison du jour (selon la date)": ["Today's season (by date)", "Heutige Jahreszeit (nach Datum)", "Stagione di oggi (in base alla data)", "Estación del día (según la fecha)"],

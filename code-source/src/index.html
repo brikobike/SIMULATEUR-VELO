@@ -195,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.84</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.85</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -242,6 +242,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="devs"><b class="mptitle">Capteurs Bluetooth</b>
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
+      <div class="devrow"><button id="btCad" class="dev" type="button">Connecter un capteur de cadence</button><span id="stCad" class="st">Non connecté</span></div>
+      <p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…) ou pédales à capteur de puissance.</p>
       <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><span id="stZr" class="st">Non connectées</span></div>
       <div class="row"><label>Vitesses<select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
       <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
@@ -516,7 +518,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.84';
+  var V = '10.85';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -527,8 +529,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.84"></script>
-<script src="data-ortho.js?v=10.84"></script>
-<script src="app.js?v=10.84"></script>
+<script src="data.js?v=10.85"></script>
+<script src="data-ortho.js?v=10.85"></script>
+<script src="app.js?v=10.85"></script>
 </body>
 </html>

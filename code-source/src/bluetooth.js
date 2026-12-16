@@ -10,6 +10,31 @@ const WAHOO_CP = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';   // extension Wahoo (p
 const le16 = (n) => [n & 0xFF, (n >> 8) & 0xFF];
 const FEC_SVC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_RX = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e', FEC_TX = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
 
+// cadence d'après les tours de pédalier (Cycling Power 0x2A63 ou Vitesse/Cadence 0x2A5B) : o.crank, o.crankAt, o.cadence
+function crankStep(o, rev, t) {
+  const now = performance.now();
+  if (o.crank) {
+    const dr = (rev - o.crank.rev) & 0xFFFF, dt = ((t - o.crank.t) & 0xFFFF) / 1024;
+    if (dr > 0 && dt > 0) { o.cadence = Math.min(200, Math.round(dr / dt * 60)); o.crankAt = now; }
+    // certains appareils comptent les tours sans mettre à jour l'heure du dernier tour : on prend l'horloge
+    else if (dr > 0 && o.crankAt) { const w = (now - o.crankAt) / 1000; if (w > 0.25) { o.cadence = Math.min(200, Math.round(dr / w * 60)); o.crankAt = now; } else return; }
+    else if (dr > 0) o.crankAt = now;
+    else if (now - (o.crankAt || 0) > 2500) o.cadence = 0;
+  }
+  o.crank = { rev, t };
+}
+// tours de pédalier dans une mesure Cycling Power (0x2A63) : [tours, heure] ou null
+function cpsCrank(v) {
+  const fl = v.getUint16(0, true); let o = 4;
+  if (fl & 0x01) o += 1; if (fl & 0x04) o += 2; if (fl & 0x10) o += 6;
+  return fl & 0x20 && v.byteLength >= o + 4 ? [v.getUint16(o, true), v.getUint16(o + 2, true)] : null;
+}
+// tours de pédalier dans une mesure Vitesse/Cadence (0x2A5B) : [tours, heure] ou null
+function cscCrank(v) {
+  const fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0);
+  return fl & 2 && v.byteLength >= o + 4 ? [v.getUint16(o, true), v.getUint16(o + 2, true)] : null;
+}
+
 export const btAvailable = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 
 export class FtmsSource {
@@ -27,6 +52,7 @@ export class FtmsSource {
       optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818), U(0x1816)],
     });
     this.device = dev; this.label = dev.name || 'Home-trainer';
+    this.cadSrc = null; this.crank = null; this.crankAt = 0; this.hasCad = false; this.ftmsCad = null; this.cpsFl = null; this.cscFl = null;
     dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.power = 0; this.cadence = 0; this.onchange?.('déconnecté'); });
     let server = null, err = null;
     for (let k = 0; k < 3 && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
@@ -50,7 +76,15 @@ export class FtmsSource {
     return this.label;
   }
   async startFtms(svc) {
-    this.mode = 'ftms';
+    this.mode = 'ftms'; this.ftmsCad = null; this.cpsAt = performance.now();
+    // certains home-trainers FTMS ne mettent pas la cadence dans « Indoor Bike Data » : on écoute aussi leurs tours de pédalier
+    for (const [sv, ch, fn, tag] of [[0x1816, 0x2A5B, cscCrank, 'csc'], [0x1818, 0x2A63, cpsCrank, 'cps']]) {
+      try {
+        const c = await (await this.device.gatt.getPrimaryService(U(sv))).getCharacteristic(U(ch));
+        c.addEventListener('characteristicvaluechanged', (e) => { const r = fn(e.target.value); if (!r || this.ftmsCad) return; if (!this.cadSrc || this.cadSrc === tag) { this.cadSrc = tag; this.crankData(r[0], r[1]); } });
+        await c.startNotifications();
+      } catch (e) {}
+    }
     const data = await svc.getCharacteristic(U(0x2AD2));
     data.addEventListener('characteristicvaluechanged', (e) => this.parse(e.target.value));
     await data.startNotifications();
@@ -92,25 +126,14 @@ export class FtmsSource {
     if (fl & 0x20 && v.byteLength >= o + 4 && this.cadSrc === 'cps') this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true));
     this.lastData = performance.now();
   }
-  crankData(rev, t) {
-    const now = performance.now(); this.hasCad = true;
-    if (this.crank) {
-      const dr = (rev - this.crank.rev) & 0xFFFF, dt = ((t - this.crank.t) & 0xFFFF) / 1024;
-      if (dr > 0 && dt > 0) { this.cadence = Math.min(200, Math.round(dr / dt * 60)); this.crankAt = now; }
-      // certains home-trainers comptent les tours sans mettre à jour l'heure du dernier tour : on prend l'horloge
-      else if (dr > 0 && this.crankAt) { const w = (now - this.crankAt) / 1000; if (w > 0.25) { this.cadence = Math.min(200, Math.round(dr / w * 60)); this.crankAt = now; } else return; }
-      else if (dr > 0) this.crankAt = now;
-      else if (now - (this.crankAt || 0) > 2500) this.cadence = 0;
-    }
-    this.crank = { rev, t };
-  }
+  crankData(rev, t) { this.hasCad = true; crankStep(this, rev, t); }
   // aucun capteur de cadence (ex. Xplova Noza S en Bluetooth) : cadence inconnue, à ne pas afficher
   // texte du diagnostic (onglet Matériel) : d'où vient la cadence
   get cadInfo() {
-    const src = this.mode === 'ftms' ? 'FTMS' : this.mode === 'fec' ? 'FE-C' : this.cadSrc === 'csc' ? 'capteur vitesse/cadence (1816)' : this.cadSrc === 'cps' ? 'manivelle (Cycling Power)' : 'non envoyée';
+    const src = this.ext?.fresh ? 'capteur de cadence ' + this.ext.label : this.mode === 'ftms' ? (this.ftmsCad === false ? (this.cadSrc ? 'manivelle (' + this.cadSrc + ')' : 'non envoyée') : 'FTMS') : this.mode === 'fec' ? 'FE-C' : this.cadSrc === 'csc' ? 'capteur vitesse/cadence (1816)' : this.cadSrc === 'cps' ? 'manivelle (Cycling Power)' : 'non envoyée';
     return this.label + ' · ' + this.mode + ' · cadence : ' + src + (this.mode === 'cps' ? ' · flags ' + (this.cpsFl ?? '?').toString(16) + (this.cscFl != null ? '/' + this.cscFl.toString(16) : '') : '') + (this.svcIds?.length ? ' · services ' + this.svcIds.join(',') : '');
   }
-  get noCad() { return this.mode === 'cps' && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
+  get noCad() { return !this.ext?.fresh && (this.mode === 'cps' || (this.mode === 'ftms' && this.ftmsCad === false)) && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
   // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
   async startFec(svc) {
     this.mode = 'fec';
@@ -144,7 +167,8 @@ export class FtmsSource {
     const flags = v.getUint16(0, true); let o = 2;
     if (!(flags & 0x1)) { this.speedKmh = v.getUint16(o, true) / 100; o += 2; }   // vitesse instantanée
     if (flags & 0x2) o += 2;                                                       // vitesse moyenne
-    if (flags & 0x4) { this.cadence = v.getUint16(o, true) / 2; o += 2; }          // cadence (0,5 tr/min)
+    if (flags & 0x4) { this.cadence = v.getUint16(o, true) / 2; o += 2; this.ftmsCad = true; }   // cadence (0,5 tr/min)
+    else this.ftmsCad = this.ftmsCad || false;
     if (flags & 0x8) o += 2;                                                       // cadence moyenne
     if (flags & 0x10) o += 3;                                                      // distance totale
     if (flags & 0x20) o += 2;                                                      // niveau de résistance
@@ -199,8 +223,42 @@ export class FtmsSource {
   update() {
     // sans données depuis 3 s (on ne pédale plus ou liaison coupée) : puissance nulle
     if (performance.now() - this.lastData > 3000) { this.power = 0; this.cadence = 0; }
+    if (this.ext?.fresh) this.cadence = this.ext.cadence;   // capteur de cadence séparé : il a toujours la priorité
   }
   disconnect() { try { if (this.fecTx && this.feel && !this.feel.startsWith('0:')) this.setRoadFeel(0, 0); this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
+}
+
+// Capteur de cadence séparé (pour les home-trainers qui ne mesurent pas la cadence, ex. Xplova Noza S) :
+// capteur Vitesse/Cadence (0x1816, Garmin, Wahoo RPM, Magene…) ou pédales/manivelle à capteur de puissance (0x1818).
+export class CadenceSensor {
+  constructor() { this.cadence = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.label = 'Capteur de cadence'; }
+  async connect() {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x1816)] }, { services: [U(0x1818)] }], optionalServices: [U(0x1816), U(0x1818)] });
+    this.device = dev; this.label = dev.name || 'Capteur de cadence';
+    dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.cadence = 0; this.onchange?.('déconnecté'); });
+    let server = null, err = null;
+    for (let k = 0; k < 3 && !server; k++) { try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
+    if (!server) throw err;
+    let ok = false;
+    for (const [sv, ch, fn] of [[0x1816, 0x2A5B, cscCrank], [0x1818, 0x2A63, cpsCrank]]) {
+      if (ok) break;
+      try {
+        const c = await (await server.getPrimaryService(U(sv))).getCharacteristic(U(ch));
+        c.addEventListener('characteristicvaluechanged', (e) => { const r = fn(e.target.value); if (r) { crankStep(this, r[0], r[1]); this.last = performance.now(); } });
+        await c.startNotifications(); ok = true;
+      } catch (e) {}
+    }
+    if (!ok) { try { dev.gatt.disconnect(); } catch (e) {} throw new Error('ce capteur ne donne pas la cadence'); }
+    this.connected = true; this.onchange?.('connecté');
+    return this.label;
+  }
+  // données reçues depuis moins de 4 s (un capteur de cadence se tait quand on arrête de pédaler)
+  get fresh() {
+    if (!this.connected) return false;
+    if (performance.now() - Math.max(this.last, this.crankAt || 0) > 4000) this.cadence = 0;
+    return true;
+  }
+  disconnect() { try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; this.cadence = 0; }
 }
 
 export class HeartRate {
