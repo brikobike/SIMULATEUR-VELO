@@ -26,16 +26,16 @@ export const SEASONS = {
   summer: { spring: 0, autumn: 0, winter: 0, line: 9000 },
   autumn: { spring: 0, autumn: 1, winter: 0, line: 2400 },
   winter: { spring: 0, autumn: 0, winter: 1, line: 1000 },
-  snow:   { spring: 0, autumn: 0, winter: 1, line: -200 },   // neige partout (jusqu'au bord de mer)
 };
 export function seasonKey(s) {
-  if (s.line < 0) return 'snow';
   const m = Math.max(s.spring, s.autumn, s.winter);
   if (m < 0.3) return 'summer';
   return m === s.winter ? 'winter' : m === s.autumn ? 'autumn' : 'spring';
 }
+export const SNOW_MIN = 600;
 export function setSeason(s) {
-  SEASON_U.uSea.value.set(s.spring, s.autumn, s.winter, s.line);
+  // choix de Patrick : la neige reste sur les hauteurs, jamais au bord de mer
+  SEASON_U.uSea.value.set(s.spring, s.autumn, s.winter, Math.max(SNOW_MIN, s.line));
 }
 
 // ---------- GLSL commun ----------

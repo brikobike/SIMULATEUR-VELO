@@ -33,7 +33,7 @@ import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync
 import { TownSigns } from './townsigns.js';
 import { VGear, FRONTS, CASSETTES } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
-import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason } from './season.js';
+import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
@@ -296,18 +296,18 @@ function liveHeadwind(head) {
   return liveWx.wind * 0.6 * Math.cos(from - bearing);
 }
 // ---------- saisons : selon la date (et l'hémisphère du parcours) ou au choix ----------
-const SEA_NAME = { spring: 'printemps', summer: 'été', autumn: 'automne', winter: 'hiver', snow: 'hiver' };
+const SEA_NAME = { spring: 'printemps', summer: 'été', autumn: 'automne', winter: 'hiver' };
 const LIVE_SNOW = (c) => c >= 71 && c <= 77 || c === 85 || c === 86;
 function applySeason() {
   const v = $('sea').value, lat = route ? route.lat0 : 45;
   let s = v === 'auto' ? seasonFromDate(simDate(), lat) : SEASONS[v] || SEASONS.summer;
-  if (v === 'auto' && liveWx && $('wx').value === 'live' && LIVE_SNOW(liveWx.code)) s = { ...s, winter: Math.max(s.winter, 0.8), line: -200 };   // il neige dehors : neige partout
+  if (v === 'auto' && liveWx && $('wx').value === 'live' && LIVE_SNOW(liveWx.code)) s = { ...s, winter: Math.max(s.winter, 0.8), line: Math.min(s.line, SNOW_MIN) };   // il neige dehors : neige plus bas, mais seulement sur les hauteurs
   const ql = new URLSearchParams(location.search).get('sealine'); if (ql) s = { ...s, line: +ql };   // essais : limite de la neige imposée
   setSeason(s);
   const k = seasonKey(s), note = $('seaNote');
   let txt = v === 'auto' ? t('Aujourd\'hui : {s}.', { s: t(SEA_NAME[k]) }) : '';
-  if (s.line < 0) txt += ' ' + t('Neige jusqu\'en bas.');
-  else if (s.line < 3600) txt += ' ' + t('Neige au-dessus de {h} m environ.', { h: Math.round(s.line / 100) * 100 });
+  const line = Math.max(SNOW_MIN, s.line);
+  if (s.line < 3600) txt += ' ' + t('Neige au-dessus de {h} m environ.', { h: Math.round(line / 100) * 100 });
   note.textContent = txt.trim(); note.hidden = !note.textContent;
 }
 setInterval(() => { if ($('sea').value === 'auto') applySeason(); }, 60e3);
@@ -1325,7 +1325,7 @@ $('sndClear').addEventListener('click', () => amb.clearTracks());
 amb.loadTracks().then(sndUi); sndUi();
 { let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
   const qs = new URLSearchParams(location.search);
-  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; applySeason(); wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
+  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; if ($('sea').selectedIndex < 0) $('sea').value = 'winter'; applySeason(); wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
   const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value, sea: $('sea').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
   for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
   $('sea').addEventListener('change', () => { applySeason(); saveTod(); });
