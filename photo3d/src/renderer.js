@@ -286,4 +286,16 @@ async function demarrer() {
   majLibelles();
 }
 
+// Essai automatique (voir main.js) : ouvre un GLB, compresse en « Léger », vérifie le résultat.
+window.__autotest = async (b64) => {
+  const octets = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  await chargerOriginal(octets, 'essai');
+  for (let i = 0; i < 240 && !/ok|ko/.test($('avis').className); i++) await new Promise((r) => setTimeout(r, 500));
+  $('avis').className = 'avis';
+  appliquerPreset('leger');
+  for (let i = 0; i < 240 && !/ok|ko/.test($('avis').className); i++) await new Promise((r) => setTimeout(r, 500));
+  const ok = /ok/.test($('avis').className) && !!etat.resultat;
+  return { ok, avis: $('avis').textContent, avant: etat.infosOriginal && etat.infosOriginal.faces, apres: $('fApres').textContent, poids: $('pApres').textContent, modeles: apercu.modeles.map((m) => !!m) };
+};
+
 demarrer();

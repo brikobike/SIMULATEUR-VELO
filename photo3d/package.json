@@ -1,7 +1,7 @@
 {
   "name": "briko-photo-3d",
   "productName": "BRIKO Photo 3D",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Transforme une photo en objet 3D léger pour BRIKO-RIDE ULTRA",
   "main": "main.js",
   "author": "briko-bike",

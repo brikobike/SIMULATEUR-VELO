@@ -45,6 +45,16 @@ jobs:
           Start-Sleep -Seconds 20
           if ($p.HasExited) { throw "l'appli s'est arrêtée (code $($p.ExitCode))" }
           Stop-Process -Id $p.Id -Force
+      - name: Essai complet (ouvrir un vrai objet TRELLIS, compresser)
+        timeout-minutes: 5
+        working-directory: photo3d
+        run: |
+          Invoke-WebRequest -Uri 'https://assets.runware.ai/examples/microsoft-trellis-2/ab75aeaa-f39d-4d36-a4ae-09e289a74254.glb' -OutFile essai.glb
+          $env:BRIKO_AUTOTEST = (Resolve-Path essai.glb).Path
+          $env:BRIKO_AUTOTEST_SORTIE = Join-Path (Get-Location) 'autotest.json'
+          $p = Start-Process -FilePath 'dist\win-unpacked\BRIKO Photo 3D.exe' -PassThru -Wait
+          Get-Content autotest.json
+          if ($p.ExitCode -ne 0) { throw "essai complet raté (code $($p.ExitCode))" }
       - uses: actions/upload-artifact@v4
         with:
           name: briko-photo-3d

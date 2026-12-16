@@ -132,5 +132,23 @@ ipcMain.handle('montrer', (_e, fichier) => {
 ipcMain.handle('lien', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
 app.on('second-instance', () => { if (fenetre) { if (fenetre.isMinimized()) fenetre.restore(); fenetre.focus(); } });
-app.whenReady().then(creerFenetre);
+app.whenReady().then(() => {
+  creerFenetre();
+  // Essai automatique (construction Windows) : BRIKO_AUTOTEST=<fichier.glb> -> ouvre, compresse, écrit le résultat.
+  const essai = process.env.BRIKO_AUTOTEST;
+  if (essai) {
+    const erreurs = [];
+    fenetre.webContents.on('console-message', (ev) => { const m = ev.message || ''; if ((ev.level === 'error' || ev.level === 3) && !/Autofill/.test(m)) erreurs.push(m); });
+    fenetre.webContents.once('did-finish-load', async () => {
+      let res;
+      try {
+        const b64 = fs.readFileSync(essai).toString('base64');
+        res = await fenetre.webContents.executeJavaScript(`window.__autotest(${JSON.stringify(b64)})`);
+      } catch (e) { res = { ok: false, message: String(e && e.message || e) }; }
+      res.erreurs = erreurs;
+      fs.writeFileSync(process.env.BRIKO_AUTOTEST_SORTIE || 'autotest.json', JSON.stringify(res, null, 2));
+      app.exit(res.ok && !erreurs.length ? 0 : 1);
+    });
+  }
+});
 app.on('window-all-closed', () => app.quit());
