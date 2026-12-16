@@ -55,6 +55,20 @@ jobs:
           $p = Start-Process -FilePath 'dist\win-unpacked\BRIKO Photo 3D.exe' -PassThru -Wait
           Get-Content autotest.json
           if ($p.ExitCode -ne 0) { throw "essai complet raté (code $($p.ExitCode))" }
+      - name: Essai de l'installeur (installation silencieuse puis démarrage)
+        timeout-minutes: 6
+        working-directory: photo3d
+        run: |
+          $p = Start-Process -FilePath 'dist\Installer-BRIKO-Photo-3D.exe' -ArgumentList '/S' -PassThru -Wait
+          "installeur : code $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "l'installeur a échoué (code $($p.ExitCode))" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\briko-photo-3d\BRIKO Photo 3D.exe'
+          if (-not (Test-Path $exe)) { Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter '*.exe' | Select-Object -First 20 FullName; throw "appli installée introuvable" }
+          $a = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($a.HasExited) { throw "l'appli installée s'est arrêtée (code $($a.ExitCode))" }
+          Stop-Process -Id $a.Id -Force
+          "installation et démarrage OK"
       - uses: actions/upload-artifact@v4
         with:
           name: briko-photo-3d

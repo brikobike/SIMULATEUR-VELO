@@ -1,7 +1,7 @@
 {
   "name": "briko-photo-3d",
   "productName": "BRIKO Photo 3D",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Transforme une photo en objet 3D léger pour BRIKO-RIDE ULTRA",
   "main": "main.js",
   "author": "briko-bike",
@@ -28,7 +28,9 @@
       "main.js",
       "preload.js",
       "runware.js",
-      "app/**"
+      "app/**",
+      "build/icon.png",
+      "package.json"
     ],
     "directories": {
       "output": "dist",
@@ -49,16 +51,18 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
-      "artifactName": "Installer-BRIKO-Photo-3D.${ext}"
+      "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
       "shortcutName": "BRIKO Photo 3D",
-      "language": "1036"
-    }
+      "language": "1036",
+      "runAfterFinish": true
+    },
+    "artifactName": "Installer-BRIKO-Photo-3D.${ext}"
   }
 }
