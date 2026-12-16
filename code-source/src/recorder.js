@@ -1,6 +1,11 @@
 // Enregistrement de la sortie (1 point par seconde) et export pour Strava : fichier FIT déclaré « vélo virtuel »
 // (sport cyclisme, sous-sport virtual_activity) : Strava le classe en Vélo virtuel, hors des classements des segments réels.
 const KEY = 'simvelo:ride';
+const DB = 'simvelo-ride', ST = 'ride';
+let dbP = null;
+const db = () => dbP || (dbP = new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => { dbP = null; rej(r.error); }; }));
+const idbPut = async (v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, 'last'); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
+const idbGet = async () => { const d = await db(); return new Promise((res) => { const r = d.transaction(ST).objectStore(ST).get('last'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); };
 export class Recorder {
   constructor() { this.pts = []; this.name = ''; this.t0 = 0; this.acc = 0; }
   start(route) {
@@ -22,13 +27,31 @@ export class Recorder {
     if (this.pts.length % 60 === 0) this.save();
   }
   // sortie faite avec le home-trainer : au moins la moitié des secondes (et 1 min) avec la puissance du home-trainer
-  get trainerOK() { let n = 0; for (const q of this.pts) if (q[9] === 1 && q[6] > 0) n++; return n >= 60 && n >= this.pts.length * 0.5; }
+  // (on ne compte que les secondes où l'on pédale : une coupure Bluetooth, une descente en roue libre ou une pause
+  // ne rendent plus la sortie « non home-trainer »)
+  get trainerOK() { let n = 0, m = 0; for (const q of this.pts) if (q[6] > 0) { m++; if (q[9] === 1) n++; } return n >= 60 && n >= m * 0.5; }
   get seconds() { return this.pts.length ? (this.pts[this.pts.length - 1][0] - this.pts[0][0]) / 1000 : 0; }
   get meters() { return this.pts.length ? this.pts[this.pts.length - 1][4] : 0; }
-  save() { try { localStorage.setItem(KEY, JSON.stringify({ name: this.name, pts: this.pts })); } catch (e) {} }
-  load() {
-    try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.pts && o.pts.length) { this.name = o.name; this.pts = o.pts; return true; } } catch (e) {}
-    return false;
+  // Sauvegarde dans IndexedDB (place quasi illimitée) : le localStorage (5 Mo pour toute l'appli, logos compris)
+  // se remplissait sur les longues sorties et la sauvegarde échouait sans rien dire → sortie perdue après un plantage.
+  save() {
+    if (this.saving) { this.dirty = true; return this.saving; }
+    const n = this.pts.length, flat = new Float64Array(n * 10);
+    for (let i = 0; i < n; i++) { const q = this.pts[i]; for (let k = 0; k < 10; k++) flat[i * 10 + k] = q[k]; }
+    const rec = { name: this.name, n, flat, at: Date.now() };
+    this.saving = idbPut(rec).then(() => { if (!this.lsCleared) { this.lsCleared = true; try { localStorage.removeItem(KEY); } catch (e) {} } })
+      .catch(() => { try { localStorage.setItem(KEY, JSON.stringify({ name: this.name, pts: this.pts })); } catch (e) {} })
+      .finally(() => { this.saving = null; if (this.dirty) { this.dirty = false; this.save(); } });
+    return this.saving;
+  }
+  // relit la dernière sortie (IndexedDB, sinon ancienne sauvegarde localStorage) ; ignorée si une nouvelle sortie a démarré entre-temps
+  async load() {
+    const t0 = this.t0;
+    let o = null;
+    try { const r = await idbGet(); if (r && r.n) { const pts = new Array(r.n); for (let i = 0; i < r.n; i++) pts[i] = Array.from(r.flat.subarray(i * 10, i * 10 + 10)); o = { name: r.name, pts }; } } catch (e) {}
+    if (!o) try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (this.t0 !== t0 || !o || !o.pts || !o.pts.length) return false;
+    this.name = o.name; this.pts = o.pts; return true;
   }
   toTCX() {
     const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), p = this.pts;
