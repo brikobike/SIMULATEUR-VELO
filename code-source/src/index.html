@@ -94,7 +94,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-width:900px){#turn{top:200px;left:50%}}
 @media(max-width:520px) and (orientation:portrait){#turn{top:235px;font-size:15px}#turnArr{font-size:32px}}
 @media(max-height:500px){#turn{top:4px;transform:translateX(-50%) scale(.75);transform-origin:top center}}
-.invbox{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.15);border-radius:10px;display:flex;flex-direction:column;gap:6px}.invout{font-size:15px}.invcode{font-size:22px;letter-spacing:3px;color:#ffd84a;margin:0 6px;user-select:all}.offbox summary{cursor:pointer}#offList{display:flex;flex-direction:column;gap:4px;margin:6px 0}.offrow{display:flex;gap:6px;align-items:center}.offrow .libname{flex:1}.offrow small{display:block;opacity:.7}.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
+.invbox{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.15);border-radius:10px;display:flex;flex-direction:column;gap:6px}.invout{font-size:15px}.invcode{font-size:22px;letter-spacing:3px;color:#ffd84a;margin:0 6px;user-select:all}.offbox summary{cursor:pointer}#offList{display:flex;flex-direction:column;gap:4px;margin:6px 0}.offrow{display:flex;gap:6px;align-items:center}.offrow .libname{flex:1}.offrow small{display:block;opacity:.7}.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}.o3dlist{display:flex;flex-direction:column;gap:4px;margin:6px 0}
 .librow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.06)}.librow.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
 .libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}
 .mapps{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.mapps .devrow{margin:6px 0}.mapp[data-app=spotify]{border-color:#1db954}.mapp[data-app=deezer]{border-color:#a238ff}.mapp[data-app=ytm]{border-color:#ff0033}.mapp[data-app=apple]{border-color:#fa2d48}
@@ -223,6 +223,16 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <div class="devrow"><button id="convStop" class="dev" type="button">Arrêter de suivre</button></div>
       </div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
+      <details id="o3dBox" class="libbox offbox"><summary class="libt"><i>🧱</i> Mes objets 3D <span class="lab">(faits à partir d'une photo, gardés sur cet appareil)</span></summary>
+        <div id="o3dList" class="o3dlist"></div>
+        <label class="dev addfile" for="o3dFile">＋ Ajouter un objet 3D (.glb)</label>
+        <input id="o3dFile" type="file" multiple accept=".glb,model/gltf-binary,application/octet-stream" hidden>
+        <div id="o3dPoser" class="devs" hidden><b class="mptitle">Poser <span id="o3dNom"></span> sur ce parcours</b>
+          <div class="row"><label>Au km<input id="o3dKm" type="number" min="0" step="0.01"></label><label>Côté<select id="o3dCote"><option value="1">À droite</option><option value="-1">À gauche</option></select></label></div>
+          <div class="row"><label>Écart au bord de la route (m)<input id="o3dEcart" type="number" min="0" max="300" step="0.5" value="2"></label><label>Orientation<select id="o3dRot"><option value="0">Face à la route</option><option value="90">De côté</option><option value="180">Dos à la route</option><option value="270">De l'autre côté</option></select></label><label>Taille ×<input id="o3dEch" type="number" min="0.1" max="20" step="0.1" value="1"></label></div>
+          <div class="devrow"><button id="o3dOk" class="dev" type="button">Poser</button><button id="o3dAnnuler" class="dev" type="button">Annuler</button></div></div>
+        <div id="o3dPoses" class="o3dlist"></div>
+        <span id="o3dSt" class="st"></span></details>
       <input id="startkm" type="number" min="0" step="0.1" value="0" hidden>
       <p class="cred"><a id="credLink" href="#" role="button">© IGN · OpenStreetMap · crédits</a></p>
     </section>

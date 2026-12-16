@@ -15,6 +15,31 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- objets 3D perso (BRIKO Photo 3D) ----
+  "Objets 3D indisponibles sur cet appareil : {m}": ["3D objects unavailable on this device: {m}", "3D-Objekte auf diesem Gerät nicht verfügbar: {m}", "Oggetti 3D non disponibili su questo dispositivo: {m}", "Objetos 3D no disponibles en este dispositivo: {m}"],
+  "Aucun objet pour l'instant. Créez-en un à partir d'une photo avec le logiciel BRIKO Photo 3D sur PC, puis ajoutez le fichier .glb ici.": ["No objects yet. Make one from a photo with the BRIKO Photo 3D software on a PC, then add the .glb file here.", "Noch keine Objekte. Erstellen Sie eines aus einem Foto mit der Software BRIKO Photo 3D am PC und fügen Sie die .glb-Datei hier hinzu.", "Nessun oggetto per ora. Creane uno da una foto con il software BRIKO Photo 3D su PC, poi aggiungi qui il file .glb.", "Aún no hay objetos. Crea uno a partir de una foto con el programa BRIKO Photo 3D en PC y añade aquí el archivo .glb."],
+  "Poser sur ce parcours": ["Place on this route", "Auf dieser Strecke platzieren", "Posiziona su questo percorso", "Colocar en este recorrido"],
+  "Supprimer l'objet « {n} » et tous ses emplacements ?": ["Delete the object “{n}” and all its placements?", "Objekt „{n}“ und alle seine Platzierungen löschen?", "Eliminare l'oggetto «{n}» e tutte le sue posizioni?", "¿Eliminar el objeto «{n}» y todas sus ubicaciones?"],
+  "Posés sur ce parcours :": ["Placed on this route:", "Auf dieser Strecke platziert:", "Posizionati su questo percorso:", "Colocados en este recorrido:"],
+  "à gauche": ["on the left", "links", "a sinistra", "a la izquierda"],
+  "à droite": ["on the right", "rechts", "a destra", "a la derecha"],
+  "Retirer": ["Remove", "Entfernen", "Rimuovi", "Quitar"],
+  "Lecture de {n}…": ["Reading {n}…", "{n} wird gelesen…", "Lettura di {n}…", "Leyendo {n}…"],
+  "Objet ajouté : {n}": ["Object added: {n}", "Objekt hinzugefügt: {n}", "Oggetto aggiunto: {n}", "Objeto añadido: {n}"],
+  "« {n} » posé au km {k}.": ["“{n}” placed at km {k}.", "„{n}“ bei km {k} platziert.", "«{n}» posizionato al km {k}.", "«{n}» colocado en el km {k}."],
+  "Mes objets 3D": ["My 3D objects", "Meine 3D-Objekte", "I miei oggetti 3D", "Mis objetos 3D"],
+  "(faits à partir d'une photo, gardés sur cet appareil)": ["(made from a photo, kept on this device)", "(aus einem Foto erstellt, auf diesem Gerät gespeichert)", "(creati da una foto, salvati su questo dispositivo)", "(hechos a partir de una foto, guardados en este dispositivo)"],
+  "＋ Ajouter un objet 3D (.glb)": ["＋ Add a 3D object (.glb)", "＋ 3D-Objekt hinzufügen (.glb)", "＋ Aggiungi un oggetto 3D (.glb)", "＋ Añadir un objeto 3D (.glb)"],
+  "Poser": ["Place", "Platzieren", "Posiziona", "Colocar"],
+  "sur ce parcours": ["on this route", "auf dieser Strecke", "su questo percorso", "en este recorrido"],
+  "Côté": ["Side", "Seite", "Lato", "Lado"],
+  "Écart au bord de la route (m)": ["Distance from road edge (m)", "Abstand zum Straßenrand (m)", "Distanza dal bordo strada (m)", "Distancia al borde de la carretera (m)"],
+  "Orientation": ["Orientation", "Ausrichtung", "Orientamento", "Orientación"],
+  "Face à la route": ["Facing the road", "Zur Straße gewandt", "Rivolto alla strada", "De cara a la carretera"],
+  "De côté": ["Sideways", "Seitlich", "Di lato", "De lado"],
+  "Dos à la route": ["Back to the road", "Rücken zur Straße", "Di spalle alla strada", "De espaldas a la carretera"],
+  "De l'autre côté": ["Other side", "Andere Seite", "Dall'altro lato", "Del otro lado"],
+  "Taille ×": ["Size ×", "Größe ×", "Dimensione ×", "Tamaño ×"],
   // ---- parcours prêtés et officiels (10.70) ----
   "Cette course se court dans Bastia, qui n'est plus dans le Cap Corse intégré.": ["This race is in Bastia, which is no longer part of the built-in Cap Corse.", "Dieses Rennen findet in Bastia statt, das nicht mehr zum eingebauten Cap Corse gehört.", "Questa gara si corre a Bastia, che non fa più parte del Cap Corse integrato.", "Esta carrera se corre en Bastia, que ya no forma parte del Cap Corse integrado."],
   "Ajouter (gratuit)": ["Add (free)", "Hinzufügen (gratis)", "Aggiungi (gratis)", "Añadir (gratis)"],

@@ -38,6 +38,7 @@ import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
+import { Objets3D } from './objets3d.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads, setRailClear } from './roads.js';
@@ -315,6 +316,7 @@ function applyDayWeather(st, dt) {
 boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
+const objets3d = window.__objets3d = new Objets3D(scene);   // objets 3D perso (BRIKO Photo 3D) posés au bord du parcours
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
@@ -334,7 +336,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; objets3d.setOmbres(q.shadows);
   clouds.visible = name !== 'basse';
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -496,7 +498,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); objets3d.setRoute(route, terrain, routeKey()).then(drawO3d); towns.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -932,7 +934,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); objets3d.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
@@ -2337,6 +2339,60 @@ async function drawLib() {
   }
 }
 $('packReset').addEventListener('click', () => openLib('corse'));
+// ---------- « Mes objets 3D » (faits avec BRIKO Photo 3D) ----------
+let o3dChoix = null;
+async function drawO3d() {
+  const box = $('o3dList'); if (!box) return;
+  let list = [];
+  try { list = await objets3d.liste(); } catch (e) { $('o3dSt').textContent = t('Objets 3D indisponibles sur cet appareil : {m}', { m: e.message }); return; }
+  box.textContent = '';
+  if (!list.length) { const p = document.createElement('span'); p.className = 'st'; p.textContent = t('Aucun objet pour l\'instant. Créez-en un à partir d\'une photo avec le logiciel BRIKO Photo 3D sur PC, puis ajoutez le fichier .glb ici.'); box.append(p); }
+  for (const o of list) {
+    const row = document.createElement('div'); row.className = 'librow';
+    const nm = document.createElement('span'); nm.className = 'libname';
+    nm.textContent = o.nom + ' · ' + fmt(o.hauteur, 1) + ' m · ' + (o.poids >= 1048576 ? fmt(o.poids / 1048576, 1) + ' Mo' : Math.round(o.poids / 1024) + ' Ko');
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('Poser sur ce parcours');
+    go.onclick = () => {
+      o3dChoix = o; $('o3dNom').textContent = o.nom;
+      $('o3dKm').value = (Math.max(0, (running ? bike.s : (parseFloat($('startkm').value) || 0) * 1000) + (running ? 60 : 200)) / 1000).toFixed(2);
+      $('o3dKm').max = (route.length / 1000).toFixed(2);
+      $('o3dPoser').hidden = false; $('o3dKm').focus();
+    };
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
+    del.onclick = async () => { if (!confirm(t('Supprimer l\'objet « {n} » et tous ses emplacements ?', { n: o.nom }))) return; await objets3d.supprimer(o.id); drawO3d(); };
+    row.append(nm, go, del); box.append(row);
+  }
+  const pb = $('o3dPoses'); pb.textContent = '';
+  const noms = new Map(list.map((o) => [o.id, o.nom]));
+  const poses = objets3d.posesIci().filter((p) => noms.has(p.obj));
+  if (poses.length) { const h = document.createElement('span'); h.className = 'lab'; h.textContent = t('Posés sur ce parcours :'); pb.append(h); }
+  for (const p of poses) {
+    const row = document.createElement('div'); row.className = 'librow';
+    const nm = document.createElement('span'); nm.className = 'libname';
+    nm.textContent = noms.get(p.obj) + ' · km ' + fmt(p.s / 1000, 2) + ' · ' + t(p.cote < 0 ? 'à gauche' : 'à droite');
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer');
+    del.onclick = async () => { await objets3d.retirer(p.id); drawO3d(); };
+    row.append(nm, del); pb.append(row);
+  }
+}
+$('o3dFile').addEventListener('change', async (e) => {
+  const fs = [...e.target.files]; e.target.value = '';
+  for (const f of fs) {
+    $('o3dSt').className = 'st'; $('o3dSt').textContent = t('Lecture de {n}…', { n: f.name });
+    try { const o = await objets3d.importer(f); $('o3dSt').className = 'st ok'; $('o3dSt').textContent = t('Objet ajouté : {n}', { n: o.nom }); }
+    catch (err) { $('o3dSt').className = 'st err'; $('o3dSt').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
+  }
+  drawO3d();
+});
+$('o3dOk').addEventListener('click', async () => {
+  if (!o3dChoix || !route) return;
+  const km = Math.min(route.length / 1000, Math.max(0, parseFloat(String($('o3dKm').value).replace(',', '.')) || 0));
+  await objets3d.poser({ obj: o3dChoix.id, s: km * 1000, cote: +$('o3dCote').value, ecart: parseFloat($('o3dEcart').value) || 0, rot: +$('o3dRot').value, ech: parseFloat(String($('o3dEch').value).replace(',', '.')) || 1 });
+  $('o3dPoser').hidden = true; $('o3dSt').className = 'st ok'; $('o3dSt').textContent = t('« {n} » posé au km {k}.', { n: o3dChoix.nom, k: fmt(km, 2) });
+  o3dChoix = null; drawO3d();
+});
+$('o3dAnnuler').addEventListener('click', () => { $('o3dPoser').hidden = true; o3dChoix = null; });
+
 $('gpxfile').addEventListener('change', async (e) => {
   const files = [...e.target.files]; if (!files.length) return;
   try {
