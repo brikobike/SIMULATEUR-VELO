@@ -57,6 +57,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
+import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
 const $ = (id) => document.getElementById(id);
 translateDom();
@@ -85,6 +86,11 @@ function laneFor() {
 
 // ---------- moteur ----------
 const canvas = $('view');
+// ---------- journal des plantages ----------
+const APPV = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || '?';
+hookErrors(canvas);
+const lastCrash = checkCrash();
+jlog('LANCEMENT', `version ${APPV} · ${window.SIMVELO_APP ? 'appli ' + window.SIMVELO_APP : 'navigateur'} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '')} · écran ${screen.width}×${screen.height} ×${devicePixelRatio}${navigator.deviceMemory ? ' · RAM ' + navigator.deviceMemory + ' Go' : ''}`);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
@@ -354,6 +360,7 @@ const rec = new Recorder();
 const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(); trainer.ext = cadS;       // étape 3 : remplacé par FTMS / ANT+
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
+Object.defineProperty(window, '__riding', { get: () => running || !$('loading').hidden });   // lu par le contrôle de version d'index.html : pas de rechargement en pleine sortie
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
@@ -883,7 +890,8 @@ function getSession() {
 function showSessBox() {
   const o = !running && !tvMode && getSession();
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
-  $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) });
+  $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
+    + (trainer.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
 }
 function bgTick() {
   if (!document.hidden || tvMode || !running || paused || finished || !route) { bgLast = 0; return; }
@@ -896,6 +904,7 @@ function bgTick() {
   if ((sessT += gap) > 10) { sessT = 0; saveSession(); }
 }
 setInterval(bgTick, 1000);
+setInterval(() => { if (running && !tvMode && route) alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: Math.round(window.__fps || 0), bt: (trainer.connected ? 'home-trainer connecté' : 'home-trainer non connecté') + (trainer.mode ? ' (' + trainer.mode + ')' : '') }); }, 10000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { bgLast = Date.now(); saveSession(); amb.ctx?.suspend?.(); }
   else { bgTick(); bgLast = 0; last = performance.now(); if (amb.ctx && running) amb.ctx.resume?.(); }
@@ -988,7 +997,7 @@ async function prepareAndStart(resume = null) {
   startUp = sampleAt(route, bike.s).up;
   if (resume) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
-    if (rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
+    if (await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
     elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
     $('sessBox').hidden = true;
@@ -1013,6 +1022,8 @@ async function prepareAndStart(resume = null) {
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
   running = true;
+  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : 'clavier'}`);
+  alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: 0 });
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
   if (race) { group.useCourse(race.live); raceHudOn(); }
@@ -1068,7 +1079,7 @@ async function sendStrava() {
 if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
 stvLabel();
 $('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
-if (rec.load()) showRide();
+rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } });
 
 // écran allumé pendant la sortie (téléphones, tablettes)
 let wakeLock = null;
@@ -1085,6 +1096,7 @@ $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $(
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); setTimeout(acctSync, 3000);
+  alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
@@ -1241,7 +1253,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1898,12 +1910,19 @@ $('btTrainer').addEventListener('click', async () => {
   setSt('stTrainer', t('Recherche… choisissez votre home-trainer dans la fenêtre'));
   try {
     const name = await trainer.connect();
+    jlog('BLUETOOTH', `home-trainer connecté : ${name} (${trainer.mode})`);
     src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
     setSt('stTrainer', t('{name} connecté', { name }) + (trainer.mode === 'fec' ? t(' (mode Tacx)') : '') + t(trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
     $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter');
   } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
-trainer.onchange = (s) => { if (s === 'déconnecté') { setSt('stTrainer', t('Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); src = kbd; $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); } };
+// liaison perdue : reconnexion automatique (bluetooth.js) ; la sortie continue d'être enregistrée comme sortie au home-trainer
+trainer.onchange = (s) => {
+  jlog('BLUETOOTH', `home-trainer : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion') { setSt('stTrainer', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Home-trainer déconnecté : reconnexion automatique…'), 8); }
+  else if (s === 'reconnecté') { src = trainer; setSt('stTrainer', t('{name} reconnecté', { name: trainer.label }), 'ok'); $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter'); if (running) toast(t('Home-trainer reconnecté'), 3); }
+  else if (s === 'déconnecté') { setSt('stTrainer', t('Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); src = kbd; kbd.power = 0; $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); if (running) toast(t('Home-trainer introuvable : reconnectez-le dans Menu > Appareils. La sortie est gardée.'), 10); }
+};
 $('btHr').addEventListener('click', async () => {
   if (hrm.connected) { hrm.disconnect(); setSt('stHr', t('Non connectée')); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stHr', btHelp(), 'err'); return; }
@@ -1919,7 +1938,12 @@ $('btCad').addEventListener('click', async () => {
   catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 cadS.onchange = (s) => { if (s === 'déconnecté') { setSt('stCad', t('Liaison perdue'), 'err'); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); } };
-hrm.onchange = (s) => { if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); } };
+hrm.onchange = (s) => {
+  jlog('BLUETOOTH', `ceinture cardio : ${s}`);
+  if (s === 'reconnexion') setSt('stHr', t('Liaison perdue : reconnexion automatique…'), 'err');
+  else if (s === 'reconnectée') setSt('stHr', t('{name} connectée', { name: hrm.device?.name || t('Ceinture cardio') }), 'ok');
+  else if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); }
+};
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;
 let vgNeed = 0, vgCad = 0;
@@ -1971,7 +1995,7 @@ zr.onpress = (k) => {
     case 'shiftUpL': shift(vg.mode === 'cass' ? +1 : -1, true); break;
     case 'shiftDnL': shift(-1, true); break;
     case 'a': case 'powerL': case 'powerR': ACT.pause(); break;
-    case 'b': ACT.menu(); break;
+    case 'b': if (performance.now() - (zr.bAt || 0) < 3000) { zr.bAt = 0; ACT.menu(); } else { zr.bAt = performance.now(); toast(t('Appuyez encore sur B pour revenir au menu'), 3); } break;   // un seul appui par mégarde ne coupe plus la sortie
     case 'y': case 'right': ACT.cam(); break;
     case 'left': ACT.camPrev(); break;
     case 'up': ACT.up(false); break;
@@ -2610,3 +2634,20 @@ if (tq.has('test')) {
   prepareAndStart().then(() => { src.power = parseInt(tq.get('p') || '250', 10); window.__ready = true; });
 }
 })();
+
+// ---------- journal des plantages : affichage et envoi ----------
+function jrnHead() { return `BRIKO-RIDE ULTRA ${APPV} · journal du ${new Date().toLocaleString(LOCALE)}`; }
+function jrnShow() { const n = journalCount(); $('jrnN').textContent = n ? `(${n})` : ''; $('jrnTxt').textContent = journalText().split('\n').slice(-80).reverse().join('\n'); }
+$('jrnBox').addEventListener('toggle', () => { if ($('jrnBox').open) jrnShow(); });
+const jrnMsg = (m) => { $('jrnSt').textContent = m; $('jrnSt').hidden = false; };
+function jrnFile() { return new File([journalText(jrnHead())], `journal-briko-ride-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`, { type: 'text/plain' }); }
+$('jrnSend').addEventListener('click', async () => {
+  const f = jrnFile();
+  try { if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [f] }))) { await navigator.share({ files: [f], title: t('Journal des plantages') }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(journalText(jrnHead())); jrnMsg(t('Journal copié : collez-le dans un e-mail ou un message.')); } catch (e) { jrnDl(); }
+});
+function jrnDl() { const a = document.createElement('a'); a.href = URL.createObjectURL(jrnFile()); a.download = jrnFile().name; document.body.append(a); a.click(); a.remove(); jrnMsg(t('Journal enregistré dans Téléchargements.')); }
+$('jrnDl').addEventListener('click', jrnDl);
+$('jrnClr').addEventListener('click', () => { journalClear(); jrnShow(); });
+jrnShow();
+if (lastCrash) { $('jrnBox').open = true; jrnShow(); }

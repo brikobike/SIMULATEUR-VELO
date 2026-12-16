@@ -195,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.85</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.86</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -252,6 +252,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
       <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
+      <details class="more" id="jrnBox"><summary>Journal des plantages <span id="jrnN"></span></summary><p class="lab">Si l'appli s'arrête ou revient au menu en pleine sortie, envoyez ce journal à Patrick (www.briko-bike.com) : il dit ce qui s'est passé.</p><div class="devrow"><button id="jrnSend" class="dev" type="button">📤 Envoyer le journal</button><button id="jrnDl" class="dev" type="button">💾 Télécharger</button><button id="jrnClr" class="dev" type="button">Effacer</button></div><p id="jrnSt" class="lab" hidden></p><pre id="jrnTxt" class="st" style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px"></pre></details>
       </div>
       <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
       <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
@@ -518,10 +519,11 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.85';
+  var V = '10.86';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
+      if (window.__riding) return;   // jamais de rechargement en pleine sortie : la mise à jour se fera au prochain lancement
       var k = 'simvelo:maj:' + m[1]; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1');
       var q = location.search.replace(/[?&]v=[^&]*/g, '').replace(/^&/, '?');
       location.replace(location.pathname + (q ? q + '&' : '?') + 'v=' + m[1] + location.hash);
@@ -529,8 +531,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.85"></script>
-<script src="data-ortho.js?v=10.85"></script>
-<script src="app.js?v=10.85"></script>
+<script src="data.js?v=10.86"></script>
+<script src="data-ortho.js?v=10.86"></script>
+<script src="app.js?v=10.86"></script>
 </body>
 </html>

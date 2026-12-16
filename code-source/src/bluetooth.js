@@ -51,11 +51,35 @@ export class FtmsSource {
       filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { services: [U(0x1818)] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }, { namePrefix: 'Noza' }, { namePrefix: 'NOZA' }, { namePrefix: 'Xplova' }, { namePrefix: 'XPLOVA' }],
       optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818), U(0x1816)],
     });
-    this.device = dev; this.label = dev.name || 'Home-trainer';
+    this.device = dev; this.label = dev.name || 'Home-trainer'; this.manual = false;
     this.cadSrc = null; this.crank = null; this.crankAt = 0; this.hasCad = false; this.ftmsCad = null; this.cpsFl = null; this.cscFl = null;
-    dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.power = 0; this.cadence = 0; this.onchange?.('déconnecté'); });
+    dev.addEventListener('gattserverdisconnected', () => this.lost(dev));
+    await this.setup(dev, 3);
+    this.onchange?.('connecté');
+    return this.label;
+  }
+  // liaison coupée sans qu'on l'ait demandé (Bluetooth du téléphone, home-trainer en veille, mise en arrière-plan) :
+  // on se reconnecte tout seul au même appareil, sans fenêtre de choix, pendant 10 min
+  lost(dev) {
+    if (dev !== this.device) return;
+    const was = this.connected; this.connected = false; this.power = 0; this.cadence = 0; this.gen = (this.gen || 0) + 1;
+    if (this.manual || this.retrying) { if (was && this.manual) this.onchange?.('déconnecté'); return; }
+    this.onchange?.('reconnexion');
+    this.retrying = true; const t0 = Date.now();
+    const again = async () => {
+      if (this.manual || dev !== this.device) { this.retrying = false; return; }
+      try { await this.setup(dev, 1); this.retrying = false; this.onchange?.('reconnecté'); return; } catch (e) { this.connected = false; }
+      if (Date.now() - t0 > 10 * 60e3) { this.retrying = false; this.onchange?.('déconnecté'); return; }
+      setTimeout(again, Date.now() - t0 < 60e3 ? 2000 : 5000);
+    };
+    setTimeout(again, 700);
+  }
+  // abonnement aux notifications : ignoré si la liaison a été coupée depuis (évite les doublons après reconnexion)
+  sub(ch, fn) { const g = this.gen || 0; ch.addEventListener('characteristicvaluechanged', (e) => { if (g === (this.gen || 0)) fn(e); }); }
+  async setup(dev, tries) {
+    this.queue = Promise.resolve();   // une écriture restée en suspens sur l'ancienne liaison ne bloque pas la nouvelle
     let server = null, err = null;
-    for (let k = 0; k < 3 && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
+    for (let k = 0; k < tries && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
       try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
     }
     if (!server) throw err;
@@ -71,9 +95,7 @@ export class FtmsSource {
     // vibrations « Road Feel » du Neo : page Tacx 0xFC, passe par le service FE-C même quand on roule en FTMS
     this.fecTx = this.mode === 'fec' ? this.cp : null; this.feel = null;
     if (!this.fecTx) try { this.fecTx = await (await server.getPrimaryService(FEC_SVC)).getCharacteristic(FEC_TX); } catch (e) {}
-    this.connected = true; this.sentGrade = null; this.ergOn = false;
-    this.onchange?.('connecté');
-    return this.label;
+    this.connected = true; this.sentGrade = null; this.ergOn = false; this.lastData = performance.now();
   }
   async startFtms(svc) {
     this.mode = 'ftms'; this.ftmsCad = null; this.cpsAt = performance.now();
@@ -81,16 +103,16 @@ export class FtmsSource {
     for (const [sv, ch, fn, tag] of [[0x1816, 0x2A5B, cscCrank, 'csc'], [0x1818, 0x2A63, cpsCrank, 'cps']]) {
       try {
         const c = await (await this.device.gatt.getPrimaryService(U(sv))).getCharacteristic(U(ch));
-        c.addEventListener('characteristicvaluechanged', (e) => { const r = fn(e.target.value); if (!r || this.ftmsCad) return; if (!this.cadSrc || this.cadSrc === tag) { this.cadSrc = tag; this.crankData(r[0], r[1]); } });
+        this.sub(c, (e) => { const r = fn(e.target.value); if (!r || this.ftmsCad) return; if (!this.cadSrc || this.cadSrc === tag) { this.cadSrc = tag; this.crankData(r[0], r[1]); } });
         await c.startNotifications();
       } catch (e) {}
     }
     const data = await svc.getCharacteristic(U(0x2AD2));
-    data.addEventListener('characteristicvaluechanged', (e) => this.parse(e.target.value));
+    this.sub(data, (e) => this.parse(e.target.value));
     await data.startNotifications();
     try {
       this.cp = await svc.getCharacteristic(U(0x2AD9));
-      this.cp.addEventListener('characteristicvaluechanged', () => {});   // réponses du home-trainer (accusés)
+      this.sub(this.cp, () => {});   // réponses du home-trainer (accusés)
       await this.cp.startNotifications();
       await this.write([0x00]);          // demande de contrôle
       await this.write([0x07]);          // démarrage / reprise
@@ -102,16 +124,16 @@ export class FtmsSource {
     // cadence : dans la mesure de puissance si le home-trainer l'y met, sinon par le service Vitesse/Cadence (0x1816) s'il existe
     try {
       const csc = await (await this.device.gatt.getPrimaryService(U(0x1816))).getCharacteristic(U(0x2A5B));
-      csc.addEventListener('characteristicvaluechanged', (e) => { const v = e.target.value, fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0); this.cscFl = fl; if (fl & 2 && v.byteLength >= o + 4) { this.cadSrc = 'csc'; this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true)); } });
+      this.sub(csc, (e) => { const v = e.target.value, fl = v.getUint8(0), o = 1 + (fl & 1 ? 6 : 0); this.cscFl = fl; if (fl & 2 && v.byteLength >= o + 4) { this.cadSrc = 'csc'; this.crankData(v.getUint16(o, true), v.getUint16(o + 2, true)); } });
       await csc.startNotifications();
     } catch (e) {}
     const m = await svc.getCharacteristic(U(0x2A63));
-    m.addEventListener('characteristicvaluechanged', (e) => this.parseCps(e.target.value));
+    this.sub(m, (e) => this.parseCps(e.target.value));
     await m.startNotifications();
     this.cp = null;
     try {
       this.cp = await svc.getCharacteristic(WAHOO_CP);
-      this.cp.addEventListener('characteristicvaluechanged', () => {});
+      this.sub(this.cp, () => {});
       await this.cp.startNotifications();
       await this.write([0x20, 0xEE, 0xFC]);                                     // déverrouillage
       await this.write([0x43, ...le16(85 * 100), ...le16(40), ...le16(510)]);    // mode simulation : masse 85 kg, Crr 0,004, CdA 0,51
@@ -138,7 +160,7 @@ export class FtmsSource {
   async startFec(svc) {
     this.mode = 'fec';
     const rx = await svc.getCharacteristic(FEC_RX);
-    rx.addEventListener('characteristicvaluechanged', (e) => this.parseFec(e.target.value));
+    this.sub(rx, (e) => this.parseFec(e.target.value));
     await rx.startNotifications();
     this.cp = await svc.getCharacteristic(FEC_TX);
   }
@@ -225,7 +247,7 @@ export class FtmsSource {
     if (performance.now() - this.lastData > 3000) { this.power = 0; this.cadence = 0; }
     if (this.ext?.fresh) this.cadence = this.ext.cadence;   // capteur de cadence séparé : il a toujours la priorité
   }
-  disconnect() { try { if (this.fecTx && this.feel && !this.feel.startsWith('0:')) this.setRoadFeel(0, 0); this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
+  disconnect() { this.manual = true; try { if (this.fecTx && this.feel && !this.feel.startsWith('0:')) this.setRoadFeel(0, 0); this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
 }
 
 // Capteur de cadence séparé (pour les home-trainers qui ne mesurent pas la cadence, ex. Xplova Noza S) :
@@ -262,21 +284,40 @@ export class CadenceSensor {
 }
 
 export class HeartRate {
-  constructor() { this.bpm = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; }
+  constructor() { this.bpm = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.gen = 0; }
   async connect() {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x180D)] }] });
-    this.device = dev;
-    dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.bpm = 0; this.onchange?.('déconnectée'); });
-    const server = await dev.gatt.connect();
+    this.device = dev; this.manual = false;
+    dev.addEventListener('gattserverdisconnected', () => this.lost(dev));
+    await this.setup(dev);
+    this.onchange?.('connectée');
+    return dev.name || 'Ceinture cardio';
+  }
+  async setup(dev) {
+    const server = await dev.gatt.connect(), g = this.gen;
     const ch = await (await server.getPrimaryService(U(0x180D))).getCharacteristic(U(0x2A37));
     ch.addEventListener('characteristicvaluechanged', (e) => {
+      if (g !== this.gen) return;
       const v = e.target.value, f = v.getUint8(0);
       this.bpm = f & 1 ? v.getUint16(1, true) : v.getUint8(1); this.last = performance.now();
     });
     await ch.startNotifications();
-    this.connected = true; this.onchange?.('connectée');
-    return dev.name || 'Ceinture cardio';
+    this.connected = true;
+  }
+  // liaison coupée : reconnexion automatique à la même ceinture pendant 10 min
+  lost(dev) {
+    if (dev !== this.device) return;
+    this.connected = false; this.bpm = 0; this.gen++;
+    if (this.manual || this.retrying) return;
+    this.onchange?.('reconnexion'); this.retrying = true; const t0 = Date.now();
+    const again = async () => {
+      if (this.manual || dev !== this.device) { this.retrying = false; return; }
+      try { await this.setup(dev); this.retrying = false; this.onchange?.('reconnectée'); return; } catch (e) { this.connected = false; }
+      if (Date.now() - t0 > 10 * 60e3) { this.retrying = false; this.onchange?.('déconnectée'); return; }
+      setTimeout(again, Date.now() - t0 < 60e3 ? 2000 : 5000);
+    };
+    setTimeout(again, 700);
   }
   get value() { return performance.now() - this.last < 5000 ? this.bpm : 0; }
-  disconnect() { try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
+  disconnect() { this.manual = true; try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
 }
