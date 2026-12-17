@@ -131,6 +131,16 @@
     constructor(id, name) { super(); this.id = id; this.name = name || ''; this._cache = {}; this.gatt = new Gatt(this); }
   }
 
+  // ---------- appareils déjà choisis : relistés par getDevices() pour se reconnecter sans fenêtre ----------
+  // (Android se connecte directement à une adresse connue, sans recherche)
+  const KNOWN = 'simvelo:nativeKnown', devs = new Map();
+  const knownList = () => { try { return JSON.parse(localStorage.getItem(KNOWN)) || []; } catch (e) { return []; } };
+  function remember(id, name) {
+    const l = knownList().filter((x) => x.id !== id); l.unshift({ id, name: name || '' });
+    try { localStorage.setItem(KNOWN, JSON.stringify(l.slice(0, 12))); } catch (e) {}
+  }
+  const known = (id, name) => { let d = devs.get(id); if (!d) devs.set(id, d = new Device(id, name)); return d; };
+
   // ---------- choix de l'appareil (fenêtre comme dans Chrome) ----------
   function matches(r, filters) {
     if (!filters || !filters.length) return true;
@@ -141,7 +151,15 @@
       if (f.services && !f.services.every((s) => uu.includes(uuid(s)))) return false;
       if (f.name && name !== f.name) return false;
       if (f.namePrefix && !name.startsWith(f.namePrefix)) return false;
-      if (f.manufacturerData && !f.manufacturerData.every((m) => md[String(m.companyIdentifier)] != null)) return false;
+      // dataPrefix : ex. Zwift Ride, seule la manette gauche (1er octet 0x08) est proposée
+      if (f.manufacturerData && !f.manufacturerData.every((m) => {
+        const v = md[String(m.companyIdentifier)]; if (v == null) return false;
+        if (!m.dataPrefix) return true;
+        const dv = hexToDV(v), pre = m.dataPrefix instanceof Uint8Array ? m.dataPrefix : new Uint8Array(m.dataPrefix.buffer || m.dataPrefix);
+        if (dv.byteLength < pre.length) return false;
+        for (let i = 0; i < pre.length; i++) if (dv.getUint8(i) !== pre[i]) return false;
+        return true;
+      })) return false;
       return true;
     });
   }
@@ -172,7 +190,7 @@
           b.style.cssText = 'display:block;width:100%;text-align:left;padding:14px 18px;border:0;border-top:1px solid #eee;background:none;font-size:16px;color:#111';
           b.textContent = (d.name || 'Appareil sans nom') + '  ';
           const s = document.createElement('span'); s.style.cssText = 'color:#999;font-size:12px'; s.textContent = d.rssi ? d.rssi + ' dBm' : ''; b.appendChild(s);
-          b.onclick = () => finish(new Device(id, d.name));
+          b.onclick = () => { remember(id, d.name); finish(known(id, d.name)); };
           list.appendChild(b);
         }
         st.textContent = found.size ? 'Touchez votre appareil (la recherche continue)' : 'Recherche en cours… réveillez l\'appareil (pédalez, mouillez la ceinture)';
@@ -200,7 +218,8 @@
   const bluetooth = {
     getAvailability: async () => { try { await init(); return true; } catch (e) { return false; } },
     requestDevice: (options = {}) => picker(options),
-    getDevices: async () => [],
+    getDevices: async () => knownList().map((x) => known(x.id, x.name)),
+    remembers: true,   // la page sait que getDevices() donne vraiment les appareils déjà choisis
     addEventListener() {}, removeEventListener() {},
   };
   try { Object.defineProperty(navigator, 'bluetooth', { value: bluetooth, configurable: true }); } catch (e) { navigator.bluetooth = bluetooth; }
