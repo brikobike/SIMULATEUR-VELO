@@ -1044,7 +1044,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 ou H pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
@@ -1273,7 +1273,7 @@ $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 function feelApply(msg) {
   const on = $('nohud').checked; $('hud').classList.toggle('feel', on);
   $('feelbtn').setAttribute('aria-label', t(on ? 'Montrer les compteurs' : 'Cacher les compteurs'));
-  if (msg && running) toast(t(on ? 'Compteurs cachés : roulez au feeling. 👁 ou H pour les revoir.' : 'Compteurs affichés.'), 3);
+  if (msg && running) toast(t(on ? 'Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.' : 'Compteurs affichés.'), 3);
 }
 $('nohud').addEventListener('change', () => { feelApply(false); saveUI(); });
 const ACT = {
