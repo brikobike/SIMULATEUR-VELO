@@ -47,7 +47,7 @@ import { Rails, railClear } from './rails.js';
 import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
-import { strava } from './strava.js';
+import { strava, stravaServeur } from './strava.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
@@ -1105,6 +1105,9 @@ async function sendStrava() {
 }
 if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
 stvLabel();
+// envoi Strava par le serveur (qui garde le code secret de l'appli Strava) dès qu'il y est réglé
+// (pas encore dans les applis installées : le retour de Strava s'ouvrirait dans le navigateur, pas dans l'appli)
+setTimeout(() => { if (!window.SIMVELO_APP) fetch(convSrv() + '/api/sante', { cache: 'no-store' }).then(r => r.json()).then(j => { stravaServeur(j.strava ? convSrv() : ''); stvLabel(); }).catch(() => {}); }, 0);
 $('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
 rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } });
 
