@@ -47,13 +47,14 @@ function journal(...m) {
 }
 
 // ---------- réglages ----------
-const DEFAUT = { neCompterPas: true, horsLigne: false, majAuto: true, pleinEcran: true, menuPleinePage: true, rv: 2 };
+const DEFAUT = { neCompterPas: true, horsLigne: false, majAuto: true, pleinEcran: true, menuPleinePage: true, rv: 3 };
 let reglages = { ...DEFAUT };
 function lireReglages() {
   try { reglages = { ...DEFAUT, ...JSON.parse(fs.readFileSync(F_REGLAGES(), 'utf8')) }; } catch (e) {}
   // 1.2 : ouverture en plein écran avec le menu en pleine page (demande de Patrick), même pour qui avait
   // déjà l'appli 1.0/1.1 (où « pleinEcran: false » était gardé par défaut).
-  if (!(reglages.rv >= 2)) { reglages.pleinEcran = true; reglages.menuPleinePage = true; reglages.rv = 2; ecrireReglages(); }
+  // 1.3 : « pleinEcran » = ouvrir en plein écran (case du menu Fichier), plus modifié par F11 ; remis à oui une fois.
+  if (!(reglages.rv >= 3)) { reglages.pleinEcran = true; reglages.menuPleinePage = true; reglages.rv = 3; ecrireReglages(); }
 }
 function ecrireReglages() {
   try { fs.writeFileSync(F_REGLAGES(), JSON.stringify(reglages, null, 2)); } catch (e) {}
@@ -266,7 +267,7 @@ async function btArreter() {
 // La page du simulateur montre son menu dans un panneau de 700 px au milieu de l'écran (pensé pour téléphone).
 // Dans l'appli PC/Mac, on l'étale sur toute la fenêtre (contenu centré, 1200 px au plus, textes plus grands).
 const CSS_MENU_PLEINE_PAGE = `#menu{padding:0!important;place-items:stretch!important}
-#menu .card{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;border:0!important;background:rgba(10,16,20,.86)!important;padding:34px max(40px,calc((100vw - 1200px) / 2)) 26px!important;font-size:17px}
+#menu .card{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;border:0!important;background:rgba(10,16,20,.86)!important;padding:34px 56px 26px!important;font-size:17px}
 #menu h1{font-size:42px!important;margin:4px 0 6px}
 #menu .route{margin:18px 0!important;font-size:19px}
 #menu .tabs{margin:16px 0 8px!important;gap:6px!important;overflow:visible!important}
@@ -293,8 +294,7 @@ function creerFenetre() {
       backgroundThrottling: false, spellcheck: false,
     },
   });
-  if (reglages.pleinEcran) win.setFullScreen(true);
-  else win.maximize();
+  win.maximize();
   bluetooth(win);
   const wc = win.webContents;
   wc.setWindowOpenHandler(({ url }) => {
@@ -310,9 +310,8 @@ function creerFenetre() {
   wc.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(titre()); });
   wc.on('render-process-gone', (_e, d) => journal('page arrêtée', d.reason));
   wc.on('console-message', (e) => { if (e.level === 'error') journal('console', e.message); });
-  win.on('enter-full-screen', () => { reglages.pleinEcran = true; ecrireReglages(); });
-  win.on('leave-full-screen', () => { reglages.pleinEcran = false; ecrireReglages(); });
-  win.once('ready-to-show', () => win.show());
+  // Plein écran appliqué une fois la fenêtre affichée (sur une fenêtre encore cachée, Windows peut l'ignorer).
+  win.once('ready-to-show', () => { win.show(); if (reglages.pleinEcran) setTimeout(() => win.setFullScreen(true), 50); });
   win.loadURL(`${ORIGINE}/index.html`);
 }
 function titre() {
@@ -353,6 +352,8 @@ function menu() {
     ] }] : []),
     { label: 'Fichier', submenu: [
       { label: 'Plein écran', accelerator: MAC ? 'Ctrl+Cmd+F' : 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
+      { label: 'Ouvrir en plein écran', type: 'checkbox', checked: reglages.pleinEcran,
+        click: (i) => { reglages.pleinEcran = i.checked; ecrireReglages(); } },
       { label: 'Menu d’accueil en pleine page', type: 'checkbox', checked: reglages.menuPleinePage,
         click: (i) => { reglages.menuPleinePage = i.checked; ecrireReglages(); appliquerMenuPleinePage(); } },
       { label: 'Recharger la page', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
