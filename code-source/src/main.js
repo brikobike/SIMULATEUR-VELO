@@ -889,21 +889,32 @@ function saveSession() {
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
-  } catch (e) {}
+  } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true);
 }
 function clearSession() { try { localStorage.removeItem(SESS); } catch (e) {} $('sessBox').hidden = true; }
-function getSession() {
-  try {
-    const o = JSON.parse(localStorage.getItem(SESS) || 'null');
-    if (!o || !route || Date.now() - o.t > 12 * 3600e3 || o.rn !== route.name || o.len !== Math.round(route.length) || (o.s > route.length - 50 && !route.serie) || o.el < 30) return null;
-    return o;
-  } catch (e) { return null; }
+// any = true : sortie en cours même si un autre parcours est chargé (on le rechargera avant de reprendre)
+function sessRaw() { try { return JSON.parse(localStorage.getItem(SESS) || 'null'); } catch (e) { return null; } }
+function sessWhyNot(o, any = false) {
+  if (!o) return 'aucune sortie mémorisée';
+  if (!route) return 'parcours pas encore chargé';
+  if (Date.now() - o.t > 12 * 3600e3) return 'sortie de plus de 12 h';
+  if (o.el < 30) return 'sortie de moins de 30 s';
+  const same = o.rn === route.name && o.len === Math.round(route.length);
+  if (!same && !any) return `autre parcours chargé (« ${route.name} » au lieu de « ${o.rn} »)`;
+  if (same && o.s > route.length - 50 && !route.serie) return 'sortie arrivée au bout du parcours';
+  return '';
 }
+function getSession(any = false) { const o = sessRaw(); return sessWhyNot(o, any) ? null : o; }
+const sessSameRoute = (o) => !!o && o.rn === route?.name && o.len === Math.round(route?.length || 0);
+let sessLogged = false;
 function showSessBox() {
-  const o = !running && !tvMode && getSession();
+  // la sortie interrompue est proposée même si un autre parcours s'est chargé entre-temps (parcours prêté, groupe…)
+  const raw = sessRaw(), o = !running && !tvMode && getSession(true) && (sessSameRoute(raw) || raw.cur) ? raw : null;
+  if (!sessLogged && route && !running && raw) { sessLogged = true; const w = sessWhyNot(raw, !!raw.cur); jlog('REPRISE', w ? 'pas proposée : ' + w : `proposée (km ${fmt(raw.s / 1000, 1)}, « ${raw.rn} »${sessSameRoute(raw) ? '' : ', parcours à recharger'})`); }
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
+    + (sessSameRoute(o) ? '' : ' · ' + o.rn)
     + (trainer.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
 }
 function bgTick() {
@@ -1296,7 +1307,15 @@ canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
 $('go').addEventListener('click', () => { amb.unlock(); prepareAndStart(); });
-$('sessGo').addEventListener('click', () => { const o = getSession(); if (!o) { showSessBox(); return; } amb.unlock(); prepareAndStart(o); });
+$('sessGo').addEventListener('click', async () => {
+  let o = getSession(true); if (!o) { showSessBox(); return; }
+  amb.unlock();
+  if (!sessSameRoute(o)) {   // le parcours de la sortie n'est plus celui chargé : on le recharge d'abord
+    try { await openLib(o.cur); } catch (e) { jlog('REPRISE', 'parcours introuvable : ' + e.message); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); }
+    o = getSession(); if (!o) { jlog('REPRISE', 'échec : ' + sessWhyNot(sessRaw())); showSessBox(); return; }
+  }
+  prepareAndStart(o);
+});
 $('sessNo').addEventListener('click', () => { if (confirm(t('Oublier la sortie en cours ? Elle reste enregistrée pour Strava jusqu’au prochain départ.'))) clearSession(); });
 // ---------- son : nature et musique ----------
 function sndUi() {
