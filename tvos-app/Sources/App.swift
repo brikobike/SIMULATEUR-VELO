@@ -48,6 +48,10 @@ struct HomeView: View {
                 }
                 Text("Sans home-trainer : glisser vers le haut ou le bas sur la télécommande pour régler la puissance.")
                     .font(.callout).foregroundColor(.white.opacity(0.6))
+                // Fermer l'appli : Apple interdit de quitter une appli tvOS par programme (refus à la validation).
+                // La touche Retour (‹ / MENU) sur cet écran ramène à l'accueil de l'Apple TV, ce qui ferme l'appli.
+                Text("Pour fermer l'appli : touche Retour (‹ ou MENU) de la télécommande sur cet écran.")
+                    .font(.callout).foregroundColor(.white.opacity(0.6))
             }
         }
     }
