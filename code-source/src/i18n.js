@@ -239,6 +239,8 @@ const D = {
   "abandon": ["DNF", "aufgegeben", "ritirato", "abandono"],
   "annulée": ["cancelled", "abgesagt", "annullata", "cancelada"],
   "arrivé": ["finished", "im Ziel", "arrivato", "llegado"],
+  "autre parcours": ["other route", "andere Strecke", "altro percorso", "otra ruta"],
+  "{n} roule sur un autre parcours (« {r} ») : choisissez tous le même parcours pour rouler ensemble.": ["{n} is riding another route (“{r}”): all pick the same route to ride together.", "{n} fährt eine andere Strecke („{r}“): wählt alle dieselbe Strecke, um zusammen zu fahren.", "{n} sta pedalando su un altro percorso («{r}»): scegliete tutti lo stesso percorso per pedalare insieme.", "{n} rueda en otra ruta («{r}»): elegid todos la misma ruta para rodar juntos."],
   "classement provisoire": ["provisional ranking", "vorläufige Wertung", "classifica provvisoria", "clasificación provisional"],
   "connecté à la course": ["connected to the race", "mit dem Rennen verbunden", "connesso alla gara", "conectado a la carrera"],
   "connexion à la course perdue, nouvel essai…": ["race connection lost, retrying…", "Verbindung zum Rennen verloren, neuer Versuch…", "connessione alla gara persa, nuovo tentativo…", "conexión con la carrera perdida, reintentando…"],

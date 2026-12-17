@@ -631,7 +631,9 @@ function drawProfile(rebuild) {
   if (group.active && group.peers.size) {   // copains du groupe : pastille couleur maillot + pseudo
     pctx.font = `700 ${11 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const pad = 6 * dpr, span = route.maxE - route.minE || 1, used = [];
+    const myR = routeTag();
     for (const p of group.peers.values()) {
+      if (p.r && myR && p.r !== myR) continue;   // autre parcours : pas sur ce profil
       const s = Math.max(0, Math.min(route.length, p.shown)), gx = s / route.length * W;
       const e = route.e[Math.min(route.n - 1, Math.round(s / route.step))], gy = H - pad - (e - route.minE) / span * (H - 2 * pad);
       const col = (JERSEYS[p.jersey] || JERSEYS[0]).main;
@@ -695,7 +697,7 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
   let down = null;
   const sAt = (e) => { const r = prof.getBoundingClientRect(); return Math.max(0, Math.min(route.length - 1, (e.clientX - r.left) / r.width * route.length)); };
   prof.addEventListener('pointerdown', (e) => { if (!running || tvMode) return; down = { x: e.clientX, t: performance.now() }; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
-  const snap = (s) => { if (!group.active) return s; const tol = route.length * 0.015; let b = null; for (const p of group.peers.values()) if (Math.abs(p.shown - s) < tol && (!b || Math.abs(p.shown - s) < Math.abs(b.shown - s))) b = p; profFriend = b; return b ? Math.max(0, b.shown - 12) : s; };
+  const snap = (s) => { if (!group.active) return s; const tol = route.length * 0.015; let b = null; for (const p of group.peers.values()) if (!(p.r && p.r !== routeTag()) && Math.abs(p.shown - s) < tol && (!b || Math.abs(p.shown - s) < Math.abs(b.shown - s))) b = p; profFriend = b; return b ? Math.max(0, b.shown - 12) : s; };
   prof.addEventListener('pointermove', (e) => { if (down) { profDrag = snap(sAt(e)); drawProfile(false); } });
   const end = (e, cancel) => {
     if (!down) return;
@@ -1731,20 +1733,23 @@ function nameLabel(text, color) {
 let listT = 0;
 function updateGroup(dt, bgOnly = false) {
   const hrNow = hrm.value || (src === trainer ? trainer.hr : 0);
-  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: src === trainer && trainer.connected });
+  const myR = routeTag();
+  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: src === trainer && trainer.connected, r: myR, rn: route?.name || '' });
   if (bgOnly) return;
   let k = 0;
   // course : jusqu'à 100 coureurs, on ne dessine que les plus proches ; sur la ligne, ils sont rangés en grille derrière soi
   const crs = group.course, wait = !!(crs && crs.waiting);
   // rangs côte à côte : tri des identifiants, identique chez chacun (sinon chacun se voyait à droite de l'autre)
-  const ids = [group.id, ...group.peers.keys()].sort(), rankOf = (id) => ids.indexOf(id);
+  const ids = [group.id, ...[...group.peers].filter(([, p]) => !(p.r && myR && p.r !== myR)).map(e => e[0])].sort(), rankOf = (id) => ids.indexOf(id);
   myRank = group.peers.size && !wait ? rankOf(group.id) : 0;
   const vis = group.peers.size > GHOSTS_MAX ? [...group.peers.entries()].sort((a, b) => Math.abs(a[1].shown - bike.s) - Math.abs(b[1].shown - bike.s)).slice(0, GHOSTS_MAX).map(e => e[0]) : [...group.peers.keys()];
   for (const [id, p] of group.peers) {
     k++;
     let g = ghosts.get(id);
     const slot = vis.indexOf(id);
-    const near = Math.abs(p.shown - bike.s) < 450 && slot >= 0;
+    const other = !!(p.r && myR && p.r !== myR);   // ce cycliste roule sur un autre parcours : on ne le dessine pas
+    if (other && !p.warned && running) { p.warned = true; toast(t('{n} roule sur un autre parcours (« {r} ») : choisissez tous le même parcours pour rouler ensemble.', { n: p.name, r: p.rn || '?' }), 7); }
+    const near = !other && Math.abs(p.shown - bike.s) < 450 && slot >= 0;
     if (!near) { if (g) g.obj.visible = false; continue; }
     const L = lookDe(p.sex, p.k);
     if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key) {
@@ -1770,7 +1775,7 @@ function updateGroup(dt, bgOnly = false) {
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
   const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.shown - bike.s, w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
+  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.r && myR && p.r !== myR ? -1e9 : p.shown - bike.s, other: !!(p.r && myR && p.r !== myR), w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
@@ -1778,7 +1783,7 @@ function updateGroup(dt, bgOnly = false) {
   let shown = rows;
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
   // juste sous le compteur de vitesse
   const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
@@ -2143,6 +2148,8 @@ $('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish'
 const TV_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
 const tvTx = new TvSender(), tvRx = new TvReceiver();
 const routeKey = () => route ? route.name + ':' + Math.round(route.length) : '';
+// empreinte courte du parcours roulé, envoyée au groupe (nom + longueur au mètre près)
+function routeTag() { const k = route ? route.name + ':' + Math.round(route.length) : ''; if (!k) return ''; let h = 2166136261; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
 function tvCode() { let c = null; try { c = localStorage.getItem('simvelo:tvcode'); } catch (e) {} if (!/^\d{4}$/.test(c || '')) { c = newCode(); try { localStorage.setItem('simvelo:tvcode', c); } catch (e) {} } return c; }
 function tvTxStatus() {
   if (!tvTx.active) { setSt('tvTxSt', t('Envoi vers la TV arrêté.')); $('tvTxGo').textContent = t('Envoyer vers la TV'); return; }
