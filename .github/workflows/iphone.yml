@@ -55,8 +55,8 @@ jobs:
           APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
           xcrun simctl install "$UDID" "$APP"
           xcrun simctl launch --stdout="$PWD/shots/app.log" --stderr="$PWD/shots/app.log" "$UDID" com.brikobike.brikoride
-          sleep 60
-          xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
+          sleep 90;  xcrun simctl io "$UDID" screenshot shots/iphone-1min30.png
+          sleep 120; xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
           cat shots/app.log | tail -40 || true
       - name: Projet Xcode prêt à ouvrir sur un Mac
         run: |
