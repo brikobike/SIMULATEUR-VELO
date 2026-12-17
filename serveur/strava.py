@@ -8,6 +8,7 @@
 #   POST /api/strava/activity/<id>  {"sport_type": …}    -> passer l'activité en « Vélo virtuel »
 # Réglages dans ~/simvelo-serveur/reglages.json :
 #   "strava_client_id": "123456", "strava_client_secret": "…"
+#   "strava_adresse_rappel": page où Strava renvoie le cycliste (son domaine = « Domaine du rappel » chez Strava)
 #   "strava_retours": [] adresses d'appli acceptées en plus des origines CORS (ex. "https://briko-ride-ultra.com")
 # Le jeton de chaque cycliste reste dans SON navigateur : le serveur ne garde rien (aucun fichier écrit).
 import base64, json, re, urllib.error, urllib.parse, urllib.request
@@ -75,6 +76,10 @@ def _texte(start, code, texte):
 
 
 def _adresse_rappel(environ):
+    # par défaut la page de retour du site (briko-ride-ultra.com/strava-retour.php), qui renvoie ici avec le code
+    fixe = str(C.reglages().get('strava_adresse_rappel') or '').strip()
+    if fixe:
+        return fixe
     base = (C.reglages().get('adresse_serveur') or '').rstrip('/')
     if not base:
         base = 'https://' + environ.get('HTTP_HOST', 'convertir.briko-bike.com')

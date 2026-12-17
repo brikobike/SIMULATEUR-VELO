@@ -59,6 +59,7 @@ REGLAGES_DEFAUT = {
     'adresse_serveur': 'https://convertir.briko-bike.com',
     'strava_client_id': '',               # envoi sur Strava (strava.py) : strava.com/settings/api → « Mon application API »
     'strava_client_secret': '',           # ne jamais le mettre dans le dépôt ni dans l'appli
+    'strava_adresse_rappel': 'https://briko-ride-ultra.com/strava-retour.php',   # vide : <adresse_serveur>/api/strava/callback
     'strava_retours': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"
     'smtp': {},                           # vide : /usr/sbin/sendmail ; sinon {"hote","port","utilisateur","mot_de_passe"}
