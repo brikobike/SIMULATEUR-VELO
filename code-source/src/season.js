@@ -120,7 +120,7 @@ function uvBlock(kind) {
       c = mix(c, pal * l * 2.3 * (0.8 + 0.4 * n), uSea.y * leaf * (h < 0.12 ? 0.15 : 0.95));
       // hiver : 2 sur 3 dénudés (il reste des branches et quelques feuilles sèches), les autres persistants
       if (h > 0.34 && uSea.z > 0.0) {
-        if (c.r < c.g * 1.2 && nb > 1.0 - uSea.z) discard;   // feuilles tombées : il ne reste que le tronc et les branches
+        if (c.r < c.g * 1.2 && uSea.z > 0.35) discard;   // feuilles tombées : il ne reste que le tronc et les branches (avant, des plaques de feuilles restaient en l'air)
         c = mix(c, vec3(0.55, 0.42, 0.30) * (0.4 + l), uSea.z * leaf * 0.9);
       }`;
   if (kind === 'bush') return uv + `
