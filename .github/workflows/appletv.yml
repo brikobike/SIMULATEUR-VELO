@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   tvos:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # les Mac arm64 de GitHub sont saturés en ce moment
     steps:
       - uses: actions/checkout@v4
       - name: Page du simulateur (branche main) pour le décor et le code partagé
