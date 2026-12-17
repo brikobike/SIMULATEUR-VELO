@@ -57,7 +57,13 @@ export class ZwiftRideCtl {
     if (!navigator.bluetooth) throw new Error('Bluetooth indisponible dans ce navigateur');
     const filters = broad ? [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }]
       : [{ manufacturerData: [{ companyIdentifier: ZWIFT_CO, dataPrefix: new Uint8Array([RIDE_LEFT]) }] }];
-    const dev = await navigator.bluetooth.requestDevice({ filters, optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+    const opts = (f) => ({ filters: f, optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+    let dev;
+    try { dev = await navigator.bluetooth.requestDevice(opts(filters)); }
+    catch (e) {   // navigateur qui ne gère pas le filtre « données fabricant » (Bluefy sur iPhone ?) : recherche élargie
+      if (broad || e.name !== 'TypeError') throw e;
+      dev = await navigator.bluetooth.requestDevice(opts([{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }]));
+    }
     return this.attach(dev);
   }
   // appareil déjà autorisé (mémorisé) : connexion sans fenêtre de choix
