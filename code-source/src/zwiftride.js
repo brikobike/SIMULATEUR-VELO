@@ -4,6 +4,7 @@
 // en notifications sur ASYNC : octet 0x23 puis message protobuf { 1: masque des boutons (bit à 0 = appuyé),
 // 3: palettes analogiques { 1: position (0 gauche, 1 droite), 2: valeur sint32 } }.
 // Les Zwift Ride V2 (micrologiciel 1.3 et plus) cachent ce service tant qu'ils n'ont pas été déverrouillés dans Zwift.
+import { btKnown } from './bluetooth.js';
 const BASE = (n) => `0000000${n}-19ca-4651-86e5-fa29dcdd09d1`;
 const SVC16 = 0xfc82, SVC = BASE(1), ASYNC = BASE(2), RX = BASE(3), TX = BASE(4);
 const RIDE_ON = [0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e];
@@ -32,44 +33,86 @@ export function parseKeypad(b) {
   return { pressed, paddles };
 }
 
-// Chaque manette (gauche, droite) peut s'annoncer comme un appareil « Zwift Ride » séparé :
-// on en connecte une, puis l'autre (deux fenêtres de choix, le navigateur n'en permet qu'une à la fois).
+// Le Zwift Ride annonce DEUX appareils « Zwift Ride » (un par manette), mais la manette GAUCHE est le relais :
+// la droite lui est déjà reliée et ses boutons arrivent par la gauche (constaté par le projet libre BikeControl,
+// qui ne se connecte qu'à la gauche : données fabricant Zwift 0x094A, 1er octet 0x08 = gauche, 0x07 = droite).
+// Se connecter aussi à la droite lui fait lâcher la gauche → boutons qui disparaissent, coupures.
+// On ne propose donc que la gauche dans la fenêtre de choix ; « recherche élargie » garde l'ancien comportement.
 const LEFT_KEYS = BTN.left | BTN.up | BTN.right | BTN.down | BTN.shiftUpL | BTN.shiftDnL | BTN.powerL | BTN.onOffL;
 const RIGHT_KEYS = BTN.a | BTN.b | BTN.y | BTN.z | BTN.shiftUpR | BTN.shiftDnR | BTN.powerR | BTN.onOffR;
+const ZWIFT_CO = 0x094a, RIDE_LEFT = 0x08;
+const DEV_INFO = '0000180a-0000-1000-8000-00805f9b34fb', FW_REV = '00002a26-0000-1000-8000-00805f9b34fb';
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
 export class ZwiftRideCtl {
-  constructor() { this.devs = []; this.onpress = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; }
-  get connected() { return this.devs.length > 0; }
+  constructor() { this.devs = []; this.onpress = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; this.lastMsg = 0; }
+  get connected() { return this.devs.some(d => d.ok); }
   get count() { return this.devs.length; }
+  get retrying() { return this.devs.some(d => d.retrying); }
   // côtés reconnus ('gauche' / 'droite') d'après les boutons appuyés
   sides() { return this.devs.map(d => d.side); }
-  async connect() {
+  get ids() { return this.devs.map(d => d.dev.id); }
+  // micrologiciel 1.3 et plus = Zwift Ride V2 : Zwift le verrouille (il faut l'avoir déverrouillé dans Zwift)
+  get v2() { return this.devs.some(d => { const m = /^(\d+)\.(\d+)/.exec(d.fw || ''); return !!m && (+m[1] > 1 || (+m[1] === 1 && +m[2] >= 3)); }); }
+  async connect(broad = false) {
     if (!navigator.bluetooth) throw new Error('Bluetooth indisponible dans ce navigateur');
-    const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: 0x094a }] }],
-      optionalServices: [SVC16, SVC, 'battery_service'],
-    });
+    const filters = broad ? [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }]
+      : [{ manufacturerData: [{ companyIdentifier: ZWIFT_CO, dataPrefix: new Uint8Array([RIDE_LEFT]) }] }];
+    const dev = await navigator.bluetooth.requestDevice({ filters, optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+    return this.attach(dev);
+  }
+  // appareil déjà autorisé (mémorisé) : connexion sans fenêtre de choix
+  async attach(dev, tries = 3) {
     if (this.devs.some(d => d.dev.id === dev.id)) throw new Error('SAME');
-    const d = { dev, prev: 0, side: null, battery: null };
+    const d = { dev, prev: 0, side: null, battery: null, fw: null, ok: false, gen: 0, manual: false };
     this.name = dev.name || 'Zwift Ride';
-    dev.addEventListener('gattserverdisconnected', () => { this.devs = this.devs.filter(x => x !== d); this.onchange?.('déconnectée', d); });
-    const gatt = await dev.gatt.connect();
+    if (!dev.__zrWired) { dev.__zrWired = true; dev.addEventListener('gattserverdisconnected', () => { const x = this.devs.find(y => y.dev === dev); if (x) this.lost(x); }); }
+    this.devs.push(d);
+    try { await this.setup(d, tries); }
+    catch (e) { this.devs = this.devs.filter(x => x !== d); try { dev.gatt.disconnect(); } catch (e2) {} throw e; }
+    btKnown.set('zr', dev);
+    return this.name;
+  }
+  async setup(d, tries) {
+    const dev = d.dev, g = ++d.gen;
+    let gatt = null, err = null;
+    for (let k = 0; k < tries && !gatt; k++) { try { gatt = await dev.gatt.connect(); } catch (e) { err = e; await wait(800); } }
+    if (!gatt) throw err;
     let svc = null;
     for (const u of [SVC16, SVC]) { try { svc = await gatt.getPrimaryService(u); break; } catch (e) {} }
     if (!svc) { gatt.disconnect(); throw new Error('LOCKED'); }
     const as = await svc.getCharacteristic(ASYNC), rx = await svc.getCharacteristic(RX);
     let tx = null; try { tx = await svc.getCharacteristic(TX); } catch (e) {}
-    as.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer), d));
+    // après une reconnexion, les anciens abonnements ne doivent plus rien envoyer (sinon chaque appui compterait 2 fois)
+    const on = (e) => { if (g === d.gen) this.feed(new Uint8Array(e.target.value.buffer), d); };
+    as.addEventListener('characteristicvaluechanged', on);
     await as.startNotifications();
-    if (tx) { tx.addEventListener('characteristicvaluechanged', (e) => this.feed(new Uint8Array(e.target.value.buffer), d)); await tx.startNotifications().catch(() => {}); }
+    if (tx) { tx.addEventListener('characteristicvaluechanged', on); await tx.startNotifications().catch(() => {}); }
     const hello = new Uint8Array(RIDE_ON);
     await (rx.writeValueWithoutResponse ? rx.writeValueWithoutResponse(hello) : rx.writeValue(hello)).catch(() => rx.writeValue(hello));
     try { const bs = await gatt.getPrimaryService('battery_service'); const bl = await bs.getCharacteristic('battery_level'); d.battery = this.battery = (await bl.readValue()).getUint8(0); } catch (e) {}
-    this.devs.push(d);
-    return this.name;
+    if (!d.fw) try { const di = await gatt.getPrimaryService(DEV_INFO); d.fw = new TextDecoder().decode(await (await di.getCharacteristic(FW_REV)).readValue()).replace(/\0/g, '').trim(); } catch (e) {}
+    d.ok = true; d.at = performance.now();
   }
-  disconnect() { for (const d of this.devs.splice(0)) { try { d.dev.gatt.disconnect(); } catch (e) {} } }
+  // liaison coupée sans qu'on l'ait demandé (manette en veille, trop loin, Bluetooth occupé) :
+  // reconnexion toute seule au même appareil, sans fenêtre de choix, pendant 15 min
+  lost(d) {
+    const was = d.ok; d.ok = false; d.gen++;
+    if (d.manual) return;
+    if (d.retrying) return;
+    if (was) this.onchange?.('reconnexion', d);
+    d.retrying = true; const t0 = Date.now();
+    const again = async () => {
+      if (d.manual || !this.devs.includes(d)) { d.retrying = false; return; }
+      try { await this.setup(d, 1); d.retrying = false; this.onchange?.('reconnectée', d); return; } catch (e) { d.ok = false; }
+      if (Date.now() - t0 > 15 * 60e3) { d.retrying = false; this.devs = this.devs.filter(x => x !== d); this.onchange?.('déconnectée', d); return; }
+      setTimeout(again, Date.now() - t0 < 60e3 ? 2000 : 5000);
+    };
+    setTimeout(again, 700);
+  }
+  disconnect() { for (const d of this.devs.splice(0)) { d.manual = true; d.ok = false; try { d.dev.gatt.disconnect(); } catch (e) {} } }
   // un message reçu (aussi utilisé par les tests : window.__zr.feed([...]))
   feed(bytes, d = this.devs[0] || (this._t ||= { prev: 0, side: null })) {
+    this.lastMsg = performance.now();
     if (!bytes.length || bytes[0] !== 0x23) return;
     const { pressed, paddles } = parseKeypad(bytes.subarray(1));
     const down = pressed & ~d.prev; d.prev = pressed;

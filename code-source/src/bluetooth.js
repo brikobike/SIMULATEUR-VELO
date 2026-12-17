@@ -37,24 +37,60 @@ function cscCrank(v) {
 
 export const btAvailable = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 
+// ---------- appareils mémorisés : reconnexion à l'ouverture, sans fenêtre de choix ----------
+// Le navigateur n'autorise une connexion sans fenêtre que pour un appareil déjà choisi une fois ET seulement s'il
+// sait les relister (navigator.bluetooth.getDevices) : appli Android, appli Windows, ou Chrome avec
+// chrome://flags/#enable-experimental-web-platform-features. On garde id + nom de chaque appareil choisi.
+const KNOWN_KEY = 'simvelo:btKnown';
+export const btKnown = {
+  all() { try { return JSON.parse(localStorage.getItem(KNOWN_KEY)) || {}; } catch (e) { return {}; } },
+  get(kind) { return this.all()[kind] || null; },
+  set(kind, dev) {
+    if (!dev?.id) return;
+    const a = this.all(), v = { id: dev.id, name: dev.name || '' };
+    if (kind === 'zr') { const l = (a.zr || []).filter(x => x.id !== dev.id); l.unshift(v); a.zr = l.slice(0, 2); } else a[kind] = v;
+    try { localStorage.setItem(KNOWN_KEY, JSON.stringify(a)); } catch (e) {}
+  },
+  forget(kind) { const a = this.all(); delete a[kind]; try { localStorage.setItem(KNOWN_KEY, JSON.stringify(a)); } catch (e) {} },
+};
+// l'ancienne appli Android répond à getDevices() par une liste toujours vide : seulement si elle annonce « remembers »
+export const canAutoConnect = () => !!(navigator.bluetooth && navigator.bluetooth.getDevices) && (window.SIMVELO_APP !== 'android' || !!navigator.bluetooth.remembers);
+export async function knownDevices() {
+  if (!canAutoConnect()) return [];
+  try { return await navigator.bluetooth.getDevices(); } catch (e) { return []; }
+}
+// Chrome : un appareil relisté doit d'abord être « vu » (annonce Bluetooth) avant de s'y connecter
+export function seen(dev, ms = 12000) {
+  if (!dev.watchAdvertisements) return Promise.resolve(true);
+  return new Promise((res) => {
+    let ac = null; try { ac = new AbortController(); } catch (e) {}
+    const done = (v) => { clearTimeout(tm); try { ac?.abort(); } catch (e) {} res(v); };
+    const tm = setTimeout(() => done(false), ms);
+    dev.addEventListener('advertisementreceived', () => done(true), { once: true });
+    dev.watchAdvertisements(ac ? { signal: ac.signal } : undefined).catch(() => done(true));
+  });
+}
+
 export class FtmsSource {
   constructor() {
     this.label = 'Home-trainer'; this.power = 0; this.cadence = 0; this.speedKmh = 0; this.grade = 0; this.hr = 0;
     this.connected = false; this.device = null; this.cp = null; this.sentGrade = null; this.lastSend = 0; this.lastData = 0;
     this.difficulty = 1; this.onchange = null; this.queue = Promise.resolve();
   }
-  async connect() {
+  // known : appareil déjà autorisé (mémorisé, voir btKnown) → pas de fenêtre de choix
+  async connect(known) {
     // Le Neo 2T n'annonce pas toujours FTMS avant connexion (surtout sur Android) : on le cherche aussi
     // par son service Tacx « FE-C over BLE » et par son nom, puis on choisit le protocole après connexion.
-    const dev = await navigator.bluetooth.requestDevice({
+    const dev = known || await navigator.bluetooth.requestDevice({
       // + capteurs de puissance (0x1818) : home-trainers plus anciens qui n'annoncent que « Cycling Power » (Xplova Noza S, Elite, Wahoo…)
       filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { services: [U(0x1818)] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }, { namePrefix: 'Noza' }, { namePrefix: 'NOZA' }, { namePrefix: 'Xplova' }, { namePrefix: 'XPLOVA' }],
       optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818), U(0x1816)],
     });
     this.device = dev; this.label = dev.name || 'Home-trainer'; this.manual = false;
     this.cadSrc = null; this.crank = null; this.crankAt = 0; this.hasCad = false; this.ftmsCad = null; this.cpsFl = null; this.cscFl = null;
-    dev.addEventListener('gattserverdisconnected', () => this.lost(dev));
-    await this.setup(dev, 3);
+    if (!dev.__ftmsWired) { dev.__ftmsWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
+    try { await this.setup(dev, 3); } catch (e) { if (known) this.device = null; throw e; }
+    btKnown.set('trainer', dev);
     this.onchange?.('connecté');
     return this.label;
   }
@@ -217,8 +253,9 @@ export class FtmsSource {
   setGrade(g) {
     this.grade = g;
     if (!this.connected || !this.cp || this.ergOn) return;
-    const now = performance.now(), eff = g * this.difficulty * (this.load || 1) + (this.gearOff || 0);   // gearOff : vitesses virtuelles (manettes) ; load : (cycliste + vélo + sacoches) / (cycliste + vélo)
-    if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < 0.001 && this.crr === this.sentCrr))) return;
+    // vgEff : vitesses virtuelles (main.js vgStep) = pente déjà calculée, vent compris → envoyée telle quelle, sans vent ni CdA
+    const vgm = this.vgEff != null, now = performance.now(), eff = vgm ? this.vgEff : g * this.difficulty * (this.load || 1) + (this.gearOff || 0);   // gearOff : vitesses (manettes, sans vitesses virtuelles) ; load : (cycliste + vélo + sacoches) / (cycliste + vélo)
+    if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < (vgm ? 0.002 : 0.001) && this.crr === this.sentCrr))) return;
     this.lastSend = now; this.sentGrade = eff; this.sentCrr = this.crr;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
     if (this.mode === 'cps') { this.write([0x46, ...le16(Math.round((Math.max(-0.2, Math.min(0.2, eff)) + 1) * 32767))]); return; }   // extension Wahoo : pente
@@ -228,7 +265,7 @@ export class FtmsSource {
       return;
     }
     const b = new DataView(new ArrayBuffer(7));
-    b.setUint8(0, 0x11); b.setInt16(1, Math.max(-32000, Math.min(32000, Math.round((this.wind || 0) * 1000))), true); b.setInt16(3, grade, true); b.setUint8(5, Math.min(255, Math.round((this.crr || 0.004) / 1e-4))); b.setUint8(6, 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
+    b.setUint8(0, 0x11); b.setInt16(1, vgm ? 0 : Math.max(-32000, Math.min(32000, Math.round((this.wind || 0) * 1000))), true); b.setInt16(3, grade, true); b.setUint8(5, Math.min(255, Math.round((this.crr || 0.004) / 1e-4))); b.setUint8(6, vgm ? 0 : 51); // vent 0, pente, Crr 0,004, CdA 0,51 kg/m
     this.write([...new Uint8Array(b.buffer)]);
   }
   // Road Feel (Tacx Neo) : 0 arrêt, 1 dalles béton, 3 pavés durs, 4 pavés doux, 6 tout-terrain, 7 gravier, 9 planches
@@ -285,11 +322,12 @@ export class CadenceSensor {
 
 export class HeartRate {
   constructor() { this.bpm = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.gen = 0; }
-  async connect() {
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x180D)] }] });
+  async connect(known) {
+    const dev = known || await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x180D)] }] });
     this.device = dev; this.manual = false;
-    dev.addEventListener('gattserverdisconnected', () => this.lost(dev));
-    await this.setup(dev);
+    if (!dev.__hrWired) { dev.__hrWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
+    try { await this.setup(dev); } catch (e) { if (known) this.device = null; throw e; }
+    btKnown.set('hr', dev);
     this.onchange?.('connectée');
     return dev.name || 'Ceinture cardio';
   }

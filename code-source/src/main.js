@@ -6,7 +6,7 @@ import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, lib
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
-import { FtmsSource, HeartRate, CadenceSensor, btAvailable } from './bluetooth.js';
+import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
@@ -32,7 +32,7 @@ import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
-import { VGear, FRONTS, CASSETTES } from './vgear.js';
+import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
@@ -806,7 +806,7 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? src.label + ' · ' + vg.label(fmt, t) + ' · ' + t('{w} W demandés', { w: Math.round(vgNeed) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
   { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').textContent += ' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) }); }
 }
 
@@ -867,7 +867,7 @@ function simStep(dt, at = Date.now()) {
       if (target != null) target = Math.round(target * (1 + wkBias));
     }
     const vgOn = vgActive() && target == null;
-    if (!vgOn) src.setTarget?.(target);
+    if (!vgOn) { src.setTarget?.(target); trainer.vgEff = null; } else src.setTarget?.(null);
     src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
     bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0) + kitDrag();   // allongé sur les prolongateurs : moins de traînée ; vestes et sac 🎒 : un peu plus
     bike.wind = trainer.wind = liveHeadwind(st0.head);
@@ -1982,14 +1982,17 @@ $('btTrainer').addEventListener('click', async () => {
   if (trainer.connected) { trainer.disconnect(); src = kbd; setSt('stTrainer', t('Non connecté : puissance au clavier')); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stTrainer', btHelp(), 'err'); return; }
   setSt('stTrainer', t('Recherche… choisissez votre home-trainer dans la fenêtre'));
-  try {
-    const name = await trainer.connect();
-    jlog('BLUETOOTH', `home-trainer connecté : ${name} (${trainer.mode})`);
-    src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
-    setSt('stTrainer', t('{name} connecté', { name }) + (trainer.mode === 'fec' ? t(' (mode Tacx)') : '') + t(trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
-    $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter');
-  } catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+  try { await connectTrainer(); }
+  catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
+// known : appareil mémorisé (reconnexion à l'ouverture, sans fenêtre de choix)
+async function connectTrainer(known) {
+  const name = await trainer.connect(known);
+  jlog('BLUETOOTH', `home-trainer connecté${known ? ' tout seul' : ''} : ${name} (${trainer.mode})`);
+  src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
+  setSt('stTrainer', t('{name} connecté', { name }) + (trainer.mode === 'fec' ? t(' (mode Tacx)') : '') + t(trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
+  $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter');
+}
 // liaison perdue : reconnexion automatique (bluetooth.js) ; la sortie continue d'être enregistrée comme sortie au home-trainer
 trainer.onchange = (s) => {
   jlog('BLUETOOTH', `home-trainer : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
@@ -2001,9 +2004,10 @@ $('btHr').addEventListener('click', async () => {
   if (hrm.connected) { hrm.disconnect(); setSt('stHr', t('Non connectée')); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stHr', btHelp(), 'err'); return; }
   setSt('stHr', t('Recherche… mouillez la ceinture et choisissez-la dans la fenêtre'));
-  try { const n = await hrm.connect(); setSt('stHr', t('{name} connectée', { name: n }), 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = t('Déconnecter'); }
+  try { await connectHr(); }
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
+async function connectHr(known) { const n = await hrm.connect(known); setSt('stHr', t('{name} connectée', { name: n }), 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = t('Déconnecter'); }
 $('btCad').addEventListener('click', async () => {
   if (cadS.connected) { cadS.disconnect(); setSt('stCad', t('Non connecté')); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stCad', btHelp(), 'err'); return; }
@@ -2027,24 +2031,28 @@ function powerAt(v, grade) {
   const g = grade * trainer.difficulty, th = Math.atan(g), w = v + (bike.wind || 0);
   return (bike.mass * 9.81 * (bike.crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w)) * v / bike.eff;
 }
-let vgCadT = 0;
+// Vitesses virtuelles en mode PENTE (« track resistance », comme BikeControl / SHIFTR), plus en mode ERG :
+// en ERG, la consigne dépendait de la cadence et le home-trainer corrigeait lui aussi la cadence → deux régulations
+// qui se répondent = puissance qui oscille (constaté avec Zwift Ride + KICKR CORE 2). Ici le home-trainer reste en
+// simulation : on lui envoie la pente qui donne, sur son vrai pignon, la même force aux pédales que sur le rapport
+// choisi. Il régule lui-même, vite et en douceur ; la vitesse vient de la puissance mesurée.
+let vgReal = 2.4;   // rapport réel estimé (plateau / pignon du home-trainer) ; Zwift Ride + Zwift Cog ≈ 34/14
 function vgStep(dt, grade) {
-  // Vitesse = puissance VRAIMENT mesurée par le home-trainer (comme en mode normal) : la puissance affichée et la vitesse restent justes.
-  // Le rapport choisi sert seulement à régler la résistance (consigne ERG) : celle qu'il faut pour rouler à cadence × développement.
-  const now = performance.now(), c = src.cadence || 0;
-  if (c > 0) { vgCadT = now; vgCad += (c - vgCad) * Math.min(1, dt * 1.5); }
-  else if (now - vgCadT > 2500) vgCad = 0;                   // trous de cadence < 2,5 s ignorés (trames perdues) : la résistance ne lâche plus d'un coup
   bike.step(dt, src.power || 0, grade);
-  const cad = vgCad, vCad = cad / 60 * vg.dev();
-  const goal = cad > 15 ? Math.max(0, Math.min(1500, powerAt(vCad, grade))) : 0;
-  // consigne qui change en douceur (≤ 120 W/s), sauf quand on arrête de pédaler
-  const r = 120 * dt; vgNeed = goal === 0 ? 0 : vgNeed + Math.max(-r, Math.min(r, goal - vgNeed));
-  trainer.setTarget(vgNeed);                                 // mode ERG : le home-trainer impose cette résistance
+  // rapport réel d'après la vitesse que le home-trainer annonce et la cadence (il calcule sa vitesse sur son propre pignon)
+  const c = src.cadence || 0, vt = (trainer.speedKmh || 0) / 3.6;
+  if (c > 45 && vt > 2.5) { const r = vt / (c / 60 * WHEEL); if (r > 0.9 && r < 5.5) vgReal += (r - vgReal) * Math.min(1, dt * 0.1); }
+  const k = vg.ratio() / vgReal;
+  const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = bike.v + (bike.wind || 0);
+  const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
+  const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force sur la vraie route virtuelle
+  trainer.vgEff = Math.max(-0.1, Math.min(0.2, k * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
+  vgNeed = 0;
 }
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
   $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off';
-  trainer.gearOff = 0; trainer.sentGrade = null; if (vg.mode === 'off' && !(wk && !wk.done && wk.target() != null)) trainer.setTarget(null);
+  trainer.gearOff = 0; trainer.sentGrade = null; trainer.vgEff = null; if (vg.mode === 'off' && !(wk && !wk.done && wk.target() != null)) trainer.setTarget(null);
   pbKey = '';
 }
 $('vgFront').innerHTML = Object.keys(FRONTS).map(k => `<option value="${k}">${k.includes('/') ? k : t('mono-plateau {n}', { n: k })}</option>`).join('');
@@ -2082,24 +2090,71 @@ zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const on = Obj
 // manettes : la gauche et la droite peuvent être deux appareils Bluetooth séparés → on les connecte l'une après l'autre
 function zrUI(err) {
   const n = zr.count, sides = zr.sides(), bat = zr.devs.map(d => d.battery).filter(b => b != null);
-  $('btZr').hidden = n >= 2; $('btZrOff').hidden = n === 0;
-  $('btZr').textContent = n === 0 ? t('Connecter les manettes Zwift Ride') : t('Ajouter la 2e manette');
+  $('btZr').hidden = n >= 1; $('btZrOff').hidden = n === 0; $('btZrAll').hidden = n >= 2;
+  $('btZrAll').textContent = n === 0 ? t('Recherche élargie (si « Zwift Ride » n\'apparaît pas)') : t('Ajouter l\'autre manette (seulement si ses boutons ne répondent pas)');
   $('btZr').classList.toggle('on', n > 0);
   if (err) return;
   if (!n) { setSt('stZr', t('Non connectées')); return; }
+  if (!zr.connected) { setSt('stZr', t('Liaison perdue : reconnexion automatique… (appuyez sur un bouton des manettes pour les réveiller)'), 'err'); return; }
   const name = (s) => s === 'gauche' ? t('gauche') : s === 'droite' ? t('droite') : t('côté inconnu (appuyez sur un bouton)');
   const txt = n >= 2 ? t('2 manettes connectées : {a} et {b}', { a: name(sides[0]), b: name(sides[1]) })
-    : t('1 manette connectée : {a}. Si l\'autre ne répond pas, appuyez sur « Ajouter la 2e manette ».', { a: name(sides[0]) });
-  setSt('stZr', txt + (bat.length ? t(' (batterie {b} %)', { b: bat.join(' / ') }) : ''), 'ok');
+    : t('Manettes Zwift Ride connectées (les boutons de droite passent par la manette gauche)');
+  setSt('stZr', txt + (bat.length ? t(' (batterie {b} %)', { b: bat.join(' / ') }) : '') + (zr.v2 ? '\n' + t('Zwift Ride V2 : si les boutons ne répondent plus après 1 minute, déverrouillez les manettes une fois dans l\'appli Zwift (compte gratuit), puis reconnectez-les ici.') : ''), 'ok');
 }
-$('btZr').addEventListener('click', async () => {
+async function zrConnect(broad) {
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
-  setSt('stZr', zr.count ? t('Choisissez l\'autre « Zwift Ride » dans la fenêtre (appuyez sur un bouton de cette manette)') : t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
-  try { await zr.connect(); if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); } zrUI(); }
-  catch (e) { zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
-});
-$('btZrOff').addEventListener('click', () => { zr.disconnect(); zrUI(); });
-zr.onchange = (s) => { if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI(); };
+  setSt('stZr', broad ? t('Choisissez une manette « Zwift Ride » dans la fenêtre (appuyez sur un bouton de cette manette)') : t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
+  try { await zr.connect(broad); zrConnected(); }
+  catch (e) { zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') + (broad ? '' : t(' — si « Zwift Ride » n\'apparaissait pas, essayez la recherche élargie')) : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+}
+function zrConnected(auto) {
+  if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); }
+  jlog('BLUETOOTH', `manettes Zwift Ride connectées${auto ? ' toutes seules' : ''} (${zr.count}${zr.devs[0]?.fw ? ', micrologiciel ' + zr.devs[0].fw : ''})`);
+  zrUI();
+}
+$('btZr').addEventListener('click', () => zrConnect(false));
+$('btZrAll').addEventListener('click', () => zrConnect(true));
+$('btZrOff').addEventListener('click', () => { zr.disconnect(); btKnown.forget('zr'); zrUI(); });
+zr.onchange = (s) => {
+  if (s === 'reconnexion' || s === 'reconnectée' || s === 'déconnectée') jlog('BLUETOOTH', `manettes Zwift Ride : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion' && running) toast(t('Manettes Zwift Ride déconnectées : reconnexion automatique…'), 6);
+  if (s === 'reconnectée' && running) toast(t('Manettes Zwift Ride reconnectées'), 3);
+  if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI();
+};
+// ---------- reconnexion toute seule à l'ouverture (appareils déjà choisis une fois) ----------
+// possible seulement si le navigateur sait relister les appareils autorisés (appli Android, appli Windows, Chrome avec option) ;
+// on réessaie toutes les 15 s pendant 15 min : home-trainer allumé plus tard, manettes réveillées par un appui.
+let autoBtBusy = false; const autoBtT0 = Date.now();
+async function autoBt() {
+  if (autoBtBusy || !canAutoConnect() || Date.now() - autoBtT0 > 15 * 60e3) return;
+  const K = btKnown.all();
+  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count);
+  if (!need) return;
+  autoBtBusy = true;
+  try {
+    const list = await knownDevices(), by = (id) => list.find(d => d.id === id);
+    // l'un après l'autre : Android n'aime pas les connexions en parallèle
+    if (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual && by(K.trainer.id)) {
+      const d = by(K.trainer.id); setSt('stTrainer', t('Reconnexion à {name}…', { name: K.trainer.name || t('votre home-trainer') }));
+      try { if (await seen(d)) await connectTrainer(d); } catch (e) { setSt('stTrainer', t('{name} pas trouvé : allumez-le ou pédalez un peu (nouvel essai dans 15 s)', { name: K.trainer.name || t('Home-trainer') }), 'err'); }
+    }
+    if ((K.zr || []).length && !zr.count) {
+      for (const z of K.zr.slice(0, 1)) {   // la manette gauche suffit (la droite passe par elle)
+        const d = by(z.id); if (!d) continue;
+        setSt('stZr', t('Reconnexion aux manettes… appuyez sur un bouton pour les réveiller'));
+        try { if (await seen(d)) { await zr.attach(d, 2); zrConnected(true); } } catch (e) { zrUI(true); setSt('stZr', t('Manettes endormies : appuyez sur un bouton (nouvel essai dans 15 s)'), 'err'); }
+      }
+    }
+    if (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual && by(K.hr.id)) {
+      const d = by(K.hr.id);
+      try { if (await seen(d, 5000)) await connectHr(d); } catch (e) {}
+    }
+  } finally { autoBtBusy = false; }
+}
+setTimeout(autoBt, 1200); setInterval(autoBt, 15000);
+{ const n = $('btAuto'); n.hidden = (IOS || window.SIMVELO_APP === 'android') && !canAutoConnect();
+  n.textContent = canAutoConnect() ? t('Les appareils déjà choisis une fois se reconnectent tout seuls à l\'ouverture (home-trainer allumé, manettes réveillées par un appui).')
+    : t('Pour que les appareils se reconnectent tout seuls à l\'ouverture : appli Android ou Windows BRIKO-RIDE ULTRA, ou dans Chrome : tapez chrome://flags, cherchez « Experimental Web Platform features », choisissez Enabled et relancez Chrome.'); }
 $('difficulty').addEventListener('change', () => { trainer.difficulty = parseFloat($('difficulty').value); trainer.sentGrade = null; });
 // ---------- 🎒 Sacoches (équipement pendant la sortie) ----------
 // lampe casque (= case du menu), feu avant, imperméable ou doudoune (frein à l'air), sac d'hydratation 2 L (+2,3 kg)
