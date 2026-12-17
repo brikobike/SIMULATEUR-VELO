@@ -1,0 +1,85 @@
+# Appli iPhone de BRIKO-RIDE ULTRA (Capacitor, comme l'APK) : projet Xcode fabriqué sur un Mac de GitHub,
+# essayé dans le simulateur d'iPhone, publié dans la Release « iphone-test » (projet prêt à ouvrir + captures).
+# Installation sur un vrai iPhone : depuis un Mac avec un compte Apple gratuit (LISEZ-MOI-IPHONE.txt), 7 jours.
+name: Appli iPhone (essai)
+
+on:
+  push:
+    paths:
+      - 'ios-app/**'
+      - '.github/workflows/iphone.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Icône (branche main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+          sparse-checkout: icon-512.png
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dépendances
+        working-directory: ios-app
+        run: |
+          xcodebuild -version
+          npm ci
+      - name: Projet Xcode
+        working-directory: ios-app
+        run: LOGO=../site/icon-512.png bash scripts/preparer-ios.sh
+      - name: Compilation (simulateur iPhone)
+        working-directory: ios-app/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../build CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | grep -E "error|BUILD|\*\*" | head -100
+      - name: Essai dans le simulateur + captures
+        working-directory: ios-app
+        run: |
+          mkdir -p shots
+          RT=$(xcrun simctl list runtimes | grep -i '^iOS' | tail -1 | awk '{print $NF}')
+          DT=$(xcrun simctl list devicetypes | grep -E 'iPhone 1[5-7] Pro \(' | tail -1 | sed -E 's/.*\((com[^)]+)\).*/\1/')
+          echo "runtime $RT, appareil $DT"
+          UDID=$(xcrun simctl create briko-iphone "$DT" "$RT")
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch --stdout="$PWD/shots/app.log" --stderr="$PWD/shots/app.log" "$UDID" com.brikobike.brikoride
+          sleep 60
+          xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
+          cat shots/app.log | tail -40 || true
+      - name: Projet Xcode prêt à ouvrir sur un Mac
+        run: |
+          rm -rf /tmp/pk && mkdir -p /tmp/pk/BRIKO-RIDE-iPhone
+          cd ios-app
+          cp -R ios www node_modules capacitor.config.json package.json LISEZ-MOI-IPHONE.txt /tmp/pk/BRIKO-RIDE-iPhone/
+          rm -rf /tmp/pk/BRIKO-RIDE-iPhone/ios/App/build /tmp/pk/BRIKO-RIDE-iPhone/ios/DerivedData
+          (cd /tmp/pk && zip -qry "$GITHUB_WORKSPACE/ios-app/shots/BRIKO-RIDE-iPhone-Xcode.zip" BRIKO-RIDE-iPhone)
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: briko-ride-iphone
+          path: ios-app/shots
+      - name: Publier dans la Release « iphone-test »
+        working-directory: ios-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="BRIKO-RIDE ULTRA pour iPhone, version d'essai du $(date -u '+%d/%m/%Y %H:%M') UTC. Installer depuis un Mac avec un compte Apple gratuit : télécharger BRIKO-RIDE-iPhone-Xcode.zip et suivre LISEZ-MOI-IPHONE.txt (à refaire tous les 7 jours). L'appli charge le simulateur en ligne : les nouvelles versions arrivent toutes seules."
+          if gh release view iphone-test >/dev/null 2>&1; then
+            gh release edit iphone-test --notes "$NOTE" --prerelease
+          else
+            gh release create iphone-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour iPhone (essai)" --notes "$NOTE"
+          fi
+          gh release upload iphone-test shots/iphone-accueil.png shots/BRIKO-RIDE-iPhone-Xcode.zip LISEZ-MOI-IPHONE.txt --clobber
