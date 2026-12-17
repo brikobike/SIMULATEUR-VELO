@@ -1,14 +1,15 @@
 {
   "name": "briko-ride-ultra-windows",
   "productName": "BRIKO-RIDE ULTRA",
-  "version": "1.0.0",
-  "description": "BRIKO-RIDE ULTRA pour Windows (version de test)",
+  "version": "1.1.0",
+  "description": "BRIKO-RIDE ULTRA pour Windows et Mac (version de test)",
   "author": "brikobike",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "dist": "electron-builder --win --publish never",
+    "dist-mac": "electron-builder --mac --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -18,11 +19,38 @@
     "appId": "com.brikobike.brikorideultra",
     "productName": "BRIKO-RIDE ULTRA",
     "artifactName": "Installer-BRIKO-RIDE-ULTRA.${ext}",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "choix-bluetooth.html", "chargement.html", "package.json"],
-    "extraResources": [{ "from": "web", "to": "web" }],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "choix-bluetooth.html",
+      "chargement.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "web",
+        "to": "web"
+      }
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
@@ -34,6 +62,36 @@
       "shortcutName": "BRIKO-RIDE ULTRA",
       "language": "1036",
       "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.healthcare-fitness",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "BRIKO-RIDE-ULTRA-Mac.${ext}",
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "BRIKO-RIDE ULTRA se connecte à votre home-trainer, à votre ceinture cardio et à vos manettes en Bluetooth.",
+        "NSBluetoothPeripheralUsageDescription": "BRIKO-RIDE ULTRA se connecte à votre home-trainer en Bluetooth."
+      }
+    },
+    "dmg": {
+      "title": "BRIKO-RIDE ULTRA",
+      "artifactName": "BRIKO-RIDE-ULTRA-Mac.dmg"
     }
   }
 }

@@ -241,10 +241,10 @@ async function verifierMaintenant(force = false) {
 function menu() {
   const m = Menu.buildFromTemplate([
     { label: 'Fichier', submenu: [
-      { label: 'Plein écran', accelerator: 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
+      { label: 'Plein écran', accelerator: process.platform === 'darwin' ? 'Ctrl+Cmd+F' : 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
       { label: 'Recharger la page', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
       { type: 'separator' },
-      { label: 'Quitter', accelerator: 'Alt+F4', role: 'quit' },
+      { label: 'Quitter', accelerator: process.platform === 'darwin' ? 'Cmd+Q' : 'Alt+F4', role: 'quit' },
     ] },
     { label: 'Mode test', submenu: [
       { label: 'Ne pas compter mes sorties sur le serveur', type: 'checkbox', checked: reglages.neCompterPas,
@@ -264,7 +264,7 @@ function menu() {
       { label: 'Outils de développement', accelerator: 'F12', click: () => win.webContents.toggleDevTools() },
       { label: 'Ouvrir le dossier de l’appli (journal, réglages)', click: () => shell.openPath(DOSSIER()) },
       { type: 'separator' },
-      { label: 'À propos', click: () => dialog.showMessageBox(win, { type: 'info', message: `BRIKO-RIDE ULTRA pour Windows ${app.getVersion()}`, detail: `Page : ${versionWebTexte()}\nMoteur : Chromium ${process.versions.chrome}, Electron ${process.versions.electron}` }) },
+      { label: 'À propos', click: () => dialog.showMessageBox(win, { type: 'info', message: `BRIKO-RIDE ULTRA pour ${process.platform === 'darwin' ? 'Mac' : 'Windows'} ${app.getVersion()}`, detail: `Page : ${versionWebTexte()}\nMoteur : Chromium ${process.versions.chrome}, Electron ${process.versions.electron}` }) },
     ] },
   ]);
   Menu.setApplicationMenu(m);
