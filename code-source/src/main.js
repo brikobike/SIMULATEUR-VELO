@@ -58,6 +58,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
+import { showRouteMap } from './routemap.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
 const $ = (id) => document.getElementById(id);
@@ -2505,14 +2506,15 @@ async function drawLib() {
     if (c) { const n = c.serie ? (c.serie.nom || c.name.split(' · ')[0]) : c.name; $('rname').textContent = n; if (!$('packRow').hidden) $('packSt').textContent = t('Pack chargé : {n}', { n }); } }
   for (const e of rows) {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
-    const nm = document.createElement('span'); nm.className = 'libname';
+    const nm = document.createElement('span'); nm.className = 'libname libmap'; nm.title = t('Voir le parcours sur la carte');
+    nm.onclick = () => libMap(e, nm);
     nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + ' m D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
     if (e.pretFin) { const c = document.createElement('span'); c.className = 'libpret'; c.textContent = '⏳ ' + (e.pretDe ? t('prêté par {p} jusqu\'au {d}', { p: e.pretDe, d: jourFin(e.pretFin) }) : t('prêté jusqu\'au {d}', { d: jourFin(e.pretFin) })); row.append(c); }
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
-      const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('Charger');
-      go.onclick = async () => { go.disabled = true; try { await openLib(e.id); } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); go.disabled = false; } };
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('🗺️ Voir'); go.title = t('Voir le parcours sur la carte');
+      go.onclick = () => libMap(e, go);   // Patrick (10.93) : d'abord la carte du parcours en plein écran, on valide ensuite
       row.append(go);
     }
     if (e.id !== 'corse' && !e.pret) {
@@ -2535,6 +2537,34 @@ async function drawLib() {
     }
     box.append(row);
   }
+}
+// carte plein écran d'un parcours de la liste, avant de le choisir (Patrick, 10.93)
+const mapPts = new Map();
+async function libMapPts(e) {
+  const key = (e.ids || [e.id]).join(','); if (mapPts.has(key)) return mapPts.get(key);
+  let pts;
+  if (e.id === 'corse') pts = DEFAULT_GPX.pts;
+  else if (e.pret) { const b = await pretGet(e.id); if (!b) throw new Error(t('parcours prêté expiré')); pts = parsePack(await unwrapPack(b)).route.pts; }
+  else {
+    const all = await libList(), ids = e.ids || [e.id];
+    const items = all.filter(x => ids.includes(x.id)).sort((a, b) => (a.serie?.n || 0) - (b.serie?.n || 0));
+    pts = [];
+    for (const x of items) {
+      const b = await libGet(x.id); if (!b) continue;
+      pts = pts.concat(x.kind === 'pack' ? parsePack(await unwrapPack(b)).route.pts : parseGPX(typeof b === 'string' ? b : new TextDecoder().decode(b)).pts);
+    }
+  }
+  if (mapPts.size > 6) mapPts.delete(mapPts.keys().next().value);
+  mapPts.set(key, pts); return pts;
+}
+async function libMap(e, btn) {
+  if (btn.dataset.busy) return; btn.dataset.busy = '1'; const old = btn.textContent;
+  if (btn.tagName === 'BUTTON') btn.textContent = '…';
+  try {
+    const pts = await libMapPts(e), cur = e.id === curLib || (e.ids || []).includes(curLib);
+    showRouteMap(pts, { name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); } });
+  } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
+  btn.textContent = old; delete btn.dataset.busy;
 }
 // ---------- partager ses parcours avec des amis (10.89, serveur ≥ 1.8 ; choix de Patrick : prêter 30 jours ou donner pour de bon) ----------
 const amisOk = () => { const [a, b] = String(srvVersion || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 8); };

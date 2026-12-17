@@ -1,0 +1,223 @@
+// Carte du parcours en plein écran avant de le choisir (demande Patrick, 10.93)
+// Carte maison sur <canvas> (pas de bibliothèque) : fonds Plan IGN / photo IGN en France, OpenStreetMap ailleurs,
+// tracé complet, départ / arrivée, repères kilométriques, profil d'altitude relié à la carte.
+import { t, LOCALE } from './i18n.js';
+
+const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+const R = 6371000, rad = Math.PI / 180;
+const hav = (a, b) => 2 * R * Math.asin(Math.sqrt(Math.sin((b[0] - a[0]) * rad / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2));
+// Web Mercator, en pixels du niveau 0 (monde = 256 px)
+const mx = (lon) => (lon + 180) / 360 * 256;
+const my = (lat) => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * rad); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
+const inFrance = (b) => b.s > 41.2 && b.n < 51.2 && b.w > -5.3 && b.e < 9.7;
+const IGN = (layer, fmtImg) => (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${fmtImg}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+const SRC = {
+  plan: { url: IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), max: 18, att: '© IGN – Plan IGN' },
+  photo: { url: IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), max: 19, att: '© IGN – photographies aériennes' },
+  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, max: 19, att: '© les contributeurs d\'OpenStreetMap' },
+};
+
+let ui = null;
+function build() {
+  const st = document.createElement('style');
+  st.textContent = `#rmap{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;background:#0c1418;color:#f3f5f2}
+#rmap[hidden]{display:none}#rmapHead{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(10,18,22,.92);border-bottom:1px solid rgba(255,255,255,.12)}
+#rmapTitle{flex:1;min-width:0}#rmapName{font-weight:700;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rmapStats{font-size:14px;color:#a9b6b8}
+#rmap button{width:auto;margin:0}#rmapClose{min-height:44px;padding:0 14px}
+#rmapWrap{position:relative;flex:1;min-height:0;touch-action:none;cursor:grab;background:#1a2a30}#rmapWrap.drag{cursor:grabbing}#rmapCv{position:absolute;inset:0;width:100%;height:100%}
+#rmapCtl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}#rmapCtl button{min-height:42px;min-width:42px;padding:0 10px;font-size:20px}
+#rmapAtt{position:absolute;left:6px;bottom:4px;font-size:11px;color:#222;background:rgba(255,255,255,.75);padding:1px 5px;border-radius:4px;pointer-events:none}
+#rmapMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,18,22,.85);padding:10px 16px;border-radius:10px;font-size:16px}
+#rmapProf{position:relative;height:110px;flex:none;background:#101c21;border-top:1px solid rgba(255,255,255,.12);touch-action:none}#rmapPcv{width:100%;height:100%;display:block}
+#rmapFoot{display:flex;gap:10px;padding:10px 12px;background:rgba(10,18,22,.92)}#rmapFoot button{flex:1;min-height:52px}#rmapGo[disabled]{opacity:.6}
+@media (max-width:520px){#rmapFoot button{font-size:16px}}@media (max-height:500px){#rmapProf{height:80px}#rmapFoot{padding:6px 12px}#rmapFoot button{min-height:44px}}`;
+  document.head.append(st);
+  const d = document.createElement('div'); d.id = 'rmap'; d.hidden = true; d.setAttribute('role', 'dialog');
+  d.innerHTML = `<div id="rmapHead"><div id="rmapTitle"><div id="rmapName"></div><div id="rmapStats"></div></div><button type="button" class="dev" id="rmapClose">✕</button></div>
+<div id="rmapWrap"><canvas id="rmapCv"></canvas><div id="rmapCtl"><button type="button" class="dev" id="rmapIn">+</button><button type="button" class="dev" id="rmapOut">−</button><button type="button" class="dev" id="rmapFit">⤢</button><button type="button" class="dev" id="rmapLay"></button></div><div id="rmapAtt"></div><div id="rmapMsg" hidden></div></div>
+<div id="rmapProf"><canvas id="rmapPcv"></canvas></div>
+<div id="rmapFoot"><button type="button" class="dev" id="rmapBack"></button><button type="button" id="rmapGo"></button></div>`;
+  document.body.append(d);
+  const $ = (id) => d.querySelector('#' + id);
+  ui = { d, $, cv: $('rmapCv'), pcv: $('rmapPcv'), wrap: $('rmapWrap'), tiles: new Map(), st: null };
+  $('rmapClose').title = t('Fermer'); $('rmapIn').title = t('Zoomer'); $('rmapOut').title = t('Dézoomer'); $('rmapFit').title = t('Voir tout le parcours');
+  const close = () => { const h = history.state?.rmap; hide(); if (h) history.back(); };
+  $('rmapClose').onclick = close; $('rmapBack').onclick = close;
+  addEventListener('popstate', hide);   // bouton Retour du téléphone
+  addEventListener('keydown', (e) => { if (!d.hidden && e.key === 'Escape') close(); });
+  $('rmapIn').onclick = () => zoomAt(1, ui.W / 2, ui.H / 2);
+  $('rmapOut').onclick = () => zoomAt(-1, ui.W / 2, ui.H / 2);
+  $('rmapFit').onclick = () => { fit(); draw(); };
+  $('rmapLay').onclick = () => { const s = ui.st; s.layer = s.layer === 'plan' ? 'photo' : 'plan'; layBtn(); draw(); };
+  $('rmapGo').onclick = async () => { const s = ui.st; if (!s?.onGo) return; const b = $('rmapGo'); b.disabled = true; b.textContent = t('Chargement…'); try { await s.onGo(); close(); } catch (e) { msg(e.message); b.disabled = false; b.textContent = s.goTxt; } };
+  // déplacement / zoom à la souris et aux doigts
+  const pts = new Map(); let pinch = null, moved = 0, lastTap = 0;
+  ui.wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; ui.wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; ui.wrap.classList.add('drag');
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: ui.st.z }; } });
+  ui.wrap.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return; const s = ui.st, dx = e.clientX - p[0], dy = e.clientY - p[1];
+    if (pts.size === 1) { const k = 2 ** s.z; s.cx -= dx / k; s.cy -= dy / k; moved += Math.abs(dx) + Math.abs(dy); }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], r = ui.wrap.getBoundingClientRect(); const nd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      setZoom(pinch.z + Math.log2(nd / pinch.d), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); moved = 99; }
+    draw();
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) ui.wrap.classList.remove('drag');
+    if (e.type === 'pointerup' && moved < 6 && !e.target.closest('button')) { const now = Date.now(); if (now - lastTap < 350) { const r = ui.wrap.getBoundingClientRect(); zoomAt(1, e.clientX - r.left, e.clientY - r.top); lastTap = 0; } else lastTap = now; } };
+  ui.wrap.addEventListener('pointerup', up); ui.wrap.addEventListener('pointercancel', up);
+  ui.wrap.addEventListener('wheel', (e) => { e.preventDefault(); const r = ui.wrap.getBoundingClientRect(); setZoom(ui.st.z - e.deltaY * 0.0025, e.clientX - r.left, e.clientY - r.top); draw(); }, { passive: false });
+  // profil : le doigt sur le profil montre l'endroit sur la carte
+  const prof = (e) => { const s = ui.st; if (!s) return; const r = ui.pcv.getBoundingClientRect(); s.hover = Math.max(0, Math.min(1, (e.clientX - r.left - 6) / (r.width - 12))) * s.total; draw(); };
+  $('rmapProf').addEventListener('pointerdown', (e) => { $('rmapProf').setPointerCapture(e.pointerId); prof(e); });
+  $('rmapProf').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') prof(e); });
+  $('rmapProf').addEventListener('pointerleave', () => { if (ui.st) { ui.st.hover = null; draw(); } });
+  addEventListener('resize', () => { if (!d.hidden) { size(); draw(); } });
+}
+function msg(s) { const m = ui.$('rmapMsg'); m.textContent = s || ''; m.hidden = !s; }
+function layBtn() { const s = ui.st, b = ui.$('rmapLay'); b.hidden = !s.france; b.textContent = s.layer === 'plan' ? '🛰️' : '🗺️'; b.title = s.layer === 'plan' ? t('Vue photo') : t('Vue plan'); }
+function size() {
+  const dpr = Math.min(devicePixelRatio || 1, 2.5);
+  for (const c of [ui.cv, ui.pcv]) { const r = c.getBoundingClientRect(); c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr)); }
+  ui.dpr = dpr; ui.W = ui.cv.width / dpr; ui.H = ui.cv.height / dpr;
+}
+function setZoom(z, px, py) {   // zoom autour du point écran (px, py)
+  const s = ui.st, k0 = 2 ** s.z; z = Math.max(1, Math.min(s.src().max + 1, z));
+  const wx = s.cx + (px - ui.W / 2) / k0, wy = s.cy + (py - ui.H / 2) / k0, k = 2 ** z;
+  s.z = z; s.cx = wx - (px - ui.W / 2) / k; s.cy = wy - (py - ui.H / 2) / k;
+}
+let anim = 0;
+function zoomAt(dz, px, py) {
+  const s = ui.st, z0 = s.z, z1 = Math.max(1, Math.round(z0 + dz)), t0 = performance.now(), id = ++anim, base = { z: s.z, cx: s.cx, cy: s.cy };
+  // setZoom part de l'état de départ à chaque image (zoom absolu)
+  const run = (now) => { if (id !== anim || !ui.st) return; const f = Math.min(1, (now - t0) / 220), e = f * (2 - f); Object.assign(s, base); setZoom(z0 + (z1 - z0) * e, px, py); draw(); if (f < 1) requestAnimationFrame(run); };
+  requestAnimationFrame(run);
+}
+function fit() {
+  const s = ui.st, b = s.box, pad = 36;
+  const w = Math.max(1e-6, mx(b.e) - mx(b.w)), h = Math.max(1e-6, my(b.s) - my(b.n));
+  s.z = Math.max(1, Math.min(16, Math.log2(Math.min((ui.W - pad * 2) / w, (ui.H - pad * 2) / h))));
+  s.cx = (mx(b.e) + mx(b.w)) / 2; s.cy = (my(b.s) + my(b.n)) / 2;
+}
+function tile(src, key, z, x, y) {
+  let im = ui.tiles.get(key);
+  if (!im) {
+    im = new Image(); im.decoding = 'async'; im.ok = false; im.bad = false;
+    im.onload = () => { im.ok = true; draw(); };
+    im.onerror = () => { im.bad = true; draw(); };
+    im.src = src.url(z, x, y); ui.tiles.set(key, im);
+    if (ui.tiles.size > 600) for (const k of [...ui.tiles.keys()].slice(0, 200)) ui.tiles.delete(k);
+  }
+  return im;
+}
+let raf = 0;
+function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawNow(); }); }
+function drawNow() {
+  const s = ui.st; if (!s || ui.d.hidden) return;
+  const c = ui.cv.getContext('2d'), dpr = ui.dpr, W = ui.W, H = ui.H, k = 2 ** s.z;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#dfe3dc'; c.fillRect(0, 0, W, H);
+  const src = s.src(), zt = Math.max(1, Math.min(src.max, Math.round(s.z + (dpr > 1.4 ? 0.6 : 0)))), n = 2 ** zt, ts = 256 * k / n;
+  const x0 = (s.cx - W / 2 / k) * n / 256, y0 = (s.cy - H / 2 / k) * n / 256;
+  let fails = 0, all = 0;
+  for (let ty = Math.floor(y0); ty < y0 + H / ts; ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(x0); tx < x0 + W / ts; tx++) {
+      const wx = ((tx % n) + n) % n, sx = (tx - x0) * ts, sy = (ty - y0) * ts; all++;
+      let im = tile(src, s.layer + s.fb + '/' + zt + '/' + wx + '/' + ty, zt, wx, ty);
+      if (im.bad && s.layer === 'plan' && s.france && !s.fb) im = tile(SRC.osm, 'osm/' + zt + '/' + wx + '/' + ty, zt, wx, ty);   // hors France sur un parcours frontalier
+      if (im.ok) c.drawImage(im, sx, sy, ts + 0.5, ts + 0.5);
+      else { if (im.bad) fails++; // en attendant : la tuile du niveau au-dessus, agrandie
+        const p = ui.tiles.get(s.layer + s.fb + '/' + (zt - 1) + '/' + (wx >> 1) + '/' + (ty >> 1));
+        if (p?.ok) c.drawImage(p, (wx & 1) * 128, (ty & 1) * 128, 128, 128, sx, sy, ts + 0.5, ts + 0.5); }
+    }
+  }
+  ui.$('rmapAtt').textContent = src.att;
+  if (all && fails === all) { c.fillStyle = '#1a2a30'; c.fillRect(0, 0, W, H); }
+  msg(all && fails === all ? t('Fond de carte indisponible (pas de réseau ?) : le tracé reste affiché.') : '');
+  // tracé
+  const P = s.pts, sp = (i) => [(P[i][3] - s.cx) * k + W / 2, (P[i][4] - s.cy) * k + H / 2];
+  const line = (w, col) => { c.beginPath(); let last = null; for (let i = 0; i < P.length; i++) { const q = sp(i); if (last && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 1.2 && i < P.length - 1) continue; if (!last) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]); last = q; } c.lineWidth = w; c.strokeStyle = col; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
+  line(8, 'rgba(255,255,255,.95)'); line(4.5, '#e5321b');
+  // flèches de sens
+  c.fillStyle = '#fff';
+  const every = Math.max(s.total / 60, 170 * s.mPerPx0 / k);   // une flèche tous les ~170 px à l'écran
+  for (let d = every / 2, i = 1; d < s.total; d += every) {
+    while (i < P.length - 1 && P[i][5] < d) i++;
+    const a = sp(i - 1), b = sp(i), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), f = (d - P[i - 1][5]) / Math.max(1e-6, P[i][5] - P[i - 1][5]);
+    const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+    if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    c.save(); c.translate(x, y); c.rotate(ang); c.beginPath(); c.moveTo(4, 0); c.lineTo(-3, -3.2); c.lineTo(-3, 3.2); c.closePath(); c.fill(); c.restore();
+  }
+  // repères kilométriques
+  const kmStep = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(v => v * 1000 * k / s.mPerPx0 > 70) || 500;
+  c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let km = kmStep, i = 1; km * 1000 < s.total - kmStep * 300; km += kmStep) {
+    while (i < P.length - 1 && P[i][5] < km * 1000) i++;
+    const [x, y] = sp(i); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const txt = fmt(km), w = c.measureText(txt).width + 10;
+    c.fillStyle = 'rgba(16,28,33,.88)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2, y - 9, w, 18, 9) : c.rect(x - w / 2, y - 9, w, 18); c.fill();
+    c.fillStyle = '#fff'; c.fillText(txt, x, y + 0.5);
+  }
+  // départ / arrivée
+  const pin = (i, col, lab) => { const [x, y] = sp(i); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 12px system-ui,sans-serif'; c.fillText(lab, x, y + 0.5); };
+  if (s.loop) pin(0, '#1f8a3a', '⟳'); else { pin(P.length - 1, '#111', '🏁'); pin(0, '#1f8a3a', t('D')); }
+  // point montré depuis le profil
+  if (s.hover != null) {
+    let i = 1; while (i < P.length - 1 && P[i][5] < s.hover) i++;
+    const [x, y] = sp(i); c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fillStyle = '#f4d35e'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#111'; c.stroke();
+  }
+  drawProfile();
+}
+function drawProfile() {
+  const s = ui.st, c = ui.pcv.getContext('2d'), dpr = ui.dpr, W = ui.pcv.width / dpr, H = ui.pcv.height / dpr, P = s.pts;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  if (!s.hasEle) { c.fillStyle = '#a9b6b8'; c.font = '14px system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(t('Altitude inconnue'), W / 2, H / 2); return; }
+  const L = 6, Rr = 6, T = 18, B = 16, lo = s.eMin - 10, hi = Math.max(s.eMax + 10, lo + 60);
+  const X = (d) => L + d / s.total * (W - L - Rr), Y = (e) => T + (1 - (e - lo) / (hi - lo)) * (H - T - B);
+  const g = c.createLinearGradient(0, T, 0, H - B); g.addColorStop(0, 'rgba(229,50,27,.75)'); g.addColorStop(1, 'rgba(229,50,27,.12)');
+  c.beginPath(); c.moveTo(X(0), H - B);
+  const st = Math.max(1, Math.floor(P.length / (W * 1.5)));
+  for (let i = 0; i < P.length; i += st) c.lineTo(X(P[i][5]), Y(P[i][2]));
+  c.lineTo(X(s.total), Y(P[P.length - 1][2])); c.lineTo(X(s.total), H - B); c.closePath(); c.fillStyle = g; c.fill();
+  c.beginPath(); for (let i = 0; i < P.length; i += st) { const x = X(P[i][5]), y = Y(P[i][2]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.strokeStyle = '#ff6a4d'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#a9b6b8'; c.font = '11px system-ui,sans-serif'; c.textBaseline = 'alphabetic';
+  c.textAlign = 'left'; c.fillText(t('{a} m → {b} m', { a: fmt(s.eMin), b: fmt(s.eMax) }), L, 12);
+  c.textAlign = 'right'; c.fillText(fmt(s.kmShown, 1) + ' km', W - Rr, H - 3); c.textAlign = 'left'; c.fillText('0', L, H - 3);
+  if (s.hover != null) {
+    let i = 1; while (i < P.length - 1 && P[i][5] < s.hover) i++;
+    const x = X(P[i][5]); c.strokeStyle = '#f4d35e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, T - 4); c.lineTo(x, H - B); c.stroke();
+    const grade = (() => { let j = i; while (j > 0 && P[i][5] - P[j][5] < 200) j--; const dd = P[i][5] - P[j][5]; return dd > 20 ? (P[i][2] - P[j][2]) / dd * 100 : 0; })();
+    const txt = t('km {k} · {e} m · {p} %', { k: fmt(P[i][5] / s.total * s.kmShown, 1), e: fmt(P[i][2]), p: fmt(grade, 1) });
+    c.font = '600 12px system-ui,sans-serif'; const w = c.measureText(txt).width + 12, bx = Math.max(2, Math.min(W - w - 2, x - w / 2));
+    c.fillStyle = 'rgba(244,211,94,.95)'; c.fillRect(bx, 1, w, 16); c.fillStyle = '#1b1a10'; c.textAlign = 'left'; c.fillText(txt, bx + 6, 13);
+  }
+}
+// pts : [[lat, lon, ele?], …] ; opts : { name, km, dplus, current, onGo }
+export function showRouteMap(pts, opts = {}) {
+  if (!ui) build();
+  const P = [], box = { n: -90, s: 90, e: -180, w: 180 }; let d = 0, eMin = 1e9, eMax = -1e9, hasEle = false;
+  for (let i = 0; i < pts.length; i++) {
+    const [la, lo, e] = pts[i]; if (!isFinite(la) || !isFinite(lo)) continue;
+    if (P.length) d += hav(P[P.length - 1], pts[i]);
+    const el = isFinite(e) ? (hasEle = true, e) : 0; if (isFinite(e)) { eMin = Math.min(eMin, e); eMax = Math.max(eMax, e); }
+    P.push([la, lo, el, mx(lo), my(la), d]);
+    box.n = Math.max(box.n, la); box.s = Math.min(box.s, la); box.e = Math.max(box.e, lo); box.w = Math.min(box.w, lo);
+  }
+  if (P.length < 2) throw new Error(t('parcours introuvable'));
+  const france = inFrance(box), lat0 = (box.n + box.s) / 2;
+  ui.st = { pts: P, box, total: d, eMin, eMax, hasEle, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
+    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, z: 5, cx: 0, cy: 0 };
+  const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
+  const km = opts.km || d / 1000; s.kmShown = km;
+  ui.$('rmapName').textContent = opts.name || '';
+  ui.$('rmapStats').textContent = fmt(km, 1) + ' km' + (opts.dplus ? ' · ' + fmt(opts.dplus) + ' m D+' : '') + (hasEle ? ' · ' + t('point culminant {e} m', { e: fmt(eMax) }) : '');
+  ui.$('rmapBack').textContent = t('Retour à la liste');
+  const go = ui.$('rmapGo'); s.goTxt = opts.current ? t('Parcours déjà chargé') : t('✓ Choisir ce parcours');
+  go.textContent = s.goTxt; go.disabled = !!opts.current || !opts.onGo;
+  layBtn(); msg('');
+  ui.d.hidden = false;
+  try { if (!history.state?.rmap) history.pushState({ rmap: 1 }, ''); } catch (e) {}
+  size(); fit(); drawNow();
+  (opts.current ? ui.$('rmapClose') : go).focus?.({ preventScroll: true });
+}
+function hide() { if (ui && !ui.d.hidden) { ui.d.hidden = true; ui.st = null; anim++; } }
+export const routeMapOpen = () => !!ui && !ui.d.hidden;
