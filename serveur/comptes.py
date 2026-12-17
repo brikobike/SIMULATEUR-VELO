@@ -159,6 +159,11 @@ def supprimer(cid):
         partage.effacer_compte(cid)
     except Exception:
         pass
+    try:
+        import amis
+        amis.effacer_compte(cid)
+    except Exception:
+        pass
 
 
 def nettoyer():

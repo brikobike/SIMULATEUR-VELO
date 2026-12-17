@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -30,6 +30,7 @@ import { Banners } from './banners.js';
 import { presence } from './presence.js';
 import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
+import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { VGear, FRONTS, CASSETTES } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
@@ -2374,9 +2375,12 @@ async function openLib(id, auto = false) {
   }
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
 }
+let drawGen = 0;
 async function drawLib() {
   const box = $('lib'); if (!box) return;
+  const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
   const list = await libList(); libCache = list; if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
+  if (await libPurgeAmi(curLib)) return drawLib();   // parcours prêtés par un ami arrivés à échéance
   await pretPurge(curLib); pretCache = await pretList();
   // tronçons d'un même parcours : une seule ligne
   const groups = new Map(), flat = [];
@@ -2400,6 +2404,7 @@ async function drawLib() {
   if (list.some(e => e.dplus == null && e.kind === 'pack')) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
   if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
+  if (gen !== drawGen) return;
   box.textContent = '';
   { const c = flat.find(e => e.id === curLib || (e.ids || []).includes(curLib));   // nom choisi dans Mes parcours (renommage) affiché en tête
     if (c) { const n = c.serie ? (c.serie.nom || c.name.split(' · ')[0]) : c.name; $('rname').textContent = n; if (!$('packRow').hidden) $('packSt').textContent = t('Pack chargé : {n}', { n }); } }
@@ -2408,6 +2413,7 @@ async function drawLib() {
     const nm = document.createElement('span'); nm.className = 'libname';
     nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + ' m D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
+    if (e.pretFin) { const c = document.createElement('span'); c.className = 'libpret'; c.textContent = '⏳ ' + (e.pretDe ? t('prêté par {p} jusqu\'au {d}', { p: e.pretDe, d: jourFin(e.pretFin) }) : t('prêté jusqu\'au {d}', { d: jourFin(e.pretFin) })); row.append(c); }
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
       const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('Charger');
@@ -2423,6 +2429,11 @@ async function drawLib() {
         await libRename(e.ids || [e.id], n); drawLib();
       };
       row.append(ren);
+      if (e.kind === 'pack' && !e.pretFin) {   // 🎁 partager avec des amis (10.89)
+        const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'dev libdel'; sh.textContent = '🎁'; sh.title = t('Partager avec des amis');
+        sh.onclick = () => shareOpen(e);
+        row.append(sh);
+      }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
@@ -2430,6 +2441,120 @@ async function drawLib() {
     box.append(row);
   }
 }
+// ---------- partager ses parcours avec des amis (10.89, serveur ≥ 1.8 ; choix de Patrick : prêter 30 jours ou donner pour de bon) ----------
+const amisOk = () => { const [a, b] = String(srvVersion || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 8); };
+const jourFin = (ep) => new Date(ep * 1000).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' });
+let shareCur = null;
+function shareOpen(e) {
+  shareCur = e; $('shName').textContent = e.serie ? (e.serie.nom || e.name.split(' · ')[0]) : e.name;
+  $('shareBox').hidden = false; $('shOut').hidden = true; setSt('shSt', '');
+  $('shareBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+$('shClose').addEventListener('click', () => { $('shareBox').hidden = true; shareCur = null; });
+async function shareMake(mode) {
+  const e = shareCur; if (!e) return;
+  if (!jeton()) { setSt('shSt', t('Connectez-vous à votre compte (onglet Réglages) pour partager un parcours.'), 'err'); acctPanel(true); return; }
+  const bs = [$('shPret'), $('shDon')]; bs.forEach(b => b.disabled = true);
+  try {
+    if (!await srvCheck() || !amisOk()) throw new Error(t('le serveur doit être en version 1.8 ou plus'));
+    const all = await libList(), ids = e.ids || [e.id];
+    const items = all.filter(x => ids.includes(x.id)).sort((a, b) => (a.serie?.n || 0) - (b.serie?.n || 0));
+    const bufs = []; for (const x of items) { const b = await libGet(x.id); if (!b) throw new Error(t('parcours introuvable')); bufs.push(b); }
+    const nom = $('shName').textContent, km = e.km || items.reduce((a, x) => a + (x.km || 0), 0);
+    const q = new URLSearchParams({ mode, nom, km: (+km || 0).toFixed(2), dplus: Math.round(e.dplus || 0), n: bufs.length, sha: await empreinte(bufs[0]),
+      pseudo: $('mpName').value.trim() || $('crsName').value.trim() });
+    setSt('shSt', t('Préparation du partage…'));
+    const r = await upPack(convSrv() + '/api/amis?' + q, null, () => {});
+    for (const i of r.manque || []) {
+      await upPack(convSrv() + '/api/amis/' + r.code + '/pack/' + i, bufs[i], (x) => setSt('shSt', t('Envoi du parcours : {p} %', { p: Math.round((i + x) / bufs.length * 100) })));
+    }
+    $('shOut').hidden = false; $('shCode').textContent = r.code; $('shCode').dataset.mode = mode; $('shCode').dataset.nom = nom; $('shCode').dataset.km = Math.round(km);
+    $('shMode').textContent = mode === 'don' ? t('🎁 Don') : t('⏳ Prêt 30 jours');
+    setSt('shSt', mode === 'don'
+      ? t('Votre ami tape ce code (onglet Parcours, « Parcours entre amis ») en étant connecté à son compte : le parcours est à lui pour toujours. Code valable jusqu\'au {d}, pour 10 amis au plus.', { d: jourFin(r.expire) })
+      : t('Votre ami tape ce code (onglet Parcours, « Parcours entre amis ») : il garde le parcours 30 jours. Code valable jusqu\'au {d}.', { d: jourFin(r.expire) }), 'ok');
+    amiMineLoad();
+  } catch (err) { setSt('shSt', t('Partage impossible : {m}', { m: err.message }), 'err'); }
+  bs.forEach(b => b.disabled = false);
+}
+$('shPret').addEventListener('click', () => shareMake('pret'));
+$('shDon').addEventListener('click', () => shareMake('don'));
+$('shShare').addEventListener('click', async () => {
+  const c = $('shCode'), code = c.textContent, d = { n: c.dataset.nom, k: c.dataset.km, c: code };
+  const txt = (c.dataset.mode === 'don'
+    ? t('Je te donne mon parcours « {n} » ({k} km) sur BRIKO-RIDE ULTRA : onglet Parcours, « Parcours entre amis », code {c}', d)
+    : t('Je te prête mon parcours « {n} » ({k} km) pour 30 jours sur BRIKO-RIDE ULTRA : onglet Parcours, « Parcours entre amis », code {c}', d))
+    + '\nhttps://brikobike.github.io/SIMULATEUR-VELO/?ami=' + code;
+  try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(txt); toast(t('Message copié : collez-le dans un SMS ou un e-mail'), 3); } catch (e) {}
+});
+async function amiReceive(raw) {
+  const code = cleanCode(raw);
+  if (code.length !== 8) { setSt('amiSt', t('Le code a 8 caractères.'), 'err'); return; }
+  if (running) { setSt('amiSt', t('Terminez d\'abord la sortie en cours.'), 'err'); return; }
+  const b = $('amiGo'); b.disabled = true;
+  try {
+    if (!await srvCheck() || !amisOk()) throw new Error(t('le serveur doit être en version 1.8 ou plus'));
+    setSt('amiSt', t('Recherche du parcours…'));
+    const r = await fetch(convSrv() + '/api/amis/' + code, { cache: 'no-store' }), inf = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(inf.erreur || 'erreur ' + r.status);
+    const de = inf.cree_par || t('un ami');
+    let first = null, firstN = 1e9;
+    const keep = async (buf, nomDef, extra) => {
+      const p = parsePack(await unwrapPack(buf)), name = p.header.name || p.route.name || nomDef, n = p.header.serie?.n || 1;
+      const mine = (await libList()).find(x => x.name === name && x.kind === 'pack' && !x.pretFin);
+      const id = mine && extra ? mine.id : await libAdd(name, 'pack', buf, packKm(p), { ...packMeta(p), ...(extra || {}) });   // déjà à moi : le prêt ne l'écrase pas
+      if (n < firstN) { first = id; firstN = n; }
+    };
+    if (inf.mode === 'don') {
+      if (!jeton()) { setSt('amiSt', t('Ce parcours vous est donné : connectez-vous à votre compte (onglet Réglages), puis appuyez de nouveau sur « Recevoir le parcours ».'), 'err'); acctPanel(true); b.disabled = false; return; }
+      const rr = await fetch(convSrv() + '/api/amis/' + code + '/recevoir', { method: 'POST', headers: { Authorization: 'Bearer ' + jeton() } }), j = await rr.json().catch(() => ({}));
+      if (!rr.ok) throw new Error(j.erreur || 'erreur ' + rr.status);
+      for (const [k, x] of j.parcours.entries()) {
+        const buf = await dlPack(convSrv() + '/api/synchro/parcours/' + x.h, (f) => setSt('amiSt', t('Téléchargement du parcours : {p} %', { p: Math.round((k + f) / j.parcours.length * 100) })), true);
+        await keep(buf, inf.nom, null);
+      }
+    } else {
+      for (let i = 0; i < inf.n; i++) {
+        const buf = await dlPack(convSrv() + '/api/amis/' + code + '/pack/' + i, (f) => setSt('amiSt', t('Téléchargement du parcours : {p} %', { p: Math.round((i + f) / inf.n * 100) })));
+        await keep(buf, inf.nom, { pretFin: inf.fin_pret, pretDe: inf.cree_par || '' });
+      }
+    }
+    if (first) await openLib(first);
+    if (inf.mode === 'don') acctSync();
+    $('amiIn').value = '';
+    setSt('amiSt', inf.mode === 'don'
+      ? t('« {n} » vous est donné par {p} : il est dans Mes parcours, pour toujours et sur tous vos appareils.', { n: inf.nom, p: de })
+      : t('« {n} » vous est prêté par {p} jusqu\'au {d} : il est dans Mes parcours.', { n: inf.nom, p: de, d: jourFin(inf.fin_pret) }), 'ok');
+  } catch (e) { setSt('amiSt', t('Réception impossible : {m}', { m: e.message }), 'err'); }
+  b.disabled = false;
+}
+$('amiGo').addEventListener('click', () => amiReceive($('amiIn').value));
+$('amiIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') amiReceive($('amiIn').value); });
+async function amiMineLoad() {
+  const box = $('amiMine'); box.textContent = '';
+  if (!jeton()) return;
+  try {
+    const r = await fetch(convSrv() + '/api/amis', { cache: 'no-store', headers: { Authorization: 'Bearer ' + jeton() } });
+    if (!r.ok) return;
+    const L = ((await r.json()).partages || []).filter(x => x.complet);
+    if (!L.length) return;
+    const h = document.createElement('b'); h.className = 'mptitle'; h.textContent = t('Mes partages en cours'); box.append(h);
+    for (const x of L) {
+      const row = document.createElement('div'); row.className = 'librow';
+      const nm = document.createElement('span'); nm.className = 'libname';
+      nm.textContent = (x.mode === 'don' ? '🎁 ' : '⏳ ') + x.nom + ' · ' + x.code + ' · ' + (x.mode === 'don' ? t('reçu par {n} ami(s)', { n: x.recus }) + ' · ' : '') + t('jusqu\'au {d}', { d: jourFin(x.expire) });
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer ce code');
+      del.onclick = async () => {
+        if (!confirm(t('Retirer le code {c} ? Ceux qui ont déjà reçu le parcours le gardent.', { c: x.code }))) return;
+        await fetch(convSrv() + '/api/amis/' + x.code + '/retirer', { method: 'POST', headers: { Authorization: 'Bearer ' + jeton() } }).catch(() => {});
+        amiMineLoad();
+      };
+      row.append(nm, del); box.append(row);
+    }
+  } catch (e) {}
+}
+$('amiBox').addEventListener('toggle', () => { if ($('amiBox').open) srvCheck().then(ok => ok && amisOk() && amiMineLoad()); });
 $('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => {
   const files = [...e.target.files]; if (!files.length) return;
@@ -2642,6 +2767,7 @@ defaultReal = real; defaultOrtho = ortho;
 loadRoute(DEFAULT_GPX);
 // dernier pack chargé : on le reprend
 if (!new URLSearchParams(location.search).has('test')) {
+  await libPurgeAmi();   // parcours prêtés par un ami arrivés à échéance
   await pretPurge();   // prêts expirés effacés (si c'était le parcours chargé : retour au Cap Corse)
   if (curLib !== 'corse') { try { await openLib(curLib, true); } catch (e) { console.warn('parcours mémorisé illisible', e); setCur('corse'); } }
   else {
@@ -2651,6 +2777,8 @@ if (!new URLSearchParams(location.search).has('test')) {
   }
   drawLib(); convResume(); acctInit(); coursesUI.charger();
   const inv = new URLSearchParams(location.search).get('invit');
+  const ami = new URLSearchParams(location.search).get('ami');
+  if (ami) { showTab('parcours'); $('amiBox').open = true; $('amiIn').value = cleanCode(ami); amiReceive(ami); history.replaceState(null, '', location.pathname); }
   if (inv) { showTab('groupe'); $('mpInvIn').value = cleanCode(inv); acceptInvite(inv); history.replaceState(null, '', location.pathname); }
   else { try { const v = JSON.parse(localStorage.getItem('simvelo:invite') || 'null'); if (v && v.expire > Date.now() / 1000 && v.k === routeKey()) showInvite(v.code, v.expire); } catch (e) {} }
 }

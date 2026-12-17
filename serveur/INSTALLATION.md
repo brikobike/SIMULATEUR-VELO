@@ -145,3 +145,28 @@ Pour que tout le monde roule sur la même carte sans se donner ses parcours :
 
 Variables d'environnement facultatives : `SIMVELO_PRET_HEURES` (24 : durée d'une invitation), `SIMVELO_PRETS_MO`
 (3000 : place totale des parcours prêtés, en Mo).
+
+## Version 1.8 : partager ses parcours avec des amis
+
+Dans « Mes parcours », le bouton 🎁 d'un parcours crée un code de 8 caractères (et un lien) à envoyer à des amis.
+Au moment de partager, on choisit :
+- **Prêter 30 jours** : l'ami tape le code (sans compte) ; le parcours va dans ses parcours, marqué « prêté »,
+  et l'appli l'efface au bout de 30 jours.
+- **Donner pour de bon** : l'ami doit être connecté à son compte ; le parcours est copié sur son compte
+  et il le retrouve sur tous ses appareils, comme ses propres parcours.
+
+Un parcours en tronçons part en entier. Un code reste valable 30 jours ; un don peut être reçu par 10 amis au plus.
+Dossier : `simvelo-serveur/amis/`.
+
+Réglages facultatifs dans `reglages.json` (rien à mettre pour garder ceux-ci) :
+```json
+"amis": {"pret_jours": 30, "code_jours": 30, "receveurs_max": 10, "codes_par_compte": 10, "dons_par_mois": 0, "dons": true}
+```
+`dons_par_mois` : 0 = sans limite, sinon nombre de dons par compte sur 30 jours (les organisateurs ne sont pas limités).
+`"dons": false` laisse seulement le prêt.
+
+### Mise à jour (5 minutes)
+1. cPanel → **Gestionnaire de fichiers** → `/home/mopa4709` → **Charger** `simvelo-serveur-1.8.0-code-complet.zip`.
+2. Clic droit sur le zip → **Extraire** → dossier `/home/mopa4709` (ajoute `amis.py`).
+3. **Setup Python App** → **Restart**.
+4. Vérifie `https://convertir.briko-bike.com/api/sante` : `"version": "1.8.0"`.

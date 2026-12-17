@@ -23,7 +23,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.7.0'
+VERSION = '1.8.0'
 
 
 def _ip(environ):
@@ -399,6 +399,34 @@ def _api_partage(environ, start, parts, meth):
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
 
 
+def _api_amis(environ, start, parts, meth):
+    import amis as A
+    from urllib.parse import parse_qs
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    if len(parts) == 3 and meth == 'GET':
+        code, obj = A.info(parts[2])
+        return _json(start, environ, code, obj)
+    if len(parts) == 5 and parts[3] == 'pack' and meth == 'GET':
+        p = A.chemin_pack(parts[2], parts[4])
+        return _envoyer_fichier(environ, start, p) if p else _json(start, environ, '404 Not Found', {'erreur': 'code de partage inconnu ou expiré'})
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    if len(parts) == 2 and meth == 'GET':
+        code, obj = A.mes_partages(c)
+    elif len(parts) == 2 and meth == 'POST':
+        code, obj = A.creer(c, q)
+    elif len(parts) == 5 and parts[3] == 'pack' and meth == 'POST':
+        code, obj = A.recevoir_pack(c, parts[2], parts[4], environ)
+    elif len(parts) == 4 and parts[3] == 'recevoir' and meth == 'POST':
+        code, obj = A.recevoir_don(c, parts[2])
+    elif len(parts) == 4 and parts[3] == 'retirer' and meth == 'POST':
+        code, obj = A.retirer(c, parts[2])
+    else:
+        code, obj = '404 Not Found', {'erreur': 'introuvable'}
+    return _json(start, environ, code, obj)
+
+
 def _html(start, code, texte):
     body = texte.encode('utf-8')
     start(code, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
@@ -449,6 +477,8 @@ def application(environ, start):
                 stats.enregistrer_alerte(form)
             code, texte = stats.page(k)
             return _html(start, code, texte)
+        if parts[:2] == ['api', 'amis']:
+            return _api_amis(environ, start, parts, meth)
         if parts[:2] in (['api', 'pret'], ['api', 'officiels']):
             return _api_partage(environ, start, parts, meth)
         if parts[:2] in (['api', 'courses'], ['api', 'points']):

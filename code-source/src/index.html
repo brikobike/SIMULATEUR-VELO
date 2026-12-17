@@ -96,7 +96,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 @media(max-height:500px){#turn{top:4px;transform:translateX(-50%) scale(.75);transform-origin:top center}}
 .invbox{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.15);border-radius:10px;display:flex;flex-direction:column;gap:6px}.invout{font-size:15px}.invcode{font-size:22px;letter-spacing:3px;color:#ffd84a;margin:0 6px;user-select:all}.offbox summary{cursor:pointer}#offList{display:flex;flex-direction:column;gap:4px;margin:6px 0}.offrow{display:flex;gap:6px;align-items:center}.offrow .libname{flex:1}.offrow small{display:block;opacity:.7}.libbox{margin:8px 0 10px}.libt{font-weight:600;margin-bottom:4px}#lib{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
 .librow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.06)}.librow.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
-.libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}
+.libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}.libpret{font-size:12px;color:#9fd3ff;white-space:nowrap}.sharebox{margin:0 0 10px}#amiMine{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .mapps{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.mapps .devrow{margin:6px 0}.mapp[data-app=spotify]{border-color:#1db954}.mapp[data-app=deezer]{border-color:#a238ff}.mapp[data-app=ytm]{border-color:#ff0033}.mapp[data-app=apple]{border-color:#fa2d48}
 .musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
 .dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
@@ -195,7 +195,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.88</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.90</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -208,6 +208,19 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="mbody">
     <section class="tab" data-tab="parcours">
       <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
+      <div id="shareBox" class="invbox sharebox" hidden><b><span>🎁 Partager avec des amis</span> : <span id="shName"></span></b>
+        <p class="note">⏳ Prêter 30 jours : votre ami tape le code et garde le parcours 30 jours (pas besoin de compte). 🎁 Donner pour de bon : votre ami, connecté à son compte, le garde pour toujours sur tous ses appareils. Pour partager, il faut être connecté à son compte.</p>
+        <div class="devrow"><button id="shPret" class="dev" type="button">⏳ Prêter 30 jours</button><button id="shDon" class="dev" type="button">🎁 Donner pour de bon</button><button id="shClose" class="dev" type="button">Fermer</button></div>
+        <div id="shOut" class="invout" hidden><span id="shMode"></span> · <span>Code à donner :</span> <b id="shCode" class="invcode"></b> <button id="shShare" class="dev" type="button">Envoyer à un ami</button></div>
+        <span id="shSt" class="st"></span>
+      </div>
+      <details id="amiBox" class="libbox offbox"><summary class="libt">🎁 Parcours entre amis <span class="lab">(recevoir un code, mes partages)</span></summary>
+        <div class="row"><label>Code reçu d'un ami<input id="amiIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
+        <div class="devrow" style="align-self:end"><button id="amiGo" class="dev" type="button">Recevoir le parcours</button></div></div>
+        <span id="amiSt" class="st"></span>
+        <p class="note">Pour partager un de vos parcours : bouton 🎁 à côté de son nom dans Mes parcours.</p>
+        <div id="amiMine"></div>
+      </details>
       <details id="offBox" class="libbox offbox"><summary class="libt">⭐ Parcours officiels <span class="lab">(gratuits pour tous, pour se retrouver)</span></summary>
         <div id="offList"><p class="st">Chargement…</p></div>
         <div id="offAdmin" class="devrow" hidden><button id="offPub" class="dev" type="button">Publier le parcours chargé comme parcours officiel</button></div>
@@ -519,7 +532,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.88';
+  var V = '10.90';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -531,8 +544,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.88"></script>
-<script src="data-ortho.js?v=10.88"></script>
-<script src="app.js?v=10.88"></script>
+<script src="data.js?v=10.90"></script>
+<script src="data-ortho.js?v=10.90"></script>
+<script src="app.js?v=10.90"></script>
 </body>
 </html>

@@ -160,6 +160,11 @@ def main():
         partage.entretien()
     except Exception:
         log('partage', traceback.format_exc())
+    try:   # partages entre amis expirés (prêts 30 jours / dons)
+        import amis
+        amis.entretien()
+    except Exception:
+        log('amis', traceback.format_exc())
     # Rien en attente : on s'arrête tout de suite (c'est le cas presque à chaque minute)
     if not any(e['etat'] in ('attente', 'encours') for _, e in C.tous_les_travaux()):
         return

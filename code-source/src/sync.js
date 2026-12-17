@@ -44,7 +44,7 @@ async function syncData(s) {
 // parcours : packs envoyés s'ils manquent sur le compte, téléchargés s'ils manquent ici
 async function syncLib(s, st, { add, current, onProgress }) {
   const map = getJ(LIBH, {}), server = new Map((st.parcours || []).map(p => [p.h, p]));
-  const list = (await libList()).filter(e => e.kind === 'pack');
+  const list = (await libList()).filter(e => e.kind === 'pack' && !e.pretFin);   // parcours prêtés par un ami : jamais sur le compte
   const localH = new Set();
   let up = 0, down = 0, gone = 0, fail = 0, err = '';
   const todo = list.filter(e => { const m = map[e.id]; return !m || !m.synced; }).length; let k = 0;
