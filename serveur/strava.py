@@ -76,7 +76,7 @@ def _texte(start, code, texte):
 
 
 def _adresse_rappel(environ):
-    # par défaut la page de retour du site (briko-ride-ultra.com/strava-retour.php), qui renvoie ici avec le code
+    # par défaut la page de retour du site (briko-ride-ultra.com/strava/), qui renvoie ici avec le code
     fixe = str(C.reglages().get('strava_adresse_rappel') or '').strip()
     if fixe:
         return fixe

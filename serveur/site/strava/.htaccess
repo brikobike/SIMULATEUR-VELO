@@ -1,0 +1,3 @@
+# Page de retour de Strava : toujours ouverte, même quand le site est en mode privé
+# (ce RewriteEngine remplace les règles du .htaccess du dossier parent, dont le bloc briko-prive).
+RewriteEngine On
