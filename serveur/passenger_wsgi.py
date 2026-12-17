@@ -14,7 +14,7 @@
 #   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
 #   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
 #   POST /api/compte/deconnexion, POST /api/compte/supprimer
-#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?, "facturation"?} -> {"url"} page PayPlug ou Stripe
+#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?, "facturation"?} -> {"url"} page PayPlug, Stripe ou PayPal ("moyen": "paypal")
 #   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
 #   POST /api/stripe/webhook     notification de Stripe
 #   POST /api/payplug/notification  notification de PayPlug (relue chez PayPlug avant tout crédit)
@@ -24,7 +24,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.2'
+VERSION = '1.8.3'
 
 
 def _ip(environ):
@@ -202,6 +202,7 @@ def _api_compte(environ, start, parts, meth):
         R = C.reglages()
         return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
                                                 'paiement': P.paiement_pret(R), 'prestataire': P.prestataire(R),
+                                                'paypal': __import__('paypal').actif(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
                                                 'boutique_site': bool(R.get('boutique_site')),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
@@ -260,7 +261,7 @@ def _api_compte(environ, start, parts, meth):
         K.accepter_cgv(c['id'])
         try:
             url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site',
-                                  b.get('facturation'))
+                                  b.get('facturation'), 'paypal' if b.get('moyen') == 'paypal' else None)
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'url': url})

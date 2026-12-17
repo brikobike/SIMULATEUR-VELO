@@ -73,11 +73,13 @@ def _presta_nom():
 
 def _presta():
     import paiement as P
+    pp = ('Si vous choisissez PayPal, le paiement est traité par PayPal (Europe) S.à r.l. et Cie, S.C.A. (Luxembourg), '
+          'selon sa propre politique de confidentialité. ' if __import__('paypal').actif() else '')
     if P.prestataire() == 'payplug':
         return ('Le paiement est traité par PayPlug SAS (France, établissement de paiement agréé par l\'ACPR), qui reçoit votre adresse e-mail, '
-                'vos coordonnées de facturation et vos données de carte. Politique de PayPlug : www.payplug.com')
+                'vos coordonnées de facturation et vos données de carte. Politique de PayPlug : www.payplug.com. ') + pp
     return ('Le paiement est traité par Stripe Payments Europe Ltd (Irlande), qui reçoit votre adresse e-mail et vos données de carte. '
-            'Politique de Stripe : https://stripe.com/fr/privacy')
+            'Politique de Stripe : https://stripe.com/fr/privacy. ') + pp
 
 
 def cgv():
@@ -91,7 +93,7 @@ au-delà, chaque tranche de 200 km compte pour un import (exemple : 1 000 km = 5
 Le parcours préparé reste ensuite utilisable sans limite de durée ni de nombre de sorties, sans supplément.</p>
 <h2>3. Prix</h2>{_prix()}<p>Prix en euros, toutes taxes comprises. {html.escape(E.get("tva") or "")}</p>
 <h2>4. Commande et paiement</h2><p>L'achat se fait depuis l'application ou le site, avec un compte (adresse e-mail). Le paiement par carte est réalisé
-sur la page sécurisée de {_presta_nom()}. Les imports sont ajoutés au compte dès la confirmation du paiement. Ils n'ont pas de date limite
+sur la page sécurisée de {_presta_nom()}{' ou de PayPal' if __import__('paypal').actif() else ''}. Les imports sont ajoutés au compte dès la confirmation du paiement. Ils n'ont pas de date limite
 tant que le compte existe ; ils ne sont ni remboursables en argent ni transférables, sauf ce qui est prévu ci-dessous.</p>
 <h2>5. Droit de rétractation</h2><p>Les imports sont un contenu numérique fourni immédiatement après le paiement. En validant le paiement,
 vous demandez cette exécution immédiate et reconnaissez perdre votre droit de rétractation (article L221-28, 13° du Code de la consommation).

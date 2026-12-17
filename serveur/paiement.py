@@ -42,8 +42,11 @@ def paiement_pret(R=None):
     return bool(R.get('payplug_cle_secrete') if prestataire(R) == 'payplug' else R.get('stripe_cle_secrete'))
 
 
-def creer_session(compte, imports, langue='fr', site=False, facturation=None):
-    """Rend l'adresse de la page de paiement (PayPlug ou Stripe) pour l'offre choisie."""
+def creer_session(compte, imports, langue='fr', site=False, facturation=None, moyen=None):
+    """Rend l'adresse de la page de paiement (PayPal si demandé, sinon PayPlug ou Stripe) pour l'offre choisie."""
+    if moyen == 'paypal':
+        import paypal
+        return paypal.creer_commande(compte, imports, langue, site)
     if prestataire() == 'payplug':
         import payplug
         return payplug.creer_paiement(compte, imports, langue, site, facturation)
@@ -93,6 +96,9 @@ def _crediter(session):
 
 def verifier_session(session_id, compte):
     """Au retour de la page de paiement : l'appli demande si c'est payé (marche même sans webhook)."""
+    if session_id.startswith('pl_'):
+        import paypal
+        return paypal.verifier(session_id, compte)
     if session_id.startswith('pp_'):
         import payplug
         return payplug.verifier(session_id, compte)

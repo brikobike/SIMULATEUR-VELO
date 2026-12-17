@@ -44,6 +44,10 @@ REGLAGES_DEFAUT = {
     'courses_points_clavier': False,      # true : points aussi pour ceux qui roulent sans home-trainer
     'prestataire': 'payplug',             # "payplug" ou "stripe" : qui affiche la page de paiement
     'payplug_cle_secrete': '',            # sk_test_... puis sk_live_... (portail PayPlug → Paramètres → Mon compte → Clés API)
+    'paypal_actif': False,                # true : PayPal proposé en plus (developer.paypal.com → Apps & Credentials)
+    'paypal_client_id': '',
+    'paypal_secret': '',
+    'paypal_mode': 'live',                # "sandbox" pour essayer sans vrai paiement
     'stripe_cle_secrete': '',             # sk_test_... puis sk_live_... (tableau de bord Stripe → Développeurs → Clés API)
     'stripe_secret_webhook': '',          # whsec_... (Développeurs → Webhooks → point de terminaison)
     'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
