@@ -59,6 +59,8 @@ const DEFAULT_GPX = ((g, cut) => {
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
+import { LK, installFog, crownLight, GROUND_GLSL, afterDaylight, seaLook } from './look2.js';
+installFog();
 const $ = (id) => document.getElementById(id);
 translateDom();
 $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === LANG ? ' selected' : ''}>${v}</option>`).join('');
@@ -107,7 +109,9 @@ Object.assign(sky.material.uniforms, {});
 sky.material.uniforms.turbidity.value = 1.2; sky.material.uniforms.rayleigh.value = 3.2;
 sky.material.uniforms.mieCoefficient.value = 0.003; sky.material.uniforms.mieDirectionalG.value = 0.8;
 sky.material.uniforms.sunPosition.value.copy(SUN_DIR);
-sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * vec3(0.5, 0.56, 0.66), 1.0 );');
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', LK
+  ? 'gl_FragColor = vec4( retColor * mix(vec3(0.5, 0.56, 0.66), vec3(0.36, 0.5, 0.78), smoothstep(0.04, 0.45, direction.y)), 1.0 );'   // ciel plus profond vers le haut
+  : 'gl_FragColor = vec4( retColor * vec3(0.5, 0.56, 0.66), 1.0 );');
 scene.add(sky);
 const clouds = new Clouds(SUN_DIR, HORIZON); scene.add(clouds.mesh);
 const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
@@ -126,7 +130,8 @@ scene.add(sun, sun.target);
 const waterNorm = waterNormals(); waterNorm.repeat.set(900, 900);
 const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({
   color: 0x0f3d57, roughness: 0.06, metalness: 0.0, normalMap: waterNorm, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.0,
-  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));   // au loin, l'eau passe devant un sol au même niveau (sinon elle clignote)
+  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+seaLook(water.material);   // au loin, l'eau passe devant un sol au même niveau (sinon elle clignote)
 water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = true; scene.add(water);
 
 // sol : couleurs de sommet (loin) ou photo aérienne fine (près), + grain de détail en coordonnées monde
@@ -156,11 +161,12 @@ function groundShader(mat, withMap) {
         float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;
         base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
         diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade);
+        ${LK ? GROUND_GLSL : ''}
         float sn = seaSnow(vWp, slope); if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW * mix(1.0, 0.8 + 0.2 * macro, fade), sn); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground4s' + withMap;
+  mat.customProgramCacheKey = () => 'ground4s' + withMap + LK;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -177,7 +183,7 @@ terrainFarMat.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, farUni, SEASON_U);
   sh.vertexShader = 'varying vec3 vWp; varying float vWn;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;');
   sh.fragmentShader = 'varying vec3 vWp; varying float vWn; uniform vec2 uC; uniform float uR;\n' + SEA_GLSL + sh.fragmentShader.replace('void main() {', 'void main() {\n if (distance(vWp.xz, uC) < uR) discard;')
-    .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = seaGround(diffuseColor.rgb, vWp); diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW, seaSnow(vWp, 1.0 - vWn));');
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + (LK ? GROUND_GLSL : '') + '\n diffuseColor.rgb = seaGround(diffuseColor.rgb, vWp); diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW, seaSnow(vWp, 1.0 - vWn));');
 };
 terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
@@ -201,7 +207,8 @@ function addFade(mt, key) {
   return mt;
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
-treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
+const CROWN = [[10.9, 0.62, 0.92], [6.3, 0.36, 0.78], [1.3, 0.08, 0.8]];
+treeMats.forEach((m, i) => addFade(seasonize(crownLight(m, ...CROWN[i], 'n' + i), SEA_KIND[i]), 't' + i));
 (Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
@@ -215,7 +222,7 @@ const treeFarMats = FOL.map((t) => {
   mt.customProgramCacheKey = () => 'farTree';
   return mt;
 }).map((mt, i) => {
-  seasonize(mt, SEA_KIND[i]);
+  seasonize(crownLight(mt, ...CROWN[i], 'f' + i), SEA_KIND[i]);
   return mt;
 });
 function instTrees(lists, mats, shadow) {
@@ -337,6 +344,7 @@ function applyDayWeather(st, dt) {
   if (W.fog) { scene.fog.far = Math.min(far, W.fog * (1 - 0.4 * d.night)); scene.fog.near = W.fog < 1000 ? 8 : 150; } else { scene.fog.far = far; scene.fog.near = 300; }
   const thick = W.fog && W.fog < 1000; sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
   renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
+  afterDaylight(sun, hemi, scene, renderer, d.night);
   for (const m of road.mats) { m.roughness = 0.88 - 0.62 * W.wet; m.color.setScalar(1 - 0.38 * W.wet); m.envMapIntensity = 1 + 1.5 * W.wet; }
   if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
   // orage : éclairs et tonnerre

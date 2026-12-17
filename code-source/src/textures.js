@@ -1,10 +1,12 @@
 // Textures générées au chargement (aucun fichier image) : grain du sol, mer, feuillages, façades, tuiles, asphalte.
 import * as THREE from 'three';
 import { asphaltImage } from './phtex.js';
+import { LK } from './look2.js';
 
 const LOOK_ROAD = new URLSearchParams(location.search).get('look') !== '0'; // ?look=0 = ancien asphalte dessiné
 export function rng(seed) { let s = seed | 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; }; }
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const cvBase = cv;
 const tex = (c, srgb = true, repeat = true) => {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -56,12 +58,20 @@ export function waterNormals() {
 
 // ---------- feuillages (images détourées pour arbres en plans croisés) ----------
 function leafCluster(g, r, x, y, rad, n, base, light) {
+  if (LK) { n = Math.round(n * 3.5); }
   for (let k = 0; k < n; k++) {
     const a = r() * 6.283, d = Math.sqrt(r()) * rad, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.8;
     // éclairage : haut-gauche plus clair
     const sh = 0.55 + 0.6 * Math.max(0, ((x - px) * 0.5 + (y - py)) / rad + 0.5) * light + (r() - 0.5) * 0.25;
     const [cr, cg, cb] = base;
     g.fillStyle = `rgb(${Math.min(255, cr * sh) | 0},${Math.min(255, cg * sh) | 0},${Math.min(255, cb * sh) | 0})`;
+    if (LK) {   // feuillage fin : petites feuilles, reflets jaune-vert côté lumière, cœur du bouquet plus sombre
+      const e = Math.max(0, sh - 0.95), dk = 1 - 0.35 * Math.max(0, 1 - d / rad) * (sh < 0.8 ? 1 : 0);
+      g.fillStyle = `rgb(${Math.min(255, (cr * sh + e * 90) * dk) | 0},${Math.min(255, (cg * sh + e * 70) * dk) | 0},${Math.min(255, cb * sh * dk) | 0})`;
+      const s = 1 + r() * 2.2;
+      g.beginPath(); g.ellipse(px, py, s, s * (0.45 + r() * 0.4), r() * 3.14, 0, 6.283); g.fill();
+      continue;
+    }
     const s = 2 + r() * 4;
     g.beginPath(); g.ellipse(px, py, s, s * (0.5 + r() * 0.5), r() * 3.14, 0, 6.283); g.fill();
   }
@@ -71,6 +81,16 @@ function trunk(g, r, x0, yb, yt, w, col) {
   g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0, yt, w * 0.6, yb - yt);
 }
 export function foliage() {
+  if (LK) return foliage2x();
+  return foliage1();
+}
+// même dessin, deux fois plus fin (512 × 1024) : feuilles plus petites, bords moins « pixel »
+function foliage2x() {
+  const cv0 = cv;
+  const big = (w, h) => { const c = cv0(w * 2, h * 2); const g = c.getContext('2d'); g.scale(2, 2); return c; };
+  return foliage1(big);
+}
+function foliage1(cv = cvBase) {
   const W = 256, H = 512;
   // pin (laricio / maritime) : fût haut, houppier en parasol étagé
   const p = cv(W, H), gp = p.getContext('2d'), rp = rng(21);
@@ -179,6 +199,29 @@ export function asphalt(marks = true, variant = 0) {
     g.filter = 'none'; over(rng(3 + variant * 11)); t.needsUpdate = true;
   });
   return t;
+}
+// bas-côté (essai lumière) : gravillons gris-beige côté route (u = 1), terre et herbe sèche vers l'extérieur (u = 0), bord irrégulier
+export function verge() {
+  const W = 256, c = cv(W, W), g = c.getContext('2d'), img = g.createImageData(W, W), r = rng(19);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, u = x / W, v = 0.78 + r() * 0.32;
+    const wob = 0.33 + 0.07 * Math.sin(y * 0.11) + 0.05 * Math.sin(y * 0.37 + 1.3) + (r() - 0.5) * 0.08;
+    const gr = Math.max(0, Math.min(1, (wob - u) * 9));          // 1 = herbe/terre (extérieur)
+    const R = 128 * (1 - gr) + 112 * gr, G = 124 * (1 - gr) + 112 * gr, B = 114 * (1 - gr) + 62 * gr;
+    img.data[i] = R * v; img.data[i + 1] = G * v; img.data[i + 2] = B * v; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  for (let k = 0; k < 900; k++) {   // cailloux
+    const x = W * (0.3 + r() * 0.7), y = r() * W, s = 0.8 + r() * 2.2, l = 140 + r() * 70;
+    g.fillStyle = `rgba(${l | 0},${(l * 0.97) | 0},${(l * 0.9) | 0},.8)`; g.beginPath(); g.ellipse(x, y, s, s * 0.7, r() * 3, 0, 6.283); g.fill();
+    g.fillStyle = 'rgba(40,36,30,.35)'; g.beginPath(); g.ellipse(x + 0.6, y + 0.8, s * 0.8, s * 0.4, 0, 0, 6.283); g.fill();
+  }
+  for (let k = 0; k < 500; k++) {   // brins d'herbe qui débordent
+    const y = r() * W, x0 = W * (0.05 + r() * 0.33), len = 4 + r() * 10, t = r();
+    g.strokeStyle = t < 0.5 ? 'rgba(120,128,60,.8)' : t < 0.8 ? 'rgba(90,110,50,.8)' : 'rgba(170,160,100,.8)';
+    g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + len, y + (r() - 0.5) * 4); g.stroke();
+  }
+  return tex(c);
 }
 export function gravel() {
   const W = 256, c = cv(W, W), g = c.getContext('2d'), img = g.createImageData(W, W), r = rng(12);

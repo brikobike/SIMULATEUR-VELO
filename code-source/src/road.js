@@ -1,6 +1,7 @@
 // Route (ruban d'asphalte) construite par tronçons le long du parcours
 import * as THREE from 'three';
-import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
+import { asphalt, gravel, verge, trackTex, ASPHALT_VARIANTS } from './textures.js';
+import { LK } from './look2.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // balise de bord de route (blanche à bande noire et catadioptre orange)
@@ -51,6 +52,13 @@ export class Road {
     this.mat = this.mats[0];
     const gv = gravel(); gv.repeat.set(1, 0.6);
     this.matSh = new THREE.MeshStandardMaterial({ map: gv, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    this.matShR = this.matSh;
+    if (LK) {   // bas-côtés : gravillons côté route, herbe vers l'extérieur (texture retournée à droite)
+      const vg = verge(); vg.repeat.set(1, 0.6); vg.anisotropy = 8;
+      const vr = vg.clone(); vr.repeat.set(-1, 0.6); vr.offset.x = 1; vr.needsUpdate = true;
+      this.matSh = new THREE.MeshStandardMaterial({ map: vg, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+      this.matShR = new THREE.MeshStandardMaterial({ map: vr, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    }
     this.trackMats = [];
   }
   trackMat(k) {
@@ -105,7 +113,7 @@ export class Road {
         const lo = run.dp ? -0.018 : 0;
         const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo), this.mats[asphVar(c)]); road.receiveShadow = true;
         const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo), this.matSh);
-        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matSh);
+        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matShR);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
       } else {
