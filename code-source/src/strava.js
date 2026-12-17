@@ -1,10 +1,19 @@
-// Envoi automatique des sorties sur Strava, via le petit relais (tools/strava-relay/worker.js) qui garde le code secret.
+// Envoi automatique des sorties sur Strava. Le code secret de l'appli Strava reste sur le serveur de Patrick
+// (serveur/strava.py, /api/strava/…), activé dès que /api/sante répond "strava": true.
+// Un autre relais (ancien worker Cloudflare, tools/strava-relay/) reste possible avec ?stravaRelay=<adresse>.
 const K = 'simvelo:strava';
-export const DEFAULT_RELAY = '';   // adresse du relais Cloudflare, à remplir une fois créé
+export const DEFAULT_RELAY = '';
+let srvRelay = '';
+try { srvRelay = localStorage.getItem(K + 'Srv') || ''; } catch (e) {}
+// appelé après /api/sante : serveur = adresse du serveur si l'envoi Strava y est réglé, sinon ''
+export function stravaServeur(serveur) {
+  srvRelay = serveur ? serveur.replace(/\/$/, '') + '/api/strava' : '';
+  try { srvRelay ? localStorage.setItem(K + 'Srv', srvRelay) : localStorage.removeItem(K + 'Srv'); } catch (e) {}
+}
 export function relayUrl() {
   const q = new URLSearchParams(location.search).get('stravaRelay');
   if (q) try { localStorage.setItem(K + 'Relay', q); } catch (e) {}
-  try { return (localStorage.getItem(K + 'Relay') || DEFAULT_RELAY).replace(/\/$/, ''); } catch (e) { return DEFAULT_RELAY; }
+  try { return (localStorage.getItem(K + 'Relay') || DEFAULT_RELAY || srvRelay).replace(/\/$/, ''); } catch (e) { return DEFAULT_RELAY || srvRelay; }
 }
 const load = () => { try { return JSON.parse(localStorage.getItem(K)) || null; } catch (e) { return null; } };
 const save = (t) => { try { t ? localStorage.setItem(K, JSON.stringify(t)) : localStorage.removeItem(K); } catch (e) {} };

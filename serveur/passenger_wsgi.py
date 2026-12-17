@@ -7,6 +7,7 @@
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
+#   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -24,7 +25,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.3'
+VERSION = '1.9.0'
 
 
 def _ip(environ):
@@ -449,7 +450,11 @@ def application(environ, start):
             n = sum(1 for _, e in C.tous_les_travaux() if e['etat'] in ('attente', 'encours'))
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
-                                                    'signature': os.path.exists(C.CLE_SIGNATURE)})
+                                                    'signature': os.path.exists(C.CLE_SIGNATURE),
+                                                    'strava': __import__('strava').actif()})
+        if parts[:2] == ['api', 'strava']:
+            import strava
+            return strava.traiter(environ, start, parts, meth, lambda c, o: _json(start, environ, c, o), _cors(environ))
         if parts == ['api', 'payplug', 'notification'] and meth == 'POST':
             import payplug
             try:
