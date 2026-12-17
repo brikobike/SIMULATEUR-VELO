@@ -148,6 +148,18 @@ function filtreServeur(ses) {
     if (bloque) journal('mode test : appel bloqué', d.method, u.pathname);
     cb({ cancel: bloque });
   });
+  // Le serveur n'accepte que les pages venant de brikobike.github.io : la page de l'appli (briko://app) était
+  // refusée (comptes, synchro, groupe, courses, conversion en ligne). On ajoute l'autorisation à ses réponses,
+  // comme il le fait pour la page en ligne.
+  ses.webRequest.onHeadersReceived({ urls: [`*://${SERVEUR}/*`] }, (d, cb) => {
+    const h = d.responseHeaders || {};
+    if (Object.keys(h).some(k => k.toLowerCase() === 'access-control-allow-origin')) return cb({});
+    cb({ responseHeaders: { ...h,
+      'Access-Control-Allow-Origin': [ORIGINE], Vary: ['Origin'],
+      'Access-Control-Allow-Methods': ['GET, POST, OPTIONS'],
+      'Access-Control-Allow-Headers': ['Content-Type, X-Nom-Fichier, Authorization'],
+      'Access-Control-Max-Age': ['86400'] } });
+  });
 }
 
 // ---------- Bluetooth ----------
