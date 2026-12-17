@@ -781,13 +781,21 @@ function powerBtns() {
   dn.hidden = up.hidden = !show;
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
-const pwrHist = [];
+const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
   { // puissance affichée : moyenne sur 3 s (comme les autres applis ; certains home-trainers, Zwift Hub/Ride, donnent des valeurs très irrégulières)
     const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
-    $('pwr').textContent = fmt(P.reduce((a, x) => a + x[1], 0) / P.length); }
+    const pAvg = P.reduce((a, x) => a + x[1], 0) / P.length;
+    $('pwr').textContent = fmt(pAvg);
+    // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
+    const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
+    if (!hasFtp || pAvg < 1) pz.hidden = true;
+    else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
+      const zn = t(z.name), sp = zn.indexOf(' ');
+      pz.innerHTML = `${zn.slice(0, sp)}<span class="zn">${zn.slice(sp)}</span> · ${Math.round(pAvg / ftp * 100)} %`; pz.style.background = z.color;
+      pz.title = t('Zone de puissance (FTP {f} W)', { f: ftp }); } }
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
   const noCad = src === trainer && trainer.noCad;   // home-trainer sans capteur de cadence
   $('cad').textContent = noCad ? '–' : fmt(src.cadence);
@@ -1461,7 +1469,7 @@ function updateProg() {
   requestAnimationFrame(() => drawWorkout($('progChart'), w, getFtp()));
 }
 $('prog').addEventListener('change', () => { try { localStorage.setItem('simvelo:prog', $('prog').value); } catch (e) {} updateProg(); });
-$('ftp').addEventListener('change', () => { $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
+$('ftp').addEventListener('change', () => { ftpKnown = null; $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
 updateProg(); showFtpHist();
 function startWorkout() {
   const w = WORKOUTS.find(x => x.id === $('prog').value);
@@ -1483,7 +1491,7 @@ function onWorkoutEvent(ev) {
 $('ftpSave').addEventListener('click', () => {
   const f = wk?.pendingFtp; $('ftpres').hidden = true; if (!f) return;
   $('ftp').value = f; try { localStorage.setItem('simvelo:ftp', String(f)); const h = ftpHistory(); h.push({ ftp: f, date: Date.now() }); localStorage.setItem('simvelo:ftphist', JSON.stringify(h.slice(-20))); } catch (e) {}
-  showFtpHist(); updateProg(); toast(t('FTP enregistrée : {f} W', { f }), 3);
+  ftpKnown = null; showFtpHist(); updateProg(); toast(t('FTP enregistrée : {f} W', { f }), 3);
 });
 $('ftpNo').addEventListener('click', () => { $('ftpres').hidden = true; });
 function updateWorkoutHud(dt) {

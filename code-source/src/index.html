@@ -31,6 +31,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
+.pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
 .side{display:flex;gap:12px;align-items:flex-start}
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
@@ -109,7 +110,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hint .more{display:none}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
-@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
  .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:56px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
@@ -466,7 +467,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
-      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div>
+      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
       <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
     </div>

@@ -521,6 +521,7 @@ const D = {
   'Préparation du décor…': ['Preparing the scenery…', 'Landschaft wird vorbereitet…', 'Preparazione dello scenario…', 'Preparando el paisaje…'],
   'reste': ['left', 'übrig', 'restano', 'quedan'],
   'puissance': ['power', 'Leistung', 'potenza', 'potencia'],
+  'Zone de puissance (FTP {f} W)': ['Power zone (FTP {f} W)', 'Leistungszone (FTP {f} W)', 'Zona di potenza (FTP {f} W)', 'Zona de potencia (FTP {f} W)'],
   'pente': ['gradient', 'Steigung', 'pendenza', 'pendiente'],
   'tr/min': ['rpm', 'U/min', 'giri/min', 'rpm'],
   'Au km': ['At km', 'Bei km', 'Al km', 'En el km'],
