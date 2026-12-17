@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.00">
+<link rel="icon" href="icon-192.png?v=11.01">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
+<script>/* 11.01 : iPhone/iPad (Safari, Bluefy, appli de test) : marges de l'encoche / Dynamic Island / barre du bas ; Android et PC inchangés */
+(function(){try{var u=navigator.userAgent||'',C=window.Capacitor;if(/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)||(C&&C.getPlatform&&C.getPlatform()==='ios'))document.documentElement.classList.add('ios')}catch(e){}})();</script>
 <style>
 /* VOICE: tableau de bord de cycliste, net et lisible d'un coup d'œil pendant l'effort
    IDEA: le compteur GPS au guidon : gros chiffres, unités discrètes, profil de l'étape
@@ -203,6 +205,20 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
 #hud.feel #feelbtn{display:inline-block!important;font-size:20px;padding:6px 12px;opacity:.85}
+/* 11.01 : zones de sécurité de l'iPhone (encoche, Dynamic Island, coins arrondis, barre du bas).
+   Les variables valent 0 partout sauf sur iOS (classe html.ios) : Android et PC ne bougent pas.
+   Une marge s'ajoute au top/left/right/bottom déjà réglé ; sur un bord laissé en auto elle n'a aucun effet. */
+:root{--sat:0px;--sar:0px;--sab:0px;--sal:0px}
+html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
+#hud .top,#hud .bottom,#mplist{margin:var(--sat) var(--sar) var(--sab) var(--sal)}
+.hint{margin:0 var(--sar) var(--sab) 0}#wk,#turn,#raceHud,#crsAlert,.chainban{margin-top:var(--sat);margin-bottom:var(--sab)}
+#sos{margin:0 var(--sar) 0 0}#sos.placed{margin:0}
+.panel{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
+@media(max-width:560px),(max-height:500px){
+ html.ios #menu .card{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) calc(10px + var(--sab)) calc(14px + var(--sal))}
+ html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
+}
+html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 </style>
 </head>
 <body>
@@ -211,7 +227,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.00</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.01</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -552,7 +568,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.00';
+  var V = '11.01';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -574,8 +590,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.00"></script>
-<script src="data-ortho.js?v=11.00"></script>
-<script src="app.js?v=11.00"></script>
+<script src="data.js?v=11.01"></script>
+<script src="data-ortho.js?v=11.01"></script>
+<script src="app.js?v=11.01"></script>
 </body>
 </html>
