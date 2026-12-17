@@ -71,7 +71,7 @@ function build() {
   $('rmapProf').addEventListener('pointerdown', (e) => { $('rmapProf').setPointerCapture(e.pointerId); prof(e); });
   $('rmapProf').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') prof(e); });
   $('rmapProf').addEventListener('pointerleave', () => { if (ui.st) { ui.st.hover = null; draw(); } });
-  addEventListener('resize', () => { if (!d.hidden) { size(); draw(); } });
+  addEventListener('resize', () => { if (!d.hidden && ui.st) { size(); fit(); draw(); } });
 }
 function msg(s) { const m = ui.$('rmapMsg'); m.textContent = s || ''; m.hidden = !s; }
 function layBtn() { const s = ui.st, b = ui.$('rmapLay'); b.hidden = !s.france; b.textContent = s.layer === 'plan' ? '🛰️' : '🗺️'; b.title = s.layer === 'plan' ? t('Vue photo') : t('Vue plan'); }
@@ -81,9 +81,12 @@ function size() {
   ui.dpr = dpr; ui.W = ui.cv.width / dpr; ui.H = ui.cv.height / dpr;
 }
 function setZoom(z, px, py) {   // zoom autour du point écran (px, py)
-  const s = ui.st, k0 = 2 ** s.z; z = Math.max(1, Math.min(s.src().max + 1, z));
+  const s = ui.st, k0 = 2 ** s.z; z = Math.max(Math.max(1, s.fz - 1.5), Math.min(s.src().max + 1, z));
   const wx = s.cx + (px - ui.W / 2) / k0, wy = s.cy + (py - ui.H / 2) / k0, k = 2 ** z;
   s.z = z; s.cx = wx - (px - ui.W / 2) / k; s.cy = wy - (py - ui.H / 2) / k;
+  // en dézoomant on ne perd jamais le tracé : en dessous du cadrage complet, la carte revient sur le parcours
+  if (z <= s.fz + 0.01) { s.cx = s.fcx; s.cy = s.fcy; }
+  else if (z < s.fz + 1) { const f = z - s.fz; s.cx = s.fcx + (s.cx - s.fcx) * f; s.cy = s.fcy + (s.cy - s.fcy) * f; }
 }
 let anim = 0;
 function zoomAt(dz, px, py) {
@@ -97,6 +100,7 @@ function fit() {
   const w = Math.max(1e-6, mx(b.e) - mx(b.w)), h = Math.max(1e-6, my(b.s) - my(b.n));
   s.z = Math.max(1, Math.min(16, Math.log2(Math.min((ui.W - pad * 2) / w, (ui.H - pad * 2) / h))));
   s.cx = (mx(b.e) + mx(b.w)) / 2; s.cy = (my(b.s) + my(b.n)) / 2;
+  s.fz = s.z; s.fcx = s.cx; s.fcy = s.cy;
 }
 function tile(src, key, z, x, y) {
   let im = ui.tiles.get(key);
@@ -114,7 +118,7 @@ function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawNow
 function drawNow() {
   const s = ui.st; if (!s || ui.d.hidden) return;
   const c = ui.cv.getContext('2d'), dpr = ui.dpr, W = ui.W, H = ui.H, k = 2 ** s.z;
-  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#dfe3dc'; c.fillRect(0, 0, W, H);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#a9d3e9'; c.fillRect(0, 0, W, H);   // bleu mer : le Plan IGN est transparent hors de sa zone
   const src = s.src(), zt = Math.max(1, Math.min(src.max, Math.round(s.z + (dpr > 1.4 ? 0.6 : 0)))), n = 2 ** zt, ts = 256 * k / n;
   const x0 = (s.cx - W / 2 / k) * n / 256, y0 = (s.cy - H / 2 / k) * n / 256;
   let fails = 0, all = 0;
@@ -122,15 +126,18 @@ function drawNow() {
     if (ty < 0 || ty >= n) continue;
     for (let tx = Math.floor(x0); tx < x0 + W / ts; tx++) {
       const wx = ((tx % n) + n) % n, sx = (tx - x0) * ts, sy = (ty - y0) * ts; all++;
-      let im = tile(src, s.layer + s.fb + '/' + zt + '/' + wx + '/' + ty, zt, wx, ty);
-      if (im.bad && s.layer === 'plan' && s.france && !s.fb) im = tile(SRC.osm, 'osm/' + zt + '/' + wx + '/' + ty, zt, wx, ty);   // hors France sur un parcours frontalier
+      // vue large (≤ niveau 9) : le Plan IGN est blanc hors de France (Italie, Espagne…) → OpenStreetMap, IGN en secours
+      const ign = tile(src, s.layer + s.fb + '/' + zt + '/' + wx + '/' + ty, zt, wx, ty);
+      const osm = s.france && (zt <= 9 && s.layer === 'plan' || ign.bad) ? tile(SRC.osm, 'osm/' + zt + '/' + wx + '/' + ty, zt, wx, ty) : null;
+      let im = osm && !osm.bad ? osm : ign;
+      if (im === osm && !osm.ok) { if (ign.ok) im = ign; }
       if (im.ok) c.drawImage(im, sx, sy, ts + 0.5, ts + 0.5);
       else { if (im.bad) fails++; // en attendant : la tuile du niveau au-dessus, agrandie
         const p = ui.tiles.get(s.layer + s.fb + '/' + (zt - 1) + '/' + (wx >> 1) + '/' + (ty >> 1));
         if (p?.ok) c.drawImage(p, (wx & 1) * 128, (ty & 1) * 128, 128, 128, sx, sy, ts + 0.5, ts + 0.5); }
     }
   }
-  ui.$('rmapAtt').textContent = src.att;
+  ui.$('rmapAtt').textContent = s.france && s.layer === 'plan' && zt <= 9 ? SRC.osm.att + ' · ' + src.att : src.att;
   if (all && fails === all) { c.fillStyle = '#1a2a30'; c.fillRect(0, 0, W, H); }
   msg(all && fails === all ? t('Fond de carte indisponible (pas de réseau ?) : le tracé reste affiché.') : '');
   // tracé
@@ -148,12 +155,17 @@ function drawNow() {
     c.save(); c.translate(x, y); c.rotate(ang); c.beginPath(); c.moveTo(4, 0); c.lineTo(-3, -3.2); c.lineTo(-3, 3.2); c.closePath(); c.fill(); c.restore();
   }
   // repères kilométriques
-  const kmStep = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(v => v * 1000 * k / s.mPerPx0 > 70) || 500;
+  // bornes : pas plus d'une tous les ~90 px, et jamais l'une sur l'autre (route qui revient près d'elle-même)
+  const mk = s.total / (s.kmShown * 1000);   // km affiché → mètres de tracé
+  const kmStep = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(v => v * 1000 * mk * k / s.mPerPx0 > 90) || 500;
   c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (let km = kmStep, i = 1; km * 1000 < s.total - kmStep * 300; km += kmStep) {
-    while (i < P.length - 1 && P[i][5] < km * 1000) i++;
+  const taken = [sp(0), sp(P.length - 1)].map(([x, y]) => [x - 14, y - 14, x + 14, y + 14]);
+  for (let km = kmStep, i = 1; km * 1000 * mk < s.total - kmStep * 300 * mk; km += kmStep) {
+    while (i < P.length - 1 && P[i][5] < km * 1000 * mk) i++;
     const [x, y] = sp(i); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-    const txt = fmt(km), w = c.measureText(txt).width + 10;
+    const txt = fmt(km), w = c.measureText(txt).width + 10, bx = [x - w / 2 - 3, y - 12, x + w / 2 + 3, y + 12];
+    if (taken.some(r => bx[0] < r[2] && bx[2] > r[0] && bx[1] < r[3] && bx[3] > r[1])) continue;
+    taken.push(bx);
     c.fillStyle = 'rgba(16,28,33,.88)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2, y - 9, w, 18, 9) : c.rect(x - w / 2, y - 9, w, 18); c.fill();
     c.fillStyle = '#fff'; c.fillText(txt, x, y + 0.5);
   }
@@ -221,3 +233,4 @@ export function showRouteMap(pts, opts = {}) {
 }
 function hide() { if (ui && !ui.d.hidden) { ui.d.hidden = true; ui.st = null; anim++; } }
 export const routeMapOpen = () => !!ui && !ui.d.hidden;
+window.__routeMap = showRouteMap;   // essais
