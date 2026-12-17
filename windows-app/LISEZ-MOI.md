@@ -40,3 +40,4 @@ Si macOS dit que l'appli « est endommagée », dans Terminal :
 
 Dernière publication : 1.2.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
 Dernière publication : 1.3.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
+Dernière publication : 1.4.0, le 17/12/2026 (accord de Patrick), Windows et Mac (bouton Fermer + nouveau logo).
