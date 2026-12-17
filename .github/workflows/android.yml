@@ -1,0 +1,55 @@
+# Compile l'appli Android de test (APK) et la publie dans la Release « android-test » du dépôt.
+# Lien direct : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/android-test/BRIKO-RIDE-ULTRA.apk
+# (ancien nom simulateur-velo.apk toujours publié, même fichier, pour les anciens liens)
+name: Appli Android (test)
+
+on:
+  push:
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dépendances
+        working-directory: android-app
+        run: npm ci
+      - name: Préparer le projet Android
+        working-directory: android-app
+        run: npx cap sync android
+      - name: Compiler l'APK
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PversionCodeCi=${{ github.run_number }}
+          cp app/build/outputs/apk/debug/app-debug.apk ../../simulateur-velo.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../../BRIKO-RIDE-ULTRA.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulateur-velo-apk
+          path: BRIKO-RIDE-ULTRA.apk
+      - name: Publier dans la Release « android-test »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="Appli Android de test, compilée le $(date -u '+%d/%m/%Y %H:%M') UTC (version ${{ github.run_number }})."
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release upload android-test BRIKO-RIDE-ULTRA.apk simulateur-velo.apk --clobber
+            gh release edit android-test --notes "$NOTE" --prerelease
+          else
+            gh release create android-test BRIKO-RIDE-ULTRA.apk simulateur-velo.apk --target "$GITHUB_SHA" --prerelease --title "Appli Android (test)" --notes "$NOTE"
+          fi
