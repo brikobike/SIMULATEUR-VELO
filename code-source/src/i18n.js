@@ -917,6 +917,14 @@ const D = {
   'Z1 récupération': ['Z1 recovery', 'Z1 Erholung', 'Z1 recupero', 'Z1 recuperación'], 'Z2 endurance': ['Z2 endurance', 'Z2 Grundlage', 'Z2 resistenza', 'Z2 resistencia'],
   'Z3 tempo': ['Z3 tempo', 'Z3 Tempo', 'Z3 tempo', 'Z3 tempo'], 'Z4 seuil': ['Z4 threshold', 'Z4 Schwelle', 'Z4 soglia', 'Z4 umbral'],
   'Z5 VO2max': ['Z5 VO2max', 'Z5 VO2max', 'Z5 VO2max', 'Z5 VO2max'], 'Z6 anaérobie': ['Z6 anaerobic', 'Z6 anaerob', 'Z6 anaerobica', 'Z6 anaeróbico'],
+  'Placer les fenêtres': ['Arrange windows', 'Fenster anordnen', 'Disponi le finestre', 'Colocar las ventanas'],
+  'Placer les fenêtres (glisser)': ['Arrange windows (drag)', 'Fenster anordnen (ziehen)', 'Disponi le finestre (trascina)', 'Colocar las ventanas (arrastrar)'],
+  'Cacher cette fenêtre': ['Hide this window', 'Dieses Fenster ausblenden', 'Nascondi questa finestra', 'Ocultar esta ventana'],
+  'Faites glisser les fenêtres · ✕ pour en cacher une': ['Drag the windows · ✕ to hide one', 'Fenster ziehen · ✕ zum Ausblenden', 'Trascina le finestre · ✕ per nasconderne una', 'Arrastre las ventanas · ✕ para ocultar una'],
+  'Tout remettre': ['Reset all', 'Alles zurücksetzen', 'Ripristina tutto', 'Restablecer todo'],
+  'Fenêtres remises à leur place.': ['Windows put back in place.', 'Fenster zurückgesetzt.', 'Finestre rimesse a posto.', 'Ventanas restablecidas.'],
+  'Remettre les fenêtres à leur place': ['Put the windows back in place', 'Fenster zurücksetzen', 'Rimetti a posto le finestre', 'Restablecer las ventanas'],
+  'Pendant la sortie, le bouton ✥ permet de faire glisser chaque fenêtre (compteurs, carte, profil, groupe, boutons) là où elle gêne le moins, ou de la cacher avec ✕. Les places sont retenues, en portrait et en paysage.': ['During a ride, the ✥ button lets you drag each window (numbers, map, profile, group, buttons) where it is least in the way, or hide it with ✕. Positions are remembered, in portrait and landscape.', 'Während der Fahrt kann man mit ✥ jedes Fenster (Anzeigen, Karte, Profil, Gruppe, Tasten) dorthin ziehen, wo es am wenigsten stört, oder mit ✕ ausblenden. Die Positionen werden gespeichert, hoch- und querformat.', 'Durante l\'uscita, il pulsante ✥ permette di trascinare ogni finestra (dati, mappa, profilo, gruppo, pulsanti) dove dà meno fastidio, o di nasconderla con ✕. Le posizioni vengono ricordate, in verticale e orizzontale.', 'Durante la salida, el botón ✥ permite arrastrar cada ventana (datos, mapa, perfil, grupo, botones) donde menos moleste, u ocultarla con ✕. Las posiciones se recuerdan, en vertical y horizontal.'],
 };
 
 export function t(fr, vars) {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.01">
+<link rel="icon" href="icon-192.png?v=11.02">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -219,6 +219,19 @@ html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px)
  html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
 }
 html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+/* 11.02 : fenêtres flottantes (floating.js) */
+#hud .fl{position:fixed!important;z-index:4;margin:0}
+#hud .flhide{display:none!important}
+#hud.arr .flp{pointer-events:auto!important;cursor:move;touch-action:none;outline:2px dashed #f4d35e;outline-offset:2px;user-select:none;-webkit-user-select:none}
+#hud.arr .flp:not(.fl):not(.bottom):not(.hint):not(#mplist):not(#wk){position:relative}
+#hud.arr .flp *{pointer-events:none!important}#hud.arr .flp>.flx{pointer-events:auto!important}
+#hud.arr .fldrag{opacity:.85;outline-style:solid;z-index:41}
+#hud.arr .flgone{display:block!important;opacity:.35}#hud.arr .meter.flgone,#hud.arr .stats.flgone{display:grid!important}#hud.arr .hint.flgone{display:flex!important}
+.flx{position:absolute;top:-11px;right:-11px;width:28px!important;height:28px;min-height:0!important;border-radius:50%;padding:0!important;margin:0!important;font-size:14px!important;line-height:28px;background:#d01818!important;color:#fff!important;border:2px solid #fff!important;z-index:3;cursor:pointer}
+#flbar{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;display:flex;gap:8px;align-items:center;padding:8px 10px;font-size:14px;max-width:96vw;flex-wrap:wrap;justify-content:center;text-align:center;box-shadow:0 0 0 2px #f4d35e inset}
+#flbar button{width:auto;margin:0;min-height:40px;padding:6px 14px;font-size:15px}#flbar button[data-f=reset]{background:#1d2e35;color:var(--ink);border:1px solid #34474f}
+#hud.feel .hint.fl{top:auto!important;width:auto!important}
+#hud.feel #arrbtn{display:none!important}
 </style>
 </head>
 <body>
@@ -227,7 +240,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.01</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.02</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -395,6 +408,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       </label></div>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <span class="st">Pendant la sortie, le bouton ✥ permet de faire glisser chaque fenêtre (compteurs, carte, profil, groupe, boutons) là où elle gêne le moins, ou de la cacher avec ✕. Les places sont retenues, en portrait et en paysage.</span>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
@@ -481,7 +496,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="arrange" id="arrbtn" aria-label="Placer les fenêtres" title="Placer les fenêtres (glisser)">✥</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
@@ -568,7 +583,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.01';
+  var V = '11.02';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -590,8 +605,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.01"></script>
-<script src="data-ortho.js?v=11.01"></script>
-<script src="app.js?v=11.01"></script>
+<script src="data.js?v=11.02"></script>
+<script src="data-ortho.js?v=11.02"></script>
+<script src="app.js?v=11.02"></script>
 </body>
 </html>
