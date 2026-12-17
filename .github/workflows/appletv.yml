@@ -76,15 +76,22 @@ jobs:
         with:
           name: briko-ride-appletv
           path: tvos-app/shots
+      - name: Projet Xcode prêt à ouvrir sur un Mac (installation avec un compte Apple gratuit)
+        working-directory: tvos-app
+        run: |
+          rm -rf /tmp/pk && mkdir -p /tmp/pk/BRIKO-RIDE-AppleTV
+          cp -R BrikoRide.xcodeproj Sources Resources Info.plist project.yml LISEZ-MOI-MAC.txt /tmp/pk/BRIKO-RIDE-AppleTV/
+          (cd /tmp/pk && zip -qr "$GITHUB_WORKSPACE/tvos-app/shots/BRIKO-RIDE-AppleTV-Xcode.zip" BRIKO-RIDE-AppleTV)
+          ls -la shots
       - name: Publier les captures dans la Release « appletv-test »
         working-directory: tvos-app
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTE="BRIKO-RIDE ULTRA pour Apple TV, version d'essai compilée le $(date -u '+%d/%m/%Y %H:%M') UTC et testée dans le simulateur d'Apple TV (captures ci-dessous). Installation sur une vraie Apple TV : via TestFlight, quand le compte Apple Developer sera ouvert."
+          NOTE="BRIKO-RIDE ULTRA pour Apple TV, version d'essai compilée le $(date -u '+%d/%m/%Y %H:%M') UTC et testée dans le simulateur d'Apple TV (captures ci-dessous). Installer sur votre Apple TV depuis un Mac avec un compte Apple gratuit : télécharger BRIKO-RIDE-AppleTV-Xcode.zip et suivre LISEZ-MOI-MAC.txt (à refaire tous les 7 jours). Plus tard : TestFlight avec le compte Apple Developer."
           if gh release view appletv-test >/dev/null 2>&1; then
             gh release edit appletv-test --notes "$NOTE" --prerelease
           else
             gh release create appletv-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour Apple TV (essai)" --notes "$NOTE"
           fi
-          gh release upload appletv-test shots/*.png --clobber
+          gh release upload appletv-test shots/*.png shots/BRIKO-RIDE-AppleTV-Xcode.zip --clobber

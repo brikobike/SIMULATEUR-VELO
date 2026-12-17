@@ -1,0 +1,31 @@
+BRIKO-RIDE ULTRA pour Apple TV : installer depuis un Mac avec un compte Apple GRATUIT
+=================================================================================
+
+Il faut : un Mac (MacBook Air OK), l'Apple TV sur le même Wi-Fi, votre identifiant Apple.
+Limite du compte gratuit : l'appli s'arrête au bout de 7 jours ; il suffit de refaire l'étape 5.
+
+1. Installer Xcode (gratuit) depuis l'App Store du Mac. C'est long (plusieurs Go).
+   Au premier lancement, accepter et cocher la plateforme « tvOS ».
+
+2. Dézipper BRIKO-RIDE-AppleTV-Xcode.zip, puis double-cliquer sur BrikoRide.xcodeproj.
+
+3. Xcode > Réglages (Settings) > Comptes (Accounts) > « + » > Apple ID : se connecter.
+   Le compte apparaît comme « (Personal Team) ».
+
+4. Appairer l'Apple TV :
+   - sur l'Apple TV : Réglages > Télécommandes et appareils > Apps et appareils distants
+     (rester sur cet écran) ;
+   - sur le Mac, dans Xcode : menu Window > Devices and Simulators : l'Apple TV apparaît,
+     cliquer « Pair » et taper le code affiché sur la TV.
+   - si l'Apple TV demande le « Mode développeur » : Réglages > Confidentialité et sécurité
+     > Mode développeur > Activer, puis redémarrer.
+
+5. Dans Xcode : cliquer sur « BrikoRide » tout en haut à gauche > onglet « Signing & Capabilities » :
+   - Team : choisir votre nom (Personal Team) ;
+   - si Xcode dit que l'identifiant est déjà pris, remplacer « com.brikobike.brikorideultra »
+     par exemple par « com.votrenom.brikoride ».
+   En haut de la fenêtre, choisir l'Apple TV comme destination, puis bouton Lecture (▶).
+   L'appli s'installe et se lance. Elle reste sur l'Apple TV (7 jours).
+
+Télécommande : glisser haut/bas = puissance (sans home-trainer), droite = changer de vue,
+Lecture/Pause = pause, Menu/Retour = accueil.
