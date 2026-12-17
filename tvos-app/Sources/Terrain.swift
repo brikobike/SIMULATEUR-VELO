@@ -145,10 +145,15 @@ final class TerrainData {
                 let l = max(1e-6, sqrtf(nx_ * nx_ + ny_ * ny_ + nz_ * nz_))
                 nrm.append(SCNVector3(nx_ / l, ny_ / l, nz_ / l))
                 let q = col(i, j)
-                var c = dehaze(L[Int(q.0)], L[Int(q.1)], L[Int(q.2)])
-                let d = D[j * nx + i]
-                if d < 9 { let k: Float = 0.35, V = TerrainData.verge; c = (c.0 + (V.0 - c.0) * k, c.1 + (V.1 - c.1) * k, c.2 + (V.2 - c.2) * k) }
-                cols.append(c.0); cols.append(c.1); cols.append(c.2); cols.append(1)
+                let hz = dehaze(L[Int(q.0)], L[Int(q.1)], L[Int(q.2)])
+                var cr = hz.0, cg = hz.1, cb = hz.2
+                if D[j * nx + i] < 9 {
+                    let k: Float = 0.35, V = TerrainData.verge
+                    cr += (V.0 - cr) * k
+                    cg += (V.1 - cg) * k
+                    cb += (V.2 - cb) * k
+                }
+                cols.append(cr); cols.append(cg); cols.append(cb); cols.append(1)
             }
         }
         var idx = [UInt32](); idx.reserveCapacity((nx - 1) * (nz - 1) * 6)
