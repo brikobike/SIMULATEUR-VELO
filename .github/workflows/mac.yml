@@ -23,7 +23,9 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # macos-15-intel : les machines Mac Apple Silicon de GitHub sont souvent saturées (travail jamais pris).
+    # Le .dmg reste universel (Intel + Apple Silicon) ; l’essai de démarrage teste la partie Intel.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Page du simulateur (branche main)
