@@ -15,6 +15,14 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- rouler au feeling (10.98) ----
+  "Rouler au feeling : cacher tous les compteurs": ["Ride by feel: hide all the numbers", "Nach Gefühl fahren: alle Anzeigen ausblenden", "Pedala a sensazione: nascondi tutti i dati", "Rodar por sensaciones: ocultar todos los datos"],
+  "Vitesse, puissance, cadence, cardio, distance, profil et carte disparaissent pendant la sortie. Le bouton 👁 (ou la touche H) les fait revenir à tout moment. La sortie est enregistrée normalement.": ["Speed, power, cadence, heart rate, distance, profile and map disappear during the ride. The 👁 button (or the H key) brings them back at any time. The ride is recorded as usual.", "Geschwindigkeit, Leistung, Trittfrequenz, Puls, Distanz, Profil und Karte verschwinden während der Fahrt. Die Taste 👁 (oder H) holt sie jederzeit zurück. Die Fahrt wird normal aufgezeichnet.", "Velocità, potenza, cadenza, battito, distanza, profilo e mappa spariscono durante l'uscita. Il pulsante 👁 (o il tasto H) li fa tornare in qualsiasi momento. L'uscita viene registrata normalmente.", "Velocidad, potencia, cadencia, pulso, distancia, perfil y mapa desaparecen durante la salida. El botón 👁 (o la tecla H) los recupera en cualquier momento. La salida se graba con normalidad."],
+  "Cacher les compteurs": ["Hide the numbers", "Anzeigen ausblenden", "Nascondi i dati", "Ocultar los datos"],
+  "Montrer les compteurs": ["Show the numbers", "Anzeigen einblenden", "Mostra i dati", "Mostrar los datos"],
+  "Cacher / montrer les compteurs (H)": ["Hide / show the numbers (H)", "Anzeigen aus-/einblenden (H)", "Nascondi / mostra i dati (H)", "Ocultar / mostrar los datos (H)"],
+  "Compteurs cachés : roulez au feeling. 👁 ou H pour les revoir.": ["Numbers hidden: ride by feel. 👁 or H to see them again.", "Anzeigen ausgeblendet: nach Gefühl fahren. 👁 oder H zum Einblenden.", "Dati nascosti: pedala a sensazione. 👁 o H per rivederli.", "Datos ocultos: rueda por sensaciones. 👁 o H para volver a verlos."],
+  "Compteurs affichés.": ["Numbers shown.", "Anzeigen eingeblendet.", "Dati visibili.", "Datos visibles."],
   // ---- connexion Zwift Ride simplifiée (10.92) ----
   "Recherche élargie (si « Zwift Ride » n'apparaît pas)": ["Wider search (if “Zwift Ride” does not appear)", "Erweiterte Suche (falls „Zwift Ride“ nicht erscheint)", "Ricerca estesa (se «Zwift Ride» non compare)", "Búsqueda ampliada (si «Zwift Ride» no aparece)"],
   "Ajouter l'autre manette (seulement si ses boutons ne répondent pas)": ["Add the other controller (only if its buttons do not respond)", "Anderen Controller hinzufügen (nur wenn seine Tasten nicht reagieren)", "Aggiungi l'altro controller (solo se i suoi pulsanti non rispondono)", "Añadir el otro mando (solo si sus botones no responden)"],

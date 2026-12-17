@@ -1044,7 +1044,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 ou H pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
@@ -1269,7 +1269,15 @@ function showTab(name) {
 for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 { let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
+// rouler au feeling : tous les compteurs cachés (réglage #nohud retenu, bouton 👁 ou touche H pendant la sortie)
+function feelApply(msg) {
+  const on = $('nohud').checked; $('hud').classList.toggle('feel', on);
+  $('feelbtn').setAttribute('aria-label', t(on ? 'Montrer les compteurs' : 'Cacher les compteurs'));
+  if (msg && running) toast(t(on ? 'Compteurs cachés : roulez au feeling. 👁 ou H pour les revoir.' : 'Compteurs affichés.'), 3);
+}
+$('nohud').addEventListener('change', () => { feelApply(false); saveUI(); });
 const ACT = {
+  feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   kit() { kitUI(); $('kitPanel').hidden = false; },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
@@ -1300,6 +1308,7 @@ const onKey = (e) => {
   else if (k === 'ArrowUp') { ACT.up(e.shiftKey); e.preventDefault(); }
   else if (k === 'ArrowDown') { ACT.down(e.shiftKey); e.preventDefault(); }
   else if (k === 'KeyB') bike.brake = true;
+  else if (k === 'KeyH') ACT.feel();
   else if (k === 'KeyF') document.documentElement.requestFullscreen?.().catch(() => {});
   else if (k === 'Escape' || k === 'KeyM') ACT.menu();
   else { const presets = { Digit0: 0, Digit1: 100, Digit2: 150, Digit3: 200, Digit4: 250, Digit5: 300, Digit6: 400, Digit7: 600, Numpad0: 0, Numpad1: 100, Numpad2: 150, Numpad3: 200, Numpad4: 250, Numpad5: 300, Numpad6: 400, Numpad7: 600 };
@@ -2864,7 +2873,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
+const KEEP = ['nohud', 'boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
