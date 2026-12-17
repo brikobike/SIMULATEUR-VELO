@@ -242,3 +242,54 @@
     save(a.href, a.getAttribute('download') || 'fichier');
   }, true);
 })();
+
+// ---------- Box TV Android : télécommande ----------
+// Flèches : si un bouton ou un champ a le focus, elles le déplacent vers l'élément visible le plus proche
+// dans cette direction (comme un menu de TV). Sinon elles restent au simulateur (puissance + / −).
+// OK (Entrée) sans focus = premier bouton visible. Le focus clavier est entouré de jaune.
+(function () {
+  if (window.top !== window || window.__simveloTv) return;
+  window.__simveloTv = true;
+  const FOC = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+  const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  const visible = (el) => {
+    if (el.disabled || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05;
+  };
+  const style = () => {
+    const st = document.createElement('style');
+    st.textContent = ':focus-visible{outline:4px solid #ffcc00 !important;outline-offset:2px !important;box-shadow:0 0 0 7px rgba(0,0,0,.45) !important}';
+    (document.head || document.documentElement).appendChild(st);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', style); else style();
+  document.addEventListener('keydown', (e) => {
+    const a = document.activeElement;
+    const inUi = a && a !== document.body && a.matches && a.matches(FOC) && visible(a);
+    const d = DIRS[e.key];
+    if (d && inUi) {
+      if (a.tagName === 'SELECT') return;
+      if (a.tagName === 'INPUT' && /^(range|text|number|email|password|search|tel)$/.test(a.type) && d[0] !== 0) return;  // régler / écrire
+      const r = a.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      let best = null, bs = Infinity;
+      for (const el of document.querySelectorAll(FOC)) {
+        if (el === a || !visible(el)) continue;
+        const q = el.getBoundingClientRect();
+        const x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
+        const along = x * d[0] + y * d[1];
+        if (along <= 4) continue;
+        const score = along + Math.abs(x * d[1] - y * d[0]) * 2.5;
+        if (score < bs) { bs = score; best = el; }
+      }
+      if (best) { best.focus({ focusVisible: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+      e.preventDefault(); e.stopImmediatePropagation();
+      return;
+    }
+    if (e.key === 'Enter' && !inUi) {
+      const first = Array.from(document.querySelectorAll(FOC)).find(visible);
+      if (first) { first.focus({ focusVisible: true }); e.preventDefault(); e.stopImmediatePropagation(); }
+    }
+  }, true);
+})();
