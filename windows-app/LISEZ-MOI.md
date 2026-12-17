@@ -36,3 +36,5 @@ L'appli est signée « ad hoc » (gratuit) mais pas certifiée par Apple. Au pre
 
 Si macOS dit que l'appli « est endommagée », dans Terminal :
 `xattr -dr com.apple.quarantine "/Applications/BRIKO-RIDE ULTRA.app"`
+
+Dernière publication : 1.2.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
