@@ -14,7 +14,7 @@
 #   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
 #   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
 #   POST /api/compte/deconnexion, POST /api/compte/supprimer
-#   POST /api/achat              {"imports", "cgv": true} -> {"url"} page de paiement Stripe
+#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?} -> {"url"} page de paiement Stripe
 #   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
 #   POST /api/stripe/webhook     notification de Stripe
 #   GET  /mentions-legales, /confidentialite, /cgv
@@ -23,7 +23,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.0'
+VERSION = '1.8.1'
 
 
 def _ip(environ):
@@ -33,7 +33,7 @@ def _ip(environ):
 
 def _cors(environ):
     o = environ.get('HTTP_ORIGIN', '')
-    if o and (o in C.ORIGINES or '*' in C.ORIGINES):
+    if o and (o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
         return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
                 ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
                 ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
@@ -202,6 +202,7 @@ def _api_compte(environ, start, parts, meth):
         return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
                                                 'paiement': bool(R.get('stripe_cle_secrete')),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
+                                                'boutique_site': bool(R.get('boutique_site')),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
                                                 'mentions': R['adresse_serveur'] + '/mentions-legales'})
     if parts == ['api', 'compte', 'code'] and meth == 'POST':
@@ -257,7 +258,7 @@ def _api_compte(environ, start, parts, meth):
             return _json(start, environ, '400 Bad Request', {'erreur': 'acceptez les conditions de vente'})
         K.accepter_cgv(c['id'])
         try:
-            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2])
+            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site')
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'url': url})

@@ -29,13 +29,15 @@ def offres():
     return [dict(imports=int(o['imports']), prix_cts=int(o['prix_cts'])) for o in C.reglages().get('offres', [])]
 
 
-def creer_session(compte, imports, langue='fr'):
+def creer_session(compte, imports, langue='fr', site=False):
     """Rend l'adresse de la page de paiement Stripe pour l'offre choisie."""
     o = next((x for x in offres() if x['imports'] == int(imports)), None)
     if not o:
         raise ValueError('offre inconnue')
     R = C.reglages()
     app = R['adresse_appli']
+    if site:   # achat fait sur le site de présentation : retour sur sa page d'achat
+        app = (R.get('adresse_site') or 'https://briko-ride-ultra.com/').rstrip('/') + '/acheter.html'
     sep = '&' if '?' in app else '?'
     nom = ('%d import GPX' % o['imports']) if o['imports'] == 1 else ('Pack de %d imports GPX' % o['imports'])
     champs = {
@@ -55,6 +57,8 @@ def creer_session(compte, imports, langue='fr'):
         'custom_text[submit][message]': ('En payant, vous demandez l\'accès immédiat aux imports et renoncez à votre droit de '
                                           'rétractation pour ce contenu numérique (conditions de vente : %s/cgv).' % R['adresse_serveur']),
     }
+    for i, m in enumerate(R.get('moyens_paiement') or []):   # vide : choix du tableau de bord Stripe
+        champs['payment_method_types[%d]' % i] = str(m)
     s = _appel('POST', 'checkout/sessions', champs)
     return s['url']
 
