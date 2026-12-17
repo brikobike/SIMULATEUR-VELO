@@ -1,0 +1,6 @@
+Resources/
+build/
+shots/
+node_modules/
+*.xcodeproj
+Info.plist

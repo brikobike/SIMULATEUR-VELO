@@ -1,0 +1,33 @@
+# Projet Xcode généré sur GitHub par XcodeGen (pas besoin de Mac pour l'écrire).
+name: BrikoRide
+options:
+  bundleIdPrefix: com.brikobike
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+targets:
+  BrikoRide:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: BRIKO-RIDE ULTRA
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSBluetoothAlwaysUsageDescription: BRIKO-RIDE ULTRA se connecte à votre home-trainer, à votre ceinture cardio et à vos manettes en Bluetooth.
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.brikobike.brikorideultra
+        TARGETED_DEVICE_FAMILY: "3"

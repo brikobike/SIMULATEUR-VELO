@@ -1,0 +1,90 @@
+# Appli Apple TV (tvOS) de BRIKO-RIDE ULTRA : compilée sur un Mac de GitHub, lancée dans le simulateur
+# d'Apple TV, captures d'écran publiées dans la Release « appletv-test ».
+# Pas encore d'installation sur une vraie Apple TV : il faut le compte Apple Developer (TestFlight).
+name: Appli Apple TV (essai)
+
+on:
+  push:
+    paths:
+      - 'tvos-app/**'
+      - '.github/workflows/appletv.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tvos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Page du simulateur (branche main) pour le décor et le code partagé
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Outils
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Ressources (code partagé + décor Cap Corse)
+        working-directory: tvos-app
+        run: |
+          # décor et parcours pris sur main (version en ligne), code partagé du dépôt
+          cp ../site/data.js ../data.js
+          cp ../site/code-source/src/*.js ../code-source/src/
+          npm i --no-save esbuild@0.24.0
+          node scripts/prepare.mjs
+      - name: Projet Xcode
+        working-directory: tvos-app
+        run: xcodegen generate
+      - name: Compilation (simulateur Apple TV)
+        working-directory: tvos-app
+        run: |
+          set -o pipefail
+          xcodebuild -project BrikoRide.xcodeproj -scheme BrikoRide -configuration Release \
+            -sdk appletvsimulator -destination 'generic/platform=tvOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error|warning: unre|BUILD|\*\*" | head -200
+      - name: Essai dans le simulateur + captures
+        working-directory: tvos-app
+        run: |
+          mkdir -p shots
+          RT=$(xcrun simctl list runtimes | grep -i '^tvOS' | tail -1 | awk '{print $NF}')
+          DT=$(xcrun simctl list devicetypes | grep -i 'Apple TV 4K (3rd' | head -1 | sed -E 's/.*\((com[^)]+)\).*/\1/')
+          echo "runtime $RT, appareil $DT"
+          UDID=$(xcrun simctl create briko-tv "$DT" "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          APP=$(ls -d build/Build/Products/Release-appletvsimulator/*.app | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          ID=com.brikobike.brikorideultra
+          lance() { xcrun simctl terminate "$UDID" $ID 2>/dev/null || true; xcrun simctl launch --stdout="$PWD/shots/$1.log" --stderr="$PWD/shots/$1.log" "$UDID" $ID "${@:3}"; sleep $2; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
+          lance 0-accueil 8
+          lance 1-route-km1 45 -autoride -startkm 1 -power 220
+          lance 2-route-km11 45 -autoride -startkm 11 -power 220
+          lance 3-vue-cote 45 -autoride -startkm 30 -power 220 -camera 1
+          lance 4-drone 45 -autoride -startkm 60 -power 220 -camera 2
+          xcrun simctl terminate "$UDID" $ID || true
+          for f in shots/*.log; do echo "== $f"; cat "$f"; done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: briko-ride-appletv
+          path: tvos-app/shots
+      - name: Publier les captures dans la Release « appletv-test »
+        working-directory: tvos-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="BRIKO-RIDE ULTRA pour Apple TV, version d'essai compilée le $(date -u '+%d/%m/%Y %H:%M') UTC et testée dans le simulateur d'Apple TV (captures ci-dessous). Installation sur une vraie Apple TV : via TestFlight, quand le compte Apple Developer sera ouvert."
+          if gh release view appletv-test >/dev/null 2>&1; then
+            gh release edit appletv-test --notes "$NOTE" --prerelease
+          else
+            gh release create appletv-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour Apple TV (essai)" --notes "$NOTE"
+          fi
+          gh release upload appletv-test shots/*.png --clobber
