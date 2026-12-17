@@ -60,7 +60,7 @@ const idbGet = async (k) => { const db = await open(); return new Promise((res) 
 const idbPut = async (k, v) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
 const idbDel = async (k) => { const db = await open(); return new Promise((res) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); };
 export async function libList() { try { return (await idbGet('libindex')) || []; } catch (e) { return []; } }
-export async function libAdd(name, kind, data, km, extra = null) {
+async function _libAdd(name, kind, data, km, extra = null) {
   const list = await libList();
   const old = list.find(e => e.name === name && e.kind === kind);
   const id = old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -70,15 +70,22 @@ export async function libAdd(name, kind, data, km, extra = null) {
   return id;
 }
 export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
-export async function libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
+async function _libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
 // renommer (Patrick, 10.79) : pour un parcours en tronçons, le nom de la série change sur tous les tronçons
-export async function libRename(ids, name) {
+async function _libRename(ids, name) {
   const list = await libList();
   for (const e of list) if (ids.includes(e.id)) { if (e.serie) e.serie = { ...e.serie, nom: name }; else e.name = name; }
   await idbPut('libindex', list);
 }
-export async function libPatch(id, o) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { Object.assign(e, o); await idbPut('libindex', list); } }
-export async function libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }
+// parcours prêtés par un ami (10.89) : dans « Mes parcours » avec pretFin (secondes), effacés après cette date
+async function _libPurgeAmi(keep = null) {
+  const now = Date.now() / 1000, list = await libList(), gone = list.filter(e => e.pretFin && e.pretFin < now && e.id !== keep);
+  for (const e of gone) await idbDel('lib:' + e.id);
+  if (gone.length) await idbPut('libindex', list.filter(e => !gone.includes(e)));
+  return gone.length;
+}
+async function _libPatch(id, o) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { Object.assign(e, o); await idbPut('libindex', list); } }
+async function _libTouch(id) { const list = await libList(); const e = list.find(x => x.id === id); if (e) { e.date = Date.now(); await idbPut('libindex', [e, ...list.filter(x => x.id !== id)]); } }
 
 // ---------- parcours prêtés (course, invitation de groupe) : gardés à part de « Mes parcours », jamais synchronisés,
 // effacés à l'expiration. index 'pretindex' = [{id:'p_…', name, km, src:'course'|'groupe', ref, expire}], contenu 'pret:<id>'
@@ -98,3 +105,10 @@ export async function pretPurge(keep = null) {   // efface les prêts expirés (
   const now = Date.now() / 1000;
   for (const e of await pretList()) if (e.expire < now && e.id !== keep) await pretDel(e.id);
 }
+
+// écritures de l'index « Mes parcours » l'une après l'autre (10.89) : une synchro et un parcours reçu d'un ami
+// en même temps s'écrasaient l'index (lire, modifier, réécrire), et le parcours reçu disparaissait de la liste.
+let libQ = Promise.resolve();
+const serial = (fn) => (...a) => { const r = libQ.then(() => fn(...a)); libQ = r.catch(() => {}); return r; };
+export const libAdd = serial(_libAdd), libDel = serial(_libDel), libRename = serial(_libRename),
+  libPurgeAmi = serial(_libPurgeAmi), libPatch = serial(_libPatch), libTouch = serial(_libTouch);
