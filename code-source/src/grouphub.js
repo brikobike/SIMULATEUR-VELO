@@ -16,6 +16,7 @@ export class GroupHub {
   get active() { return this.cur.active; }
   get connected() { return this.cur.connected; }
   get peers() { return this.cur.peers; }
+  get id() { return this.cur.id; }
   get name() { return this.cur.name; }
   get jersey() { return this.cur.jersey; }
   set jersey(v) { this.mq.jersey = this.sv.jersey = v; }

@@ -78,11 +78,22 @@ let lane = LANE;   // écart au centre : voie de droite sur route, milieu de la 
 const CRR = [0.0045, 0.008, 0.011, 0.014, 0.009];          // résistance au roulement par revêtement
 const FEEL = [0, 7, 6, 6, 3];                                // motif Road Feel du Neo : gravier, tout-terrain, tout-terrain, pavés durs
 const FEEL_I = [0, 35, 45, 55, 50];                          // intensité de base (%)
-function laneFor() {
-  const r = route, i = Math.min(r.n - 1, Math.round(bike.s / r.step)), c = r.surf[i], w = r.surfW[i];
-  if (!c) return w > 2 && w < 6.4 ? Math.min(LANE, w / 4) : LANE;
-  return c === 3 ? 0 : Math.min(0.6, (w || 3) / 5);
+// place sur la largeur de la chaussée au point s. rank = rang dans le groupe (même ordre sur tous les écrans) :
+// 0 = voie habituelle (droite sur route, milieu de piste), puis côte à côte vers la gauche, toujours sur le revêtement
+function laneAt(s, rank = 0) {
+  const r = route, i = Math.min(r.n - 1, Math.max(0, Math.round(s / r.step))), c = r.surf[i], w = r.surfW[i];
+  let base, half, gap;
+  if (!c) { base = w > 2 && w < 6.4 ? Math.min(LANE, w / 4) : LANE; half = (w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF) - 0.45; gap = 0.9; }
+  else { base = c === 3 ? 0 : Math.min(0.6, (w || 3) / 5); half = Math.max(0.15, Math.max(w > 0.4 && w < 12 ? w : 0, TRACK_W[c] || 3) / 2 - 0.35); gap = 0.75; }
+  base = Math.min(base, half);
+  if (!rank) return base;
+  const n = Math.floor((base + half) / gap) + 1;          // places de la voie habituelle jusqu'au bord gauche
+  if (n <= 1) return base;
+  const k = rank % n;
+  return k * gap <= base + half ? base - k * gap : base;
 }
+let myRank = 0;   // mis à jour par updateGroup
+function laneFor() { return laneAt(bike.s, myRank); }
 
 // ---------- moteur ----------
 const canvas = $('view');
@@ -971,7 +982,7 @@ function frame(now) {
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
-  if (group.active) updateGroup(dt);
+  if (group.active) updateGroup(dt); else myRank = 0;
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
@@ -1705,6 +1716,9 @@ function updateGroup(dt, bgOnly = false) {
   let k = 0;
   // course : jusqu'à 100 coureurs, on ne dessine que les plus proches ; sur la ligne, ils sont rangés en grille derrière soi
   const crs = group.course, wait = !!(crs && crs.waiting);
+  // rangs côte à côte : tri des identifiants, identique chez chacun (sinon chacun se voyait à droite de l'autre)
+  const ids = [group.id, ...group.peers.keys()].sort(), rankOf = (id) => ids.indexOf(id);
+  myRank = group.peers.size && !wait ? rankOf(group.id) : 0;
   const vis = group.peers.size > GHOSTS_MAX ? [...group.peers.entries()].sort((a, b) => Math.abs(a[1].shown - bike.s) - Math.abs(b[1].shown - bike.s)).slice(0, GHOSTS_MAX).map(e => e[0]) : [...group.peers.keys()];
   for (const [id, p] of group.peers) {
     k++;
@@ -1717,11 +1731,13 @@ function updateGroup(dt, bgOnly = false) {
       if (g) scene.remove(g.obj);
       const obj = makeRider(p.jersey, L.look); obj.add(nameLabel(p.name, couleurDe(p.jersey, p.k))); scene.add(obj);
       obj.userData.setAero?.(false);
-      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, tkey: L.key, lat: (k % 2 ? 1 : -1) * (0.9 + 0.5 * Math.floor((k - 1) / 2)) }; ghosts.set(id, g);
+      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, tkey: L.key, lane: null }; ghosts.set(id, g);
     }
     const gs = wait ? p.shown + 3 * (1 + Math.floor(slot / 4)) : p.shown;   // sur la ligne : les autres en grille devant soi
     const st = sampleAt(route, Math.max(0, Math.min(route.length, gs)));
-    const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = LANE + (wait ? ((slot % 4) - 1.5) * 0.85 : g.lat);
+    const want = wait ? LANE + ((slot % 4) - 1.5) * 0.85 : laneAt(gs, rankOf(id));
+    g.lane = g.lane == null ? want : g.lane + (want - g.lane) * Math.min(1, dt * 0.8);   // glisse doucement d'une place à l'autre
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = g.lane;
     g.obj.visible = true;
     g.obj.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
     g.obj.rotation.set(0, st.head, 0); g.obj.rotateX(-Math.atan(st.grade));
@@ -2599,7 +2615,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain };
+window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
