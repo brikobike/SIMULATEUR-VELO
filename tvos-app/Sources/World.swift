@@ -33,6 +33,7 @@ final class World {
         scene.rootNode.addChildNode(amb)
 
         if let t = terrain {
+            t.road = RoadIndex(route)
             scene.rootNode.addChildNode(t.coarseNode())
             scene.rootNode.addChildNode(t.fineNode())
         }

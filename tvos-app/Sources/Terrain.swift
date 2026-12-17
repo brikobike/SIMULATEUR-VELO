@@ -23,6 +23,42 @@ func gunzip(_ d: Data) -> Data? {
     return Data(bytesNoCopy: out, count: got, deallocator: .custom({ p, _ in p.deallocate() }))
 }
 
+/// Index des points du parcours (cases de 50 m) : distance à la route pour aplanir le terrain sous la chaussée.
+struct RoadIndex {
+    let cell: Float = 50
+    var grid: [Int: [Int32]] = [:]
+    let x: [Float], z: [Float], e: [Float]
+    init(_ r: Route) {
+        x = r.x; z = r.z; e = r.e
+        for i in Swift.stride(from: 0, to: r.n, by: 2) {
+            grid[key(Int(floorf(r.x[i] / cell)), Int(floorf(r.z[i] / cell))), default: []].append(Int32(i))
+        }
+    }
+    @inline(__always) func key(_ i: Int, _ j: Int) -> Int { (i + 100000) * 200003 + (j + 100000) }
+    /// (distance m, altitude de la route) du point le plus proche, ou nil au-delà de ~50 m
+    func nearest(_ px: Float, _ pz: Float) -> (Float, Float)? {
+        let ci = Int(floorf(px / cell)), cj = Int(floorf(pz / cell))
+        var best: Float = .greatestFiniteMagnitude, be: Float = 0
+        for a in -1...1 { for b in -1...1 {
+            guard let l = grid[key(ci + a, cj + b)] else { continue }
+            for k in l { let i = Int(k); let dx = x[i] - px, dz = z[i] - pz, d2 = dx * dx + dz * dz; if d2 < best { best = d2; be = e[i] } }
+        } }
+        return best == .greatestFiniteMagnitude ? nil : (sqrtf(best), be)
+    }
+}
+
+@inline(__always) func smoothstep(_ a: Float, _ b: Float, _ x: Float) -> Float {
+    let t = max(0, min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+}
+
+/// Corrige le voile bleuté de la photo aérienne (mêmes réglages que dehaze() de terrain.js), couleurs linéaires.
+@inline(__always) func dehaze(_ r0: Float, _ g0: Float, _ b0: Float) -> (Float, Float, Float) {
+    var r = max(0, r0 - 0.012) * 1.75, g = max(0, g0 - 0.013) * 1.8, b = max(0, b0 - 0.024) * 1.55
+    let l = r * 0.3 + g * 0.55 + b * 0.15
+    r = max(0, l + (r - l) * 1.7); g = max(0, l + (g - l) * 1.7); b = max(0, l + (b - l) * 1.7)
+    return (r * 1.3 / (1 + r * 1.1), g * 1.3 / (1 + g * 1.1), b * 1.3 / (1 + b * 1.1))
+}
+
 final class TerrainData {
     struct Coarse: Decodable { let x0: Double, z0: Double, nx: Int, nz: Int, step: Double }
     struct Header: Decodable { let lat0: Double, lon0: Double, FT: Double, FS: Double, FN: Int, ntiles: Int, coarse: Coarse, nb: Int }
@@ -75,11 +111,25 @@ final class TerrainData {
         return c <= 0.04045 ? c / 12.92 : powf((c + 0.055) / 1.055, 2.4)
     }
 
-    private func mesh(nx: Int, nz: Int, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8)) -> SCNGeometry {
+    var road: RoadIndex?
+    private static let verge: (Float, Float, Float) = (0.198, 0.254, 0.063)   // 0x7b8a4a en linéaire
+
+    private func mesh(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8)) -> SCNGeometry {
         var v = [SCNVector3](), nrm = [SCNVector3](), cols = [Float]()
         v.reserveCapacity(nx * nz); nrm.reserveCapacity(nx * nz); cols.reserveCapacity(nx * nz * 4)
         var P = [(Float, Float, Float)](); P.reserveCapacity(nx * nz)
-        for j in 0..<nz { for i in 0..<nx { P.append(pos(i, j)) } }
+        var D = [Float](); D.reserveCapacity(nx * nz)
+        for j in 0..<nz { for i in 0..<nx {
+            var p = pos(i, j); var dist: Float = 999
+            // terrain aplani sous la route (comme la page : altitude de la route - 0,45 m jusqu'à 5,5 m, fondu jusqu'à 45 m)
+            if let rd = road, let nr = rd.nearest(p.0, p.2) {
+                let d = nr.0, re = nr.1
+                dist = d
+                let nearE = re - 0.45 - drop, t = smoothstep(5.5, 45, d)
+                p.1 = nearE + (p.1 - nearE) * t
+            }
+            P.append(p); D.append(dist)
+        } }
         let L = TerrainData.lin
         for j in 0..<nz {
             for i in 0..<nx {
@@ -95,7 +145,10 @@ final class TerrainData {
                 let l = max(1e-6, sqrtf(nx_ * nx_ + ny_ * ny_ + nz_ * nz_))
                 nrm.append(SCNVector3(nx_ / l, ny_ / l, nz_ / l))
                 let q = col(i, j)
-                cols.append(L[Int(q.0)]); cols.append(L[Int(q.1)]); cols.append(L[Int(q.2)]); cols.append(1)
+                var c = dehaze(L[Int(q.0)], L[Int(q.1)], L[Int(q.2)])
+                let d = D[j * nx + i]
+                if d < 9 { let k: Float = 0.35, V = TerrainData.verge; c = (c.0 + (V.0 - c.0) * k, c.1 + (V.1 - c.1) * k, c.2 + (V.2 - c.2) * k) }
+                cols.append(c.0); cols.append(c.1); cols.append(c.2); cols.append(1)
             }
         }
         var idx = [UInt32](); idx.reserveCapacity((nx - 1) * (nz - 1) * 6)
@@ -131,7 +184,7 @@ final class TerrainData {
             while i0 < c.nx - 1 {
                 let nxB = min(B + 1, c.nx - i0)
                 let ii = i0, jj = j0
-                let g = mesh(nx: nxB, nz: nzB, pos: { i, j in
+                let g = mesh(nx: nxB, nz: nzB, drop: 1.5, pos: { i, j in
                     let (x, z) = self.fromD(c.x0 + Double(ii + i) * c.step, c.z0 + Double(jj + j) * c.step)
                     let h = Double(self.ch[(jj + j) * c.nx + ii + i]) / 10 - 20
                     return (Float(x), Float(h - 1.5), Float(z))
