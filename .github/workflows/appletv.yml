@@ -80,7 +80,7 @@ jobs:
         working-directory: tvos-app
         run: |
           rm -rf /tmp/pk && mkdir -p /tmp/pk/BRIKO-RIDE-AppleTV
-          cp -R BrikoRide.xcodeproj Sources Resources Info.plist project.yml LISEZ-MOI-MAC.txt /tmp/pk/BRIKO-RIDE-AppleTV/
+          cp -R BrikoRide.xcodeproj Sources Resources Assets.xcassets Info.plist project.yml LISEZ-MOI-MAC.txt /tmp/pk/BRIKO-RIDE-AppleTV/
           (cd /tmp/pk && zip -qr "$GITHUB_WORKSPACE/tvos-app/shots/BRIKO-RIDE-AppleTV-Xcode.zip" BRIKO-RIDE-AppleTV)
           ls -la shots
       - name: Publier les captures dans la Release « appletv-test »
