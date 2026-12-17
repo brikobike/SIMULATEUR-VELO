@@ -15,6 +15,11 @@ class BrikoViewController: CAPBridgeViewController {
         } else {
             print("simvelo-native.js introuvable")
         }
+        // la page demande « viewport-fit=cover » (plein écran sous l'encoche) : sur iPhone on le retire pour que
+        // tout le contenu reste dans la zone sûre (barre d'état, encoche, Dynamic Island)
+        let noCover = "(function(){var f=function(){var m=document.querySelector('meta[name=viewport]');if(m)m.content=m.content.replace(/,?\\s*viewport-fit=cover/,'');};f();document.addEventListener('DOMContentLoaded',f);})();"
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: noCover, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         if #available(iOS 16.4, *) { webView?.isInspectable = true }
         webView?.scrollView.bounces = false
     }
