@@ -199,6 +199,18 @@ function bluetooth(win) {
     fen.on('closed', () => { if (choixBT && choixBT.fen === fen) fermerChoix(''); });
   });
   ipcMain.on('bt-choix', (_e, id) => fermerChoix(id));
+  const FERMER = {
+    fr: ['Fermer', 'Annuler', 'Fermer BRIKO-RIDE ULTRA ?', 'Une sortie en cours est sauvegardée régulièrement : vous pourrez la reprendre à la prochaine ouverture.'],
+    en: ['Close', 'Cancel', 'Close BRIKO-RIDE ULTRA?', 'A ride in progress is saved regularly: you can resume it next time.'],
+    de: ['Schließen', 'Abbrechen', 'BRIKO-RIDE ULTRA schließen?', 'Eine laufende Fahrt wird regelmäßig gespeichert: Sie können sie beim nächsten Start fortsetzen.'],
+    it: ['Chiudi', 'Annulla', 'Chiudere BRIKO-RIDE ULTRA?', 'Un’uscita in corso viene salvata regolarmente: potrai riprenderla alla prossima apertura.'],
+    es: ['Cerrar', 'Cancelar', '¿Cerrar BRIKO-RIDE ULTRA?', 'Una salida en curso se guarda con regularidad: podrás retomarla la próxima vez.'],
+  };
+  ipcMain.on('fermer-appli', async (_e, lang) => {
+    const t = FERMER[lang] || FERMER.fr;
+    const r = await dialog.showMessageBox(win, { type: 'question', buttons: [t[0], t[1]], defaultId: 0, cancelId: 1, message: t[2], detail: t[3] });
+    if (r.response === 0) app.quit();
+  });
   ipcMain.handle('bt-dernier', () => { const a = btDernier; btDernier = ''; return a; });
   ipcMain.handle('bt-annuler', () => btArreter());
   ipcMain.handle('bt-retrouver', (e, adrs) => btRetrouver(e.sender, Array.isArray(adrs) ? adrs.filter(a => typeof a === 'string').slice(0, 5) : []));

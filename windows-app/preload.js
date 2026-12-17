@@ -96,3 +96,32 @@ contextBridge.executeInMainWorld({ func: function () {
     },
   }) });
 } });
+
+// ---------- Bouton « Fermer l'appli » ----------
+// L'appli s'ouvre en plein écran, sans barre de titre : un bouton visible quand le menu d'accueil est affiché
+// (demande de Patrick). Le programme demande confirmation avant de quitter.
+window.addEventListener('DOMContentLoaded', () => {
+  if (location.protocol !== 'briko:') return;
+  const menu = document.getElementById('menu');
+  if (!menu) return;
+  const b = document.createElement('button');
+  b.id = 'brikoFermer';
+  b.type = 'button';
+  let lang = 'fr'; try { lang = localStorage.getItem('simvelo:lang') || (navigator.language || 'fr').slice(0, 2); } catch (e) {}
+  const TXT = { fr: 'Fermer l’appli', en: 'Close the app', de: 'App schließen', it: 'Chiudi l’app', es: 'Cerrar la app' };
+  b.textContent = '✕  ' + (TXT[lang] || TXT.en);
+  b.title = b.textContent.slice(3);
+  b.dataset.lang = TXT[lang] ? lang : 'en';
+  // en haut au milieu : seule place libre du menu (titre à gauche, langue à droite)
+  b.setAttribute('style', 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483000;display:none;margin:0;'
+    + 'width:auto;min-width:0;height:auto;min-height:0;white-space:nowrap;'
+    + 'padding:6px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(20,28,32,.92);'
+    + 'color:#f3f5f2;font:600 14px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer');
+  b.addEventListener('mouseenter', () => { b.style.background = '#8a1c1c'; });
+  b.addEventListener('mouseleave', () => { b.style.background = 'rgba(20,28,32,.92)'; });
+  b.addEventListener('click', (e) => { e.stopPropagation(); ipcRenderer.send('fermer-appli', b.dataset.lang); });
+  document.body.appendChild(b);
+  const maj = () => { b.style.display = menu.hidden ? 'none' : 'block'; };
+  new MutationObserver(maj).observe(menu, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+  maj();
+});
