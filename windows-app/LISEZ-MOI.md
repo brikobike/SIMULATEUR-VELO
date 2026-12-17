@@ -1,0 +1,40 @@
+# BRIKO-RIDE ULTRA pour Windows et Mac (test)
+
+Appli Electron qui fait tourner le simulateur en local, pour les essais sur PC et sur Mac sans passer par GitHub Pages.
+Le même dossier sert aux deux systèmes.
+
+- **Windows** : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/windows-test/Installer-BRIKO-RIDE-ULTRA.exe
+  (`.github/workflows/windows.yml`, runner Windows, electron-builder NSIS + zip portable).
+- **Mac** : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/mac-test/BRIKO-RIDE-ULTRA-Mac.dmg
+  (`.github/workflows/mac.yml`, runner macOS, .dmg + .zip universels Intel/Apple Silicon, macOS 12 ou plus récent).
+- **Publication** : seulement à la demande (Run workflow avec « Publier » coché, ou un commit dont le message contient
+  `[publier-windows]` / `[publier-mac]`). Un envoi de code ordinaire compile et garde le résultat dans l'onglet Actions.
+- **Page du simulateur** : copiée depuis la racine de la branche `main` à la compilation (`preparer-web.js`), puis mise à jour
+  au démarrage de l'appli si `main` a changé (fichiers de la racine seulement). Recompiler seulement quand `windows-app/` change.
+- **Ouverture** : plein écran (case Fichier > « Ouvrir en plein écran », F11 ne la change pas) avec le menu d’accueil étalé sur toute la largeur (CSS injecté par main.js, `CSS_MENU_PLEINE_PAGE`, menu Fichier > « Menu d’accueil en pleine page » pour revenir au panneau). Sortir du plein écran : F11 (Windows) ou Ctrl+Cmd+F (Mac).
+- **Mode test** (menu) : « Ne pas compter mes sorties » (coché par défaut) bloque `/api/presence` ; « Hors ligne » bloque
+  tout `convertir.briko-bike.com` (conversion en ligne et groupe par le serveur compris).
+- **Bluetooth** : Web Bluetooth de Chromium + fenêtre de choix (`choix-bluetooth.html`). `window.SIMVELO_APP` vaut
+  `'windows'` ou `'mac'`.
+- **Appareils mémorisés** (`preload.js`) : Electron ne garde pas les autorisations Bluetooth (getDevices vide, identifiant
+  différent à chaque lancement). L'appli retient chaque appareil choisi (adresse + demande d'origine), lui donne un
+  identifiant stable et refait `getDevices()` : courte recherche (6 s) sans fenêtre, puis l'appareil est choisi d'office.
+  La reconnexion automatique de la page (10.92 et suivantes) marche donc aussi dans l'appli.
+- Journal et réglages : `%APPDATA%\BRIKO-RIDE ULTRA\` sous Windows, `~/Library/Application Support/BRIKO-RIDE ULTRA/` sur Mac
+  (menu Aide > Ouvrir le dossier de l'appli).
+
+## Ouvrir l'appli sur un Mac (sans compte développeur Apple)
+
+L'appli est signée « ad hoc » (gratuit) mais pas certifiée par Apple. Au premier lancement, macOS la bloque une fois :
+
+1. Ouvrir `BRIKO-RIDE-ULTRA-Mac.dmg` et glisser BRIKO-RIDE ULTRA dans le dossier Applications.
+2. Double-cliquer sur l'appli : macOS dit qu'il ne peut pas vérifier le développeur. Cliquer sur « OK » (ou « Terminé »).
+3. Ouvrir Réglages système > Confidentialité et sécurité, descendre jusqu'à « BRIKO-RIDE ULTRA a été bloquée »,
+   cliquer sur « Ouvrir quand même », puis confirmer avec le mot de passe du Mac.
+   (Sur macOS 14 ou plus ancien, clic droit sur l'appli > Ouvrir > Ouvrir suffit.)
+4. Au premier home-trainer, macOS demande l'accès au Bluetooth : répondre « Autoriser ».
+
+Si macOS dit que l'appli « est endommagée », dans Terminal :
+`xattr -dr com.apple.quarantine "/Applications/BRIKO-RIDE ULTRA.app"`
+
+Dernière publication : 1.2.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
