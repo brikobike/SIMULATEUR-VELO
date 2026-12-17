@@ -1008,6 +1008,7 @@ function frame(now) {
 }
 
 async function prepareAndStart(resume = null) {
+  $('grpStart').hidden = true;
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
   else clearSession();
   if (race) { chain = null; $('prog').value = ''; }
@@ -1306,7 +1307,39 @@ addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
 
-$('go').addEventListener('click', () => { amb.unlock(); prepareAndStart(); });
+// en groupe : au départ, rejoindre directement un copain qui roule déjà sur ce parcours, ou partir du km choisi
+function groupStartChoices() {
+  if (!group.active || group.openRoom || race || !route) return [];
+  const myR = routeTag();
+  return [...group.peers.values()].filter(p => !(p.r && myR && p.r !== myR) && p.fin == null && p.shown > 20 && p.shown < route.length - 50)
+    .sort((a, b) => (a.paused - b.paused) || b.shown - a.shown).slice(0, 3);
+}
+function showGroupStart(list) {
+  const box = $('grpStart'), btns = $('grpStartBtns'), km0 = Math.max(0, parseFloat($('startkm').value) || 0);
+  $('grpStartTxt').textContent = list.length > 1 ? t('Vos copains roulent déjà :') : t('{n} roule déjà :', { n: list[0].name });
+  btns.textContent = '';
+  for (const p of list) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sessgo';
+    b.textContent = t('Rejoindre {n} (km {k})', { n: p.name, k: fmt(p.shown / 1000, 1) });
+    b.addEventListener('click', () => {
+      const pp = group.peers.get(p.id) || p;   // position à jour au moment de l'appui, juste derrière le copain
+      $('startkm').value = (Math.max(0, pp.shown - 8) / 1000).toFixed(3);
+      jlog('GROUPE', `départ avec ${pp.name} au km ${fmt(pp.shown / 1000, 2)}`);
+      box.hidden = true; amb.unlock(); prepareAndStart();
+    });
+    btns.appendChild(b);
+  }
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sessno';
+  b.textContent = km0 > 0 ? t('Partir du km {k}', { k: fmt(km0, 1) }) : t('Partir du début');
+  b.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
+  btns.appendChild(b);
+  box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+}
+$('go').addEventListener('click', () => {
+  const list = $('grpStart').hidden ? groupStartChoices() : [];
+  if (list.length) { showGroupStart(list); return; }
+  $('grpStart').hidden = true; amb.unlock(); prepareAndStart();
+});
 $('sessGo').addEventListener('click', async () => {
   let o = getSession(true); if (!o) { showSessBox(); return; }
   amb.unlock();
@@ -2028,7 +2061,7 @@ function shift(d, front = false) {
 }
 zr.onpress = (k) => {
   if (tvMode) return;
-  if (!running || !$('menu').hidden) { if (k === 'a') $('go').click(); return; }
+  if (!running || !$('menu').hidden) { if (k === 'a') ($('grpStart').hidden ? $('go') : $('grpStartBtns').firstChild).click(); return; }
   switch (k) {
     case 'shiftUpR': shift(+1); break;
     case 'shiftDnR': shift(vg.mode === 'cass' ? -1 : +1); break;
