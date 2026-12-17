@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>BRIKO-RIDE ULTRA</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+html,body{margin:0;height:100%;background:#0c1418;color:#f3f5f2;font:15px/1.4 "Segoe UI",system-ui,sans-serif;-webkit-app-region:drag;user-select:none}
+main{padding:34px 34px 0}
+h1{margin:0 0 4px;font-size:26px;font-weight:600}h1 b{color:#f4d35e}
+p{margin:14px 0 0;color:#a9b6b8}
+.bar{height:8px;border-radius:4px;background:#1d2e35;overflow:hidden;margin-top:12px}
+#b{height:100%;width:0;background:#f4d35e;transition:width .2s}
+</style></head><body><main>
+<h1>BRIKO-RIDE <b>ULTRA</b></h1>
+<p id="t">Recherche de la dernière version…</p>
+<div class="bar"><div id="b"></div></div>
+</main>
+<script>
+brikoWin.surEtat(({ txt, part }) => { document.getElementById('t').textContent = txt; document.getElementById('b').style.width = Math.round((part || 0) * 100) + '%'; });
+</script></body></html>

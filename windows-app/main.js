@@ -1,0 +1,302 @@
+// BRIKO-RIDE ULTRA pour Windows (version de test).
+// - Le simulateur (page web du dépôt) tourne en local depuis le disque : rien n'est chargé depuis GitHub Pages
+//   pendant la sortie.
+// - Au démarrage, si Internet répond, l'appli récupère la dernière version web publiée sur la branche main
+//   du dépôt (fichiers à la racine : index.html, app.js, data.js…) et la garde sur le disque. Sinon elle
+//   reprend la dernière copie gardée, ou celle livrée avec l'installeur.
+// - Mode test (menu) : ne pas compter les sorties sur le serveur briko-bike (/api/presence), ou couper
+//   complètement tout échange avec le serveur.
+// - Bluetooth (home-trainer FTMS, ceinture cardio, manettes) : Web Bluetooth de Chromium, avec une petite
+//   fenêtre de choix de l'appareil.
+const { app, BrowserWindow, Menu, protocol, net, session, shell, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
+const { pathToFileURL } = require('url');
+
+const DEPOT = 'brikobike/SIMULATEUR-VELO';
+const BRANCHE = 'main';
+const SERVEUR = 'convertir.briko-bike.com';
+const SCHEMA = 'briko';
+const ORIGINE = `${SCHEMA}://app`;
+const IGNORER = /\.(txt|md)$|^\.|^LICENSE/i; // fichiers de la racine qui ne font pas partie de la page
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: SCHEMA,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
+}]);
+
+// Web Bluetooth : actif d'office sous Windows ; ce réglage l'active aussi ailleurs (essais sous Linux).
+app.commandLine.appendSwitch('enable-experimental-web-platform-features');
+if (!app.requestSingleInstanceLock()) app.quit();
+
+const DOSSIER = () => app.getPath('userData');
+const F_REGLAGES = () => path.join(DOSSIER(), 'reglages.json');
+const F_JOURNAL = () => path.join(DOSSIER(), 'journal.txt');
+const D_CACHE = () => path.join(DOSSIER(), 'web');
+const D_LIVRE = () => (app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, 'web'));
+
+function journal(...m) {
+  const l = `[${new Date().toISOString()}] ${m.join(' ')}\n`;
+  try { fs.appendFileSync(F_JOURNAL(), l); } catch (e) {}
+  if (!app.isPackaged) process.stdout.write(l);
+}
+
+// ---------- réglages ----------
+const DEFAUT = { neCompterPas: true, horsLigne: false, majAuto: true, pleinEcran: false };
+let reglages = { ...DEFAUT };
+function lireReglages() {
+  try { reglages = { ...DEFAUT, ...JSON.parse(fs.readFileSync(F_REGLAGES(), 'utf8')) }; } catch (e) {}
+}
+function ecrireReglages() {
+  try { fs.writeFileSync(F_REGLAGES(), JSON.stringify(reglages, null, 2)); } catch (e) {}
+}
+
+// ---------- version web ----------
+function lireVersion(dir) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'version-web.json'), 'utf8')); } catch (e) { return null; }
+}
+function dossierWeb() {
+  const c = D_CACHE();
+  if (lireVersion(c) && fs.existsSync(path.join(c, 'index.html'))) return c;
+  return D_LIVRE();
+}
+let webDir = null;
+function versionWebTexte() {
+  const v = lireVersion(webDir) || {};
+  const sim = v.simulateur ? `simulateur ${v.simulateur}` : 'simulateur';
+  const d = v.date ? ` du ${new Date(v.date).toLocaleString('fr-FR')}` : '';
+  return `${sim}${d}${v.sha ? ` (${v.sha.slice(0, 7)})` : ''}${webDir === D_LIVRE() ? ' — copie livrée avec l’installeur' : ''}`;
+}
+
+async function getJSON(url, ms = 10000) {
+  const r = await net.fetch(url, { headers: { 'User-Agent': 'briko-ride-windows', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(ms), cache: 'no-store' });
+  if (!r.ok) throw new Error(`${url} -> ${r.status}`);
+  return r.json();
+}
+
+// Télécharge la dernière version de la page si elle a changé. etat(txt, part) affiche la progression.
+async function mettreAJour(etat, force = false) {
+  const actuelle = lireVersion(D_CACHE()) || lireVersion(D_LIVRE()) || {};
+  etat('Recherche de la dernière version…', 0);
+  const c = await getJSON(`https://api.github.com/repos/${DEPOT}/commits/${BRANCHE}`, 8000);
+  const sha = c.sha;
+  if (!force && sha === actuelle.sha) { journal('version web à jour', sha.slice(0, 7)); return false; }
+  const arbre = await getJSON(`https://api.github.com/repos/${DEPOT}/git/trees/${sha}`);
+  const fichiers = arbre.tree.filter(t => t.type === 'blob' && !IGNORER.test(t.path));
+  if (!fichiers.some(f => f.path === 'index.html')) throw new Error('index.html absent du dépôt');
+  const total = fichiers.reduce((s, f) => s + (f.size || 0), 0) || 1;
+  const tmp = D_CACHE() + '-nouveau';
+  await fsp.rm(tmp, { recursive: true, force: true });
+  await fsp.mkdir(tmp, { recursive: true });
+  let fait = 0;
+  for (const f of fichiers) {
+    etat(`Téléchargement de la nouvelle version… ${Math.round(fait / total * 100)} %`, fait / total);
+    const r = await net.fetch(`https://raw.githubusercontent.com/${DEPOT}/${sha}/${encodeURI(f.path)}`, { signal: AbortSignal.timeout(180000), cache: 'no-store' });
+    if (!r.ok) throw new Error(`${f.path} -> ${r.status}`);
+    const b = Buffer.from(await r.arrayBuffer());
+    if (f.size && b.length !== f.size) throw new Error(`${f.path} : taille ${b.length} au lieu de ${f.size}`);
+    await fsp.writeFile(path.join(tmp, f.path), b);
+    fait += f.size || 0;
+  }
+  let simulateur = '';
+  try { simulateur = (fs.readFileSync(path.join(tmp, 'index.html'), 'utf8').match(/app\.js\?v=([\w.]+)/) || [])[1] || ''; } catch (e) {}
+  await fsp.writeFile(path.join(tmp, 'version-web.json'), JSON.stringify({ sha, date: c.commit?.committer?.date, simulateur, message: (c.commit?.message || '').split('\n')[0] }, null, 2));
+  const vieux = D_CACHE() + '-ancien';
+  await fsp.rm(vieux, { recursive: true, force: true });
+  if (fs.existsSync(D_CACHE())) await fsp.rename(D_CACHE(), vieux);
+  await fsp.rename(tmp, D_CACHE());
+  await fsp.rm(vieux, { recursive: true, force: true });
+  journal('nouvelle version web', sha.slice(0, 7), simulateur);
+  return true;
+}
+
+// ---------- fichiers servis en local ----------
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp',
+  '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.bin': 'application/octet-stream',
+};
+function servir() {
+  protocol.handle(SCHEMA, async (req) => {
+    const u = new URL(req.url);
+    let p = decodeURIComponent(u.pathname);
+    if (p === '/' || p === '') p = '/index.html';
+    const f = path.normalize(path.join(webDir, p));
+    if (!f.startsWith(path.normalize(webDir))) return new Response('interdit', { status: 403 });
+    try {
+      const st = await fsp.stat(f);
+      if (!st.isFile()) throw new Error('pas un fichier');
+      const r = await net.fetch(pathToFileURL(f).toString());
+      return new Response(r.body, { status: 200, headers: { 'Content-Type': TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
+    } catch (e) {
+      return new Response('introuvable', { status: 404 });
+    }
+  });
+}
+
+// ---------- mode test : filtre des appels au serveur ----------
+function filtreServeur(ses) {
+  ses.webRequest.onBeforeRequest({ urls: [`*://${SERVEUR}/*`] }, (d, cb) => {
+    const u = new URL(d.url);
+    const bloque = reglages.horsLigne || (reglages.neCompterPas && u.pathname.startsWith('/api/presence'));
+    if (bloque) journal('mode test : appel bloqué', d.method, u.pathname);
+    cb({ cancel: bloque });
+  });
+}
+
+// ---------- Bluetooth ----------
+let choixBT = null; // { fen, cb, liste }
+function fermerChoix(id) {
+  if (!choixBT) return;
+  const { fen, cb } = choixBT;
+  choixBT = null;
+  try { cb(id || ''); } catch (e) {}
+  if (fen && !fen.isDestroyed()) fen.close();
+}
+function bluetooth(win) {
+  win.webContents.on('select-bluetooth-device', (e, liste, cb) => {
+    e.preventDefault();
+    if (choixBT) {
+      choixBT.cb = cb; choixBT.liste = liste;
+      if (!choixBT.fen.isDestroyed()) choixBT.fen.webContents.send('bt-liste', liste);
+      return;
+    }
+    const fen = new BrowserWindow({
+      parent: win, modal: true, width: 460, height: 520, resizable: false, minimizable: false, maximizable: false,
+      title: 'Choisir l’appareil Bluetooth', backgroundColor: '#0c1418', autoHideMenuBar: true, show: false,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+    });
+    choixBT = { fen, cb, liste };
+    fen.setMenu(null);
+    fen.loadFile(path.join(__dirname, 'choix-bluetooth.html'));
+    fen.once('ready-to-show', () => fen.show());
+    fen.webContents.on('did-finish-load', () => { if (choixBT && choixBT.fen === fen) fen.webContents.send('bt-liste', choixBT.liste); });
+    fen.on('closed', () => { if (choixBT && choixBT.fen === fen) fermerChoix(''); });
+  });
+  ipcMain.on('bt-choix', (_e, id) => fermerChoix(id));
+  // Appairage Windows (rare pour un home-trainer) : on accepte.
+  win.webContents.session.setBluetoothPairingHandler((d, cb) => {
+    journal('appairage bluetooth', d.pairingKind);
+    if (d.pairingKind === 'providePin') cb({ confirmed: true, pin: d.pin || '0000' });
+    else cb({ confirmed: true });
+  });
+}
+
+// ---------- fenêtre principale ----------
+let win = null;
+function creerFenetre() {
+  win = new BrowserWindow({
+    width: 1600, height: 900, minWidth: 800, minHeight: 500, backgroundColor: '#0c1418', show: false,
+    title: 'BRIKO-RIDE ULTRA', icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true,
+      backgroundThrottling: false, spellcheck: false,
+    },
+  });
+  if (reglages.pleinEcran) win.setFullScreen(true);
+  else win.maximize();
+  bluetooth(win);
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:|^mailto:|^tel:|^sms:/i.test(url)) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, url) => {
+    if (url.startsWith(ORIGINE)) return;
+    e.preventDefault();
+    if (/^https?:|^mailto:|^tel:|^sms:/i.test(url)) shell.openExternal(url).catch(() => {});
+  });
+  wc.on('page-title-updated', (e) => { e.preventDefault(); win.setTitle(titre()); });
+  wc.on('render-process-gone', (_e, d) => journal('page arrêtée', d.reason));
+  wc.on('console-message', (e) => { if (e.level === 'error') journal('console', e.message); });
+  win.on('enter-full-screen', () => { reglages.pleinEcran = true; ecrireReglages(); });
+  win.on('leave-full-screen', () => { reglages.pleinEcran = false; ecrireReglages(); });
+  win.once('ready-to-show', () => win.show());
+  win.loadURL(`${ORIGINE}/index.html`);
+}
+function titre() {
+  const t = [];
+  if (reglages.horsLigne) t.push('HORS LIGNE');
+  else if (reglages.neCompterPas) t.push('MODE TEST');
+  return `BRIKO-RIDE ULTRA${t.length ? ' — ' + t.join(', ') : ''}`;
+}
+
+// ---------- menu ----------
+async function verifierMaintenant(force = false) {
+  try {
+    const nv = await mettreAJour(() => {}, force);
+    if (nv) {
+      webDir = dossierWeb();
+      const r = await dialog.showMessageBox(win, { type: 'info', buttons: ['Recharger maintenant', 'Plus tard'], message: 'Nouvelle version téléchargée', detail: versionWebTexte() });
+      if (r.response === 0) win.webContents.reloadIgnoringCache();
+    } else dialog.showMessageBox(win, { type: 'info', message: 'Vous avez déjà la dernière version.', detail: versionWebTexte() });
+  } catch (e) {
+    journal('mise à jour impossible', e.message);
+    dialog.showMessageBox(win, { type: 'warning', message: 'Mise à jour impossible', detail: `Internet ne répond pas ou GitHub refuse pour le moment.\n${e.message}` });
+  }
+  menu();
+}
+function menu() {
+  const m = Menu.buildFromTemplate([
+    { label: 'Fichier', submenu: [
+      { label: 'Plein écran', accelerator: 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
+      { label: 'Recharger la page', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
+      { type: 'separator' },
+      { label: 'Quitter', accelerator: 'Alt+F4', role: 'quit' },
+    ] },
+    { label: 'Mode test', submenu: [
+      { label: 'Ne pas compter mes sorties sur le serveur', type: 'checkbox', checked: reglages.neCompterPas,
+        click: (i) => { reglages.neCompterPas = i.checked; ecrireReglages(); win.setTitle(titre()); } },
+      { label: 'Hors ligne : aucun échange avec le serveur briko-bike', type: 'checkbox', checked: reglages.horsLigne,
+        sublabel: 'coupe aussi « Convertir en ligne » et le groupe par le serveur',
+        click: (i) => { reglages.horsLigne = i.checked; ecrireReglages(); win.setTitle(titre()); } },
+    ] },
+    { label: 'Mise à jour', submenu: [
+      { label: `Version : ${versionWebTexte()}`, enabled: false },
+      { label: 'Chercher la dernière version maintenant', click: () => verifierMaintenant(false) },
+      { label: 'Mettre à jour automatiquement au démarrage', type: 'checkbox', checked: reglages.majAuto,
+        click: (i) => { reglages.majAuto = i.checked; ecrireReglages(); } },
+      { label: 'Retélécharger toute la page', click: () => verifierMaintenant(true) },
+    ] },
+    { label: 'Aide', submenu: [
+      { label: 'Outils de développement', accelerator: 'F12', click: () => win.webContents.toggleDevTools() },
+      { label: 'Ouvrir le dossier de l’appli (journal, réglages)', click: () => shell.openPath(DOSSIER()) },
+      { type: 'separator' },
+      { label: 'À propos', click: () => dialog.showMessageBox(win, { type: 'info', message: `BRIKO-RIDE ULTRA pour Windows ${app.getVersion()}`, detail: `Page : ${versionWebTexte()}\nMoteur : Chromium ${process.versions.chrome}, Electron ${process.versions.electron}` }) },
+    ] },
+  ]);
+  Menu.setApplicationMenu(m);
+}
+
+// ---------- écran de chargement + mise à jour au démarrage ----------
+async function demarrage() {
+  if (!reglages.majAuto) return;
+  const ecran = new BrowserWindow({ width: 460, height: 220, frame: false, resizable: false, backgroundColor: '#0c1418', show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
+  ecran.loadFile(path.join(__dirname, 'chargement.html'));
+  ecran.once('ready-to-show', () => ecran.show());
+  const etat = (txt, part) => { if (!ecran.isDestroyed()) ecran.webContents.send('etat', { txt, part }); };
+  try { await mettreAJour(etat); } catch (e) { journal('mise à jour impossible (on garde la version actuelle)', e.message); }
+  if (!ecran.isDestroyed()) ecran.close();
+}
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('window-all-closed', () => app.quit());
+
+app.whenReady().then(async () => {
+  lireReglages();
+  journal('démarrage', app.getVersion(), process.versions.electron);
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
+  ses.setPermissionCheckHandler(() => true);
+  ses.setDevicePermissionHandler(() => true);
+  filtreServeur(ses);
+  servir();
+  await demarrage();
+  webDir = dossierWeb();
+  journal('page :', webDir, versionWebTexte());
+  menu();
+  creerFenetre();
+});

@@ -1,0 +1,39 @@
+{
+  "name": "briko-ride-ultra-windows",
+  "productName": "BRIKO-RIDE ULTRA",
+  "version": "1.0.0",
+  "description": "BRIKO-RIDE ULTRA pour Windows (version de test)",
+  "author": "brikobike",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.brikobike.brikorideultra",
+    "productName": "BRIKO-RIDE ULTRA",
+    "artifactName": "Installer-BRIKO-RIDE-ULTRA.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "choix-bluetooth.html", "chargement.html", "package.json"],
+    "extraResources": [{ "from": "web", "to": "web" }],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "BRIKO-RIDE ULTRA",
+      "language": "1036",
+      "runAfterFinish": true
+    }
+  }
+}
