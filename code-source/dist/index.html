@@ -187,10 +187,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #crsAlert{position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:8;padding:10px 14px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-weight:700;box-shadow:0 0 0 2px #ff8a2a inset;max-width:94vw}#crsAlert .dev{width:auto;margin:0}#crsAlert .lab{font-weight:400;font-size:12px}
 @media(max-width:560px){#crsAlert{top:252px;font-size:13px}}
 @media(max-width:560px){#raceHud{top:252px;font-size:12px;padding:5px 12px;min-width:0;max-width:94vw}#raceHud .rcbig{font-size:22px}#raceHud .lab{display:none}#raceHud.go .rcbig{font-size:48px}}
-/* 10.95 (Patrick) : sur ordinateur (grand écran + souris), menu d'accueil en pleine page, contenu centré, textes plus grands */
+/* 10.94 et 10.96 (Patrick) : sur ordinateur (grand écran + souris), menu d'accueil en pleine page sur toute la largeur, textes plus grands */
 @media (min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine){
 #menu{padding:0!important;place-items:stretch!important}
-#menu .card{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;border:0!important;background:rgba(10,16,20,.86)!important;padding:34px max(40px,calc((100vw - 1200px) / 2)) 26px!important;font-size:17px}
+#menu .card{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;border:0!important;background:rgba(10,16,20,.86)!important;padding:34px 56px 26px!important;font-size:17px}
 #menu h1{font-size:42px!important;margin:4px 0 6px}
 #menu .route{margin:18px 0!important;font-size:19px}
 #menu .tabs{margin:16px 0 8px!important;gap:6px!important;overflow:visible!important}
@@ -207,7 +207,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.95</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 10.96</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -546,7 +546,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.95';
+  var V = '10.96';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -558,8 +558,18 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   } catch (e) {}
 })();
 </script>
-<script src="data.js?v=10.95"></script>
-<script src="data-ortho.js?v=10.95"></script>
-<script src="app.js?v=10.95"></script>
+<script>
+// 10.96 (Patrick) : sur ordinateur, dans un navigateur, passer en plein écran au premier clic
+// (un navigateur refuse de s'ouvrir tout seul en plein écran ; les applis PC/Mac le font déjà).
+(function(){try{
+  if (window.SIMVELO_APP || !matchMedia('(min-width:1000px) and (hover:hover) and (pointer:fine)').matches) return;
+  var f=function(){removeEventListener('pointerdown',f,true);var d=document.documentElement;
+    if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen().catch(function(){});};
+  addEventListener('pointerdown',f,true);
+}catch(e){}})();
+</script>
+<script src="data.js?v=10.96"></script>
+<script src="data-ortho.js?v=10.96"></script>
+<script src="app.js?v=10.96"></script>
 </body>
 </html>
