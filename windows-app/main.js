@@ -1,4 +1,4 @@
-// BRIKO-RIDE ULTRA pour Windows (version de test).
+// BRIKO-RIDE ULTRA pour Windows et Mac (version de test). Même programme pour les deux systèmes.
 // - Le simulateur (page web du dépôt) tourne en local depuis le disque : rien n'est chargé depuis GitHub Pages
 //   pendant la sortie.
 // - Au démarrage, si Internet répond, l'appli récupère la dernière version web publiée sur la branche main
@@ -7,13 +7,16 @@
 // - Mode test (menu) : ne pas compter les sorties sur le serveur briko-bike (/api/presence), ou couper
 //   complètement tout échange avec le serveur.
 // - Bluetooth (home-trainer FTMS, ceinture cardio, manettes) : Web Bluetooth de Chromium, avec une petite
-//   fenêtre de choix de l'appareil.
+//   fenêtre de choix de l'appareil. Les appareils choisis sont retenus pour la reconnexion automatique
+//   (voir preload.js et « Appareils mémorisés » plus bas).
 const { app, BrowserWindow, Menu, protocol, net, session, shell, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const { pathToFileURL } = require('url');
 
+const MAC = process.platform === 'darwin';
+const SYSTEME = MAC ? 'Mac' : 'Windows';
 const DEPOT = 'brikobike/SIMULATEUR-VELO';
 const BRANCHE = 'main';
 const SERVEUR = 'convertir.briko-bike.com';
@@ -26,7 +29,8 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
 }]);
 
-// Web Bluetooth : actif d'office sous Windows ; ce réglage l'active aussi ailleurs (essais sous Linux).
+// Web Bluetooth : actif d'office sous Windows et Mac ; ce réglage l'active aussi ailleurs (essais sous Linux)
+// et donne les fonctions Bluetooth récentes.
 app.commandLine.appendSwitch('enable-experimental-web-platform-features');
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -70,7 +74,7 @@ function versionWebTexte() {
 }
 
 async function getJSON(url, ms = 10000) {
-  const r = await net.fetch(url, { headers: { 'User-Agent': 'briko-ride-windows', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(ms), cache: 'no-store' });
+  const r = await net.fetch(url, { headers: { 'User-Agent': `briko-ride-${MAC ? 'mac' : 'windows'}`, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(ms), cache: 'no-store' });
   if (!r.ok) throw new Error(`${url} -> ${r.status}`);
   return r.json();
 }
@@ -148,16 +152,19 @@ function filtreServeur(ses) {
 
 // ---------- Bluetooth ----------
 let choixBT = null; // { fen, cb, liste }
+let btDernier = ''; // adresse du dernier appareil choisi dans la fenêtre de choix
 function fermerChoix(id) {
   if (!choixBT) return;
   const { fen, cb } = choixBT;
   choixBT = null;
+  if (id) btDernier = id;
   try { cb(id || ''); } catch (e) {}
   if (fen && !fen.isDestroyed()) fen.close();
 }
 function bluetooth(win) {
   win.webContents.on('select-bluetooth-device', (e, liste, cb) => {
     e.preventDefault();
+    if (btAuto) { btAutoListe(btAuto, liste, cb); return; }
     if (choixBT) {
       choixBT.cb = cb; choixBT.liste = liste;
       if (!choixBT.fen.isDestroyed()) choixBT.fen.webContents.send('bt-liste', liste);
@@ -176,12 +183,68 @@ function bluetooth(win) {
     fen.on('closed', () => { if (choixBT && choixBT.fen === fen) fermerChoix(''); });
   });
   ipcMain.on('bt-choix', (_e, id) => fermerChoix(id));
+  ipcMain.handle('bt-dernier', () => { const a = btDernier; btDernier = ''; return a; });
+  ipcMain.handle('bt-annuler', () => btArreter());
+  ipcMain.handle('bt-retrouver', (e, adrs) => btRetrouver(e.sender, Array.isArray(adrs) ? adrs.filter(a => typeof a === 'string').slice(0, 5) : []));
   // Appairage Windows (rare pour un home-trainer) : on accepte.
   win.webContents.session.setBluetoothPairingHandler((d, cb) => {
     journal('appairage bluetooth', d.pairingKind);
     if (d.pairingKind === 'providePin') cb({ confirmed: true, pin: d.pin || '0000' });
     else cb({ confirmed: true });
   });
+}
+
+// ---------- Appareils mémorisés : recherche automatique sans fenêtre de choix ----------
+// 1) une recherche de 6 s au plus (tous appareils) pour voir lesquels des appareils retenus sont là ;
+// 2) pour chacun de ceux-là, la demande d'origine est rejouée et l'appareil choisi d'office.
+// La page déclenche ces demandes avec un geste simulé (executeJavaScript(…, true)) ; si la personne ouvre
+// elle-même la fenêtre de choix pendant ce temps, la recherche automatique s'arrête (btArreter).
+let btAuto = null;   // { mode: 'presence' | 'cible', adrs, vus, cb, fini }
+let btEnCours = null; // promesse de la recherche en cours
+let btStop = false;
+function btAutoListe(a, liste, cb) {
+  a.cb = cb;
+  if (a.fini || btStop) return btAutoFin(a);
+  if (a.mode === 'presence') {
+    for (const d of liste) if (a.adrs.includes(d.deviceId)) a.vus.add(d.deviceId);
+    if (a.vus.size >= a.adrs.length) btAutoFin(a);
+  } else if (liste.some(d => d.deviceId === a.adrs[0])) {
+    a.cb = null; a.fini = true;
+    cb(a.adrs[0]);
+  }
+}
+function btAutoFin(a) {
+  a.fini = true;
+  const cb = a.cb; a.cb = null;
+  if (cb) { try { cb(''); } catch (e) {} }
+}
+async function btEssai(wc, a, code, ms) {
+  btAuto = a;
+  const t = setTimeout(() => btAutoFin(a), ms);
+  try { return await wc.executeJavaScript(code, true); } catch (e) { return false; } finally { clearTimeout(t); btAutoFin(a); if (btAuto === a) btAuto = null; }
+}
+function btRetrouver(wc, adrs) {
+  if (btEnCours || !adrs.length || !win || wc !== win.webContents) return [];
+  btStop = false;
+  btEnCours = (async () => {
+    const p = { mode: 'presence', adrs, vus: new Set(), cb: null, fini: false };
+    await btEssai(wc, p, 'window.__brikoBT && window.__brikoBT.presence()', 6000);
+    const trouves = [];
+    for (const adr of adrs) {
+      if (btStop || !p.vus.has(adr)) continue;
+      const ok = await btEssai(wc, { mode: 'cible', adrs: [adr], cb: null, fini: false }, `window.__brikoBT && window.__brikoBT.cible(${JSON.stringify(adr)})`, 8000);
+      if (ok) trouves.push(adr);
+    }
+    if (adrs.length) journal('bluetooth : appareils retenus retrouvés', `${trouves.length}/${adrs.length}`);
+    return trouves;
+  })();
+  return btEnCours.finally(() => { btEnCours = null; });
+}
+async function btArreter() {
+  if (!btEnCours) return;
+  btStop = true;
+  if (btAuto) btAutoFin(btAuto);
+  try { await btEnCours; } catch (e) {}
 }
 
 // ---------- fenêtre principale ----------
@@ -238,14 +301,31 @@ async function verifierMaintenant(force = false) {
   }
   menu();
 }
+function aPropos() {
+  dialog.showMessageBox(win, { type: 'info', message: `BRIKO-RIDE ULTRA pour ${SYSTEME} ${app.getVersion()}`, detail: `Page : ${versionWebTexte()}\nMoteur : Chromium ${process.versions.chrome}, Electron ${process.versions.electron}` });
+}
 function menu() {
   const m = Menu.buildFromTemplate([
-    { label: 'Fichier', submenu: [
-      { label: 'Plein écran', accelerator: 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
-      { label: 'Recharger la page', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
+    ...(MAC ? [{ label: 'BRIKO-RIDE ULTRA', submenu: [
+      { label: 'À propos de BRIKO-RIDE ULTRA', click: aPropos },
       { type: 'separator' },
-      { label: 'Quitter', accelerator: 'Alt+F4', role: 'quit' },
+      { label: 'Masquer BRIKO-RIDE ULTRA', role: 'hide' },
+      { label: 'Masquer les autres', role: 'hideOthers' },
+      { label: 'Tout afficher', role: 'unhide' },
+      { type: 'separator' },
+      { label: 'Quitter BRIKO-RIDE ULTRA', role: 'quit' },
+    ] }] : []),
+    { label: 'Fichier', submenu: [
+      { label: 'Plein écran', accelerator: MAC ? 'Ctrl+Cmd+F' : 'F11', click: () => win.setFullScreen(!win.isFullScreen()) },
+      { label: 'Recharger la page', accelerator: 'CmdOrCtrl+R', click: () => win.webContents.reload() },
+      ...(MAC ? [] : [{ type: 'separator' }, { label: 'Quitter', accelerator: 'Alt+F4', role: 'quit' }]),
     ] },
+    // Sur Mac, sans ce menu, Cmd+C / Cmd+V ne marchent pas dans les champs de texte.
+    ...(MAC ? [{ label: 'Édition', submenu: [
+      { label: 'Annuler', role: 'undo' }, { label: 'Rétablir', role: 'redo' }, { type: 'separator' },
+      { label: 'Couper', role: 'cut' }, { label: 'Copier', role: 'copy' }, { label: 'Coller', role: 'paste' },
+      { label: 'Tout sélectionner', role: 'selectAll' },
+    ] }] : []),
     { label: 'Mode test', submenu: [
       { label: 'Ne pas compter mes sorties sur le serveur', type: 'checkbox', checked: reglages.neCompterPas,
         click: (i) => { reglages.neCompterPas = i.checked; ecrireReglages(); win.setTitle(titre()); } },
@@ -261,10 +341,10 @@ function menu() {
       { label: 'Retélécharger toute la page', click: () => verifierMaintenant(true) },
     ] },
     { label: 'Aide', submenu: [
-      { label: 'Outils de développement', accelerator: 'F12', click: () => win.webContents.toggleDevTools() },
+      { label: 'Outils de développement', accelerator: MAC ? 'Alt+Cmd+I' : 'F12', click: () => win.webContents.toggleDevTools() },
       { label: 'Ouvrir le dossier de l’appli (journal, réglages)', click: () => shell.openPath(DOSSIER()) },
       { type: 'separator' },
-      { label: 'À propos', click: () => dialog.showMessageBox(win, { type: 'info', message: `BRIKO-RIDE ULTRA pour Windows ${app.getVersion()}`, detail: `Page : ${versionWebTexte()}\nMoteur : Chromium ${process.versions.chrome}, Electron ${process.versions.electron}` }) },
+      ...(MAC ? [] : [{ label: 'À propos', click: aPropos }]),
     ] },
   ]);
   Menu.setApplicationMenu(m);
@@ -287,7 +367,7 @@ app.on('window-all-closed', () => app.quit());
 
 app.whenReady().then(async () => {
   lireReglages();
-  journal('démarrage', app.getVersion(), process.versions.electron);
+  journal('démarrage', SYSTEME, app.getVersion(), process.versions.electron, process.arch);
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(true));
   ses.setPermissionCheckHandler(() => true);

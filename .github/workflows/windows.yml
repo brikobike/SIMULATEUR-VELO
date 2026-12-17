@@ -10,6 +10,11 @@ on:
       - 'windows-app/**'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier l'installeur dans la Release « windows-test » (sinon : compilation seule)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -62,7 +67,10 @@ jobs:
           path: |
             windows-app/dist/Installer-BRIKO-RIDE-ULTRA.exe
             windows-app/dist/BRIKO-RIDE-ULTRA-portable.zip
+      # Publication seulement à la demande (Run workflow avec « Publier » coché, ou commit contenant [publier-windows]) : un simple envoi
+      # de code ne remplace plus l'installeur que les testeurs téléchargent.
       - name: Publier dans la Release « windows-test »
+        if: (github.event_name == 'workflow_dispatch' && inputs.publier) || contains(github.event.head_commit.message, '[publier-windows]')
         working-directory: windows-app
         env:
           GH_TOKEN: ${{ github.token }}
