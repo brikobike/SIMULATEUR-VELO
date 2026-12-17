@@ -14,16 +14,17 @@
 #   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
 #   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
 #   POST /api/compte/deconnexion, POST /api/compte/supprimer
-#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?} -> {"url"} page de paiement Stripe
+#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?, "facturation"?} -> {"url"} page PayPlug ou Stripe
 #   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
 #   POST /api/stripe/webhook     notification de Stripe
+#   POST /api/payplug/notification  notification de PayPlug (relue chez PayPlug avant tout crédit)
 #   GET  /mentions-legales, /confidentialite, /cgv
 # Aucune dépendance en dehors de la bibliothèque standard de Python.
 import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.1'
+VERSION = '1.8.2'
 
 
 def _ip(environ):
@@ -200,7 +201,7 @@ def _api_compte(environ, start, parts, meth):
     if parts == ['api', 'offres']:
         R = C.reglages()
         return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
-                                                'paiement': bool(R.get('stripe_cle_secrete')),
+                                                'paiement': P.paiement_pret(R), 'prestataire': P.prestataire(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
                                                 'boutique_site': bool(R.get('boutique_site')),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
@@ -258,7 +259,8 @@ def _api_compte(environ, start, parts, meth):
             return _json(start, environ, '400 Bad Request', {'erreur': 'acceptez les conditions de vente'})
         K.accepter_cgv(c['id'])
         try:
-            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site')
+            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site',
+                                  b.get('facturation'))
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'url': url})
@@ -447,6 +449,15 @@ def application(environ, start):
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE)})
+        if parts == ['api', 'payplug', 'notification'] and meth == 'POST':
+            import payplug
+            try:
+                n = int(environ.get('CONTENT_LENGTH') or 0)
+            except ValueError:
+                n = 0
+            corps = environ['wsgi.input'].read(n) if 0 < n < 1_000_000 else b''
+            ok = payplug.notification(corps)
+            return _json(start, environ, '200 OK', {'ok': ok})   # toujours 200 : PayPlug n'a rien à refaire
         if parts == ['api', 'stripe', 'webhook'] and meth == 'POST':
             import paiement as P
             try:

@@ -27,6 +27,8 @@
       "prix_cts": 7000
     }
   ],
+  "prestataire": "payplug",
+  "payplug_cle_secrete": "",
   "stripe_cle_secrete": "",
   "stripe_secret_webhook": "",
   "adresse_appli": "https://brikobike.github.io/SIMULATEUR-VELO/",

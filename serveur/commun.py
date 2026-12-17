@@ -42,13 +42,15 @@ REGLAGES_DEFAUT = {
     'points_par_import': 100,             # points de course échangés contre 1 import GPX
     'courses_bareme': None,               # points par place (None : 100, 80, 65, 55, 50… puis 10 par arrivant)
     'courses_points_clavier': False,      # true : points aussi pour ceux qui roulent sans home-trainer
+    'prestataire': 'payplug',             # "payplug" ou "stripe" : qui affiche la page de paiement
+    'payplug_cle_secrete': '',            # sk_test_... puis sk_live_... (portail PayPlug → Paramètres → Mon compte → Clés API)
     'stripe_cle_secrete': '',             # sk_test_... puis sk_live_... (tableau de bord Stripe → Développeurs → Clés API)
     'stripe_secret_webhook': '',          # whsec_... (Développeurs → Webhooks → point de terminaison)
     'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
     # ---- boutique du site de présentation (réglée depuis le back-office du site, admin/) ----
     'adresse_site': 'https://briko-ride-ultra.com/',   # retour après paiement acheté sur le site : <adresse_site>acheter.html
     'boutique_site': False,               # true : le site affiche les tarifs et la page d'achat
-    'moyens_paiement': [],                # vide : ceux activés dans le tableau de bord Stripe ; sinon ex. ["card", "paypal"]
+    'moyens_paiement': [],                # Stripe seulement (vide : ceux du tableau de bord) ; PayPlug : ceux activés dans l'espace PayPlug
     'origines_en_plus': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'adresse_serveur': 'https://convertir.briko-bike.com',
     'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"

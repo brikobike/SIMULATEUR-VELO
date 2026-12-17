@@ -1,6 +1,8 @@
-# Paiement par Stripe Checkout (page de paiement hébergée par Stripe : aucune carte ne passe par ce serveur).
-# Appels à l'API Stripe en HTTPS avec la bibliothèque standard (pas de module « stripe » à installer).
-import hashlib, hmac, json, time, urllib.error, urllib.parse, urllib.request
+# Paiement par page hébergée chez le prestataire (aucune carte ne passe par ce serveur) :
+#   - PayPlug (réglage "prestataire": "payplug", clé "payplug_cle_secrete")
+#   - Stripe Checkout (réglage "prestataire": "stripe", par défaut si rien n'est choisi)
+# Appels HTTPS avec la bibliothèque standard (pas de module à installer).
+import hashlib, hmac, json, secrets, time, urllib.error, urllib.parse, urllib.request
 import commun as C
 import comptes as K
 
@@ -29,8 +31,22 @@ def offres():
     return [dict(imports=int(o['imports']), prix_cts=int(o['prix_cts'])) for o in C.reglages().get('offres', [])]
 
 
-def creer_session(compte, imports, langue='fr', site=False):
-    """Rend l'adresse de la page de paiement Stripe pour l'offre choisie."""
+def prestataire(R=None):
+    R = R or C.reglages()
+    return 'payplug' if str(R.get('prestataire') or '').lower() == 'payplug' else 'stripe'
+
+
+def paiement_pret(R=None):
+    """Vrai si la clé du prestataire choisi est renseignée."""
+    R = R or C.reglages()
+    return bool(R.get('payplug_cle_secrete') if prestataire(R) == 'payplug' else R.get('stripe_cle_secrete'))
+
+
+def creer_session(compte, imports, langue='fr', site=False, facturation=None):
+    """Rend l'adresse de la page de paiement (PayPlug ou Stripe) pour l'offre choisie."""
+    if prestataire() == 'payplug':
+        import payplug
+        return payplug.creer_paiement(compte, imports, langue, site, facturation)
     o = next((x for x in offres() if x['imports'] == int(imports)), None)
     if not o:
         raise ValueError('offre inconnue')
@@ -77,6 +93,9 @@ def _crediter(session):
 
 def verifier_session(session_id, compte):
     """Au retour de la page de paiement : l'appli demande si c'est payé (marche même sans webhook)."""
+    if session_id.startswith('pp_'):
+        import payplug
+        return payplug.verifier(session_id, compte)
     if not session_id.startswith('cs_') or len(session_id) > 200:
         raise ValueError('session invalide')
     s = _appel('GET', 'checkout/sessions/' + urllib.parse.quote(session_id))
