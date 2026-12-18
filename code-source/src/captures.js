@@ -32,13 +32,17 @@ export const captures = {
   photo(info) { return new Promise((done, fail) => { this.pending = { info, done, fail }; }); },
   get filming() { return !!this.rec; },
   // vidéo : flux du canvas 3D (sans les compteurs), 30 s au plus
-  startVideo(canvas, info, onStop) {
+  // son : piste audio de l'appli (nature, musique), facultative
+  startVideo(canvas, info, onStop, son = null) {
     if (this.rec || !canvas.captureStream || !window.MediaRecorder) return false;
-    const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const types = son ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      : ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    const type = types.find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return false;
     const cv = document.createElement('canvas'); this.compose(canvas, cv);   // image 3D + compteurs, redessinée à chaque image
     if (!cv.captureStream) return false;
     const stream = cv.captureStream(30), parts = [];
+    if (son) stream.addTrack(son);
     const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = () => {
