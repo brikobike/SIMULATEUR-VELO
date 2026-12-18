@@ -14,9 +14,19 @@ export const captures = {
   pending: null,        // photo demandée : prise juste après le prochain rendu (l'image du canvas n'est lisible qu'à ce moment-là)
   rec: null,            // enregistrement vidéo en cours
   // appelé par la boucle de rendu, juste après renderer.render()
+  overlay: null,         // (ctx, largeur, hauteur) : dessine les compteurs sur l'image (fourni par main.js)
+  // copie de l'image 3D + compteurs dans un canvas 2D
+  compose(src, dst) {
+    if (dst.width !== src.width || dst.height !== src.height) { dst.width = src.width; dst.height = src.height; }
+    const ctx = dst.getContext('2d'); ctx.drawImage(src, 0, 0);
+    try { this.overlay?.(ctx, dst.width, dst.height); } catch (e) {}
+    return dst;
+  },
+  // appelé par la boucle de rendu, juste après renderer.render() (l'image 3D n'est lisible qu'à ce moment-là)
   afterRender(canvas) {
+    if (this.rec) this.compose(canvas, this.rec.cv);
     const p = this.pending; if (!p) return; this.pending = null;
-    try { canvas.toBlob((b) => b ? this.add('photo', b, p.info).then(p.done, p.fail) : p.fail(new Error('image vide')), 'image/jpeg', 0.92); }
+    try { this.compose(canvas, document.createElement('canvas')).toBlob((b) => b ? this.add('photo', b, p.info).then(p.done, p.fail) : p.fail(new Error('image vide')), 'image/jpeg', 0.92); }
     catch (e) { p.fail(e); }
   },
   photo(info) { return new Promise((done, fail) => { this.pending = { info, done, fail }; }); },
@@ -26,7 +36,9 @@ export const captures = {
     if (this.rec || !canvas.captureStream || !window.MediaRecorder) return false;
     const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return false;
-    const stream = canvas.captureStream(30), parts = [];
+    const cv = document.createElement('canvas'); this.compose(canvas, cv);   // image 3D + compteurs, redessinée à chaque image
+    if (!cv.captureStream) return false;
+    const stream = cv.captureStream(30), parts = [];
     const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = () => {
@@ -35,7 +47,7 @@ export const captures = {
       (blob.size ? this.add('video', blob, info) : Promise.resolve(null)).then(onStop, () => onStop(null));
     };
     mr.start(1000);
-    this.rec = { mr, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
+    this.rec = { mr, cv, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
     return true;
   },
   stopVideo() { if (this.rec && this.rec.mr.state !== 'inactive') this.rec.mr.stop(); },

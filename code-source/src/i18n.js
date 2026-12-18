@@ -16,6 +16,7 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- photos et vidéos pendant la sortie (11.05) ----
+  "Photos et vidéos 📷 🎥 avec les compteurs": ["Photos and videos 📷 🎥 with the numbers", "Fotos und Videos 📷 🎥 mit den Anzeigen", "Foto e video 📷 🎥 con i dati", "Fotos y vídeos 📷 🎥 con los datos"],
   "📷 Photo gardée pour la fin de la sortie": ["📷 Photo kept for the end of the ride", "📷 Foto für das Ende der Fahrt gespeichert", "📷 Foto conservata per la fine dell'uscita", "📷 Foto guardada para el final de la salida"],
   "Photo impossible : {m}": ["Photo not possible: {m}", "Foto nicht möglich: {m}", "Foto impossibile: {m}", "Foto imposible: {m}"],
   "🎥 Vidéo gardée pour la fin de la sortie": ["🎥 Video kept for the end of the ride", "🎥 Video für das Ende der Fahrt gespeichert", "🎥 Video conservato per la fine dell'uscita", "🎥 Vídeo guardado para el final de la salida"],
