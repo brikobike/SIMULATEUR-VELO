@@ -39,6 +39,8 @@
   "stripe_secret_webhook": "",
   "adresse_appli": "https://brikobike.github.io/SIMULATEUR-VELO/",
   "adresse_serveur": "https://convertir.briko-bike.com",
+  "strava_client_id": "",
+  "strava_client_secret": "",
   "mail_expediteur": "",
   "smtp": {},
   "editeur": {

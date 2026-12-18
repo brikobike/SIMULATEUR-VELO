@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=10.99">
+<link rel="icon" href="icon-192.png?v=11.07">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
+<script>/* 11.01 : iPhone/iPad (Safari, Bluefy, appli de test) : marges de l'encoche / Dynamic Island / barre du bas ; Android et PC inchangés */
+(function(){try{var u=navigator.userAgent||'',C=window.Capacitor;if(/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)||(C&&C.getPlatform&&C.getPlatform()==='ios'))document.documentElement.classList.add('ios')}catch(e){}})();</script>
 <style>
 /* VOICE: tableau de bord de cycliste, net et lisible d'un coup d'œil pendant l'effort
    IDEA: le compteur GPS au guidon : gros chiffres, unités discrètes, profil de l'étape
@@ -29,6 +31,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
+.pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
 .side{display:flex;gap:12px;align-items:flex-start}
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
@@ -107,7 +110,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hint .more{display:none}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
-@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
  .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:56px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
@@ -162,6 +165,12 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
  #menu .mfoot{padding-top:6px}#menu #go{padding:12px;font-size:18px}
 }
 @media(max-height:500px){#menu .route{display:none}.tabs button i{font-size:15px}}
+#capFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40}#capFlash.go{animation:capfl .45s ease-out}@keyframes capfl{0%{opacity:.75}100%{opacity:0}}
+#ctrls #vidbtn{min-width:64px;font-variant-numeric:tabular-nums}#ctrls button.filming{background:#e0473f;border-color:#e0473f;color:#fff;font-weight:700}
+.capbox{margin:10px 0;text-align:left}.capn{font-weight:700;margin:4px 0}.capgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:260px;overflow:auto}
+.capit{position:relative;border-radius:8px;overflow:hidden;background:#000;aspect-ratio:16/10}.capit img,.capit video{width:100%;height:100%;object-fit:cover;display:block}
+.capkm{position:absolute;left:4px;bottom:4px;font-size:11px;background:#0009;color:#fff;padding:1px 5px;border-radius:6px;pointer-events:none}
+.capit .capsv,.capit .capdel{position:absolute;top:4px;width:28px;height:28px;min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;line-height:28px;text-align:center;cursor:pointer}.capplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:26px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}.capsv{right:36px}.capdel{right:4px}
 #ctrls .stopb{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:700}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
 .stvhow{background:transparent;border:1px solid rgba(252,76,2,.6);color:#ffb08a}
 .stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
@@ -203,6 +212,27 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
 #hud.feel #feelbtn{display:inline-block!important;font-size:20px;padding:6px 12px;opacity:.85}
+/* 11.01 : zones de sécurité de l'iPhone (encoche, Dynamic Island, coins arrondis, barre du bas).
+   Les variables valent 0 partout sauf sur iOS (classe html.ios) : Android et PC ne bougent pas.
+   Une marge s'ajoute au top/left/right/bottom déjà réglé ; sur un bord laissé en auto elle n'a aucun effet. */
+:root{--sat:0px;--sar:0px;--sab:0px;--sal:0px}
+html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
+#hud .top,#hud .bottom,#mplist{margin:var(--sat) var(--sar) var(--sab) var(--sal)}
+.hint{margin:0 var(--sar) var(--sab) 0}#wk,#turn,#raceHud,#crsAlert,.chainban{margin-top:var(--sat);margin-bottom:var(--sab)}
+#sos{margin:0 var(--sar) 0 0}#sos.placed{margin:0}
+.panel{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
+@media(max-width:560px),(max-height:500px){
+ html.ios #menu .card{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) calc(10px + var(--sab)) calc(14px + var(--sal))}
+ html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
+}
+html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+/* 11.03 : fenêtres flottantes, toujours déplaçables (floating.js) */
+#hud .fl{position:fixed!important;z-index:4;margin:0}
+#hud .flp{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (hover:hover) and (pointer:fine){#hud .flp{cursor:move}#hud .flp button,#hud .flp canvas{cursor:pointer}#hud #profile{cursor:ew-resize}}
+#mplist .mpb{touch-action:pan-y}
+#hud .fldrag{opacity:.85;outline:2px dashed #f4d35e;outline-offset:2px;z-index:41}
+#hud.feel .hint.fl{top:auto!important;width:auto!important}
 </style>
 </head>
 <body>
@@ -211,7 +241,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 10.99</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.07</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -378,7 +408,10 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
         <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
       </label></div>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
+      <label class="check"><input id="capHud" type="checkbox" checked> Photos et vidéos 📷 🎥 avec les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
@@ -423,7 +456,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="mfoot">
     <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg" class="lab" hidden></p></div></details></div>
+    <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg" class="lab" hidden></p></div></details></div>
     <div id="grpStart" class="sessbox" hidden><span id="grpStartTxt"></span><div id="grpStartBtns"></div></div>
     <button id="go">Rouler</button>
     </div>
@@ -450,7 +483,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
-      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div>
+      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
       <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
     </div>
@@ -465,7 +498,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       <div class="glass mapbox"><canvas id="map"></canvas></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="photo" aria-label="Photo" title="Prendre une photo">📷</button><button data-act="video" id="vidbtn" aria-label="Vidéo" title="Filmer (30 s au plus)">🎥</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
@@ -548,11 +581,12 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <div id="stopPanel" class="panel" hidden style="z-index:25"><div class="card glass" style="width:min(420px,100%);text-align:center">
   <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
-<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<div id="capFlash" hidden></div>
+<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '10.99';
+  var V = '11.07';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -574,8 +608,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=10.99"></script>
-<script src="data-ortho.js?v=10.99"></script>
-<script src="app.js?v=10.99"></script>
+<script src="data.js?v=11.07"></script>
+<script src="data-ortho.js?v=11.07"></script>
+<script src="app.js?v=11.07"></script>
 </body>
 </html>

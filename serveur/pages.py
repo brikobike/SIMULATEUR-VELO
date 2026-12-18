@@ -59,6 +59,7 @@ seuls des totaux par jour sont gardés. Base légale : intérêt légitime (6.1.
 <p>Base légale : l'exécution du contrat (articles 6.1.b du RGPD) et notre intérêt légitime à protéger le service (6.1.f).</p>
 <p>La liste des comptes (adresse e-mail, date d'inscription, dernière visite, crédits) n'est consultable que par l'éditeur, pour gérer le service.
 Elle ne sert pas à envoyer de publicité sans votre accord.</p>
+<h2>Envoi sur Strava (facultatif)</h2><p>Si vous cliquez sur « Connecter Strava », vous autorisez l'application, sur le site de Strava, à <b>ajouter vos sorties</b> à votre compte Strava (autorisation « activity:write » seulement : elle ne lit ni vos autres activités ni vos données de santé). Les clés d'accès remises par Strava restent dans votre navigateur ; notre serveur les transmet à Strava au moment de l'envoi sans les conserver. Chaque sortie est envoyée en « Vélo virtuel ». Vous pouvez retirer cet accès à tout moment sur strava.com, Paramètres, « Mes applications ».</p>
 <h2>Paiement</h2><p>{_presta()}
 Nous ne voyons jamais votre numéro de carte.</p>
 <h2>Vos droits</h2><p>Vous pouvez à tout moment consulter, corriger ou supprimer vos données. Le bouton « Supprimer mon compte » de l'application

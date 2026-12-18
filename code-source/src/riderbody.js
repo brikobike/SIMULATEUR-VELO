@@ -50,7 +50,8 @@ function clubTex(img) {
   cv.getContext('2d').drawImage(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; CLUBT.set(img, t); return t;
 }
-function clubUniforms(sh, club) {
+function clubUniforms(sh, club, J) {
+  sh.uniforms.uMain = { value: new THREE.Color(J ? J.main : 0xffffff) };
 
   const img = club && club.img, asp = img ? img.width / img.height : 1;
   let t = BLANK;
@@ -61,11 +62,17 @@ function clubUniforms(sh, club) {
   sh.uniforms.uClubChest = { value: clubHalf(asp, 0.1, 0.045) };
   sh.uniforms.uClubThigh = { value: clubHalf(asp, 0.18, 0.085) };
 }
-const CLUB_GLSL = `uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
+const CLUB_GLSL = `uniform vec3 uMain; uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
 vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0); vec4 c = texture2D(uClub, uv); return vec4(pow(c.rgb, vec3(2.2)), c.a); }`;
 // p : position au repos ; nn : normale au repos ; top : maillot ; sh : cuissard ; ys : hauteur de référence du dos ; th : cuisse
-const clubCode = (backY, chestY) => `
-          if (uClubOn.x > 0.5 && top && nn.z < -0.35) { vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
+// Patrick : avec le logo du club sur le maillot, plus de « briko-bike.com » dans le dos ; cover = bande du dos repeinte
+// de la couleur du maillot (inscription peinte dans la texture du cycliste détaillé)
+const clubCode = (backY, chestY, cover = null) => `
+          if (uClubOn.x > 0.5 && top && nn.z < -0.35) {
+            a = 0.0;
+            ${cover ? `{ float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, uMain * 0.93, m); }` : ''}
+            vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.y > 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
             a = 0.0;
@@ -165,7 +172,7 @@ function mhMesh(J, fem, skinHex, club) {
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: thigh };
     sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
-    clubUniforms(sh, club);
+    clubUniforms(sh, club, J);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; attribute float aC; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vC = aC; vRY = position.y; vRP = position; vRN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -259,7 +266,7 @@ function logoOn(mat, bh, J, backOnly = false, club = null) {
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: new THREE.Vector4(b('upperleg01.L', 1), b('upperleg01.L', 2), b('lowerleg01.L', 1), b('lowerleg01.L', 2)) };
     sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
-    clubUniforms(sh, club);
+    clubUniforms(sh, club, J);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -280,7 +287,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
-          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073')}
+          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073', ['-0.005', '0.075'])}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
@@ -341,6 +348,46 @@ function glbMesh(J, G, club) {
       let slot = -1; for (let k = 0; k < 4; k++) if (SI[4 * i + k] === 0 && SW[4 * i + k] > 0) slot = k;
       if (slot < 0) { let mn = 9; for (let k = 0; k < 4; k++) if (SW[4 * i + k] < mn) { mn = SW[4 * i + k]; slot = k; } moved += SW[4 * i + slot]; SW[4 * i + slot] = 0; SI[4 * i + slot] = 0; }
       SW[4 * i + slot] += moved;
+    } }
+  // Patrick (11.04) : vu de dos, le bas du maillot partait à droite et à gauche à chaque coup de pédale
+  // (l'ourlet était accroché à plus de 50 % aux cuisses, chacune tirant de son côté). Chaque poids « cuisse gauche »
+  // est partagé à parts égales avec la cuisse droite (et inversement) : les deux cuisses montent et descendent en
+  // opposition, leur moyenne bouge à peine → le tissu garde sa place et sa forme, l'ourlet reste une coupe droite
+  { const BN = meta.bones, bh = A.bh, idx = A.idx, cloth = new Uint8Array(n);
+    const hipY = bh[3 * BN.indexOf('upperleg01.L') + 1], ci = meta.mats.findIndex(e => e.name === 'CLOTHING');
+    for (const [start, count, mi] of meta.groups) if (mi === ci) for (let k = start; k < start + count; k++) cloth[idx[k]] = 1;
+    const QH = new URLSearchParams(location.search), Y0 = hipY + +(QH.get('hy0') ?? 0.04), Y1 = hipY + +(QH.get('hy1') ?? 0.13), ROOT = QH.get('hem') === 'root';
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const pairs = [['upperleg01.L', 'upperleg01.R'], ['upperleg02.L', 'upperleg02.R']].map(([l, r]) => [BN.indexOf(l), BN.indexOf(r)]);
+    // coupe droite : à une même hauteur (au repos), tout le tour de taille prend la même part de cuisses que la moyenne
+    // de cette hauteur → au lieu d'un chevron (côtés tirés vers le bas), l'ourlet reste une ligne horizontale
+    const BIN = 0.01, legSum = new Map(), legCnt = new Map(), legOf = (i) => { let t = 0; for (let k = 0; k < 4; k++) if (pairs.some(p => p.includes(SI[4 * i + k]))) t += SW[4 * i + k]; return t; };
+    for (let i = 0; i < n; i++) if (cloth[i] && pos[3 * i + 1] > Y0) { const b = Math.round(pos[3 * i + 1] / BIN); legSum.set(b, (legSum.get(b) || 0) + legOf(i)); legCnt.set(b, (legCnt.get(b) || 0) + 1); }
+    const FLAT = !QH.has('hemv');
+    if (!QH.has('oldhem')) for (let i = 0; i < n; i++) {
+      if (!cloth[i]) continue;
+      const cut = ss(Y0, Y1, pos[3 * i + 1]);
+      if (cut <= 0) continue;
+      const w = new Map();
+      for (let k = 0; k < 4; k++) if (SW[4 * i + k] > 0) w.set(SI[4 * i + k], (w.get(SI[4 * i + k]) || 0) + SW[4 * i + k]);
+      let toRoot = 0;
+      for (const [l, r] of pairs) {
+        const wl = w.get(l) || 0, wr = w.get(r) || 0, m = (wl + wr) / 2;
+        if (ROOT) { toRoot += (wl + wr) * cut; w.set(l, wl * (1 - cut)); w.set(r, wr * (1 - cut)); }
+        else { w.set(l, wl + (m - wl) * cut); w.set(r, wr + (m - wr) * cut); }
+      }
+      if (toRoot) w.set(0, (w.get(0) || 0) + toRoot);
+      if (FLAT && !ROOT) {   // part des cuisses ramenée à la moyenne de la hauteur (le reste va aux os du buste déjà présents, sinon au bassin)
+        const b = Math.round(pos[3 * i + 1] / BIN), tgt = legSum.get(b) / legCnt.get(b);
+        let lg = 0, ot = 0; for (const [bn, v] of w) { if (pairs.some(p => p.includes(bn))) lg += v; else ot += v; }
+        const want = lg + (tgt - lg) * cut;
+        if (lg > 1e-4) for (const [bn, v] of w) if (pairs.some(p => p.includes(bn))) w.set(bn, v * want / lg);
+        if (lg <= 1e-4 && want > 1e-4) for (const [l, r] of pairs.slice(1)) { w.set(l, want / 2); w.set(r, want / 2); }
+        if (ot > 1e-4) { for (const [bn, v] of w) if (!pairs.some(p => p.includes(bn))) w.set(bn, v * (1 - want) / ot); }
+        else w.set(0, 1 - want);
+      }
+      const top = [...w].filter(e => e[1] > 1e-4).sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((t, e) => t + e[1], 0);
+      for (let k = 0; k < 4; k++) { SI[4 * i + k] = top[k] ? top[k][0] : 0; SW[4 * i + k] = top[k] ? top[k][1] / tot : 0; }
     } }
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));

@@ -59,6 +59,10 @@ REGLAGES_DEFAUT = {
     'moyens_paiement': [],                # Stripe seulement (vide : ceux du tableau de bord) ; PayPlug : ceux activés dans l'espace PayPlug
     'origines_en_plus': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'adresse_serveur': 'https://convertir.briko-bike.com',
+    'strava_client_id': '',               # envoi sur Strava (strava.py) : strava.com/settings/api → « Mon application API »
+    'strava_client_secret': '',           # ne jamais le mettre dans le dépôt ni dans l'appli
+    'strava_adresse_rappel': 'https://briko-ride-ultra.com/strava/',   # vide : <adresse_serveur>/api/strava/callback
+    'strava_retours': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"
     'smtp': {},                           # vide : /usr/sbin/sendmail ; sinon {"hote","port","utilisateur","mot_de_passe"}
     'editeur': {                          # pour les mentions légales, la confidentialité et les conditions de vente
