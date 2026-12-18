@@ -1,0 +1,74 @@
+// Photos (📷) et petites vidéos (🎥) prises pendant la sortie, à ajouter ensuite à la sortie dans Strava.
+// Strava ne laisse pas les applis ordinaires envoyer des photos (réservé à ses partenaires, comme Zwift) :
+// les captures sont gardées dans l'appareil (IndexedDB) puis proposées à la fin : Partager / Enregistrer.
+const DB = 'simvelo-captures', ST = 'c', VIDEO_MAX = 30, GARDER = 40;
+let dbP = null;
+const db = () => dbP || (dbP = new Promise((res, rej) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(ST, { keyPath: 'id' });
+  r.onsuccess = () => res(r.result); r.onerror = () => { dbP = null; rej(r.error); };
+}));
+const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, mode); const out = fn(t.objectStore(ST)); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+
+export const captures = {
+  pending: null,        // photo demandée : prise juste après le prochain rendu (l'image du canvas n'est lisible qu'à ce moment-là)
+  rec: null,            // enregistrement vidéo en cours
+  // appelé par la boucle de rendu, juste après renderer.render()
+  afterRender(canvas) {
+    const p = this.pending; if (!p) return; this.pending = null;
+    try { canvas.toBlob((b) => b ? this.add('photo', b, p.info).then(p.done, p.fail) : p.fail(new Error('image vide')), 'image/jpeg', 0.92); }
+    catch (e) { p.fail(e); }
+  },
+  photo(info) { return new Promise((done, fail) => { this.pending = { info, done, fail }; }); },
+  get filming() { return !!this.rec; },
+  // vidéo : flux du canvas 3D (sans les compteurs), 30 s au plus
+  startVideo(canvas, info, onStop) {
+    if (this.rec || !canvas.captureStream || !window.MediaRecorder) return false;
+    const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) return false;
+    const stream = canvas.captureStream(30), parts = [];
+    const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop()); clearTimeout(this.rec?.tm); this.rec = null;
+      const blob = new Blob(parts, { type: type.split(';')[0] });
+      (blob.size ? this.add('video', blob, info) : Promise.resolve(null)).then(onStop, () => onStop(null));
+    };
+    mr.start(1000);
+    this.rec = { mr, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
+    return true;
+  },
+  stopVideo() { if (this.rec && this.rec.mr.state !== 'inactive') this.rec.mr.stop(); },
+  async add(kind, blob, info = {}) {
+    const c = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 6), kind, t: Date.now(), km: info.km ?? null, route: info.route || '', type: blob.type, blob };
+    await tx('readwrite', (s) => s.put(c));
+    this.tidy();
+    return c;
+  },
+  // captures prises entre deux instants (début et fin de la sortie, en ms)
+  async list(from, to) {
+    try { const all = await tx('readonly', (s) => s.getAll()); return (all || []).filter((c) => c.t >= from && c.t <= to).sort((a, b) => a.t - b.t); } catch (e) { return []; }
+  },
+  async remove(id) { try { await tx('readwrite', (s) => s.delete(id)); } catch (e) {} },
+  // place : seulement les GARDER captures les plus récentes
+  async tidy() {
+    try { const all = await tx('readonly', (s) => s.getAllKeys()); if (all.length > GARDER) { const old = all.sort((a, b) => parseInt(a) - parseInt(b)).slice(0, all.length - GARDER); await tx('readwrite', (s) => old.forEach((k) => s.delete(k))); } } catch (e) {}
+  },
+  fileName(c) {
+    const d = new Date(c.t), p = (n) => String(n).padStart(2, '0');
+    const ext = c.kind === 'photo' ? 'jpg' : (/mp4/.test(c.type) ? 'mp4' : 'webm');
+    return `briko-ride-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+  },
+  file(c) { return new File([c.blob], this.fileName(c), { type: c.type }); },
+  // menu Partager du téléphone (galerie, Strava, WhatsApp…) ; renvoie false s'il n'existe pas ici
+  async share(list) {
+    const files = list.map((c) => this.file(c));
+    if (!navigator.share || (navigator.canShare && !navigator.canShare({ files }))) return false;
+    try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') return false; }
+    return true;
+  },
+  download(c) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(c.blob); a.download = this.fileName(c);
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
+};

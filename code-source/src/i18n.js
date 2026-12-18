@@ -15,6 +15,23 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- photos et vidéos pendant la sortie (11.05) ----
+  "📷 Photo gardée pour la fin de la sortie": ["📷 Photo kept for the end of the ride", "📷 Foto für das Ende der Fahrt gespeichert", "📷 Foto conservata per la fine dell'uscita", "📷 Foto guardada para el final de la salida"],
+  "Photo impossible : {m}": ["Photo not possible: {m}", "Foto nicht möglich: {m}", "Foto impossibile: {m}", "Foto imposible: {m}"],
+  "🎥 Vidéo gardée pour la fin de la sortie": ["🎥 Video kept for the end of the ride", "🎥 Video für das Ende der Fahrt gespeichert", "🎥 Video conservato per la fine dell'uscita", "🎥 Vídeo guardado para el final de la salida"],
+  "Vidéo impossible sur cet appareil": ["Video not possible on this device", "Video auf diesem Gerät nicht möglich", "Video impossibile su questo dispositivo", "Vídeo imposible en este dispositivo"],
+  "🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter": ["🎥 Recording (30 s max): tap again to stop", "🎥 Aufnahme läuft (max. 30 s): erneut tippen zum Beenden", "🎥 Registrazione (max 30 s): tocca di nuovo per fermare", "🎥 Grabando (30 s máx.): pulsa de nuevo para parar"],
+  "Enregistrer": ["Save", "Speichern", "Salva", "Guardar"],
+  "Supprimer": ["Delete", "Löschen", "Elimina", "Eliminar"],
+  "Supprimer cette capture ?": ["Delete this capture?", "Diese Aufnahme löschen?", "Eliminare questa cattura?", "¿Eliminar esta captura?"],
+  "📷 Vos captures ({n})": ["📷 Your captures ({n})", "📷 Ihre Aufnahmen ({n})", "📷 Le tue catture ({n})", "📷 Tus capturas ({n})"],
+  "📤 Partager": ["📤 Share", "📤 Teilen", "📤 Condividi", "📤 Compartir"],
+  "⤓ Tout enregistrer": ["⤓ Save all", "⤓ Alle speichern", "⤓ Salva tutto", "⤓ Guardar todo"],
+  "Prendre une photo": ["Take a photo", "Foto aufnehmen", "Scatta una foto", "Hacer una foto"],
+  "Filmer (30 s au plus)": ["Record video (30 s max)", "Video aufnehmen (max. 30 s)", "Registra video (max 30 s)", "Grabar vídeo (30 s máx.)"],
+  "Photo": ["Photo", "Foto", "Foto", "Foto"],
+  "Vidéo": ["Video", "Video", "Video", "Vídeo"],
+  "Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.": ["Strava does not let apps add photos (except its big partners). After uploading: in the Strava app, open the ride, tap “Edit”, then add the photos and videos from your gallery.", "Strava erlaubt Apps nicht, Fotos hinzuzufügen (außer großen Partnern). Nach dem Hochladen: in der Strava-App die Fahrt öffnen, „Bearbeiten“, dann Fotos und Videos aus der Galerie hinzufügen.", "Strava non permette alle app di aggiungere foto (tranne ai grandi partner). Dopo l'invio: nell'app Strava apri l'uscita, «Modifica», poi aggiungi foto e video dalla galleria.", "Strava no permite a las apps añadir fotos (salvo a sus grandes socios). Tras el envío: en la app de Strava, abre la salida, «Editar» y añade las fotos y vídeos desde tu galería."],
   // ---- rouler au feeling (10.98) ----
   "Rouler au feeling : cacher tous les compteurs": ["Ride by feel: hide all the numbers", "Nach Gefühl fahren: alle Anzeigen ausblenden", "Pedala a sensazione: nascondi tutti i dati", "Rodar por sensaciones: ocultar todos los datos"],
   "Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.": ["Speed, power, cadence, heart rate, distance, profile, map and group disappear during the ride, leaving only a small 👁 button at the bottom right: it brings everything back (H key on a computer). The ride is recorded as usual.", "Geschwindigkeit, Leistung, Trittfrequenz, Puls, Distanz, Profil, Karte und Gruppe verschwinden während der Fahrt, nur eine kleine 👁-Taste unten rechts bleibt: sie holt alles zurück (Taste H am Computer). Die Fahrt wird normal aufgezeichnet.", "Velocità, potenza, cadenza, battito, distanza, profilo, mappa e gruppo spariscono durante l'uscita, e resta solo un piccolo pulsante 👁 in basso a destra: fa tornare tutto (tasto H sul computer). L'uscita viene registrata normalmente.", "Velocidad, potencia, cadencia, pulso, distancia, perfil, mapa y grupo desaparecen durante la salida, y solo queda un pequeño botón 👁 abajo a la derecha: lo recupera todo (tecla H en el ordenador). La salida se graba con normalidad."],

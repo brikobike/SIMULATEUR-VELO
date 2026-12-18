@@ -48,6 +48,7 @@ import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
+import { captures } from './captures.js';
 import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -1013,6 +1014,7 @@ function frame(now) {
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
+  if (captures.pending) captures.afterRender(canvas);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
@@ -1077,6 +1079,7 @@ function showRide() {
   const tr = rec.trainerOK;
   for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
   for (const id of ['stvNote', 'stvNote2']) $(id).hidden = !ok || tr;
+  capShow();
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
 }
 async function exportRide() {
@@ -1136,6 +1139,7 @@ function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
+  if (captures.filming) captures.stopVideo();
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
@@ -1292,10 +1296,63 @@ function feelApply(msg) {
   if (msg && running) toast(t(on ? 'Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.' : 'Compteurs affichés.'), 3);
 }
 $('nohud').addEventListener('change', () => { feelApply(false); saveUI(); });
+// ---------- photos et vidéos pendant la sortie (Strava ne permet pas de les envoyer : Partager / Enregistrer à la fin) ----------
+const capInfo = () => ({ km: Math.round(bike.s / 100) / 10, route: route?.name || '' });
+async function capPhoto() {
+  const fl = $('capFlash'); fl.hidden = false; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); setTimeout(() => { fl.hidden = true; }, 450);
+  try { await captures.photo(capInfo()); toast(t('📷 Photo gardée pour la fin de la sortie'), 2); }
+  catch (e) { toast(t('Photo impossible : {m}', { m: e.message }), 3); }
+}
+let capVidT = 0;
+function capVidUi() {
+  const b = $('vidbtn'), r = captures.rec;
+  b.classList.toggle('filming', !!r);
+  b.textContent = r ? '⏹ ' + Math.min(30, Math.floor((Date.now() - r.t0) / 1000)) + ' s' : '🎥';
+  clearTimeout(capVidT); if (r) capVidT = setTimeout(capVidUi, 500);
+}
+function capVideo() {
+  if (captures.filming) { captures.stopVideo(); return; }
+  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) toast(t('🎥 Vidéo gardée pour la fin de la sortie'), 2); });
+  if (!ok) { toast(t('Vidéo impossible sur cet appareil'), 3); return; }
+  toast(t('🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter'), 3); capVidUi();
+  $('ctrls').classList.add('open'); clearTimeout(ctrlT);   // garder le bouton d'arrêt visible
+}
+// vignettes à la fin de la sortie et dans « Dernière sortie »
+async function capShow() {
+  const p = rec.pts; const list = p.length ? await captures.list(p[0][0] - 10000, p[p.length - 1][0] + 120000) : [];
+  for (const id of ['capBox', 'capBox2']) {
+    const box = $(id); if (!box) continue;
+    box.hidden = !list.length; if (!list.length) continue;
+    const grid = box.querySelector('.capgrid'); grid.textContent = '';
+    for (const c of list) {
+      const d = document.createElement('div'); d.className = 'capit';
+      const url = URL.createObjectURL(c.blob);
+      const m = document.createElement(c.kind === 'photo' ? 'img' : 'video'); m.src = c.kind === 'video' ? url + '#t=0.5' : url;
+      if (c.kind === 'video') {   // appui : lecture / pause (sans les commandes, trop serrées dans une vignette)
+        m.muted = true; m.playsInline = true; m.preload = 'metadata'; m.loop = true;
+        const pl = document.createElement('span'); pl.className = 'capplay'; pl.textContent = '▶'; d.append(pl);
+        m.onclick = () => { if (m.paused) { m.play().catch(() => {}); pl.hidden = true; } else { m.pause(); pl.hidden = false; } };
+      } else m.onclick = () => window.open(url, '_blank');
+      const km = document.createElement('span'); km.className = 'capkm'; km.textContent = (c.kind === 'video' ? '🎥 ' : '') + (c.km != null ? 'km ' + fmt(c.km, 1) : '');
+      const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'capsv'; sv.textContent = '⤓'; sv.title = t('Enregistrer');
+      sv.onclick = () => captures.download(c);
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'capdel'; del.textContent = '✕'; del.title = t('Supprimer');
+      del.onclick = async () => { if (!confirm(t('Supprimer cette capture ?'))) return; await captures.remove(c.id); capShow(); };
+      d.append(m, km, sv, del); grid.append(d);
+    }
+    box.querySelector('.capn').textContent = t('📷 Vos captures ({n})', { n: list.length });
+    const sh = box.querySelector('.capshare');
+    sh.hidden = !navigator.share;
+    sh.onclick = async () => { if (!(await captures.share(list))) { for (const c of list) captures.download(c); } };
+    box.querySelector('.capall').onclick = () => { for (const c of list) captures.download(c); };
+  }
+}
 const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   kit() { kitUI(); $('kitPanel').hidden = false; },
+  photo() { capPhoto(); },
+  video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
