@@ -1359,7 +1359,8 @@ function capVidUi() {
 }
 function capVideo() {
   if (captures.filming) { captures.stopVideo(); return; }
-  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) toast(t('🎥 Vidéo gardée pour la fin de la sortie'), 2); });
+  let son = null; try { son = amb.recTrack(); } catch (e) {}
+  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) toast(t('🎥 Vidéo gardée pour la fin de la sortie'), 2); }, son);
   if (!ok) { toast(t('Vidéo impossible sur cet appareil'), 3); return; }
   toast(t('🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter'), 3); capVidUi();
   $('ctrls').classList.add('open'); clearTimeout(ctrlT);   // garder le bouton d'arrêt visible

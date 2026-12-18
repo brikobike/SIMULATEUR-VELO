@@ -203,5 +203,14 @@ export class Ambience {
     this.audio.play().catch(() => {});
     this.onTracks?.(); this.onPlay?.(this.tracks[i].name);
   }
+  // son de l'appli (nature + musique) pour les vidéos 🎥 : piste audio à joindre au film (null si pas de son)
+  recTrack() {
+    const c = this.ctx; if (!c || !c.createMediaStreamDestination) return null;
+    if (!this.recDest) { this.recDest = c.createMediaStreamDestination(); this.master.connect(this.recDest); }
+    // musique : passée elle aussi par le mélangeur (une fois pour toutes ; elle sort toujours dans les haut-parleurs)
+    if (this.audio && !this.audio._src) { try { this.audio._src = c.createMediaElementSource(this.audio); this.audio._src.connect(this.master); } catch (e) {} }
+    const tr = this.recDest.stream.getAudioTracks()[0];
+    return tr ? tr.clone() : null;
+  }
   get current() { return this.ti >= 0 && this.tracks[this.ti] ? this.tracks[this.ti].name : ''; }
 }

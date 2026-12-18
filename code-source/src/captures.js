@@ -16,15 +16,19 @@ export const captures = {
   // appelé par la boucle de rendu, juste après renderer.render()
   overlay: null,         // (ctx, largeur, hauteur) : dessine les compteurs sur l'image (fourni par main.js)
   // copie de l'image 3D + compteurs dans un canvas 2D
-  compose(src, dst) {
-    if (dst.width !== src.width || dst.height !== src.height) { dst.width = src.width; dst.height = src.height; }
-    const ctx = dst.getContext('2d'); ctx.drawImage(src, 0, 0);
+  // max : plus grand côté (vidéo : 1280 px, assez pour Strava et bien plus léger à mélanger 30 fois par seconde)
+  compose(src, dst, max = 0) {
+    const k = max && Math.max(src.width, src.height) > max ? max / Math.max(src.width, src.height) : 1;
+    const w = Math.round(src.width * k / 2) * 2, h = Math.round(src.height * k / 2) * 2;
+    if (dst.width !== w || dst.height !== h) { dst.width = w; dst.height = h; }
+    const ctx = dst.getContext('2d', { alpha: false }); ctx.drawImage(src, 0, 0, w, h);
     try { this.overlay?.(ctx, dst.width, dst.height); } catch (e) {}
     return dst;
   },
   // appelé par la boucle de rendu, juste après renderer.render() (l'image 3D n'est lisible qu'à ce moment-là)
   afterRender(canvas) {
-    if (this.rec) this.compose(canvas, this.rec.cv);
+    // vidéo : une image toutes les 33 ms au plus (30 i/s), réduite à 1280 px
+    if (this.rec) { const n = performance.now(); if (n - this.rec.last >= 30) { this.rec.last = n; this.compose(canvas, this.rec.cv, 1280); } }
     const p = this.pending; if (!p) return; this.pending = null;
     try { this.compose(canvas, document.createElement('canvas')).toBlob((b) => b ? this.add('photo', b, p.info).then(p.done, p.fail) : p.fail(new Error('image vide')), 'image/jpeg', 0.92); }
     catch (e) { p.fail(e); }
@@ -32,14 +36,18 @@ export const captures = {
   photo(info) { return new Promise((done, fail) => { this.pending = { info, done, fail }; }); },
   get filming() { return !!this.rec; },
   // vidéo : flux du canvas 3D (sans les compteurs), 30 s au plus
-  startVideo(canvas, info, onStop) {
+  // son : piste audio de l'appli (nature, musique), facultative
+  startVideo(canvas, info, onStop, son = null) {
     if (this.rec || !canvas.captureStream || !window.MediaRecorder) return false;
-    const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
+    const types = son ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+      : ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    const type = types.find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return false;
-    const cv = document.createElement('canvas'); this.compose(canvas, cv);   // image 3D + compteurs, redessinée à chaque image
+    const cv = document.createElement('canvas'); this.compose(canvas, cv, 1280);   // image 3D + compteurs, redessinée à chaque image
     if (!cv.captureStream) return false;
     const stream = cv.captureStream(30), parts = [];
-    const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
+    if (son) stream.addTrack(son);
+    const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 });
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = () => {
       stream.getTracks().forEach((t) => t.stop()); clearTimeout(this.rec?.tm); this.rec = null;
@@ -47,7 +55,7 @@ export const captures = {
       (blob.size ? this.add('video', blob, info) : Promise.resolve(null)).then(onStop, () => onStop(null));
     };
     mr.start(1000);
-    this.rec = { mr, cv, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
+    this.rec = { mr, cv, last: 0, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
     return true;
   },
   stopVideo() { if (this.rec && this.rec.mr.state !== 'inactive') this.rec.mr.stop(); },
