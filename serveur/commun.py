@@ -43,7 +43,9 @@ REGLAGES_DEFAUT = {
     'courses_bareme': None,               # points par place (None : 100, 80, 65, 55, 50… puis 10 par arrivant)
     'courses_points_clavier': False,      # true : points aussi pour ceux qui roulent sans home-trainer
     'prestataire': 'payplug',             # "payplug" ou "stripe" : qui affiche la page de paiement
-    'payplug_cle_secrete': '',            # sk_test_... puis sk_live_... (portail PayPlug → Paramètres → Mon compte → Clés API)
+    'payplug_client_id': '',              # clé OAuth2 (portail PayPlug → Paramètres → Clés API → Générer une nouvelle clé → OAuth2)
+    'payplug_client_secret': '',
+    'payplug_cle_secrete': '',            # ancienne clé sk_... (PayPlug va la supprimer), seulement si pas d'OAuth2
     'paypal_actif': False,                # true : PayPal proposé en plus (developer.paypal.com → Apps & Credentials)
     'paypal_client_id': '',
     'paypal_secret': '',

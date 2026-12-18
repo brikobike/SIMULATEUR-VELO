@@ -28,6 +28,8 @@
     }
   ],
   "prestataire": "payplug",
+  "payplug_client_id": "",
+  "payplug_client_secret": "",
   "payplug_cle_secrete": "",
   "paypal_actif": false,
   "paypal_client_id": "",

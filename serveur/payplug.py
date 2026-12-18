@@ -8,32 +8,78 @@
 #   3. PayPlug prévient aussi le serveur (POST /api/payplug/notification) -> notification() : on ne croit pas
 #      le contenu reçu, on relit le paiement chez PayPlug avec la clé secrète avant de créditer.
 # Le crédit passe par comptes.mouvement() avec la référence « payplug:<id> » : jamais deux fois le même paiement.
-import json, re, secrets, time, urllib.error, urllib.parse, urllib.request
+import base64, json, re, secrets, time, urllib.error, urllib.parse, urllib.request
 import commun as C
 import comptes as K
 
 API = 'https://api.payplug.com/v1/'
+OAUTH = 'https://api.payplug.com/oauth2/token'
+UA = 'BRIKO-RIDE-ULTRA/1.0 (simvelo-serveur; Python)'   # sans User-Agent explicite, « Python-urllib » peut être refusé (403)
+
+
+def _detail(e):
+    """Texte d'erreur renvoyé par PayPlug (raccourci), pour comprendre un refus."""
+    try:
+        b = e.read().decode('utf-8', 'replace')
+        try:
+            d = json.loads(b)
+            b = d.get('error_description') or d.get('message') or d.get('error') or b
+        except Exception:
+            pass
+        b = re.sub(r'<[^>]+>', ' ', str(b))
+        return re.sub(r'\s+', ' ', b).strip()[:160]
+    except Exception:
+        return ''
 VERSION_API = '2019-08-06'
 CHAMPS = ('prenom', 'nom', 'adresse', 'code_postal', 'ville', 'pays')
 
 
+_jeton = {'cle': None, 'valeur': None, 'fin': 0}
+
+
+def _bearer(R):
+    """Clés OAuth2 (client ID + secret, conseillées par PayPlug) ou ancienne clé secrète sk_..."""
+    cid, sec = R.get('payplug_client_id') or '', R.get('payplug_client_secret') or ''
+    if cid and sec:
+        if _jeton['cle'] == (cid, sec) and _jeton['fin'] > time.time() + 60:
+            return _jeton['valeur']
+        auth = base64.b64encode(('%s:%s' % (cid, sec)).encode()).decode()
+        req = urllib.request.Request(OAUTH, method='POST',
+                                     data=urllib.parse.urlencode({'grant_type': 'client_credentials', 'audience': 'https://www.payplug.com'}).encode(),
+                                     headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded',
+                                              'Accept': 'application/json', 'User-Agent': UA})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                d = json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            d = _detail(e)
+            raise RuntimeError('PayPlug : identifiants refusés (erreur %s%s)' % (e.code, ' : ' + d if d else ''))
+        except urllib.error.URLError as e:
+            raise RuntimeError('PayPlug injoignable (%s)' % e.reason)
+        _jeton.update(cle=(cid, sec), valeur=d['access_token'], fin=time.time() + int(d.get('expires_in') or 300))
+        return _jeton['valeur']
+    return R.get('payplug_cle_secrete') or ''
+
+
+def configure(R=None):
+    R = R or C.reglages()
+    return bool((R.get('payplug_client_id') and R.get('payplug_client_secret')) or R.get('payplug_cle_secrete'))
+
+
 def _appel(methode, chemin, corps=None):
-    cle = C.reglages().get('payplug_cle_secrete') or ''
-    if not cle:
+    R = C.reglages()
+    if not configure(R):
         raise RuntimeError('paiement pas encore configuré')
+    cle = _bearer(R)
     data = json.dumps(corps).encode('utf-8') if corps is not None else None
     req = urllib.request.Request(API + chemin, data=data, method=methode,
                                  headers={'Authorization': 'Bearer ' + cle, 'PayPlug-Version': VERSION_API,
-                                          'Content-Type': 'application/json', 'Accept': 'application/json'})
+                                          'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': UA})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode('utf-8')).get('message') or ('erreur %s' % e.code)
-        except Exception:
-            msg = 'erreur %s' % e.code
-        raise RuntimeError('PayPlug : ' + msg)
+        raise RuntimeError('PayPlug : erreur %s%s' % (e.code, (lambda d: ' : ' + d if d else '')(_detail(e))))
     except urllib.error.URLError as e:
         raise RuntimeError('PayPlug injoignable (%s)' % e.reason)
 
