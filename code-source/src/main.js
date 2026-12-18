@@ -851,11 +851,35 @@ function placeCamera(dt, snap) {
   rider.visible = camMode !== 1;
 }
 
+// 11.10 (Patrick, « j'ai crevé de la roue avant ») : le vélo était incliné selon la pente moyenne sur 80 m de l'axe
+// de la route. Dans un lacet, côté intérieur, la chaussée monte bien plus vite (Cap Corse km 177 : ~20 % au lieu de 12 %)
+// et la roue avant s'enfonçait de 5 cm dans le bitume (l'arrière flottait). On pose maintenant chaque roue sur la
+// chaussée : hauteur de route sous le point de contact avant et arrière, le vélo suit la droite qui les relie.
+const OLD_PITCH = new URLSearchParams(location.search).has('oldpitch');   // essais : ancien calage
+const WB_R = -0.405, WB_F = 0.585;   // moyeux arrière / avant (m, repère du vélo, rider.js)
+function roadEAt(s0, x, z) {   // altitude de la chaussée au point (x, z) : projection sur l'axe près de s0 (chaussée plate en travers)
+  let s = s0, st = null;
+  for (let k = 0; k < 3; k++) {
+    st = sampleAt(route, Math.max(0, Math.min(route.length, s)));
+    const ds = (x - st.x) * Math.sin(st.head) + (z - st.z) * Math.cos(st.head);
+    s += ds; if (Math.abs(ds) < 0.005) break;
+  }
+  return sampleAt(route, Math.max(0, Math.min(route.length, s))).e;
+}
+function seatOnRoad(obj, st, s, lane) {
+  const fx = Math.sin(st.head), fz = Math.cos(st.head), rx = -fz, rz = fx;
+  const x = st.x + rx * lane, z = st.z + rz * lane;
+  let e = st.e, pitch = Math.atan(st.grade);
+  if (route && !OLD_PITCH) {
+    const eR = roadEAt(s + WB_R, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s + WB_F, x + fx * WB_F, z + fz * WB_F);
+    if (Number.isFinite(eR) && Number.isFinite(eF)) { pitch = Math.atan2(eF - eR, WB_F - WB_R); e = eR + (eF - eR) * (-WB_R / (WB_F - WB_R)) + 0.005; }   // +5 mm : la chaussée dessinée (spline) passe un peu au-dessus de l'altitude interpolée
+  }
+  obj.position.set(x, e + 0.06, z);
+  obj.rotation.set(0, st.head, 0);
+  obj.rotateX(-pitch); // inclinaison dans la pente, roues posées sur la chaussée
+}
 function placeRider(st) {
-  const rx = -Math.cos(st.head), rz = Math.sin(st.head);
-  rider.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
-  rider.rotation.set(0, st.head, 0);
-  rider.rotateX(-Math.atan(st.grade)); // inclinaison dans la pente
+  seatOnRoad(rider, st, bike.s, lane);
   sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
   sun.target.position.copy(rider.position);
   sky.position.copy(camera.position);
@@ -1904,8 +1928,7 @@ function updateGroup(dt, bgOnly = false) {
     g.lane = g.lane == null ? want : g.lane + (want - g.lane) * Math.min(1, dt * 0.8);   // glisse doucement d'une place à l'autre
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = g.lane;
     g.obj.visible = true;
-    g.obj.position.set(st.x + rx * lane, st.e + 0.06, st.z + rz * lane);
-    g.obj.rotation.set(0, st.head, 0); g.obj.rotateX(-Math.atan(st.grade));
+    seatOnRoad(g.obj, st, Math.max(0, Math.min(route.length, gs)), lane);
     g.obj.userData.animate(dt, p.paused ? 0 : p.v, p.paused ? 0 : p.cad, st.grade, p.power);
   }
   for (const [id, g] of ghosts) if (!group.peers.has(id)) { scene.remove(g.obj); ghosts.delete(id); }
