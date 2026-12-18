@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.00">
+<link rel="icon" href="icon-192.png?v=11.04">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
+<script>/* 11.01 : iPhone/iPad (Safari, Bluefy, appli de test) : marges de l'encoche / Dynamic Island / barre du bas ; Android et PC inchangés */
+(function(){try{var u=navigator.userAgent||'',C=window.Capacitor;if(/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)||(C&&C.getPlatform&&C.getPlatform()==='ios'))document.documentElement.classList.add('ios')}catch(e){}})();</script>
 <style>
 /* VOICE: tableau de bord de cycliste, net et lisible d'un coup d'œil pendant l'effort
    IDEA: le compteur GPS au guidon : gros chiffres, unités discrètes, profil de l'étape
@@ -29,6 +31,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
+.pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
 .side{display:flex;gap:12px;align-items:flex-start}
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
@@ -107,7 +110,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hint .more{display:none}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
-@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
  .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:56px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
@@ -203,6 +206,27 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
 #hud.feel #feelbtn{display:inline-block!important;font-size:20px;padding:6px 12px;opacity:.85}
+/* 11.01 : zones de sécurité de l'iPhone (encoche, Dynamic Island, coins arrondis, barre du bas).
+   Les variables valent 0 partout sauf sur iOS (classe html.ios) : Android et PC ne bougent pas.
+   Une marge s'ajoute au top/left/right/bottom déjà réglé ; sur un bord laissé en auto elle n'a aucun effet. */
+:root{--sat:0px;--sar:0px;--sab:0px;--sal:0px}
+html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
+#hud .top,#hud .bottom,#mplist{margin:var(--sat) var(--sar) var(--sab) var(--sal)}
+.hint{margin:0 var(--sar) var(--sab) 0}#wk,#turn,#raceHud,#crsAlert,.chainban{margin-top:var(--sat);margin-bottom:var(--sab)}
+#sos{margin:0 var(--sar) 0 0}#sos.placed{margin:0}
+.panel{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
+@media(max-width:560px),(max-height:500px){
+ html.ios #menu .card{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) calc(10px + var(--sab)) calc(14px + var(--sal))}
+ html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
+}
+html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+/* 11.03 : fenêtres flottantes, toujours déplaçables (floating.js) */
+#hud .fl{position:fixed!important;z-index:4;margin:0}
+#hud .flp{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (hover:hover) and (pointer:fine){#hud .flp{cursor:move}#hud .flp button,#hud .flp canvas{cursor:pointer}#hud #profile{cursor:ew-resize}}
+#mplist .mpb{touch-action:pan-y}
+#hud .fldrag{opacity:.85;outline:2px dashed #f4d35e;outline-offset:2px;z-index:41}
+#hud.feel .hint.fl{top:auto!important;width:auto!important}
 </style>
 </head>
 <body>
@@ -211,7 +235,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.00</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.04</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -379,6 +403,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
       </label></div>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
@@ -450,7 +476,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
-      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div>
+      <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
       <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
     </div>
@@ -552,7 +578,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.00';
+  var V = '11.04';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -574,8 +600,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.00"></script>
-<script src="data-ortho.js?v=11.00"></script>
-<script src="app.js?v=11.00"></script>
+<script src="data.js?v=11.04"></script>
+<script src="data-ortho.js?v=11.04"></script>
+<script src="app.js?v=11.04"></script>
 </body>
 </html>
