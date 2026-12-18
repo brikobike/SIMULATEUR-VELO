@@ -14,6 +14,22 @@ import comptes as K
 
 API = 'https://api.payplug.com/v1/'
 OAUTH = 'https://api.payplug.com/oauth2/token'
+UA = 'BRIKO-RIDE-ULTRA/1.0 (simvelo-serveur; Python)'   # sans User-Agent explicite, « Python-urllib » peut être refusé (403)
+
+
+def _detail(e):
+    """Texte d'erreur renvoyé par PayPlug (raccourci), pour comprendre un refus."""
+    try:
+        b = e.read().decode('utf-8', 'replace')
+        try:
+            d = json.loads(b)
+            b = d.get('error_description') or d.get('message') or d.get('error') or b
+        except Exception:
+            pass
+        b = re.sub(r'<[^>]+>', ' ', str(b))
+        return re.sub(r'\s+', ' ', b).strip()[:160]
+    except Exception:
+        return ''
 VERSION_API = '2019-08-06'
 CHAMPS = ('prenom', 'nom', 'adresse', 'code_postal', 'ville', 'pays')
 
@@ -30,12 +46,14 @@ def _bearer(R):
         auth = base64.b64encode(('%s:%s' % (cid, sec)).encode()).decode()
         req = urllib.request.Request(OAUTH, method='POST',
                                      data=urllib.parse.urlencode({'grant_type': 'client_credentials', 'audience': 'https://www.payplug.com'}).encode(),
-                                     headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'})
+                                     headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded',
+                                              'Accept': 'application/json', 'User-Agent': UA})
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 d = json.loads(r.read().decode('utf-8'))
         except urllib.error.HTTPError as e:
-            raise RuntimeError('PayPlug : identifiants refusés (erreur %s)' % e.code)
+            d = _detail(e)
+            raise RuntimeError('PayPlug : identifiants refusés (erreur %s%s)' % (e.code, ' : ' + d if d else ''))
         except urllib.error.URLError as e:
             raise RuntimeError('PayPlug injoignable (%s)' % e.reason)
         _jeton.update(cle=(cid, sec), valeur=d['access_token'], fin=time.time() + int(d.get('expires_in') or 300))
@@ -56,16 +74,12 @@ def _appel(methode, chemin, corps=None):
     data = json.dumps(corps).encode('utf-8') if corps is not None else None
     req = urllib.request.Request(API + chemin, data=data, method=methode,
                                  headers={'Authorization': 'Bearer ' + cle, 'PayPlug-Version': VERSION_API,
-                                          'Content-Type': 'application/json', 'Accept': 'application/json'})
+                                          'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': UA})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode('utf-8')).get('message') or ('erreur %s' % e.code)
-        except Exception:
-            msg = 'erreur %s' % e.code
-        raise RuntimeError('PayPlug : ' + msg)
+        raise RuntimeError('PayPlug : erreur %s%s' % (e.code, (lambda d: ' : ' + d if d else '')(_detail(e))))
     except urllib.error.URLError as e:
         raise RuntimeError('PayPlug injoignable (%s)' % e.reason)
 

@@ -45,7 +45,8 @@ def _token(R):
         return _jeton['valeur']
     auth = base64.b64encode(('%s:%s' % (cle[0], cle[1])).encode()).decode()
     req = urllib.request.Request(_base(R) + 'v1/oauth2/token', data=b'grant_type=client_credentials', method='POST',
-                                 headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'})
+                                 headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded',
+                                          'Accept': 'application/json', 'User-Agent': 'BRIKO-RIDE-ULTRA/1.0 (simvelo-serveur; Python)'})
     d = _http(req)
     _jeton.update(cle=cle, valeur=d['access_token'], fin=time.time() + int(d.get('expires_in') or 300))
     return _jeton['valeur']
@@ -56,7 +57,8 @@ def _appel(methode, chemin, corps=None):
     if not actif(R):
         raise RuntimeError('PayPal pas encore configuré')
     data = json.dumps(corps).encode('utf-8') if corps is not None else (b'' if methode == 'POST' else None)
-    h = {'Authorization': 'Bearer ' + _token(R), 'Content-Type': 'application/json', 'Accept': 'application/json'}
+    h = {'Authorization': 'Bearer ' + _token(R), 'Content-Type': 'application/json', 'Accept': 'application/json',
+         'User-Agent': 'BRIKO-RIDE-ULTRA/1.0 (simvelo-serveur; Python)'}
     if methode == 'POST':
         h['PayPal-Request-Id'] = secrets.token_hex(16)
     return _http(urllib.request.Request(_base(R) + chemin, data=data, method=methode, headers=h))

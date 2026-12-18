@@ -25,7 +25,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.9.1'
+VERSION = '1.9.2'
 
 
 def _ip(environ):
