@@ -174,7 +174,8 @@ def traiter(environ, start, parts, meth, json_rep, cors):
             d = json.loads(environ['wsgi.input'].read(min(n, 2000)) or b'{}')
         except ValueError:
             d = {}
-        corps = json.dumps({'sport_type': 'VirtualRide', 'trainer': True, **({'name': d['name']} if isinstance(d.get('name'), str) else {})}).encode()
+        # trainer faux : une activité « home-trainer » n'a pas de carte sur strava.com (seulement dans l'appli mobile)
+        corps = json.dumps({'sport_type': 'VirtualRide', 'trainer': d.get('trainer') is True, **({'name': d['name']} if isinstance(d.get('name'), str) else {})}).encode()
         return relayer(*_appel('PUT', API + '/api/v3/activities/' + parts[3], corps,
                                {'Authorization': auth, 'Content-Type': 'application/json'}))
     return json_rep('404 Not Found', {'error': 'introuvable'})
