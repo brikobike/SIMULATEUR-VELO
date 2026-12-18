@@ -50,7 +50,8 @@ function clubTex(img) {
   cv.getContext('2d').drawImage(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; CLUBT.set(img, t); return t;
 }
-function clubUniforms(sh, club) {
+function clubUniforms(sh, club, J) {
+  sh.uniforms.uMain = { value: new THREE.Color(J ? J.main : 0xffffff) };
 
   const img = club && club.img, asp = img ? img.width / img.height : 1;
   let t = BLANK;
@@ -61,11 +62,17 @@ function clubUniforms(sh, club) {
   sh.uniforms.uClubChest = { value: clubHalf(asp, 0.1, 0.045) };
   sh.uniforms.uClubThigh = { value: clubHalf(asp, 0.18, 0.085) };
 }
-const CLUB_GLSL = `uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
+const CLUB_GLSL = `uniform vec3 uMain; uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
 vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0); vec4 c = texture2D(uClub, uv); return vec4(pow(c.rgb, vec3(2.2)), c.a); }`;
 // p : position au repos ; nn : normale au repos ; top : maillot ; sh : cuissard ; ys : hauteur de référence du dos ; th : cuisse
-const clubCode = (backY, chestY) => `
-          if (uClubOn.x > 0.5 && top && nn.z < -0.35) { vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
+// Patrick : avec le logo du club sur le maillot, plus de « briko-bike.com » dans le dos ; cover = bande du dos repeinte
+// de la couleur du maillot (inscription peinte dans la texture du cycliste détaillé)
+const clubCode = (backY, chestY, cover = null) => `
+          if (uClubOn.x > 0.5 && top && nn.z < -0.35) {
+            a = 0.0;
+            ${cover ? `{ float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
+              diffuseColor.rgb = mix(diffuseColor.rgb, uMain * 0.93, m); }` : ''}
+            vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.y > 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
             a = 0.0;
@@ -165,7 +172,7 @@ function mhMesh(J, fem, skinHex, club) {
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: thigh };
     sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
-    clubUniforms(sh, club);
+    clubUniforms(sh, club, J);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aJ; attribute float aS; attribute float aC; varying float vJ; varying float vS; varying float vC; varying float vRY; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJ = aJ; vS = aS; vC = aC; vRY = position.y; vRP = position; vRN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -259,7 +266,7 @@ function logoOn(mat, bh, J, backOnly = false, club = null) {
     sh.uniforms.uSp = { value: new THREE.Vector2(spY, spZ) };
     sh.uniforms.uTh = { value: new THREE.Vector4(b('upperleg01.L', 1), b('upperleg01.L', 2), b('lowerleg01.L', 1), b('lowerleg01.L', 2)) };
     sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
-    clubUniforms(sh, club);
+    clubUniforms(sh, club, J);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -280,7 +287,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
-          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073')}
+          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073', ['-0.005', '0.075'])}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
