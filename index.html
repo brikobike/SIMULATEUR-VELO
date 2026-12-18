@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.07">
+<link rel="icon" href="icon-192.png?v=11.12">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -209,6 +209,31 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #menu .mbody{padding-bottom:24px!important;font-size:17px}
 #menu #go{padding:20px!important;font-size:24px!important}
 }
+/* 11.08 (Patrick, validé ; sélecteurs plus forts que le CSS injecté par les applis Windows/Mac) : sur ordinateur, menu latéral à gauche (icônes + noms), le contenu prend le reste de la page sans faire défiler toute la page */
+@media (min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine){
+#menu .card.glass{display:grid!important;grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr auto;column-gap:0;padding:0!important;overflow:hidden!important}
+#menu .card>*{grid-column:2;margin-left:48px!important;margin-right:48px!important;min-width:0}
+#menu .card>h1{grid-row:1;margin-top:26px!important;margin-right:330px!important;font-size:34px!important}
+#menu .card>.site{display:none}
+#menu .card>#sessBox{grid-row:2}#menu .card>#resume{grid-row:2}#menu .card>#crsBan{grid-row:3}
+#menu .card>.route{grid-row:4;margin:10px 48px 14px!important;padding:10px 18px!important}
+#brikoFermer{top:auto!important;bottom:18px!important;left:118px!important}
+#menu .card>.mbody{grid-row:6;margin-left:42px!important;margin-right:42px!important;padding:2px 6px 16px!important}
+#menu .card>.mfoot{grid-row:7;padding:0 0 22px}
+#menu .card>.tabs{grid-column:1;grid-row:1 / -1;margin:0!important;padding:22px 12px 18px!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;gap:4px!important;border:0!important;border-right:1px solid rgba(255,255,255,.08)!important;background:rgba(0,0,0,.32);overflow:auto!important}
+#menu .tabs::before{content:"";display:block;height:104px;margin:0 4px 16px;background:url(icon-192.png) center top/96px 96px no-repeat;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:10px;flex:0 0 auto}
+#menu .card>.tabs button{flex:0 0 auto!important;display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:14px;text-align:left;padding:12px 14px!important;font-size:17px!important;border:0!important;border-left:4px solid transparent!important;border-radius:10px!important}
+#menu .card>.tabs button i{font-size:26px!important;width:32px;text-align:center;font-style:normal}
+#menu .card>.tabs button span{max-width:none!important;overflow:visible!important;white-space:nowrap}
+#menu .card>.tabs button:hover{background:rgba(255,255,255,.05)}
+#menu .card>.tabs button.on{background:rgba(77,163,255,.16)!important;border-left-color:#4da3ff!important}
+#menu .card>.tabs .tabsos.on{background:rgba(208,24,24,.18)!important;border-left-color:#d01818!important}
+#menu .card>.langsel{grid-column:2;position:absolute!important;top:28px;right:48px;margin:0!important}
+#menu .mbody section.tab[data-tab=appareils],#menu .mbody section.tab[data-tab=ambiance],#menu .mbody section.tab[data-tab=reglages]{column-count:2;column-gap:28px}
+#menu .mbody section.tab[data-tab=appareils]>*,#menu .mbody section.tab[data-tab=ambiance]>*,#menu .mbody section.tab[data-tab=reglages]>*{break-inside:avoid}
+#menu .mbody section.tab .devs{margin-top:0;margin-bottom:16px}
+#menu .mfoot #go{padding:16px!important;font-size:22px!important}
+}
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
 #hud.feel #feelbtn{display:inline-block!important;font-size:20px;padding:6px 12px;opacity:.85}
@@ -241,7 +266,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.07</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.12</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -586,7 +611,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.07';
+  var V = '11.12';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -608,8 +633,30 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.07"></script>
-<script src="data-ortho.js?v=11.07"></script>
-<script src="app.js?v=11.07"></script>
+<script>
+// 11.12 (Patrick) : sur téléphone ou tablette, dans le navigateur (Chrome Android…), plein écran au premier appui.
+// L'appui fait d'abord son action (Bluetooth, Strava…), le plein écran vient après. Pas dans l'APK ni l'appli
+// installée (déjà en plein écran), pas sur iPhone (Safari ne sait pas). Revient après un passage dans une autre appli ;
+// si on quitte le plein écran soi-même (geste retour), on ne le remet pas avant le prochain retour dans l'appli.
+(function(){try{
+  var d=document.documentElement, M=function(q){return matchMedia(q).matches;};
+  if (window.SIMVELO_APP || window.Capacitor || !d.requestFullscreen || !M('(pointer:coarse)')
+      || M('(min-width:1000px) and (hover:hover) and (pointer:fine)')
+      || M('(display-mode:fullscreen)') || M('(display-mode:standalone)')) return;
+  var on=true, bt=0, skip=/^(btTrainer|btHr|btCad|btAuto|btZr|btZrOff|btZrAll|btBluefy)$/;
+  addEventListener('click',function(e){
+    var t=e.target&&e.target.closest&&e.target.closest('button,a,input,select,textarea');
+    if(t&&skip.test(t.id)){bt=Date.now();return;}   // fenêtre Bluetooth : ne pas la gêner
+    if(!on||document.fullscreenElement||document.hidden) return;
+    if(t&&(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)&&!/^(checkbox|radio|range|button)$/.test(t.type)||t.tagName==='A'&&t.target)) return;
+    d.requestFullscreen({navigationUI:'hide'}).catch(function(){});
+  });
+  document.addEventListener('fullscreenchange',function(){ if(!document.fullscreenElement&&!document.hidden&&Date.now()-bt>60000) on=false; });
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
+}catch(e){}})();
+</script>
+<script src="data.js?v=11.12"></script>
+<script src="data-ortho.js?v=11.12"></script>
+<script src="app.js?v=11.12"></script>
 </body>
 </html>

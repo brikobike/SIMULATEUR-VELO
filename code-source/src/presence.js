@@ -22,13 +22,25 @@ function idAppli() {
   } catch (e) { return alea(); }
 }
 
+// 11.09 (demande Patrick : « 45 cyclistes alors que j'ai partagé à 5 personnes ») : ne pas compter
+//  - les navigateurs pilotés par un robot (captures et essais automatiques : navigator.webdriver / HeadlessChrome),
+//    car chacun démarre sans mémoire et crée un nouvel identifiant à chaque lancement ;
+//  - les appareils de l'administrateur (simvelo:isAdmin), pour que les essais de Patrick ne gonflent pas les chiffres.
+function nePasCompter() {
+  try {
+    if (navigator.webdriver || /HeadlessChrome|Playwright|Puppeteer/i.test(navigator.userAgent || '')) return true;
+    if (localStorage.getItem('simvelo:isAdmin') === '1') return true;
+  } catch (e) {}
+  return false;
+}
+
 export const presence = {
   serveur: 'https://convertir.briko-bike.com',
   version: '',
   actif: true,          // false : n'envoie rien (option « ne pas compter mes sorties » si on veut l'ajouter)
   _t: null, _s: null,
   _envoyer(extra = {}) {
-    if (!this.actif || !this._s) return;
+    if (!this.actif || !this._s || nePasCompter()) return;
     const corps = JSON.stringify({ id: idAppli(), s: this._s, p: plateforme(), v: this.version, ...extra });
     const url = this.serveur.replace(/\/$/, '') + '/api/presence';
     try {
