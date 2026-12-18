@@ -48,6 +48,7 @@ import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
+import { captures } from './captures.js';
 import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -1013,6 +1014,7 @@ function frame(now) {
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
+  if (captures.pending || captures.rec) captures.afterRender(canvas);
   hudT += dt; fpsN++; fpsT += dt;
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
@@ -1077,6 +1079,7 @@ function showRide() {
   const tr = rec.trainerOK;
   for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
   for (const id of ['stvNote', 'stvNote2']) $(id).hidden = !ok || tr;
+  capShow();
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
 }
 async function exportRide() {
@@ -1136,6 +1139,7 @@ function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
+  if (captures.filming) captures.stopVideo();
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
@@ -1292,10 +1296,86 @@ function feelApply(msg) {
   if (msg && running) toast(t(on ? 'Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.' : 'Compteurs affichés.'), 3);
 }
 $('nohud').addEventListener('change', () => { feelApply(false); saveUI(); });
+// ---------- photos et vidéos pendant la sortie (Strava ne permet pas de les envoyer : Partager / Enregistrer à la fin) ----------
+const capInfo = () => ({ km: Math.round(bike.s / 100) / 10, route: route?.name || '' });
+// compteurs dessinés sur la photo / la vidéo (les vrais compteurs sont en HTML, hors de l'image 3D) : choix Patrick, par défaut
+captures.overlay = (ctx, W, H) => {
+  if (!$('capHud').checked) return;
+  const k = Math.max(0.6, H / 720), txt = (id) => ($(id)?.textContent || '').trim();
+  const box = (x, y, w, h) => { ctx.save(); ctx.fillStyle = 'rgba(12,20,24,0.62)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14 * k); ctx.fill(); ctx.restore(); };
+  const font = (px, w = 700) => `${w} ${Math.round(px * k)}px Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  const put = (s, x, y, px, col = '#fff', w = 700, al = 'left') => { ctx.font = font(px, w); ctx.fillStyle = col; ctx.textAlign = al; ctx.fillText(s, x, y); return ctx.measureText(s).width; };
+  ctx.textBaseline = 'alphabetic';
+  // à gauche : vitesse, puissance, cadence, pente, cardio
+  const x0 = 14 * k, y0 = 14 * k, w0 = 250 * k, hr = !$('hrbox').hidden && txt('hr') !== '0';
+  box(x0, y0, w0, 128 * k);
+  let wx = put(txt('spd'), x0 + 16 * k, y0 + 56 * k, 50); put(t('km/h'), x0 + 18 * k, y0 + 76 * k, 14, '#cfd6d8', 500);
+  wx = put(txt('pwr'), x0 + 150 * k, y0 + 40 * k, 28, '#f6c945'); put('W', x0 + 154 * k + wx, y0 + 40 * k, 14, '#f6c945', 500);
+  wx = put(txt('grd'), x0 + 150 * k, y0 + 80 * k, 24); put('%', x0 + 153 * k + wx, y0 + 80 * k, 14, '#cfd6d8', 500);
+  wx = put(txt('cadv'), x0 + 16 * k, y0 + 112 * k, 24, '#5ad17a'); put(t('tr/min'), x0 + 20 * k + wx, y0 + 112 * k, 14, '#cfd6d8', 500);
+  if (hr) { wx = put('♥ ' + txt('hr'), x0 + 150 * k, y0 + 112 * k, 22, '#ff6b6b'); put('bpm', x0 + 154 * k + wx, y0 + 112 * k, 13, '#cfd6d8', 500); }
+  // à droite : km, D+, altitude, temps
+  const rows = [[t('Au km'), txt('dist') + ' km'], ['D+', txt('dplus') + ' m'], [t('Altitude'), txt('alt') + ' m'], [t('Temps'), txt('time')]];
+  const w1 = 200 * k, x1 = W - w1 - 14 * k; box(x1, y0, w1, 128 * k);
+  rows.forEach(([l, v], i) => { put(l, x1 + 14 * k, y0 + (32 + i * 28) * k, 14, '#cfd6d8', 500); put(v, x1 + w1 - 14 * k, y0 + (32 + i * 28) * k, 19, '#fff', 700, 'right'); });
+  // signature
+  ctx.globalAlpha = 0.85; put('BRIKO-RIDE ULTRA', W - 16 * k, H - 16 * k, 16, '#f6c945', 800, 'right'); ctx.globalAlpha = 1;
+};
+async function capPhoto() {
+  const fl = $('capFlash'); fl.hidden = false; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); setTimeout(() => { fl.hidden = true; }, 450);
+  try { await captures.photo(capInfo()); toast(t('📷 Photo gardée pour la fin de la sortie'), 2); }
+  catch (e) { toast(t('Photo impossible : {m}', { m: e.message }), 3); }
+}
+let capVidT = 0;
+function capVidUi() {
+  const b = $('vidbtn'), r = captures.rec;
+  b.classList.toggle('filming', !!r);
+  b.textContent = r ? '⏹ ' + Math.min(30, Math.floor((Date.now() - r.t0) / 1000)) + ' s' : '🎥';
+  clearTimeout(capVidT); if (r) capVidT = setTimeout(capVidUi, 500);
+}
+function capVideo() {
+  if (captures.filming) { captures.stopVideo(); return; }
+  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) toast(t('🎥 Vidéo gardée pour la fin de la sortie'), 2); });
+  if (!ok) { toast(t('Vidéo impossible sur cet appareil'), 3); return; }
+  toast(t('🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter'), 3); capVidUi();
+  $('ctrls').classList.add('open'); clearTimeout(ctrlT);   // garder le bouton d'arrêt visible
+}
+// vignettes à la fin de la sortie et dans « Dernière sortie »
+async function capShow() {
+  const p = rec.pts; const list = p.length ? await captures.list(p[0][0] - 10000, p[p.length - 1][0] + 120000) : [];
+  for (const id of ['capBox', 'capBox2']) {
+    const box = $(id); if (!box) continue;
+    box.hidden = !list.length; if (!list.length) continue;
+    const grid = box.querySelector('.capgrid'); grid.textContent = '';
+    for (const c of list) {
+      const d = document.createElement('div'); d.className = 'capit';
+      const url = URL.createObjectURL(c.blob);
+      const m = document.createElement(c.kind === 'photo' ? 'img' : 'video'); m.src = c.kind === 'video' ? url + '#t=0.5' : url;
+      if (c.kind === 'video') {   // appui : lecture / pause (sans les commandes, trop serrées dans une vignette)
+        m.muted = true; m.playsInline = true; m.preload = 'metadata'; m.loop = true;
+        const pl = document.createElement('span'); pl.className = 'capplay'; pl.textContent = '▶'; d.append(pl);
+        m.onclick = () => { if (m.paused) { m.play().catch(() => {}); pl.hidden = true; } else { m.pause(); pl.hidden = false; } };
+      } else m.onclick = () => window.open(url, '_blank');
+      const km = document.createElement('span'); km.className = 'capkm'; km.textContent = (c.kind === 'video' ? '🎥 ' : '') + (c.km != null ? 'km ' + fmt(c.km, 1) : '');
+      const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'capsv'; sv.textContent = '⤓'; sv.title = t('Enregistrer');
+      sv.onclick = () => captures.download(c);
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'capdel'; del.textContent = '✕'; del.title = t('Supprimer');
+      del.onclick = async () => { if (!confirm(t('Supprimer cette capture ?'))) return; await captures.remove(c.id); capShow(); };
+      d.append(m, km, sv, del); grid.append(d);
+    }
+    box.querySelector('.capn').textContent = t('📷 Vos captures ({n})', { n: list.length });
+    const sh = box.querySelector('.capshare');
+    sh.hidden = !navigator.share;
+    sh.onclick = async () => { if (!(await captures.share(list))) { for (const c of list) captures.download(c); } };
+    box.querySelector('.capall').onclick = () => { for (const c of list) captures.download(c); };
+  }
+}
 const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   kit() { kitUI(); $('kitPanel').hidden = false; },
+  photo() { capPhoto(); },
+  video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
   pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
@@ -2889,7 +2969,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['nohud', 'boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
+const KEEP = ['nohud', 'capHud', 'boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
@@ -2909,7 +2989,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
+window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
