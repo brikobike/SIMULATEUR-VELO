@@ -8,19 +8,51 @@
 #   3. PayPlug prévient aussi le serveur (POST /api/payplug/notification) -> notification() : on ne croit pas
 #      le contenu reçu, on relit le paiement chez PayPlug avec la clé secrète avant de créditer.
 # Le crédit passe par comptes.mouvement() avec la référence « payplug:<id> » : jamais deux fois le même paiement.
-import json, re, secrets, time, urllib.error, urllib.parse, urllib.request
+import base64, json, re, secrets, time, urllib.error, urllib.parse, urllib.request
 import commun as C
 import comptes as K
 
 API = 'https://api.payplug.com/v1/'
+OAUTH = 'https://api.payplug.com/oauth2/token'
 VERSION_API = '2019-08-06'
 CHAMPS = ('prenom', 'nom', 'adresse', 'code_postal', 'ville', 'pays')
 
 
+_jeton = {'cle': None, 'valeur': None, 'fin': 0}
+
+
+def _bearer(R):
+    """Clés OAuth2 (client ID + secret, conseillées par PayPlug) ou ancienne clé secrète sk_..."""
+    cid, sec = R.get('payplug_client_id') or '', R.get('payplug_client_secret') or ''
+    if cid and sec:
+        if _jeton['cle'] == (cid, sec) and _jeton['fin'] > time.time() + 60:
+            return _jeton['valeur']
+        auth = base64.b64encode(('%s:%s' % (cid, sec)).encode()).decode()
+        req = urllib.request.Request(OAUTH, method='POST',
+                                     data=urllib.parse.urlencode({'grant_type': 'client_credentials', 'audience': 'https://www.payplug.com'}).encode(),
+                                     headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                d = json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            raise RuntimeError('PayPlug : identifiants refusés (erreur %s)' % e.code)
+        except urllib.error.URLError as e:
+            raise RuntimeError('PayPlug injoignable (%s)' % e.reason)
+        _jeton.update(cle=(cid, sec), valeur=d['access_token'], fin=time.time() + int(d.get('expires_in') or 300))
+        return _jeton['valeur']
+    return R.get('payplug_cle_secrete') or ''
+
+
+def configure(R=None):
+    R = R or C.reglages()
+    return bool((R.get('payplug_client_id') and R.get('payplug_client_secret')) or R.get('payplug_cle_secrete'))
+
+
 def _appel(methode, chemin, corps=None):
-    cle = C.reglages().get('payplug_cle_secrete') or ''
-    if not cle:
+    R = C.reglages()
+    if not configure(R):
         raise RuntimeError('paiement pas encore configuré')
+    cle = _bearer(R)
     data = json.dumps(corps).encode('utf-8') if corps is not None else None
     req = urllib.request.Request(API + chemin, data=data, method=methode,
                                  headers={'Authorization': 'Bearer ' + cle, 'PayPlug-Version': VERSION_API,

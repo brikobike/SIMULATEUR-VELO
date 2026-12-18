@@ -39,7 +39,10 @@ def prestataire(R=None):
 def paiement_pret(R=None):
     """Vrai si la clé du prestataire choisi est renseignée."""
     R = R or C.reglages()
-    return bool(R.get('payplug_cle_secrete') if prestataire(R) == 'payplug' else R.get('stripe_cle_secrete'))
+    if prestataire(R) == 'payplug':
+        import payplug
+        return payplug.configure(R)
+    return bool(R.get('stripe_cle_secrete'))
 
 
 def creer_session(compte, imports, langue='fr', site=False, facturation=None, moyen=None):
