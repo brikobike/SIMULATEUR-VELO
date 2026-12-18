@@ -342,6 +342,46 @@ function glbMesh(J, G, club) {
       if (slot < 0) { let mn = 9; for (let k = 0; k < 4; k++) if (SW[4 * i + k] < mn) { mn = SW[4 * i + k]; slot = k; } moved += SW[4 * i + slot]; SW[4 * i + slot] = 0; SI[4 * i + slot] = 0; }
       SW[4 * i + slot] += moved;
     } }
+  // Patrick (11.03) : vu de dos, le bas du maillot partait à droite et à gauche à chaque coup de pédale
+  // (l'ourlet était accroché à plus de 50 % aux cuisses, chacune tirant de son côté). Chaque poids « cuisse gauche »
+  // est partagé à parts égales avec la cuisse droite (et inversement) : les deux cuisses montent et descendent en
+  // opposition, leur moyenne bouge à peine → le tissu garde sa place et sa forme, l'ourlet reste une coupe droite
+  { const BN = meta.bones, bh = A.bh, idx = A.idx, cloth = new Uint8Array(n);
+    const hipY = bh[3 * BN.indexOf('upperleg01.L') + 1], ci = meta.mats.findIndex(e => e.name === 'CLOTHING');
+    for (const [start, count, mi] of meta.groups) if (mi === ci) for (let k = start; k < start + count; k++) cloth[idx[k]] = 1;
+    const QH = new URLSearchParams(location.search), Y0 = hipY + +(QH.get('hy0') ?? 0.04), Y1 = hipY + +(QH.get('hy1') ?? 0.13), ROOT = QH.get('hem') === 'root';
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const pairs = [['upperleg01.L', 'upperleg01.R'], ['upperleg02.L', 'upperleg02.R']].map(([l, r]) => [BN.indexOf(l), BN.indexOf(r)]);
+    // coupe droite : à une même hauteur (au repos), tout le tour de taille prend la même part de cuisses que la moyenne
+    // de cette hauteur → au lieu d'un chevron (côtés tirés vers le bas), l'ourlet reste une ligne horizontale
+    const BIN = 0.01, legSum = new Map(), legCnt = new Map(), legOf = (i) => { let t = 0; for (let k = 0; k < 4; k++) if (pairs.some(p => p.includes(SI[4 * i + k]))) t += SW[4 * i + k]; return t; };
+    for (let i = 0; i < n; i++) if (cloth[i] && pos[3 * i + 1] > Y0) { const b = Math.round(pos[3 * i + 1] / BIN); legSum.set(b, (legSum.get(b) || 0) + legOf(i)); legCnt.set(b, (legCnt.get(b) || 0) + 1); }
+    const FLAT = !QH.has('hemv');
+    if (!QH.has('oldhem')) for (let i = 0; i < n; i++) {
+      if (!cloth[i]) continue;
+      const cut = ss(Y0, Y1, pos[3 * i + 1]);
+      if (cut <= 0) continue;
+      const w = new Map();
+      for (let k = 0; k < 4; k++) if (SW[4 * i + k] > 0) w.set(SI[4 * i + k], (w.get(SI[4 * i + k]) || 0) + SW[4 * i + k]);
+      let toRoot = 0;
+      for (const [l, r] of pairs) {
+        const wl = w.get(l) || 0, wr = w.get(r) || 0, m = (wl + wr) / 2;
+        if (ROOT) { toRoot += (wl + wr) * cut; w.set(l, wl * (1 - cut)); w.set(r, wr * (1 - cut)); }
+        else { w.set(l, wl + (m - wl) * cut); w.set(r, wr + (m - wr) * cut); }
+      }
+      if (toRoot) w.set(0, (w.get(0) || 0) + toRoot);
+      if (FLAT && !ROOT) {   // part des cuisses ramenée à la moyenne de la hauteur (le reste va aux os du buste déjà présents, sinon au bassin)
+        const b = Math.round(pos[3 * i + 1] / BIN), tgt = legSum.get(b) / legCnt.get(b);
+        let lg = 0, ot = 0; for (const [bn, v] of w) { if (pairs.some(p => p.includes(bn))) lg += v; else ot += v; }
+        const want = lg + (tgt - lg) * cut;
+        if (lg > 1e-4) for (const [bn, v] of w) if (pairs.some(p => p.includes(bn))) w.set(bn, v * want / lg);
+        if (lg <= 1e-4 && want > 1e-4) for (const [l, r] of pairs.slice(1)) { w.set(l, want / 2); w.set(r, want / 2); }
+        if (ot > 1e-4) { for (const [bn, v] of w) if (!pairs.some(p => p.includes(bn))) w.set(bn, v * (1 - want) / ot); }
+        else w.set(0, 1 - want);
+      }
+      const top = [...w].filter(e => e[1] > 1e-4).sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((t, e) => t + e[1], 0);
+      for (let k = 0; k < 4; k++) { SI[4 * i + k] = top[k] ? top[k][0] : 0; SW[4 * i + k] = top[k] ? top[k][1] / tot : 0; }
+    } }
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4));
   g.setIndex(new THREE.BufferAttribute(Uint16Array.from(A.idx), 1));
