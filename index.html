@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.02">
+<link rel="icon" href="icon-192.png?v=11.03">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -220,6 +220,13 @@ html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px)
  html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
 }
 html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+/* 11.03 : fenêtres flottantes, toujours déplaçables (floating.js) */
+#hud .fl{position:fixed!important;z-index:4;margin:0}
+#hud .flp{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (hover:hover) and (pointer:fine){#hud .flp{cursor:move}#hud .flp button,#hud .flp canvas{cursor:pointer}#hud #profile{cursor:ew-resize}}
+#mplist .mpb{touch-action:pan-y}
+#hud .fldrag{opacity:.85;outline:2px dashed #f4d35e;outline-offset:2px;z-index:41}
+#hud.feel .hint.fl{top:auto!important;width:auto!important}
 </style>
 </head>
 <body>
@@ -228,7 +235,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.02</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.03</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -396,6 +403,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       </label></div>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
       </div>
       <div class="devs"><b class="mptitle">Télévision</b>
         <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
@@ -569,7 +578,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.02';
+  var V = '11.03';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -591,8 +600,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   addEventListener('pointerdown',f,true);
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.02"></script>
-<script src="data-ortho.js?v=11.02"></script>
-<script src="app.js?v=11.02"></script>
+<script src="data.js?v=11.03"></script>
+<script src="data-ortho.js?v=11.03"></script>
+<script src="app.js?v=11.03"></script>
 </body>
 </html>

@@ -48,6 +48,7 @@ import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
+import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
@@ -1197,6 +1198,10 @@ const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigato
   b.addEventListener('pointerup', () => { if (moved) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:sosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} } b.classList.remove('drag'); st = null; });
   b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
 }
+// 11.03 : fenêtres flottantes (glisser à la souris ou au doigt pendant la sortie, Réglages > Affichage pour tout remettre)
+initPanels();
+addEventListener('flpanels', () => { if (route) { drawProfile(true); drawMap(true); } });
+$('flReset').addEventListener('click', () => { resetPanels(); toast(t('Fenêtres remises à leur place.'), 3); });
 // URGENCE en 2 appuis : SOS, puis « Alerter maintenant » = SMS au proche (envoyé tout seul dans l'appli Android) + appel
 const sosNative = () => window.Capacitor?.Plugins?.SimVelo;
 const sosNum = () => ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
