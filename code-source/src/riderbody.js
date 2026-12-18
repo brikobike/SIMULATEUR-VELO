@@ -342,7 +342,7 @@ function glbMesh(J, G, club) {
       if (slot < 0) { let mn = 9; for (let k = 0; k < 4; k++) if (SW[4 * i + k] < mn) { mn = SW[4 * i + k]; slot = k; } moved += SW[4 * i + slot]; SW[4 * i + slot] = 0; SI[4 * i + slot] = 0; }
       SW[4 * i + slot] += moved;
     } }
-  // Patrick (11.03) : vu de dos, le bas du maillot partait à droite et à gauche à chaque coup de pédale
+  // Patrick (11.04) : vu de dos, le bas du maillot partait à droite et à gauche à chaque coup de pédale
   // (l'ourlet était accroché à plus de 50 % aux cuisses, chacune tirant de son côté). Chaque poids « cuisse gauche »
   // est partagé à parts égales avec la cuisse droite (et inversement) : les deux cuisses montent et descendent en
   // opposition, leur moyenne bouge à peine → le tissu garde sa place et sa forme, l'ourlet reste une coupe droite
