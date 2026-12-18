@@ -72,12 +72,29 @@ export const captures = {
     return `briko-ride-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
   },
   file(c) { return new File([c.blob], this.fileName(c), { type: c.type }); },
+  // appli Android (Capacitor) : un seul partage avec tous les fichiers (Android refuse un 2e partage
+  // tant que le 1er est ouvert : « Can't share while sharing is in progress »)
+  get native() { const P = window.Capacitor?.Plugins; return !!(P && P.Share && P.Filesystem); },
+  async shareNative(list) {
+    const P = window.Capacitor.Plugins, uris = [];
+    const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+    for (const c of list) { const { uri } = await P.Filesystem.writeFile({ path: this.fileName(c), data: await b64(c.blob), directory: 'CACHE' }); uris.push(uri); }
+    try { await P.Share.share({ files: uris, dialogTitle: 'Enregistrer ou envoyer' }); }
+    catch (e) { if (!/cancel/i.test(String(e && e.message))) throw e; }
+    return true;
+  },
   // menu Partager du téléphone (galerie, Strava, WhatsApp…) ; renvoie false s'il n'existe pas ici
   async share(list) {
+    if (this.native) return this.shareNative(list);
     const files = list.map((c) => this.file(c));
     if (!navigator.share || (navigator.canShare && !navigator.canShare({ files }))) return false;
     try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') return false; }
     return true;
+  },
+  // tout enregistrer : un seul partage dans l'appli Android, sinon un téléchargement par fichier
+  async saveAll(list) {
+    if (this.native) return this.shareNative(list);
+    for (const c of list) { this.download(c); await new Promise((r) => setTimeout(r, 400)); }
   },
   download(c) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(c.blob); a.download = this.fileName(c);

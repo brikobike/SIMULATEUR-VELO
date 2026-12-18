@@ -1365,9 +1365,10 @@ async function capShow() {
     }
     box.querySelector('.capn').textContent = t('📷 Vos captures ({n})', { n: list.length });
     const sh = box.querySelector('.capshare');
-    sh.hidden = !navigator.share;
-    sh.onclick = async () => { if (!(await captures.share(list))) { for (const c of list) captures.download(c); } };
-    box.querySelector('.capall').onclick = () => { for (const c of list) captures.download(c); };
+    sh.hidden = !navigator.share && !captures.native;
+    const err = (e) => alert(t('Enregistrement impossible : {m}', { m: e.message || e }));
+    sh.onclick = async () => { try { if (!(await captures.share(list))) await captures.saveAll(list); } catch (e) { err(e); } };
+    box.querySelector('.capall').onclick = () => captures.saveAll(list).catch(err);
   }
 }
 const ACT = {
