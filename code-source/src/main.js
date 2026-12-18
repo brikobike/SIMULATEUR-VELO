@@ -48,7 +48,7 @@ import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
-import { initPanels, toggleArrange, isArranging, resetPanels } from './floating.js';
+import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
@@ -782,13 +782,21 @@ function powerBtns() {
   dn.hidden = up.hidden = !show;
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
-const pwrHist = [];
+const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
   { // puissance affichée : moyenne sur 3 s (comme les autres applis ; certains home-trainers, Zwift Hub/Ride, donnent des valeurs très irrégulières)
     const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
-    $('pwr').textContent = fmt(P.reduce((a, x) => a + x[1], 0) / P.length); }
+    const pAvg = P.reduce((a, x) => a + x[1], 0) / P.length;
+    $('pwr').textContent = fmt(pAvg);
+    // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
+    const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
+    if (!hasFtp || pAvg < 1) pz.hidden = true;
+    else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
+      const zn = t(z.name), sp = zn.indexOf(' ');
+      pz.innerHTML = `${zn.slice(0, sp)}<span class="zn">${zn.slice(sp)}</span> · ${Math.round(pAvg / ftp * 100)} %`; pz.style.background = z.color;
+      pz.title = t('Zone de puissance (FTP {f} W)', { f: ftp }); } }
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
   const noCad = src === trainer && trainer.noCad;   // home-trainer sans capteur de cadence
   $('cad').textContent = noCad ? '–' : fmt(src.cadence);
@@ -1190,7 +1198,7 @@ const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigato
   b.addEventListener('pointerup', () => { if (moved) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:sosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} } b.classList.remove('drag'); st = null; });
   b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
 }
-// 11.02 : fenêtres flottantes (bouton ✥ pendant la sortie, Réglages > Affichage pour tout remettre)
+// 11.03 : fenêtres flottantes (glisser à la souris ou au doigt pendant la sortie, Réglages > Affichage pour tout remettre)
 initPanels();
 addEventListener('flpanels', () => { if (route) { drawProfile(true); drawMap(true); } });
 $('flReset').addEventListener('click', () => { resetPanels(); toast(t('Fenêtres remises à leur place.'), 3); });
@@ -1285,7 +1293,6 @@ function feelApply(msg) {
 }
 $('nohud').addEventListener('change', () => { feelApply(false); saveUI(); });
 const ACT = {
-  arrange() { toggleArrange(); },
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   kit() { kitUI(); $('kitPanel').hidden = false; },
@@ -1297,7 +1304,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (isArranging()) toggleArrange(); if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1467,7 +1474,7 @@ function updateProg() {
   requestAnimationFrame(() => drawWorkout($('progChart'), w, getFtp()));
 }
 $('prog').addEventListener('change', () => { try { localStorage.setItem('simvelo:prog', $('prog').value); } catch (e) {} updateProg(); });
-$('ftp').addEventListener('change', () => { $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
+$('ftp').addEventListener('change', () => { ftpKnown = null; $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
 updateProg(); showFtpHist();
 function startWorkout() {
   const w = WORKOUTS.find(x => x.id === $('prog').value);
@@ -1489,7 +1496,7 @@ function onWorkoutEvent(ev) {
 $('ftpSave').addEventListener('click', () => {
   const f = wk?.pendingFtp; $('ftpres').hidden = true; if (!f) return;
   $('ftp').value = f; try { localStorage.setItem('simvelo:ftp', String(f)); const h = ftpHistory(); h.push({ ftp: f, date: Date.now() }); localStorage.setItem('simvelo:ftphist', JSON.stringify(h.slice(-20))); } catch (e) {}
-  showFtpHist(); updateProg(); toast(t('FTP enregistrée : {f} W', { f }), 3);
+  ftpKnown = null; showFtpHist(); updateProg(); toast(t('FTP enregistrée : {f} W', { f }), 3);
 });
 $('ftpNo').addEventListener('click', () => { $('ftpres').hidden = true; });
 function updateWorkoutHud(dt) {
