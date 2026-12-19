@@ -159,6 +159,7 @@ export function createBots(deps) {
       if (!b.obj.visible) continue;
       const st = deps.sampleAt(r, s);
       deps.seat(b.obj, st, s, b.lane, b.dir);
+      if (deps.inView && !deps.inView(b.obj)) { b.obj.visible = false; b.acc = Math.min(0.5, (b.acc || 0) + (me.paused ? 0 : dt)); continue; }   // hors de l'écran : ni dessiné ni animé
       // loin (> 250 m) : jambes animées une image sur quatre seulement (économie sur téléphone)
       b.acc = (b.acc || 0) + (me.paused ? 0 : dt);
       if (dme < 250 || ++b.skip % 4 === 0 || !b.skip) { b.obj.userData.animate(b.acc, me.paused ? 0 : b.v, me.paused || b.coast ? 0 : b.cad, st.grade * b.dir, b.pw || 0); b.acc = 0; }

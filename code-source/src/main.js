@@ -388,9 +388,42 @@ Object.defineProperty(window, '__riding', { get: () => running || !$('loading').
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
+// ---------- fluidité automatique (Réglages > Affichage) ----------
+// Si l'image saccade pendant la sortie, on calcule l'image avec un peu moins de pixels (jusqu'à −40 %), puis on remonte
+// dès que ça redevient fluide. Le niveau de qualité choisi (arbres, ombres, distance…) ne change pas : seulement la netteté.
+// Un écran bridé à 30 images/s (économie d'énergie) ne gagne rien à baisser : dans ce cas on remet la netteté et on n'insiste pas.
+const dynRes = {
+  k: 1, n: 0, t: 0, good: 0, lastFps: 0, tried: null, lock: 0, lockN: 60, cool: 0, justUp: 0, ban: 0, banN: 30,
+  reset() { this.k = 1; this.n = 0; this.t = 0; this.good = 0; this.tried = null; this.lock = 0; this.lockN = 60; this.cool = 4; this.justUp = 0; this.ban = 0; this.banN = 30; },
+  apply(k, why) {
+    this.k = k; const base = Math.min(devicePixelRatio, q.pr);
+    renderer.setPixelRatio(Math.max(0.5, base * k)); resize();
+    jlog('FLUIDITÉ', `${why} : netteté ${Math.round(k * 100)} % (${fmt(this.lastFps, 0)} images/s)`);
+  },
+  tick(rdt, on) {
+    if (!on || !$('autoRes')?.checked || window.__camOv) { if (this.k !== 1 && !$('autoRes')?.checked) this.apply(1, 'réglage coupé'); this.n = this.t = 0; return; }
+    if (rdt > 0.25) return;   // gros à-coup isolé (construction du décor, appli en fond) : pas compté
+    this.n++; this.t += rdt;
+    if (this.t < 2) return;
+    const fps = this.n / this.t; this.lastFps = fps; this.n = this.t = 0;
+    if (this.ban > 0) this.ban--;
+    if (this.lock > 0) this.lock--;
+    if (this.cool > 0) { this.cool--; return; }   // le temps que la nouvelle taille se stabilise
+    if (this.tried) {   // a-t-on gagné quelque chose en baissant ?
+      const gain = fps / this.tried.fps;   // pas de gain (écran bridé, autre cause) : nouvel essai dans 2 min, puis 4, 8…
+      if (gain < 1.06) { this.lock = this.lockN; this.lockN *= 2; this.apply(this.tried.k, 'aucun gain (écran bridé ?)'); this.cool = 2; }
+      this.tried = null; return;
+    }
+    if (this.justUp > 0) this.justUp--;
+    if (fps < 42 && this.k > 0.6 && !this.lock) { if (this.justUp > 0) { this.ban = this.banN; this.banN *= 2; }   // remonté trop tôt : on reste en dessous 1 min, puis 2, 4… (pas de va-et-vient)
+      this.tried = { k: this.k, fps }; this.apply(Math.max(0.6, +(this.k * 0.85).toFixed(3)), 'image qui saccade'); this.cool = 1; this.good = 0; return; }
+    if (fps > 56 && this.k < 1 && !this.ban) { if (++this.good >= 3) { this.good = 0; this.apply(Math.min(1, +(this.k / 0.85).toFixed(3)), 'de nouveau fluide'); this.cool = 1; this.justUp = 3; } }
+    else this.good = 0;
+  },
+};
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
   clouds.visible = name !== 'basse';
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
@@ -920,7 +953,8 @@ function placeRider(st) {
 }
 
 // ---------- boucle ----------
-let last = performance.now(), fpsN = 0, fpsT = 0;
+let last = performance.now(), fpsN = 0, fpsT = 0, frameNo = 0;
+const NOCULL = new URLSearchParams(location.search).has('nocull');   // ?nocull = ancien comportement (mesures)
 let menuDraw = 0;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
@@ -1004,7 +1038,7 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pagehide', saveSession);
 
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); frameNo++;
   // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
   if (!running && !tvMode && !$('menu').hidden) { if (typing || now - menuDraw < 250) return; menuDraw = now; }   // pendant la saisie : rien (le clavier du téléphone reste fluide)
   const rdt = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, rdt); last = now;
@@ -1074,6 +1108,7 @@ function frame(now) {
   else renderer.render(scene, camera);
   if (captures.pending || captures.rec) captures.afterRender(canvas);
   hudT += dt; fpsN++; fpsT += dt;
+  dynRes.tick(rdt, (running && !paused && !finished && !document.hidden) || tvMode);
   if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
 }
@@ -1674,7 +1709,16 @@ function updateWorkoutHud(dt) {
 const group = new GroupHub(), ghosts = new Map();
 // cyclistes virtuels (Réglages > Ambiance) : jamais en course
 const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () => route, sampleAt, laneInfo,
-  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln) });
+  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln), inView: botInView });
+// cycliste virtuel hors de l'écran (derrière nous, dans un virage) : ni dessiné ni animé.
+// Marge de 6 m autour de lui pour garder son ombre quand il est juste au bord de l'image.
+const botFr = new THREE.Frustum(), botM = new THREE.Matrix4(), botSph = new THREE.Sphere(new THREE.Vector3(), 6);
+let botFrAt = -1;
+function botInView(obj) {
+  if (NOCULL) return true;
+  if (botFrAt !== frameNo) { botFrAt = frameNo; camera.updateMatrixWorld(); botM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); botFr.setFromProjectionMatrix(botM); }
+  botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
+}
 bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
 window.__bots = bots;
@@ -3099,7 +3143,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
+const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
@@ -3119,7 +3163,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots };
+window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
