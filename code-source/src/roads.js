@@ -21,6 +21,7 @@ export function decodeRoads(rows) {
 }
 
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
+const OLD_SIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldside');   // essais : routes voisines sans talus (avant 11.26)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
 export function sideRoadClear(x, z) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z) : Infinity, RAILS ? RAILS(x, z) : Infinity); }
 
@@ -237,7 +238,10 @@ export class SideRoads {
     const n = pts.length, hw = l.w / 2, pos = [], uv = [], idx = [], col = [];
     const soft = l.k === 4 || l.k === 5;          // pistes et chemins : bords fondus dans le sol
     const bias = l.k === 0 || l.k === 6 ? 0.02 : l.k <= 3 ? 0.01 : 0;   // pas de scintillement entre deux routes qui se croisent
-    const across = soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : [[1, 1], [-1, 1]];
+    // 11.26 (Patrick, Toulon : « route non raccordée et dans le vide ») : la chaussée voisine est posée sur le relief
+    // calculé, un peu plus fin que le maillage du sol dessiné ; là où le maillage passe dessous, elle flottait comme une
+    // plaque. Un talus de chaque côté (bord qui plonge de 0,7 m dans le sol) ferme ce vide.
+    const across = soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : OLD_SIDE ? [[1, 1], [-1, 1]] : [[1.14, 1, -0.7], [1, 1], [-1, 1], [-1.14, 1, -0.7]];
     const m = across.length;
     let s = 0;
     for (let i = 0; i < n; i++) {
@@ -248,11 +252,16 @@ export class SideRoads {
       // près du parcours : la chaussée voisine rejoint le niveau de la route (au-dessus de l'accotement, sous l'enrobé)
       const dR = P[2], wR = dR === undefined ? 0 : 1 - Math.min(1, Math.max(0, (dR - 5) / 9)), yR = P[3] + 0.03;
       const v = s / (soft ? hw * 4 : 12);
-      for (const [f, al] of across) {
-        const x = cx + px * hw * f, z = cz + pz * hw * f;
+      let edge = 0;
+      for (const [f, al, drop] of across) {
+        const fe = drop ? Math.sign(f) : f, x = cx + px * hw * fe, z = cz + pz * hw * fe;
         // chaque bord suit le relief (pente en travers comprise)
         let yy = y(x, z) + bias;
         if (wR > 0) yy = yy * (1 - wR) + yR * wR;
+        if (drop) {   // pied du talus : un peu plus loin que le bord, enfoncé dans le sol
+          const xo = cx + px * hw * f + px * Math.sign(f) * 0.25, zo = cz + pz * hw * f + pz * Math.sign(f) * 0.25;
+          pos.push(xo, yy + drop, zo); uv.push(f > 0 ? 0 : 1, v); col.push(1, 1, 1, al); edge++; continue;
+        }
         pos.push(x, yy, z); uv.push(f > 0 ? 0 : 1, v); col.push(1, 1, 1, al);
       }
       if (i < n - 1) for (let c = 0; c < m - 1; c++) { const q = i * m + c; idx.push(q, q + m, q + 1, q + 1, q + m, q + m + 1); }

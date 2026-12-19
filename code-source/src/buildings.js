@@ -62,6 +62,8 @@ function cleanRing(pts) {
   }
   return out;
 }
+const OLD_WALLS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldwalls');   // essais : façades d'avant la 11.26
+const WALL_V = 1 - 40 / 256;   // hauteur de la texture de façade où il n'y a que l'enduit (sous la fenêtre)
 export function buildBuildings(terrain, list) {
   // un tampon par matériau
   const B = Array.from({ length: NMAT }, () => ({ pos: [], uv: [] }));
@@ -79,6 +81,10 @@ export function buildBuildings(terrain, list) {
       const s = terrain.sample(x, z);
       if (s.d < ROAD_HALF + 1.2) { tooClose = true; break; }
       ymin = Math.min(ymin, s.h); ymax = Math.max(ymax, s.h); cx += x; cz += z;
+    }
+    if (!tooClose && !OLD_WALLS) for (let i = 0; i < pts.length; i++) {   // milieux des murs : le sol monte parfois entre deux coins
+      const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
+      if (Math.hypot(x2 - x1, z2 - z1) > 6) { const h = terrain.sample((x1 + x2) / 2, (z1 + z2) / 2).h; ymin = Math.min(ymin, h); ymax = Math.max(ymax, h); }
     }
     if (tooClose || ymin < 0.3) continue;
     cx /= pts.length; cz /= pts.length;
@@ -116,9 +122,27 @@ export function buildBuildings(terrain, list) {
       for (let j = 0; j < n; j++) {
         const fa = j / n, fb = (j + 1) / n, ax = x1 + (x2 - x1) * fa, az = z1 + (z2 - z1) * fa, bx = x1 + (x2 - x1) * fb, bz = z1 + (z2 - z1) * fb, l = L / n;
         const W = B[plain ? PLAIN : n > 1 ? mixF[hashi(b.id * 131 + seg) % mixF.length] : wi]; seg++;
-        const u0 = run / 3.4, u1 = (run + l) / 3.4, v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
-        W.pos.push(ax, y0, az, bx, top, bz, bx, y0, bz, ax, y0, az, ax, top, az, bx, top, bz);
-        W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
+        const u0 = run / 3.4, u1 = (run + l) / 3.4;
+        if (plain || OLD_WALLS) {
+          const v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
+          W.pos.push(ax, y0, az, bx, top, bz, bx, y0, bz, ax, y0, az, ax, top, az, bx, top, bz);
+          W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
+        } else {
+          // 11.26 (Patrick : « les maisons ont les fenêtres dans la terre ») : les étages partaient du point le plus bas
+          // du bâtiment ; sur un terrain en pente, le rez-de-chaussée du côté haut était enterré. Maintenant chaque mur
+          // regarde le sol à ses pieds : sous la première rangée de fenêtres hors de terre, un soubassement uni
+          // (même enduit, sans fenêtre). Les étages restent alignés d'un mur à l'autre (pas de 3 m depuis le haut du terrain).
+          const gw = Math.max(terrain.sample(ax, az).h, terrain.sample(bx, bz).h, terrain.sample((ax + bx) / 2, (az + bz) / 2).h);
+          const oW = Math.min(top - 2.4, ymax - 3 * Math.floor(Math.max(0, ymax - gw + 0.75) / 3));
+          const v1 = (top - ymax) / 3, vo = (oW - ymax) / 3;
+          if (oW > y0 + 0.05) {
+            W.pos.push(ax, y0, az, bx, oW, bz, bx, y0, bz, ax, y0, az, ax, oW, az, bx, oW, bz);
+            W.uv.push(u0, WALL_V, u1, WALL_V, u1, WALL_V, u0, WALL_V, u0, WALL_V, u1, WALL_V);
+          }
+          const yb = Math.max(y0, oW);
+          W.pos.push(ax, yb, az, bx, top, bz, bx, yb, bz, ax, yb, az, ax, top, az, bx, top, bz);
+          W.uv.push(u0, 1 - vo, u1, 1 - v1, u1, 1 - vo, u0, 1 - vo, u0, 1 - v1, u1, 1 - v1);
+        }
         run += l;
       }
     }
