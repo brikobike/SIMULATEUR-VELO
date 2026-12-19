@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 
+const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldsigns');   // essais : anciens panneaux (trop grands)
 const RAD = { 1: 1100, 2: 450, 3: 280 };   // demi-longueur de l'agglomération selon l'importance (m), 200 m au-delà
 
 function signTex(name, exit) {
@@ -69,11 +70,13 @@ export class TownSigns {
   sign(b) {
     const R = this.route, st = sampleAt(R, b.s), g = new THREE.Group();
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
-    const off = ROAD_HALF + 1.6, x = st.x + rx * off, z = st.z + rz * off;
+    const off = ROAD_HALF + (OLD ? 1.6 : 1.1), x = st.x + rx * off, z = st.z + rz * off;
     const h = Math.min(this.terrain.sample(x, z).h, st.e + 1.0);
     const a = 0.4, nx = -fx * Math.cos(a) - rx * Math.sin(a), nz = -fz * Math.cos(a) - rz * Math.sin(a);
     g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
-    const W = Math.min(3.6, Math.max(2.2, 1.4 + 0.16 * b.name.length)), H = W * 400 / 1024, y0 = 1.25;
+    // taille réelle d'un panneau EB10 : environ 1,30 × 0,50 m (1,0 à 1,8 m de large selon le nom), bas du panneau à ~1 m du sol
+    const W = OLD ? Math.min(3.6, Math.max(2.2, 1.4 + 0.16 * b.name.length)) : Math.min(1.8, Math.max(1.0, 0.7 + 0.07 * b.name.length)),
+      H = W * 400 / 1024, y0 = OLD ? 1.25 : 1.0;
     const face = new THREE.Mesh(this.plane, this.material(b.name, b.exit)); face.position.set(0, y0 + H / 2, 0); face.scale.set(W, H, 1); face.castShadow = true; g.add(face);
     const back = new THREE.Mesh(this.plane, this.back); back.position.set(0, y0 + H / 2, -0.015); back.rotation.y = Math.PI; back.scale.set(W, H, 1); g.add(back);
     for (const px of [-W * 0.3, W * 0.3]) { const p = new THREE.Mesh(this.postGeo, this.post); p.position.set(px, -0.3, -0.04); p.scale.set(1, y0 + H + 0.3, 1); g.add(p); }
