@@ -1386,6 +1386,17 @@ function capVideo() {
   toast(t('🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter'), 3); capVidUi();
   $('ctrls').classList.add('open'); clearTimeout(ctrlT);   // garder le bouton d'arrêt visible
 }
+// ⤓ / « Tout enregistrer » : appli Android = directement dans la galerie (album BRIKO-RIDE ULTRA)
+async function capSave(list, box) {
+  let st = box.querySelector('.capst');
+  if (!st) { st = document.createElement('p'); st.className = 'lab capst'; st.style.cssText = 'color:#8be39a;font-weight:600'; box.querySelector('.devrow').after(st); }
+  const say = (m) => { st.textContent = m; st.hidden = !m; };
+  if (captures.gallery) say(t('Enregistrement…'));
+  try {
+    const r = await captures.saveAll(list);
+    say(r.gallery ? (r.gallery > 1 ? t('✅ {n} fichiers enregistrés dans la galerie du téléphone (album BRIKO-RIDE ULTRA)', { n: r.gallery }) : t('✅ Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)')) : '');
+  } catch (e) { say(''); alert(t('Enregistrement impossible : {m}', { m: e.message || e })); }
+}
 // vignettes à la fin de la sortie et dans « Dernière sortie »
 async function capShow() {
   const p = rec.pts; const list = p.length ? await captures.list(p[0][0] - 10000, p[p.length - 1][0] + 120000) : [];
@@ -1404,7 +1415,7 @@ async function capShow() {
       } else m.onclick = () => window.open(url, '_blank');
       const km = document.createElement('span'); km.className = 'capkm'; km.textContent = (c.kind === 'video' ? '🎥 ' : '') + (c.km != null ? 'km ' + fmt(c.km, 1) : '');
       const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'capsv'; sv.textContent = '⤓'; sv.title = t('Enregistrer');
-      sv.onclick = () => captures.download(c);
+      sv.onclick = () => capSave([c], box);
       const del = document.createElement('button'); del.type = 'button'; del.className = 'capdel'; del.textContent = '✕'; del.title = t('Supprimer');
       del.onclick = async () => { if (!confirm(t('Supprimer cette capture ?'))) return; await captures.remove(c.id); capShow(); };
       d.append(m, km, sv, del); grid.append(d);
@@ -1414,7 +1425,7 @@ async function capShow() {
     sh.hidden = !navigator.share && !captures.native;
     const err = (e) => alert(t('Enregistrement impossible : {m}', { m: e.message || e }));
     sh.onclick = async () => { try { if (!(await captures.share(list))) await captures.saveAll(list); } catch (e) { err(e); } };
-    box.querySelector('.capall').onclick = () => captures.saveAll(list).catch(err);
+    box.querySelector('.capall').onclick = () => capSave(list, box);
   }
 }
 const ACT = {

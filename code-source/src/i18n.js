@@ -16,6 +16,9 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- photos et vidéos pendant la sortie (11.05) ----
+  "Enregistrement…": ["Saving…", "Wird gespeichert…", "Salvataggio…", "Guardando…"],
+  "✅ Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)": ["✅ Saved to the phone's gallery (BRIKO-RIDE ULTRA album)", "✅ In der Galerie des Handys gespeichert (Album BRIKO-RIDE ULTRA)", "✅ Salvato nella galleria del telefono (album BRIKO-RIDE ULTRA)", "✅ Guardado en la galería del teléfono (álbum BRIKO-RIDE ULTRA)"],
+  "✅ {n} fichiers enregistrés dans la galerie du téléphone (album BRIKO-RIDE ULTRA)": ["✅ {n} files saved to the phone's gallery (BRIKO-RIDE ULTRA album)", "✅ {n} Dateien in der Galerie des Handys gespeichert (Album BRIKO-RIDE ULTRA)", "✅ {n} file salvati nella galleria del telefono (album BRIKO-RIDE ULTRA)", "✅ {n} archivos guardados en la galería del teléfono (álbum BRIKO-RIDE ULTRA)"],
   "Enregistrement impossible : {m}": ["Saving failed: {m}", "Speichern nicht möglich: {m}", "Salvataggio impossibile: {m}", "No se pudo guardar: {m}"],
   "Photos et vidéos 📷 🎥 avec les compteurs": ["Photos and videos 📷 🎥 with the numbers", "Fotos und Videos 📷 🎥 mit den Anzeigen", "Foto e video 📷 🎥 con i dati", "Fotos y vídeos 📷 🎥 con los datos"],
   "📷 Photo gardée pour la fin de la sortie": ["📷 Photo kept for the end of the ride", "📷 Foto für das Ende der Fahrt gespeichert", "📷 Foto conservata per la fine dell'uscita", "📷 Foto guardada para el final de la salida"],

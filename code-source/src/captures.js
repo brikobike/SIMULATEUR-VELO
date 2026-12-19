@@ -83,13 +83,29 @@ export const captures = {
   // appli Android (Capacitor) : un seul partage avec tous les fichiers (Android refuse un 2e partage
   // tant que le 1er est ouvert : « Can't share while sharing is in progress »)
   get native() { const P = window.Capacitor?.Plugins; return !!(P && P.Share && P.Filesystem); },
+  // appli Android 1.4 et plus : enregistrement direct dans la galerie (album BRIKO-RIDE ULTRA)
+  get gallery() { const P = window.Capacitor?.Plugins; return !!(P && P.Filesystem && P.SimVelo && P.SimVelo.saveMedia); },
+  async toCache(c) {
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(c.blob); });
+    return (await window.Capacitor.Plugins.Filesystem.writeFile({ path: this.fileName(c), data: b64, directory: 'CACHE' })).uri;
+  },
   async shareNative(list) {
-    const P = window.Capacitor.Plugins, uris = [];
-    const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
-    for (const c of list) { const { uri } = await P.Filesystem.writeFile({ path: this.fileName(c), data: await b64(c.blob), directory: 'CACHE' }); uris.push(uri); }
-    try { await P.Share.share({ files: uris, dialogTitle: 'Enregistrer ou envoyer' }); }
+    const uris = [];
+    for (const c of list) uris.push(await this.toCache(c));
+    try { await window.Capacitor.Plugins.Share.share({ files: uris, dialogTitle: 'Enregistrer ou envoyer' }); }
     catch (e) { if (!/cancel/i.test(String(e && e.message))) throw e; }
     return true;
+  },
+  // copie dans la galerie du téléphone ; renvoie le nombre de fichiers enregistrés (false : appli trop ancienne)
+  async saveGallery(list) {
+    if (!this.gallery) return false;
+    let n = 0;
+    for (const c of list) {
+      const uri = await this.toCache(c);
+      try { await window.Capacitor.Plugins.SimVelo.saveMedia({ uri, name: this.fileName(c), mime: c.type || (c.kind === 'photo' ? 'image/jpeg' : 'video/mp4') }); n++; }
+      catch (e) { if (!n && /not implemented|unimplemented/i.test(String(e && (e.code || e.message)))) return false; throw e; }
+    }
+    return n;
   },
   // menu Partager du téléphone (galerie, Strava, WhatsApp…) ; renvoie false s'il n'existe pas ici
   async share(list) {
@@ -99,12 +115,19 @@ export const captures = {
     try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') return false; }
     return true;
   },
-  // tout enregistrer : un seul partage dans l'appli Android, sinon un téléchargement par fichier
+  // enregistrer : galerie du téléphone dans l'appli Android (1.4+), sinon un téléchargement par fichier.
+  // Renvoie { gallery: n } quand c'est allé dans la galerie, { shared: true } (ancienne appli : partage), sinon {}.
   async saveAll(list) {
-    if (this.native) return this.shareNative(list);
-    for (const c of list) { this.download(c); await new Promise((r) => setTimeout(r, 400)); }
+    if (this.native) {
+      const n = await this.saveGallery(list);
+      if (n !== false) return { gallery: n };
+      await this.shareNative(list); return { shared: true };
+    }
+    for (const c of list) { this.webDownload(c); await new Promise((r) => setTimeout(r, 400)); }
+    return {};
   },
-  download(c) {
+  download(c) { return this.saveAll([c]); },
+  webDownload(c) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(c.blob); a.download = this.fileName(c);
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
