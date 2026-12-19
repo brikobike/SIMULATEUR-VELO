@@ -680,11 +680,11 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   try {
     var q = new URLSearchParams(location.search).get('maillot'), nom = q || 'visma';
     if (['visma', 'decathlon'].indexOf(nom) < 0) return;
-    if (!q && localStorage.getItem('simvelo:essaiMaillot') === '1') return;
     var t = JSON.parse(localStorage.getItem('simvelo:tenue') || 'null') || {};
     var b = await (await fetch('maillot-' + nom + '.webp')).arrayBuffer();
     var id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('').slice(0, 16);
-    localStorage.setItem('simvelo:essaiMaillot', '1');
+    if (!q && localStorage.getItem('simvelo:essaiMaillot') === id) return;
+    localStorage.setItem('simvelo:essaiMaillot', id);
     if (t.motif === id && t.perso) return;
     var url = await new Promise(function (r) { var f = new FileReader(); f.onload = function () { r(f.result); }; f.readAsDataURL(new Blob([b], { type: 'image/webp' })); });
     localStorage.setItem('simvelo:logo:' + id, url);
@@ -696,6 +696,6 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 </script>
 <script src="../data.js?v=11.24"></script>
 <script src="../data-ortho.js?v=11.24"></script>
-<script src="app.js?v=11.24"></script>
+<script src="app.js?v=11.25m2"></script>
 </body>
 </html>
