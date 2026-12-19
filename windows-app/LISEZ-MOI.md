@@ -13,7 +13,7 @@ Le même dossier sert aux deux systèmes.
   au démarrage de l'appli si `main` a changé (fichiers de la racine seulement). Recompiler seulement quand `windows-app/` change.
 - **Ouverture** : plein écran (case Fichier > « Ouvrir en plein écran », F11 ne la change pas) avec le menu d’accueil étalé sur toute la largeur (CSS injecté par main.js, `CSS_MENU_PLEINE_PAGE`, menu Fichier > « Menu d’accueil en pleine page » pour revenir au panneau). Sortir du plein écran : F11 (Windows) ou Ctrl+Cmd+F (Mac).
 - **Bouton « Fermer l’appli »** (preload.js) : en haut au milieu quand le menu d’accueil est affiché, confirmation avant de quitter (5 langues). Seulement dans les applis PC/Mac (demande de Patrick), pas sur le site ni Android.
-- **Mode test** (menu) : « Ne pas compter mes sorties » (coché par défaut) bloque `/api/presence` ; « Hors ligne » bloque
+- **Mode test** (menu) : « Ne pas compter mes sorties » (décoché par défaut depuis la 1.5 ; à cocher sur les appareils de Patrick) bloque `/api/presence` ; « Hors ligne » bloque
   tout `convertir.briko-bike.com` (conversion en ligne et groupe par le serveur compris).
 - **Bluetooth** : Web Bluetooth de Chromium + fenêtre de choix (`choix-bluetooth.html`). `window.SIMVELO_APP` vaut
   `'windows'` ou `'mac'`.

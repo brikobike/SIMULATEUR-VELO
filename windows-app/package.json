@@ -1,7 +1,7 @@
 {
   "name": "briko-ride-ultra-windows",
   "productName": "BRIKO-RIDE ULTRA",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "BRIKO-RIDE ULTRA pour Windows et Mac (version de test)",
   "author": "brikobike",
   "main": "main.js",
