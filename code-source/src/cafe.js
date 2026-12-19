@@ -36,8 +36,10 @@ function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e
 const auto = new URLSearchParams(location.search).has('auto');
 // ordinateur (Windows, Mac, navigateur) branché sur un grand écran : le café s'ouvre aussi, le bouton ramène au simulateur
 const TEL = estTelephone();
-const RETOUR = TEL ? RETOUR : '🚲 Retour au simulateur';
+const RETOUR = TEL ? '🚲 Rouler sur ce téléphone' : '🚲 Retour au simulateur';
 if (!TEL) document.documentElement.classList.add('grand');
+// 11.23 (question de Patrick : « comment revenir au menu ? ») : bouton « ← Menu BRIKO-RIDE » toujours visible en haut
+$('retour').addEventListener('click', (e) => { e.preventDefault(); allerRouler(); });
 
 // ---------------- état ----------------
 let D = null;            // dernière réponse /direct
