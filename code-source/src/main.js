@@ -392,6 +392,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 // Si l'image saccade pendant la sortie, on calcule l'image avec un peu moins de pixels (jusqu'à −40 %), puis on remonte
 // dès que ça redevient fluide. Le niveau de qualité choisi (arbres, ombres, distance…) ne change pas : seulement la netteté.
 // Un écran bridé à 30 images/s (économie d'énergie) ne gagne rien à baisser : dans ce cas on remet la netteté et on n'insiste pas.
+const DYNRES_ON = new URLSearchParams(location.search).has('autores');
 const dynRes = {
   k: 1, n: 0, t: 0, good: 0, lastFps: 0, tried: null, lock: 0, lockN: 60, cool: 0, justUp: 0, ban: 0, banN: 30,
   reset() { this.k = 1; this.n = 0; this.t = 0; this.good = 0; this.tried = null; this.lock = 0; this.lockN = 60; this.cool = 4; this.justUp = 0; this.ban = 0; this.banN = 30; },
@@ -401,6 +402,7 @@ const dynRes = {
     jlog('FLUIDITÉ', `${why} : netteté ${Math.round(k * 100)} % (${fmt(this.lastFps, 0)} images/s)`);
   },
   tick(rdt, on) {
+    if (!DYNRES_ON) return;   // 11.28 : coupé (Patrick : flashs noirs, chaque changement de netteté redimensionne le canevas) ; ?autores pour les essais
     if (!on || !$('autoRes')?.checked || window.__camOv) { if (this.k !== 1 && !$('autoRes')?.checked) this.apply(1, 'réglage coupé'); this.n = this.t = 0; return; }
     if (rdt > 0.25) return;   // gros à-coup isolé (construction du décor, appli en fond) : pas compté
     this.n++; this.t += rdt;
@@ -1699,7 +1701,9 @@ function updateWorkoutHud(dt) {
 const group = new GroupHub(), ghosts = new Map();
 // cyclistes virtuels (Réglages > Ambiance) : jamais en course
 const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () => route, sampleAt, laneInfo,
-  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln), inView: botInView });
+  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln), inView: botInView,
+  // textures envoyées à la carte graphique dès la construction (pas d'à-coup quand il entre dans l'image)
+  warm: (o) => o.traverse(m => { if (!m.material) return; for (const mt of [].concat(m.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (mt[k]) renderer.initTexture(mt[k]); }) });
 // cycliste virtuel hors de l'écran (derrière nous, dans un virage) : ni dessiné ni animé.
 // Marge de 6 m autour de lui pour garder son ombre quand il est juste au bord de l'image.
 const botFr = new THREE.Frustum(), botM = new THREE.Matrix4(), botSph = new THREE.Sphere(new THREE.Vector3(), 6);
