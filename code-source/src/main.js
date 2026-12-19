@@ -568,16 +568,26 @@ const prof = $('profile'), pctx = prof.getContext('2d'), mapc = $('map'), mctx =
 let profCache = null, mapCache = null;
 const gradeColor = (g) => g < -0.02 ? '#6fa8c9' : g < 0.03 ? '#7cc06b' : g < 0.06 ? '#e8c547' : g < 0.09 ? '#ee8a35' : '#d94436';
 // lieux traversés : [lat, lon, nom, importance 1..6, type 0 lieu / 1 col / 2 cap / 3 sommet] → position le long du parcours
+const OLD_PLACES = new URLSearchParams(location.search).has('oldplaces');   // essais : un seul passage par lieu (avant 11.26)
 function placesOnRoute(list) {
   if (!list || !list.length) return [];
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540, out = [];
   const stp = Math.max(1, Math.round(20 / route.step));
   for (const [lat, lon, name, imp, typ] of list) {
     const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz, lim = typ === 1 ? 250 : typ === 2 ? 700 : 400;
-    let b = Infinity, bi = 0;
-    for (let i = 0; i < route.n; i += stp) { const d = (route.x[i] - x) ** 2 + (route.z[i] - z) ** 2; if (d < b) { b = d; bi = i; } }
-    if (Math.sqrt(b) > lim) continue;
-    out.push({ s: bi * route.step, name: String(name).slice(0, 40), imp: imp || 6, typ: typ | 0 });
+    // 11.26 : un lieu traversé plusieurs fois (aller-retour : Chalet Reynard à la montée ET à la descente) est placé à
+    // chaque passage. Avant, seul le point le plus proche comptait : au km 20,6 de la montée, l'appli annonçait
+    // « Chalet Reynard dans 6,4 km » (passage de la descente) et rien à la montée.
+    const lim2 = lim * lim, gapI = Math.round(1500 / route.step), runs = [];
+    let cur = null;
+    for (let i = 0; i < route.n; i += stp) {
+      const d = (route.x[i] - x) ** 2 + (route.z[i] - z) ** 2;
+      if (d > lim2) { cur = null; continue; }
+      if (!cur) { const prev = runs[runs.length - 1]; cur = prev && i - prev.last < gapI ? prev : { b: Infinity, bi: i }; if (cur !== prev) runs.push(cur); }
+      cur.last = i; if (d < cur.b) { cur.b = d; cur.bi = i; }
+    }
+    if (OLD_PLACES && runs.length > 1) runs.splice(0, runs.length, runs.reduce((a, r) => r.b < a.b ? r : a));
+    for (const r of runs) out.push({ s: r.bi * route.step, name: String(name).slice(0, 40), imp: imp || 6, typ: typ | 0 });
   }
   return out.sort((a, b) => a.s - b.s);
 }
@@ -3109,7 +3119,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
+window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

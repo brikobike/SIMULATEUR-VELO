@@ -312,13 +312,19 @@ function vueParcours() {
     h('p', { class: 'mute small' }, 'Choisissez un fichier GPX sur le téléphone (Strava, Garmin, e-mail…) : le serveur prépare le décor réel, et le parcours arrive sur votre compte, donc sur la TV et le PC.'),
     file, h('button', { class: 'main ride', onclick: () => file.click() }, 'Choisir un fichier GPX'),
     convPct >= 0 ? h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('div', { style: `width:${convPct}%` })), h('div', { class: 'small mute', id: 'convTxt' }, convMsg)) : (convMsg ? h('p', { class: 'small' }, convMsg) : null));
-  const liste = h('div', { class: 'card' }, h('h2', {}, '🗺️ Mes parcours sur le compte'), h('div', { class: 'list', id: 'plist' }, h('div', { class: 'mute small' }, 'Chargement…')));
-  chargerParcours();
+  const plist = h('div', { class: 'list', id: 'plist' }, h('div', { class: 'mute small' }, 'Chargement…'));
+  const liste = h('div', { class: 'card' }, h('h2', {}, '🗺️ Mes parcours sur le compte'), plist);
+  chargerParcours(plist);
   return [conv, liste];
 }
-async function chargerParcours() {
-  try { if (!parcoursCache) parcoursCache = await new Synchro(serveur(), jeton()).etat(); } catch (e) { const l = $('plist'); if (l) l.replaceChildren(h('div', { class: 'err' }, 'Liste indisponible : ' + e.message)); return; }
-  const l = $('plist'); if (!l) return;
+// 11.26 : la liste est remplie dans SON élément. Avant, elle cherchait #plist dans la page : avec la liste déjà en
+// mémoire, le remplissage passait avant l'affichage de la vue (rien trouvé) et « Chargement… » restait
+// (Patrick : « les parcours apparaissent puis disparaissent », à chaque rafraîchissement du café).
+let parcoursEnCours = null;
+async function chargerParcours(l) {
+  try {
+    if (!parcoursCache) parcoursCache = await (parcoursEnCours ??= new Synchro(serveur(), jeton()).etat().finally(() => { parcoursEnCours = null; }));
+  } catch (e) { l.replaceChildren(h('div', { class: 'err' }, 'Liste indisponible : ' + e.message)); return; }
   const P = parcoursCache.parcours || [];
   l.replaceChildren(...(P.length ? P.map(p => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🏔️'),
     h('div', {}, h('b', {}, (p.nom || 'parcours').replace(/\.simvelo$/i, '')), h('span', { class: 'small mute' }, `ajouté ${quand(p.ajoute || 0)} · ${fmt((p.octets || 0) / 1048576, 1)} Mo`))))
@@ -328,7 +334,7 @@ async function chargerParcours() {
 let convCtl = null;
 function convEtat(e) {
   convPct = Math.round((e.avancement || 0) * 100);
-  convMsg = e.etat === 'envoi' ? 'Envoi du fichier…' : e.etat === 'attente' ? `En file d'attente${e.place ? ' : place ' + e.place : ''}${e.estimation_min ? ` (environ ${Math.max(1, Math.round(e.estimation_min))} min)` : ''}`
+  convMsg = e.etat === 'envoi' ? 'Envoi du fichier…' : e.etat === 'attente' ? (e.place === 1 ? 'Démarrage dans moins d\'une minute…' : `En file d'attente${e.place ? ' : place ' + e.place : ''}`) + (e.estimation_min ? ` (conversion d'environ ${Math.max(1, Math.round(e.estimation_min))} min)` : '')
     : e.etat === 'encours' ? `Préparation du décor : ${convPct} %` : e.etat === 'telechargement' ? 'Presque fini…' : e.etat === 'fini' ? 'Prêt !' : (e.texte || '');
   const t = $('convTxt'); if (t && vue === 'parcours') { t.textContent = convMsg; t.previousSibling.firstChild.style.width = convPct + '%'; }
 }
