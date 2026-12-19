@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
+import { setBuildingPlain } from './buildings.js';
 
 const TAU = Math.PI * 2;
 
@@ -93,21 +94,70 @@ function telecomTower(o, r, h, parts) {
   parts.dark.push(place(new THREE.CylinderGeometry(r * 1.31, r * 1.31, (c1 - c0) * 0.35, 28, 1, true), x, y + c0 + (c1 - c0) * 0.45, z));   // bandeau vitré de la cabine
 }
 
+// Émetteur du mont Ventoux d'après les photos de Patrick : tour carrée blanche, évasée en bas, façades en panneaux
+// avec petites fenêtres ; plateforme à garde-corps ; gros cylindre rouge à bande blanche ; mât fin blanc puis rouge.
+function ventouxTower(o, h, top, parts) {
+  const { x, y, z } = o, w = 9.5, R = (side) => side / Math.SQRT2;
+  const sq = (r0, r1, hh, y0) => { const g = new THREE.CylinderGeometry(r1, r0, hh, 4, 1, false); g.rotateY(Math.PI / 4);
+    const uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * r0 * 4 * Math.SQRT2 / 9, (p.getY(i) + hh / 2 + y0) / 9);
+    g.translate(x, y + y0 + hh / 2, z); return g; };
+  const hb = h * 0.3;
+  parts.panel.push(sq(R(w * 1.45), R(w), hb + 3, -3));                     // base évasée
+  parts.panel.push(sq(R(w), R(w), h - hb, hb));                            // fût carré
+  parts.white.push(place(new THREE.BoxGeometry(w + 0.8, 0.5, w + 0.8), x, y + h + 0.25, z));   // plateforme
+  for (const [dx, dz, lx, lz] of [[0, 1, 1, 0], [0, -1, 1, 0], [1, 0, 0, 1], [-1, 0, 0, 1]]) {   // garde-corps
+    const L = w + 0.8, cx = x + dx * L / 2, cz = z + dz * L / 2;
+    parts.black.push(place(new THREE.BoxGeometry(lx ? L : 0.06, 0.06, lz ? L : 0.06), cx, y + h + 1.5, cz));
+    for (let k = -L / 2; k <= L / 2 + 1e-6; k += 0.6) parts.black.push(place(new THREE.BoxGeometry(0.04, 1, 0.04), cx + lx * k, y + h + 1, cz + lz * k));
+  }
+  const cyl0 = y + h + 0.5, ch = Math.max(6, (top - h) * 0.3), cr = 2.7;   // cylindre rouge, bande blanche en haut
+  parts.red.push(place(new THREE.CylinderGeometry(cr, cr, ch * 0.68, 24), x, cyl0 + ch * 0.34, z));
+  parts.white.push(place(new THREE.CylinderGeometry(cr * 0.97, cr, ch * 0.32, 24), x, cyl0 + ch * 0.84, z));
+  parts.white.push(place(new THREE.CylinderGeometry(cr * 0.55, cr * 0.97, 0.6, 24), x, cyl0 + ch + 0.3, z));
+  const m0 = cyl0 + ch + 0.6, mh = y + top - m0;                           // mât : blanc puis rouge au sommet
+  parts.white.push(place(new THREE.CylinderGeometry(0.75, 0.9, mh * 0.62, 14), x, m0 + mh * 0.31, z));
+  parts.red.push(place(new THREE.CylinderGeometry(0.6, 0.75, mh * 0.38, 14), x, m0 + mh * 0.81, z));
+}
+// coupole d'observatoire (cylindre cuivré et dôme) sur un petit bâtiment blanc
+function observatory(o, h, parts) {
+  const { x, y, z } = o, r = 3.2;
+  parts.white.push(place(new THREE.BoxGeometry(r * 2.6, h * 0.55 + 3, r * 2.6), x, y + (h * 0.55 - 3) / 2, z));
+  parts.copper.push(place(new THREE.CylinderGeometry(r, r, h * 0.45, 20), x, y + h * 0.55 + h * 0.225, z));
+  parts.copper.push(place(new THREE.SphereGeometry(r, 20, 10, 0, TAU, 0, Math.PI / 2), x, y + h, z));
+}
+function panelTex() {   // façade de la tour : panneaux clairs, joints, petites fenêtres
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), r = rng(57);
+  g.fillStyle = '#e4e2dc'; g.fillRect(0, 0, S, S);
+  for (const [px, py, pw, ph] of [[14, 20, 100, 70], [140, 20, 100, 70], [14, 150, 100, 70], [140, 150, 100, 70]]) {
+    g.fillStyle = '#efede8'; g.fillRect(px, py, pw, ph); g.strokeStyle = 'rgba(110,105,95,0.55)'; g.lineWidth = 3; g.strokeRect(px, py, pw, ph);
+    for (let k = 1; k < 4; k++) { g.fillStyle = 'rgba(120,115,105,0.25)'; g.fillRect(px, py + k * ph / 4, pw, 2); }
+  }
+  g.fillStyle = '#2f343a'; for (const [wx, wy] of [[40, 104], [70, 104], [170, 104], [200, 232]]) g.fillRect(wx, wy, 16, 22);
+  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(80,75,70,${0.03 + r() * 0.05})`; g.fillRect(r() * S, r() * S, 2, 2); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
 // Corse : seule région où une « tour » est une tour génoise (les anciens packs, avant le convertisseur 1.10,
 // marquaient toutes les tours en type 1 : au mont Ventoux, une tour génoise remplaçait l'émetteur)
 const CORSE = [41.3, 8.5, 43.1, 9.6];
 const inCorse = (lat, lon) => lat >= CORSE[0] && lat <= CORSE[2] && lon >= CORSE[1] && lon <= CORSE[3];
 // grands émetteurs connus, pour les packs qui n'ont pas l'antenne (type 5) : [lat, lon, hauteur de la tour, hauteur de l'antenne]
-const KNOWN_MASTS = [[44.173758, 5.277782, 44.8, 78]];   // mont Ventoux (BD TOPO)
+// 5e champ : modèle dessiné à la main (photos de Patrick) ; 'dome' = coupole de l'observatoire, sans antenne ajoutée
+const KNOWN_MASTS = [[44.173758, 5.277782, 44.8, 78, 'ventoux'], [44.174601, 5.278977, 14.2, 0, 'dome']];   // mont Ventoux (BD TOPO)
+const PLAIN_ZONES = [[44.17405, 5.2782, 130]];   // sommet du Ventoux : bâtiments techniques bas et blancs (rayon m)
 const near = (a, b, d) => Math.abs(a[0] - b[0]) < d && Math.abs(a[1] - b[1]) < d * 1.4;
 // liste corrigée : tours hors Corse en type 4, tours qui portent une antenne marquées « béton » (6e champ = 1)
 export function normalizeLandmarks(list) {
   if (!list || !list.length) return list;
   const out = list.map(l => (l[2] === 1 && !inCorse(l[0], l[1]) ? [l[0], l[1], 4, l[3], l[4]] : l.slice()));
-  for (const [la, lo, th, mh] of KNOWN_MASTS) {
-    const t = out.find(l => l[2] === 4 && near(l, [la, lo], 6e-4));
+  for (const [la, lo, th, mh, model] of KNOWN_MASTS) {
+    const t = out.find(l => l[2] === 4 && near(l, [la, lo], model === 'dome' ? 1e-4 : 6e-4));
     if (!t) continue;   // l'émetteur n'est pas dans ce pack (parcours ailleurs)
-    if (!out.some(l => l[2] === 5 && near(l, [la, lo], 6e-4))) { t[3] = Math.max(+t[3] || 0, th); out.push([t[0], t[1], 5, mh, 1.5]); }
+    t[3] = Math.max(+t[3] || 0, th); t[5] = 1; t[6] = model;
+    let m5 = out.find(l => l[2] === 5 && near(l, [t[0], t[1]], 2e-4));
+    if (!m5 && mh) out.push(m5 = [t[0], t[1], 5, mh, 1.5]);
+    if (m5 && model === 'ventoux') { t[7] = +m5[3] || mh; m5[6] = 'skip'; }   // l'antenne fait partie du modèle
   }
   for (const l of out) if (l[2] === 4 && out.some(m => m[2] === 5 && near(m, l, 2e-5))) l[5] = 1;
   return out;
@@ -263,12 +313,16 @@ export class Landmarks {
       null, null, null,   // enseigne, store, enseigne de la remontée : créés à la demande (texte)
       new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5, metalness: 0.4 }),   // garde-corps
       new THREE.MeshStandardMaterial({ color: 0xc9a99a, roughness: 0.85 }),                  // piliers rosés
+      null,                                                                                  // lambrequin (texte)
+      new THREE.MeshStandardMaterial({ map: panelTex(), roughness: 0.8 }),                   // tour du Ventoux
+      new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.45, metalness: 0.6 }),  // coupole cuivrée
     ];
   }
   // points [x, z, rayon] où les bâtiments génériques ne doivent pas être dessinés (la tour les remplace)
   maskFor(list, route) {
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
     const m = (normalizeLandmarks(list) || []).filter(l => l[2] === 1 || l[2] === 2 || l[5] === 1).map(([lat, lon, , , r]) => [(lon - route.lon0) * kx, -(lat - route.lat0) * kz, (r || 4) + 3]);
+    setBuildingPlain(PLAIN_ZONES.map(([la, lo, r]) => [(lo - route.lon0) * kx, -(la - route.lat0) * kz, r]));
     for (const k of KNOWN_BUILDINGS) {
       const pts = k.ring.map(([lo, la]) => [(lo - route.lon0) * kx, -(la - route.lat0) * kz]), B = obb(pts);
       m.push([B.cx, B.cz, Math.max(B.ha, B.hb) + 13]);   // + la terrasse et les annexes collées (réserve au nord-ouest)
@@ -280,7 +334,7 @@ export class Landmarks {
     this.count = 0;
     list = normalizeLandmarks(list) || [];
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
-    const parts = { stone: [], dark: [], white: [], glass: [], red: [], wood: [], roof: [], sign: [], awning: [], sign2: [], black: [], pink: [], banner: [] };
+    const parts = { stone: [], dark: [], white: [], glass: [], red: [], wood: [], roof: [], sign: [], awning: [], sign2: [], black: [], pink: [], banner: [], panel: [], copper: [] };
     let sign = null;
     for (const k of KNOWN_BUILDINGS) {
       const pts = k.ring.map(([lo, la]) => [(lo - route.lon0) * kx, -(la - route.lat0) * kz]), B = obb(pts);
@@ -300,7 +354,8 @@ export class Landmarks {
       this.mats[9] = new THREE.MeshStandardMaterial({ map: signTex('STATION ' + sign, '#2b3f8f', '#ffffff'), roughness: 0.8 });
       this.mats[12] = new THREE.MeshStandardMaterial({ map: bannerTex(), roughness: 0.9 });
     }
-    for (const [lat, lon, kind, hgt, rad, tele] of list) {
+    for (const [lat, lon, kind, hgt, rad, tele, model, mastH] of list) {
+      if (model === 'skip') continue;
       if (kind !== 1 && kind !== 2 && kind !== 5 && !tele) continue;   // type 4 (tour quelconque) : le bâtiment BD TOPO suffit, sauf s'il porte une antenne
       const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz;
       let near = false;                                              // seulement autour du parcours (6 km)
@@ -318,12 +373,14 @@ export class Landmarks {
         const t4 = list.find(l => l[2] === 4 && Math.abs(l[0] - lat) < 2e-5 && Math.abs(l[1] - lon) < 2e-5);
         mast(o, t4 ? Math.min(+t4[3] || 0, (hgt || 30) - 5) : 0, Math.max(10, Math.min(150, hgt || 30)), parts); this.count++; continue;
       }
+      if (model === 'ventoux') { ventouxTower(o, Math.max(30, hgt) + (s.h - ymin), Math.max(hgt + 20, mastH || 78) + (s.h - ymin), parts); this.count++; continue; }
+      if (model === 'dome') { observatory(o, Math.max(8, Math.min(16, hgt || 12)) + (s.h - ymin), parts); this.count++; continue; }
       if (tele) { telecomTower(o, Math.max(3, Math.min(6, (rad || 5) * 0.7)), Math.max(15, Math.min(80, hgt || 30)) + (s.h - ymin), parts); this.count++; continue; }
       if (kind === 1) tower(o, r, Math.max(7, Math.min(20, hgt || 12)) + (s.h - ymin) * 0.5, parts);
       else lighthouse(o, Math.max(9, Math.min(30, hgt || 14)), parts);
       this.count++;
     }
-    const groups = ['stone', 'dark', 'white', 'glass', 'red', 'wood', 'roof', 'sign', 'awning', 'sign2', 'black', 'pink', 'banner'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
+    const groups = ['stone', 'dark', 'white', 'glass', 'red', 'wood', 'roof', 'sign', 'awning', 'sign2', 'black', 'pink', 'banner', 'panel', 'copper'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
     const geos = [], mats = [];
     groups.forEach((g, i) => { if (g) { geos.push(g); mats.push(this.mats[i]); } });
     if (!geos.length) return;
