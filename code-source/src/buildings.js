@@ -90,7 +90,7 @@ export function buildBuildings(terrain, list) {
     let villa = false;
     if (smallOn) {
       villa = area < 220;                                                        // maison individuelle : 1 ou 2 niveaux
-      hgt = villa ? ((hsh >>> 11) % 3 ? 6.2 : 3.4) : Math.min(hgt, (hsh >>> 11) % 3 ? 9.4 : 6.4);   // sinon 2 ou 3 étages au plus
+      hgt = villa ? (b.h > 0 && b.h < 4.6 ? 3.4 : (hsh >>> 11) % 3 ? 6.2 : 3.4) : Math.min(hgt, (hsh >>> 11) % 3 ? 9.4 : 6.4);   // sinon 2 ou 3 étages au plus ; hauteur IGN < 4,6 m = un seul niveau (cabanes, abris)
     }
     const y0 = ymin - 0.8, top = plain ? Math.max(ymin + hgt, (ymin + ymax) / 2 + 3.5) : Math.max(ymin + hgt, ymax + 2.6);   // zone technique : à mi-pente (le haut s'enfonce dans le talus)
     // style : région du bâtiment ; en ville (haut ou très grand) : immeuble

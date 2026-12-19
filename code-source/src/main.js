@@ -35,6 +35,7 @@ import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
+import { KmPosts } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
@@ -271,6 +272,7 @@ const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const banners = new Banners(scene);
 const towns = new TownSigns(scene); let curTown = null;
+const kmPosts = new KmPosts(scene);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
 const sideRoads = new SideRoads(scene, 250);   // au-delà, le relief affiché est trop grossier : les routes y flotteraient
 let corseRoads = null, packRoads = null, corseRails = null, packRails = null;
@@ -551,7 +553,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1048,7 +1050,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
@@ -1348,7 +1350,7 @@ const capInfo = () => ({ km: Math.round(bike.s / 100) / 10, route: route?.name |
 // compteurs dessinés sur la photo / la vidéo (les vrais compteurs sont en HTML, hors de l'image 3D) : choix Patrick, par défaut
 captures.overlay = (ctx, W, H) => {
   if (!$('capHud').checked) return;
-  const k = Math.max(0.6, H / 720), txt = (id) => ($(id)?.textContent || '').trim();
+  const k = Math.max(0.5, Math.min(H / 720, W / 500)), txt = (id) => ($(id)?.textContent || '').trim();
   const box = (x, y, w, h) => { ctx.save(); ctx.fillStyle = 'rgba(12,20,24,0.62)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14 * k); ctx.fill(); ctx.restore(); };
   const font = (px, w = 700) => `${w} ${Math.round(px * k)}px Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
   const put = (s, x, y, px, col = '#fff', w = 700, al = 'left') => { ctx.font = font(px, w); ctx.fillStyle = col; ctx.textAlign = al; ctx.fillText(s, x, y); return ctx.measureText(s).width; };
@@ -3107,7 +3109,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
+window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

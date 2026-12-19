@@ -86,10 +86,23 @@ export class Road {
     const mk = (C, w0, w1, dy, vScale = 12, cl = false) => {
       const cnt = C.length;
       const pos = new Float32Array(cnt * 2 * 3), uvs = new Float32Array(cnt * 2 * 2), idx = [];
+      // épingle plus serrée que la demi-largeur (dernier virage du Ventoux) : le bord intérieur repartait en arrière
+      // et le ruban se repliait (lames tordues). Un point de bord qui recule par rapport au sens de la route reste
+      // sur le précédent (le bord intérieur se resserre en un point, comme sur une vraie épingle).
+      const ex = [NaN, NaN], ez = [NaN, NaN];
+      const edge = (k, j, x, z, w) => {
+        let X = x + C[k][3] * w, Z = z + C[k][4] * w;
+        if (k > 0 && !Number.isNaN(ex[j])) {
+          const a = C[Math.max(0, k - 1)], b = C[Math.min(cnt - 1, k + 1)], tx = b[0] - a[0], tz = b[1] - a[1];
+          if ((X - ex[j]) * tx + (Z - ez[j]) * tz <= 0) { X = ex[j]; Z = ez[j]; }
+        }
+        ex[j] = X; ez[j] = Z; return [X, Z];
+      };
       for (let k = 0; k < cnt; k++) {
         const [x, z, e, px, pz, s, , c] = C[k], y = e + dy;
         const a = cl && !Number.isNaN(c) ? Math.min(w1, Math.max(w0, c)) : w0, ua = (a - w0) / (w1 - w0);
-        pos.set([x + px * a, y, z + pz * a, x + px * w1, y, z + pz * w1], k * 6);
+        const [x0, z0] = edge(k, 0, x, z, a), [x1, z1] = edge(k, 1, x, z, w1);
+        pos.set([x0, y, z0, x1, y, z1], k * 6);
         const v = s / vScale;
         uvs.set([ua, v, 1, v], k * 4);
         if (k < cnt - 1) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }

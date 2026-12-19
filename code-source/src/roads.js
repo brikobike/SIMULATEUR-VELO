@@ -111,6 +111,10 @@ export class SideRoads {
         if (!run) return;
         if (endInfo) run.pts.push(this.attach(endInfo, run.pts[run.pts.length - 1]));
         let L = 0; for (let i = 1; i < run.pts.length; i++) L += Math.hypot(run.pts[i][0] - run.pts[i - 1][0], run.pts[i][1] - run.pts[i - 1][1]);
+        // 11.21 : tronçon qui quitte la route et la rejoint un peu plus loin sans jamais s'en écarter (même route
+        // dessinée une 2e fois quand la trace GPS coupe une épingle, dernier virage du Ventoux) : on l'efface
+        const e0 = run.ends[0], e1 = run.ends[run.ends.length - 1];
+        if (run.ends.length >= 2 && run.maxd < 30 && Math.abs(e1.ri - e0.ri) * route.step < 2 * L + 40) { run = null; return; }
         if (run.pts.length >= 2 && L > 6) { this.lines.push(run); for (const e of run.ends) tmpEnds.push({ ...e, line: run }); }
         run = null;
       };
@@ -118,9 +122,10 @@ export class SideRoads {
         const inf = info[i];
         if (inf.cut) { if (run) { run.ends.push({ ri: inf.i, at: run.pts.length, x: run.pts[run.pts.length - 1] }); flush(inf); } continue; }
         if (!run) {
-          run = { k, w, pts: [], ends: [] };
+          run = { k, w, pts: [], ends: [], maxd: 0 };
           if (i > 0 && info[i - 1].cut) { run.pts.push(this.attach(info[i - 1], R[i])); run.ends.push({ ri: info[i - 1].i, at: 0, x: R[i] }); }
         }
+        run.maxd = Math.max(run.maxd, inf.d);
         if (inf.d < 24) { R[i][2] = inf.d; R[i][3] = route.e[inf.i] + (route.e[Math.min(route.n - 1, inf.i + 1)] - route.e[inf.i]) * inf.t; }
         run.pts.push(R[i]);
       }
