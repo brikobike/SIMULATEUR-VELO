@@ -32,7 +32,7 @@ import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
-import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
+import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts } from './kmposts.js';
@@ -989,12 +989,18 @@ let sessT = 0, bgLast = 0;
 function saveSession() {
   if (!running || tvMode || !route || finished || race) return;
   try {
-    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
+    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true);
+  if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
 }
-function clearSession() { try { localStorage.removeItem(SESS); } catch (e) {} $('sessBox').hidden = true; }
+// « null » plutôt qu'effacer : l'effacement part aussi sur le compte (sinon l'autre appareil proposerait une sortie finie)
+function clearSession() { try { if (localStorage.getItem(SESS) && localStorage.getItem(SESS) !== 'null') localStorage.setItem(SESS, 'null'); } catch (e) {} $('sessBox').hidden = true; }
+// identifiant de cet appareil (sortie commencée ici ou ailleurs)
+const DEV_ID = (() => { try { let d = localStorage.getItem('simvelo:dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('simvelo:dev', d); } return d; } catch (e) { return 'x'; } })();
+// le parcours de la sortie sur CET appareil : même id, sinon même empreinte (parcours récupéré par le compte)
+function sessLib(o) { if (!o) return null; const h = o.h; if (o.cur && (!h || libHash(o.cur) === h)) return o.cur; return libIdForHash(h) || o.cur || null; }
 // any = true : sortie en cours même si un autre parcours est chargé (on le rechargera avant de reprendre)
 function sessRaw() { try { return JSON.parse(localStorage.getItem(SESS) || 'null'); } catch (e) { return null; } }
 function sessWhyNot(o, any = false) {
@@ -1012,7 +1018,7 @@ const sessSameRoute = (o) => !!o && o.rn === route?.name && o.len === Math.round
 let sessLogged = false;
 function showSessBox() {
   // la sortie interrompue est proposée même si un autre parcours s'est chargé entre-temps (parcours prêté, groupe…)
-  const raw = sessRaw(), o = !running && !tvMode && getSession(true) && (sessSameRoute(raw) || raw.cur) ? raw : null;
+  const raw = sessRaw(), o = !running && !tvMode && getSession(true) && (sessSameRoute(raw) || sessLib(raw)) ? raw : null;
   if (!sessLogged && route && !running && raw) { sessLogged = true; const w = sessWhyNot(raw, !!raw.cur); jlog('REPRISE', w ? 'pas proposée : ' + w : `proposée (km ${fmt(raw.s / 1000, 1)}, « ${raw.rn} »${sessSameRoute(raw) ? '' : ', parcours à recharger'})`); }
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
@@ -1128,7 +1134,8 @@ async function prepareAndStart(resume = null) {
   startUp = sampleAt(route, bike.s).up;
   if (resume) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
-    if (await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
+    // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
+    if ((!resume.dev || resume.dev === DEV_ID) && await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
     elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
     $('sessBox').hidden = true;
@@ -1484,7 +1491,7 @@ const ACT = {
   photo() { capPhoto(); },
   video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
-  pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); },
+  pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); if (paused) { saveSession(); if (acctReady) pushSettings(convSrv(), true); } },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished); },
   camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
@@ -1558,7 +1565,7 @@ $('sessGo').addEventListener('click', async () => {
   let o = getSession(true); if (!o) { showSessBox(); return; }
   amb.unlock();
   if (!sessSameRoute(o)) {   // le parcours de la sortie n'est plus celui chargé : on le recharge d'abord
-    try { await openLib(o.cur); } catch (e) { jlog('REPRISE', 'parcours introuvable : ' + e.message); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); }
+    try { await openLib(sessLib(o)); } catch (e) { jlog('REPRISE', 'parcours introuvable : ' + e.message); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); }
     o = getSession(); if (!o) { jlog('REPRISE', 'échec : ' + sessWhyNot(sessRaw())); showSessBox(); return; }
   }
   prepareAndStart(o);
@@ -3019,6 +3026,7 @@ async function addFromSync(buf, nom) {
   try { const p = parsePack(await unwrapPack(buf)); return await libAdd(p.header.name || p.route.name || nom, 'pack', buf, packKm(p), packMeta(p)); }
   catch (e) { console.warn('pack du compte illisible', e); return null; }
 }
+let sessAuto = false;
 async function acctSync(manual = false) {
   if (!acctReady || !jeton() || tvMode) return;
   if (manual) $('acctSt').textContent = t('Synchronisation…');
@@ -3028,6 +3036,15 @@ async function acctSync(manual = false) {
     acctUi(); if (r.down || r.gone) drawLib();
     if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
     // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
+    // 11.28 : sortie commencée sur un autre appareil (PC → téléphone) : son parcours se charge tout seul ici
+    if (!running && !$('menu').hidden && !sessAuto) {
+      const o = getSession(true);
+      if (o && o.dev && o.dev !== DEV_ID && !sessSameRoute(o) && sessLib(o)) {
+        sessAuto = true; jlog('REPRISE', `sortie d'un autre appareil : « ${o.rn} » km ${fmt(o.s / 1000, 1)}, parcours chargé`);
+        try { await openLib(sessLib(o)); toast(t('Sortie en cours sur un autre appareil : « {n} » est prêt, appuyez sur « Reprendre la sortie ».', { n: o.rn }), 6); } catch (e) {}
+        showSessBox(); if (!r.changed) return;
+      }
+    }
     if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté

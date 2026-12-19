@@ -8,7 +8,8 @@ import { libList, libGet, libDel } from './pack.js';
 // réglages suivis (localStorage) ; la dernière modification gagne, clé par clé
 export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:sex', 'simvelo:jersey',
   'simvelo:bags', 'simvelo:frontal', 'simvelo:sos', 'simvelo:sosKin', 'simvelo:sosAddr', 'simvelo:snd', 'simvelo:tod', 'simvelo:group',
-  'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog', 'simvelo:tenue'];
+  'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog', 'simvelo:tenue',
+  'simvelo:sess'];   // 11.28 : sortie en cours, pour la reprendre sur un autre appareil (Patrick : PC puis téléphone)
 const SNAP = 'simvelo:syncsnap', LIBH = 'simvelo:libh', LAST = 'simvelo:synclast';
 const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } };
 const setJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -96,6 +97,17 @@ export function syncNow(serveur, hooks) {
   return busy;
 }
 export const lastSync = () => getJ(LAST, null);
+// 11.28 : pendant une sortie, seuls les réglages (dont la sortie en cours) partent sur le compte, toutes les 3 min
+// au plus et à la pause : une requête légère, pas la synchro complète des parcours.
+let pushT = 0;
+export function pushSettings(serveur, force = false) {
+  if (!jeton() || busy) return;
+  const now = Date.now(); if (!force && now - pushT < 180000) return; pushT = now;
+  syncData(new Synchro(serveur, jeton())).catch(() => {});
+}
+// empreinte (h) d'un parcours de Mes parcours, et l'inverse : retrouver le parcours d'une empreinte sur cet appareil
+export const libHash = (id) => getJ(LIBH, {})[id]?.h || null;
+export const libIdForHash = (h) => { if (!h) return null; const m = getJ(LIBH, {}); for (const id in m) if (m[id].h === h) return id; return null; };
 
 // suppression d'un parcours ici : retiré aussi du compte
 export async function forgetOnAccount(serveur, id) {
