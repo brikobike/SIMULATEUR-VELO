@@ -231,7 +231,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
 }
 
 // ---- cycliste détaillé (rider2.bin) : maillage texturé, mêmes os que MakeHuman ----
-const TEXC = new Map();
+const TEXC = new Map(), TEXS = new Map(), NOSHARE = new URLSearchParams(location.search).has('noshare');   // ?noshare = ancien comportement (mesures)
 function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
   if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; }
@@ -395,9 +395,14 @@ function glbMesh(J, G, club) {
   g.setAttribute('aSh', new THREE.BufferAttribute(Float32Array.from(A.tag), 1));
   const used = [...new Set(meta.groups.map(q => q[2]))];
   for (const [start, count, mi] of meta.groups) g.addGroup(start, count, used.indexOf(mi));
+  // textures identiques partagées par tous les cyclistes (le nôtre, les copains, les cyclistes virtuels) :
+  // une seule copie en mémoire graphique au lieu d'une par cycliste et par réglage (rugosité = métal = même image)
   const tex = (i, srgb, key) => {
+    if (!key && !NOSHARE) { const k = i + (srgb ? 's' : 'l'), c = TEXS.get(k); if (c && c.image === imgs[i]) return c; }
     const t = key ? recolor(imgs[i], J, key + i) : new THREE.Texture(imgs[i]);
-    t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+    t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+    if (!key && !NOSHARE) TEXS.set(i + (srgb ? 's' : 'l'), t);
+    return t;
   };
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
