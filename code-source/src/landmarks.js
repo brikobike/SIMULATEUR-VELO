@@ -275,7 +275,7 @@ export class Landmarks {
     }
     return m;
   }
-  build(list, route, terrain, shadows) {
+  build(list, route, terrain, shadows, plans) {   // plans : bâtiments redessinés par Claude (ils remplacent un bâtiment connu au même endroit)
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
     this.count = 0;
     list = normalizeLandmarks(list) || [];
@@ -287,6 +287,7 @@ export class Landmarks {
       let near = Infinity, nx = 0, nz = 0;
       for (let i = 0; i < route.n; i += 4) { const d = Math.hypot(route.x[i] - B.cx, route.z[i] - B.cz); if (d < near) { near = d; nx = route.x[i]; nz = route.z[i]; } }
       if (near > 3000) continue;
+      if ((plans || []).some(p => Math.hypot((p.lon - route.lon0) * kx - B.cx, -(p.lat - route.lat0) * kz - B.cz) < 30)) continue;
       // façade principale (terrasse, enseigne) tournée vers le parcours
       const front = (-(nx - B.cx) * B.uz + (nz - B.cz) * B.ux) >= 0 ? 1 : -1;
       let ymin = Infinity; for (const [x, z] of pts) ymin = Math.min(ymin, terrain.sample(x, z).h);

@@ -1,0 +1,244 @@
+# Accès réseau avec cache disque, nouvelles tentatives et annulation.
+import hashlib, json, os, sys, threading, time
+from urllib.parse import urlsplit
+import requests
+
+USER_AGENT = 'SimulateurVelo-Convertisseur/1.0'
+WMS = 'https://data.geopf.fr/wms-r'
+WFS = 'https://data.geopf.fr/wfs/ows'
+ALTI = 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json'
+
+
+class Cancelled(Exception):
+    pass
+
+
+def default_cache_dir():
+    if sys.platform == 'win32':
+        base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
+        return os.path.join(base, 'SimulateurVelo', 'cache')
+    return os.path.join(os.path.expanduser('~'), '.cache', 'simulateur-velo')
+
+
+class Net:
+    def __init__(self, cache_dir=None, cancel=None, log=print):
+        self.cache = cache_dir or default_cache_dir()
+        os.makedirs(self.cache, exist_ok=True)
+        self.cancel = cancel or threading.Event()
+        self.log = log
+        self.local = threading.local()
+        # santé des serveurs : échecs de suite par hôte, début de panne, dernier essai pendant la panne
+        self.hlock = threading.Lock()
+        self.hfail = {}
+        self.hdown = {}
+        self.hprobe = {}
+        self.pace = {}             # hôte -> [intervalle entre requêtes (s), prochaine requête, pause jusqu'à]
+        self.plog = {}
+
+    # cadence de départ par serveur (requêtes par seconde, tous fils confondus) ; s'adapte ensuite tout seul
+    RATE0 = {'data.geopf.fr': 8.0}
+    MIN_INTERVAL = 0.05
+    MAX_INTERVAL = 4.0
+
+    def _pace_wait(self, host):
+        """Espace les requêtes vers un serveur et respecte ses demandes de pause (429 / Retry-After)."""
+        while True:
+            self.check()
+            with self.hlock:
+                pc = self.pace.get(host)
+                if pc is None:
+                    r0 = self.RATE0.get(host)
+                    pc = self.pace[host] = [1.0 / r0 if r0 else 0.0, 0.0, 0.0]
+                now = time.time()
+                w = max(pc[1], pc[2]) - now
+                if w <= 0:
+                    pc[1] = now + pc[0]
+                    return
+            time.sleep(min(w, 0.5))
+
+    def _pace_slow(self, host, retry_after, status):
+        with self.hlock:
+            pc = self.pace.setdefault(host, [0.0, 0.0, 0.0])
+            now = time.time()
+            pc[0] = min(self.MAX_INTERVAL, max(pc[0] * 2, 0.25))
+            pc[2] = max(pc[2], now + retry_after)
+            if now - self.plog.get(host, 0) > 60:
+                self.plog[host] = now
+                self.log(f'Le serveur {host} demande de ralentir ({status}) : pause de {retry_after:.0f} s, '
+                         f'puis {1 / pc[0]:.1f} requête(s) par seconde. La conversion continue, plus lentement.')
+
+    def _pace_ok(self, host):
+        with self.hlock:
+            pc = self.pace.get(host)
+            if pc and pc[0] > 0:
+                r0 = self.RATE0.get(host)
+                pc[0] = max(1.0 / r0 if r0 else self.MIN_INTERVAL, pc[0] * 0.97)
+
+    OUTAGE_FAILS = 10          # échecs de suite (tous fils confondus) = serveur en panne
+    OUTAGE_PROBE = 120         # pendant une panne : un seul essai toutes les 2 min
+    OUTAGE_MAX = 3600          # au-delà d'1 h de panne : arrêt avec un message clair
+
+    def _wait_host(self, host):
+        """Pendant une panne d'un serveur, les fils attendent au lieu d'enchaîner les délais d'attente ;
+        un seul fil réessaie de temps en temps. Lève une erreur claire si la panne dure trop."""
+        while True:
+            self.check()
+            with self.hlock:
+                t0 = self.hdown.get(host)
+                if t0 is None:
+                    return
+                now = time.time()
+                if now - t0 > self.OUTAGE_MAX:
+                    raise RuntimeError(f'Le serveur {host} ne répond plus depuis plus d\'une heure. '
+                                       'Ce qui est fait est gardé : relancez la conversion plus tard, elle reprendra où elle s\'est arrêtée.')
+                if now - self.hprobe.get(host, 0) >= self.OUTAGE_PROBE:
+                    self.hprobe[host] = now
+                    return
+            time.sleep(1)
+
+    def _host_result(self, host, ok):
+        with self.hlock:
+            if ok:
+                if host in self.hdown:
+                    self.log(f'Le serveur {host} répond de nouveau, la conversion continue.')
+                self.hfail[host] = 0; self.hdown.pop(host, None)
+                return
+            n = self.hfail[host] = self.hfail.get(host, 0) + 1
+            if n >= self.OUTAGE_FAILS and host not in self.hdown:
+                self.hdown[host] = self.hprobe[host] = time.time()
+                self.log(f'Le serveur {host} ne répond plus. Nouvel essai toutes les 2 minutes (pendant 1 h au plus).')
+
+    def session(self):
+        s = getattr(self.local, 's', None)
+        if s is None:
+            s = self.local.s = requests.Session()
+            s.headers['User-Agent'] = USER_AGENT
+        return s
+
+    def check(self):
+        if self.cancel.is_set():
+            raise Cancelled()
+
+    def _path(self, key):
+        h = hashlib.sha1(key.encode()).hexdigest()
+        d = os.path.join(self.cache, h[:2])
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, h)
+
+    @staticmethod
+    def _read_cache(p):
+        """Lit un fichier du cache ; sous Windows il peut être bloqué un instant (antivirus, autre fil)."""
+        for k in range(5):
+            try:
+                with open(p, 'rb') as f:
+                    return f.read()
+            except FileNotFoundError:
+                return None
+            except OSError:
+                time.sleep(0.1 * (k + 1))
+        return None   # on retélécharge plutôt que d'échouer
+
+    @staticmethod
+    def _store(p, data):
+        """Écrit dans le cache sans jamais faire échouer la conversion : sous Windows, le remplacement
+        d'un fichier ouvert par un autre fil ou par l'antivirus est refusé (WinError 5) ; le cache n'est
+        qu'une aide, la donnée téléchargée est de toute façon utilisée."""
+        tmp = p + '.tmp%d' % threading.get_ident()
+        try:
+            with open(tmp, 'wb') as f:
+                f.write(data)
+        except OSError:
+            return
+        for k in range(8):
+            try:
+                os.replace(tmp, p)
+                return
+            except OSError:
+                if os.path.exists(p):   # un autre fil a déjà écrit la même donnée
+                    break
+                time.sleep(0.1 * (k + 1))
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+    def get(self, url, params=None, binary=True, tries=6, headers=None, method='GET', data=None,
+            ok404=False, timeout=(15, 60), cache=True):
+        """Télécharge (avec cache). binary=True refuse une réponse XML (erreur WMS).
+        ok404=True : renvoie None si la ressource n'existe pas (ex. tuile d'océan)."""
+        self.check()
+        key = json.dumps([url, params, headers, data], sort_keys=True)
+        p = self._path(key)
+        if cache and os.path.exists(p):
+            b = self._read_cache(p)
+            if b is not None:
+                return None if b == b'\0404' else b
+        err = ''
+        host = urlsplit(url).netloc
+        t = busy = 0
+        while t < tries:
+            self.check()
+            self._wait_host(host)
+            self._pace_wait(host)
+            try:
+                r = self.session().request(method, url, params=params, headers=headers, data=data, timeout=timeout)
+                ct = r.headers.get('content-type', '')
+                if r.status_code in (429, 503) and busy < 40:
+                    # serveur saturé : il demande d'attendre. Ce n'est pas une panne, on ne compte pas l'essai.
+                    busy += 1
+                    try:
+                        ra = float(r.headers.get('Retry-After') or 0)
+                    except ValueError:
+                        ra = 0
+                    self._pace_slow(host, max(ra, min(120, 5 * 2 ** min(busy - 1, 5))), r.status_code)
+                    continue
+                if r.status_code < 500:
+                    self._host_result(host, True)
+                if r.status_code in (200, 206):
+                    self._pace_ok(host)
+                if ok404 and r.status_code in (403, 404):
+                    if cache:
+                        self._store(p, b'\0404')
+                    return None
+                if r.status_code in (200, 206) and ('xml' not in ct or not binary):
+                    if cache:
+                        self._store(p, r.content)
+                    return r.content
+                err = f'{r.status_code} {r.reason or ""}'.strip()
+                if 'xml' in ct or 'json' in ct:
+                    import re
+                    m = re.search(r'(?:ExceptionText|ServiceException[^>]*)>([^<]{1,160})', r.text) or re.search(r'"(?:message|erreur)"\s*:\s*"([^"]{1,160})', r.text)
+                    if m: err += ' : ' + m.group(1).strip()
+            except requests.RequestException as e:
+                err = type(e).__name__ + ' : ' + str(e)[:120]
+            if not err.startswith('4') or err.startswith('429'):
+                self._host_result(host, False)
+            if t == 1:
+                self.log(f'Serveur lent ({host}) : nouvel essai… ({err[:100]})')
+            for _ in range(int((2 + 3 * t) * 4)):
+                self.check()
+                time.sleep(0.25)
+            t += 1
+        raise RuntimeError(f'Téléchargement impossible ({url}) : {err}')
+
+    def wms(self, layer, fmt, lat_min, lon_min, lat_max, lon_max, w, h):
+        return self.get(WMS, dict(SERVICE='WMS', VERSION='1.3.0', REQUEST='GetMap', LAYERS=layer, STYLES='',
+                                  CRS='EPSG:4326', BBOX=f'{lat_min:.6f},{lon_min:.6f},{lat_max:.6f},{lon_max:.6f}',
+                                  WIDTH=str(w), HEIGHT=str(h), FORMAT=fmt))
+
+    def wfs_all(self, typename, lon_min, lat_min, lon_max, lat_max, props=None):
+        out, start = [], 0
+        while True:
+            params = dict(SERVICE='WFS', VERSION='2.0.0', REQUEST='GetFeature', TYPENAMES=typename,
+                          COUNT='5000', STARTINDEX=str(start), OUTPUTFORMAT='application/json', SRSNAME='EPSG:4326',
+                          BBOX=f'{lon_min:.6f},{lat_min:.6f},{lon_max:.6f},{lat_max:.6f},EPSG:4326')
+            if props:
+                params['PROPERTYNAME'] = props
+            d = json.loads(self.get(WFS, params, binary=False))
+            f = d.get('features', [])
+            if start and f and out and f[0].get('id') is not None and f[0].get('id') == out[start - 5000].get('id'):
+                return out   # le serveur renvoie toujours la même page : on s'arrête
+            out += f
+            if len(f) < 5000 or start >= 100000:
+                return out
+            start += 5000

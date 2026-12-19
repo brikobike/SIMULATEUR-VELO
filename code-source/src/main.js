@@ -41,6 +41,7 @@ import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
 import { Landmarks } from './landmarks.js';
+import { buildPlans, planMask } from './plans.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads, setRailClear } from './roads.js';
@@ -367,7 +368,7 @@ function applyDayWeather(st, dt) {
 boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
-let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
+let packLandmarks = null, packPlaces = null, packPlans = null, plansMesh = null;   // repères + plans (bâtiments redessinés par Claude dans le convertisseur) du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
 const tiles = new Map();
@@ -387,7 +388,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; if (plansMesh) plansMesh.castShadow = q.shadows;
   clouds.visible = name !== 'basse';
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -544,7 +545,10 @@ function loadRoute(gpx) {
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
-    setBuildingMask(landmarks.maskFor(lm, route)); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
+    const pl = realOn && real !== defaultReal ? packPlans : null;
+    setBuildingMask(landmarks.maskFor(lm, route).concat(pl ? planMask(pl, route) : [])); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows, pl);
+    if (plansMesh) { scene.remove(plansMesh); plansMesh.geometry.dispose(); plansMesh = null; }
+    if (pl && pl.length) { plansMesh = buildPlans(pl, route, terrain, q.shadows); if (plansMesh) scene.add(plansMesh); } }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
@@ -2599,6 +2603,7 @@ function installPack(p, r, o) {
   packLakes = Array.isArray(p.header.lakes) ? p.header.lakes : null;
   packRoads = Array.isArray(p.header.roads) ? p.header.roads : null;
   packRails = Array.isArray(p.header.rails) ? p.header.rails : null;
+  packPlans = Array.isArray(p.header.plans) ? p.header.plans : null;
   loadRoute(p.header.surface ? { ...p.route, surface: p.header.surface } : p.route);
   route.serie = p.header.serie && p.header.serie.id ? p.header.serie : null;
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
@@ -2610,7 +2615,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; packLandmarks = packPlaces = packLakes = packRoads = packRails = packPlans = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {

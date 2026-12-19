@@ -94,3 +94,19 @@ Sources : BD TOPO `troncon_de_route.nature` en France (Route empierrée → 1, C
 OpenStreetMap ailleurs (`surface`, `highway=track` + `tracktype`, `highway=path/bridleway`).
 Tronçons de moins de 60 m fusionnés avec leur voisin. Absent = tout en asphalte.
 Pack d'essai : `convertisseur/tests/test-gravel-corse.simvelo` (7,3 km : asphalte, chemin, sentier).
+
+## Champ `plans` de l'en-tête (facultatif, convertisseur ≥ 1.15, simulateur ≥ 11.21)
+
+Bâtiments redessinés par Claude dans le convertisseur, d'après les photos de l'utilisateur (fonction
+facultative, clé Anthropic de l'utilisateur). Liste d'objets purement déclaratifs (aucun code exécuté) :
+
+```json
+{"name": "Chalet Reynard", "lat": 44.1524514, "lon": 5.3190548, "cap": 207.69,
+ "ring": [[lon, lat], …], "parts": [{"t": "box", "x": 0, "y": -2, "z": 0, "w": 18, "h": 5.2, "d": 19, "c": "#f1efe9", "m": "plaster"}, …]}
+```
+
+Repère : origine (lat, lon) posée sur le sol au centre ; x à droite quand on regarde la façade, y vers le haut,
+z vers l'avant ; la façade regarde le cap `cap` (degrés depuis le nord, sens horaire). Pièces `box`, `roof`
+(gable, gablez, hip, shed, flat), `cyl`, `win`, `rail`, `awning`, `sign` : voir l'en-tête de `src/plans.js`
+(simulateur) et `simvelo/plans.py` (convertisseur, même géométrie pour l'aperçu). Les bâtiments génériques sont
+retirés dans le rayon du plan ; un bâtiment connu dessiné à la main (Chalet Reynard) est remplacé par le plan.
