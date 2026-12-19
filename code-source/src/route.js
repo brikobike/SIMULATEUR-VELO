@@ -77,6 +77,7 @@ export function buildRoute(gpx) {
   const es = gaussSmooth(E, 20 / STEP);
   const dup = snapRepeats(xs, zs, es, n);
   const turns = uTurns(xs, zs, es, dup, n);
+  const clip = splitClips(xs, zs, turns, n);
   const grade = new Float32Array(n), head = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
@@ -106,7 +107,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns, clip,
   };
 }
 
@@ -206,4 +207,34 @@ function uTurns(xs, zs, es, dup, n) {
     last = i = a1 + T;
   }
   return out;
+}
+
+// Entrée du rond-point de demi-tour : l'aller et le retour se séparent en Y. Dessinés en entier, les deux rubans se
+// chevauchaient (lignes de rive qui se croisent en X, scintillement). clip[i] = décalage latéral (m, < 0 = à gauche)
+// au-delà duquel la chaussée de l'échantillon i n'est pas dessinée : la ligne médiane entre les deux branches.
+// NaN = pas de coupe. Chaque branche a l'autre à sa gauche (rond-point dans le sens inverse des aiguilles d'une montre).
+function splitClips(xs, zs, turns, n) {
+  const clip = new Float32Array(n).fill(NaN), Z = 14, MAXC = 5;   // Z échantillons (70 m) de chaque côté
+  const dirAt = (i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = xs[b] - xs[a], dz = zs[b] - zs[a], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
+  for (const u of turns) {
+    const a0 = Math.round(u.s / STEP), a1 = Math.round(u.s1 / STEP);
+    const A = [Math.max(1, a0 - Z), a0], B = [a1, Math.min(n - 2, a1 + Z)];
+    for (const [[i0, i1], [j0, j1]] of [[A, B], [B, A]]) {
+      for (let i = i0; i <= i1; i++) {
+        // point le plus proche sur l'autre branche (segments)
+        let bd = Infinity, bx = 0, bz = 0;
+        for (let j = j0; j < j1; j++) {
+          const sx = xs[j + 1] - xs[j], sz = zs[j + 1] - zs[j], L2 = sx * sx + sz * sz || 1;
+          const t = Math.max(0, Math.min(1, ((xs[i] - xs[j]) * sx + (zs[i] - zs[j]) * sz) / L2));
+          const px = xs[j] + sx * t, pz = zs[j] + sz * t, d = (px - xs[i]) ** 2 + (pz - zs[i]) ** 2;
+          if (d < bd) { bd = d; bx = px; bz = pz; }
+        }
+        const [dx, dz] = dirAt(i), px = -dz, pz = dx;   // p = droite de la chaussée (comme road.js)
+        const off = (bx - xs[i]) * px + (bz - zs[i]) * pz, fw = (bx - xs[i]) * dx + (bz - zs[i]) * dz;
+        if (Math.abs(fw) > 6 || Math.abs(off) / 2 > MAXC) continue;   // l'autre branche est loin : pas de coupe
+        clip[i] = -Math.abs(off) / 2;
+      }
+    }
+  }
+  return clip;
 }

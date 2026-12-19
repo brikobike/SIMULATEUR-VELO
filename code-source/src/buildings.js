@@ -12,7 +12,7 @@ import { STYLES, facadePainter, roofPainter, paint } from './housetex.js';
 const FAC_STYLES = ['corse', 'alpes', 'nord', 'scandi', 'chine', 'afrique', 'inde', 'usa', 'austral', 'ville', 'vieux'];
 const ROOF_NAMES = ['tile', 'slate', 'lauze', 'shingle', 'chinatile', 'metal', 'thatch', 'asphalt'];
 const NV = { vieux: 6 }, FAC0 = {}; { let o = 6; for (const k of FAC_STYLES) { FAC0[k] = o; o += NV[k] || 4; } }
-const ROOF0 = 6 + FAC_STYLES.reduce((a, k) => a + (NV[k] || 4), 0), FLAT = ROOF0 + ROOF_NAMES.length, NMAT = FLAT + 1;
+const ROOF0 = 6 + FAC_STYLES.reduce((a, k) => a + (NV[k] || 4), 0), FLAT = ROOF0 + ROOF_NAMES.length, PLAIN = FLAT + 1, NMAT = FLAT + 2;
 let MATS = null;
 const PLACE = new THREE.DataTexture(new Uint8Array([200, 190, 180, 255]), 1, 1); PLACE.needsUpdate = true;
 export function makeBuildingMaterials() {
@@ -21,6 +21,7 @@ export function makeBuildingMaterials() {
   for (const st of FAC_STYLES) for (let n = 0; n < (NV[st] || 4); n++) { const m = new THREE.MeshStandardMaterial({ map: PLACE, roughness: 0.9 }); m.userData = { facade: true, lazy: () => paint(facadePainter(st, n), 300 + FAC0[st] + n) }; mats.push(m); }
   ROOF_NAMES.forEach((rn, i) => { const m = new THREE.MeshStandardMaterial({ map: i === 0 ? roofTiles() : PLACE, roughness: rn === 'metal' ? 0.45 : 0.85, metalness: rn === 'metal' ? 0.4 : 0, side: THREE.DoubleSide }); if (i) m.userData.lazy = () => paint(roofPainter(rn), 500 + i); mats.push(m); });
   mats.push(new THREE.MeshStandardMaterial({ map: flatRoof(), roughness: 0.95, side: THREE.DoubleSide }));
+  mats.push(new THREE.MeshStandardMaterial({ map: plainFacade(), roughness: 0.85 }));
   MATS = mats;
   return mats;
 }
@@ -32,6 +33,20 @@ function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^
 // emplacements des repères (tours, phares) : le bâtiment générique y est remplacé par le repère
 let MASK = [];
 export function setBuildingMask(m) { MASK = m || []; }
+// zones « techniques » (sommet du Ventoux : station météo, bâtiments de l'émetteur) : bâtiments bas en béton blanc,
+// toit plat, petites fenêtres, au lieu des immeubles d'habitation génériques. [[x, z, rayon], …]
+let PLAINZ = [];
+export function setBuildingPlain(z) { PLAINZ = z || []; }
+function plainFacade() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '90,85,80' : '255,255,255'},${0.04 + Math.random() * 0.06})`; g.fillRect(Math.random() * S, Math.random() * S, 3, 3); }
+  g.fillStyle = 'rgba(120,115,105,0.35)'; g.fillRect(0, S - 6, S, 6); g.fillRect(S - 3, 0, 3, S);   // joints des panneaux
+  g.fillStyle = '#3a3f44'; g.fillRect(100, 80, 56, 56); g.strokeStyle = '#cfcac0'; g.lineWidth = 5; g.strokeRect(100, 80, 56, 56);
+  const gr = g.createLinearGradient(0, S * 0.8, 0, S); gr.addColorStop(0, 'rgba(70,60,50,0)'); gr.addColorStop(1, 'rgba(70,60,50,.18)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
 // Patrick (10.75) : sur les parcours convertis, pas de longues barres d'immeubles mais des maisons individuelles
 // et des petits bâtiments de 2-3 étages, de styles et couleurs variés (Cap Corse intégré : hauteurs IGN réelles)
 let SMALL = false;
@@ -69,13 +84,15 @@ export function buildBuildings(terrain, list) {
     cx /= pts.length; cz /= pts.length;
     const hsh = hashi(b.id + 1);
     let hgt = Math.max(3, Math.min(45, b.h || 6));
-    const smallOn = SMALL && b.use !== 4 && b.use !== 3;
+    const plain = PLAINZ.some(([x, z, r]) => Math.hypot(x - cx, z - cz) < r);
+    if (plain) hgt = Math.min(hgt, 6.5);
+    const smallOn = !plain && SMALL && b.use !== 4 && b.use !== 3;
     let villa = false;
     if (smallOn) {
       villa = area < 220;                                                        // maison individuelle : 1 ou 2 niveaux
       hgt = villa ? ((hsh >>> 11) % 3 ? 6.2 : 3.4) : Math.min(hgt, (hsh >>> 11) % 3 ? 9.4 : 6.4);   // sinon 2 ou 3 étages au plus
     }
-    const y0 = ymin - 0.8, top = Math.max(ymin + hgt, ymax + 2.6);
+    const y0 = ymin - 0.8, top = plain ? Math.max(ymin + hgt, (ymin + ymax) / 2 + 3.5) : Math.max(ymin + hgt, ymax + 2.6);   // zone technique : à mi-pente (le haut s'enfonce dans le talus)
     // style : région du bâtiment ; en ville (haut ou très grand) : immeuble
     let style = regionXZ(cx, cz, ymin);
     const big = !villa && (hgt >= 12 || area > 450 || (smallOn && hgt > 7));
@@ -98,7 +115,7 @@ export function buildBuildings(terrain, list) {
       const n = smallOn && !villa && L > 14 ? Math.round(L / 10) : 1;
       for (let j = 0; j < n; j++) {
         const fa = j / n, fb = (j + 1) / n, ax = x1 + (x2 - x1) * fa, az = z1 + (z2 - z1) * fa, bx = x1 + (x2 - x1) * fb, bz = z1 + (z2 - z1) * fb, l = L / n;
-        const W = B[n > 1 ? mixF[hashi(b.id * 131 + seg) % mixF.length] : wi]; seg++;
+        const W = B[plain ? PLAIN : n > 1 ? mixF[hashi(b.id * 131 + seg) % mixF.length] : wi]; seg++;
         const u0 = run / 3.4, u1 = (run + l) / 3.4, v0 = (y0 - ymin) / 3, v1 = (top - ymin) / 3;
         W.pos.push(ax, y0, az, bx, top, bz, bx, y0, bz, ax, y0, az, ax, top, az, bx, top, bz);
         W.uv.push(u0, 1 - v0, u1, 1 - v1, u1, 1 - v0, u0, 1 - v0, u0, 1 - v1, u1, 1 - v1);
@@ -107,7 +124,7 @@ export function buildBuildings(terrain, list) {
     }
     const ST = STYLES[style] || STYLES.med;
     const house = villa || (b.use === 1 || b.use === 0 || b.use === 6 || b.use === 2) && area < 450 && hgt < 15 && ((hsh >>> 5) % 100) / 100 >= ST.flat;
-    const pitched = house || ((oldTown || (smallOn && big)) && area < 1200 && (hsh >>> 7) % 10 !== 0);   // immeubles anciens : toit à pans, quelques terrasses
+    const pitched = !plain && (house || ((oldTown || (smallOn && big)) && area < 1200 && (hsh >>> 7) % 10 !== 0));   // immeubles anciens : toit à pans, quelques terrasses
     if (pitched) {
       // lauze (schiste) : petites maisons des villages de montagne corses seulement ; tuiles ailleurs en Corse
       const rname = !house ? (style === 'nord' ? 'slate' : 'tile') : ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 && area < 250 ? 'lauze' : ST.roof);

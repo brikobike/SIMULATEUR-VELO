@@ -136,7 +136,7 @@ export class Boars {
       for (let k = 0; k < n; k++) add(k > 0 && r() < 0.25 && kind !== 'donkey', k === 0 || r() < 0.3);
     }
     // une fois sur deux, la harde traverse la route quand le cycliste approche
-    this.herds.push({ at, side, animals, kind, cross: r() < 0.75, state: 'graze', rx, rz, tx: 0, tz: 0, t: 0 });
+    this.herds.push({ at, side, animals, kind, cross: r() < 0.75, state: 'graze', rx, rz, ax: st.x, az: st.z, tx: 0, tz: 0, t: 0 });
     return true;
   }
   // le cycliste s'écarte d'un animal encore sur sa trajectoire, sans quitter la chaussée (maxLat = demi-largeur utile)
@@ -148,13 +148,14 @@ export class Boars {
       if (along < -1.5 || along > 24) continue;
       const lat = dx * rx + dz * rz, w = (h.kind === 'boar' ? (a.young ? 0.25 : 0.5) : SPECIES[h.kind].L * 0.45) + 0.9;
       if (Math.abs(lat - lane) > w + 0.3 || Math.abs(lat) > maxLat + w) continue;
-      if (!near || along < near.along) near = { along, lat, w };
+      if (!near || along < near.along) near = { along, lat, w, sd: a.flee > 0 ? a.fleeSd : 0 };
     }
     if (!near) return null;
     const left = Math.max(-maxLat, near.lat - near.w), right = Math.min(maxLat, near.lat + near.w);
     const cand = [];
     if (near.lat - near.w >= -maxLat) cand.push(left);
     if (near.lat + near.w <= maxLat) cand.push(right);
+    if (near.sd && cand.length === 2) return near.sd > 0 ? left : right;   // l'animal file d'un côté : on passe de l'autre
     if (!cand.length) return Math.abs(left - lane) < Math.abs(right - lane) ? left : right;   // pas la place : on serre au bord, l'animal se dégage
     return cand.reduce((b, c) => Math.abs(c - lane) < Math.abs(b - lane) ? c : b);
   }
@@ -167,13 +168,20 @@ export class Boars {
       const ahead = h.at - s;
       const v = Math.max(3, rider?.v || 6), sp0 = h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed;
       // la traversée part assez tôt pour que l'animal ait franchi la route avant le passage du cycliste
-      const need = (2 * ROAD_HALF + 8) / sp0 + 1.5, go = Math.max(16, Math.min(160, need * v));
-      if (h.state === 'graze' && h.cross && ahead < go && ahead > 12) {
-        h.state = 'cross'; this.onCross?.(h.kind);
+      // (toute la file : le dernier part après les autres et les petits vont moins vite)
+      const lag = (h.animals.length - 1) * (h.kind === 'boar' ? 0.35 : 0.8), young = h.animals.some(a => a.young) ? 0.85 : 1;
+      const need = (2 * ROAD_HALF + 8) / (sp0 * young) + lag + 2, go = Math.max(30, Math.min(260, need * v * 1.4 + 20));
+      if (h.state === 'graze' && h.cross && ahead < go) {
+        // trop tard pour passer sans risque : la harde ne traverse pas, elle reste au bord de la route
+        if (ahead < need * v * 1.1 + 15) { h.cross = false; }
+        else {
+        h.state = 'cross'; h.t = 0; this.onCross?.(h.kind);
         // cible : de l'autre côté de la route, un peu en avant
         const st = sampleAt(route, h.at);
         h.tx = st.x - h.rx * h.side * (ROAD_HALF + 14); h.tz = st.z - h.rz * h.side * (ROAD_HALF + 14);
+        }
       }
+      let arrived = h.state === 'cross';
       h.animals.forEach((a, k) => {
         let tx, tz, want;
         if (h.state === 'cross') {
@@ -183,20 +191,33 @@ export class Boars {
           else { const sp = h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed, gap = h.kind === 'boar' ? 1.2 : SPECIES[h.kind].L * 0.8; tx = h.tx + (k % 3 - 1) * gap; tz = h.tz + (k % 2) * gap; want = a.young ? sp * 0.85 : sp; }
         } else {
           a.wander -= dt;
-          if (a.wander < 0) { a.wander = 2 + Math.random() * 4; a.goal = [a.x + (Math.random() - 0.5) * 5, a.z + (Math.random() - 0.5) * 5]; }
+          if (a.wander < 0) {
+            a.wander = 2 + Math.random() * 4;
+            const gx = a.x + (Math.random() - 0.5) * 5, gz = a.z + (Math.random() - 0.5) * 5;
+            a.goal = terrain.sample(gx, gz).d > ROAD_HALF + 2 ? [gx, gz] : [a.x, a.z];   // jamais vers la chaussée
+          }
           [tx, tz] = a.goal || [a.x, a.z]; want = 0.6;
         }
         // cycliste tout près sur sa trajectoire : l'animal file sur le côté, en courant
         if (rider) {
           const fx = Math.sin(rider.head), fz = Math.cos(rider.head), rrx = -Math.cos(rider.head), rrz = Math.sin(rider.head);
           const ex = a.x - rider.x, ez = a.z - rider.z, along = ex * fx + ez * fz, lat = ex * rrx + ez * rrz;
-          if (along > -1 && along < 6 + rider.v * 1.5 && Math.abs(lat) < 2.2) {
-            const sd = lat >= 0 ? 1 : -1, sp = (h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed) * 2.2;
-            tx = a.x + rrx * sd * 6 + fx * 2; tz = a.z + rrz * sd * 6 + fz * 2; want = Math.max(want || 0, sp); a.flee = 1.5;
+          if (!(a.flee > 0) && along > -1 && along < 6 + rider.v * 1.5 && Math.abs(lat) < 2.2) {
+            // le côté est choisi UNE fois : en traversée, l'animal continue vers l'autre bord ;
+            // sinon il retourne vers son bord à lui. Il le garde jusqu'au bout (avant : il changeait
+            // de côté à chaque image quand il était pile devant le vélo, d'où le tremblement)
+            const latRoad = (a.x - h.ax) * h.rx + (a.z - h.az) * h.rz;
+            a.fleeSd = h.state === 'cross' ? -h.side : (Math.abs(latRoad) > 0.5 ? Math.sign(latRoad) : (lat >= 0 ? 1 : -1));
+            a.flee = 2.2;
           }
         }
-        if (a.flee > 0) a.flee -= dt;
+        if (a.flee > 0) {
+          a.flee -= dt;
+          const fx = Math.sin(rider?.head || 0), fz = Math.cos(rider?.head || 0), sp = (h.kind === 'boar' ? 4.2 : SPECIES[h.kind].speed) * 1.8;
+          tx = a.x + h.rx * a.fleeSd * 6 + fx * 2; tz = a.z + h.rz * a.fleeSd * 6 + fz * 2; want = Math.max(want || 0, sp);
+        }
         const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+        if (h.state === 'cross' && (d > 1.5 || a.flee > 0 || h.t < 1)) arrived = false;
         const target = d < 0.3 ? 0 : want;
         a.speed += (target - a.speed) * Math.min(1, dt * 3);
         if (d > 0.05) {
@@ -215,6 +236,7 @@ export class Boars {
         a.obj.rotation.y = a.dir;
         a.obj.userData.animate(dt, a.speed, h.state === 'graze' && a.speed < 0.3);
       });
+      if (arrived) { h.state = 'graze'; h.cross = false; h.side = -h.side; for (const a of h.animals) { a.goal = null; a.wander = 1 + Math.random() * 3; } }
     }
     // on retire les hardes dépassées
     this.herds = this.herds.filter(h => {

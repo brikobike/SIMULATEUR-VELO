@@ -50,6 +50,7 @@ export class Road {
     this.mats = []; for (let v = 0; v < ASPHALT_VARIANTS; v++) { const at = asphalt(true, v); this.mats.push(new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 0.9, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); }
     this.mat = this.mats[0];
     const gv = gravel(); gv.repeat.set(1, 0.6);
+    this.matLine = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     this.matSh = new THREE.MeshStandardMaterial({ map: gv, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.trackMats = [];
   }
@@ -61,6 +62,14 @@ export class Road {
     // centre de chaussée sur-échantillonné (spline de Catmull-Rom, un point tous les 1,25 m) : bords bien ronds dans les virages
     const SUB = 4, C = [];
     const at = (i) => Math.max(0, Math.min(r.n - 1, i));
+    // coupe interpolée ; bord de zone : NaN = « pas de coupe » (côté rond-point, l'autre branche est déjà loin)
+    const clipAt = (i, t) => {
+      const K = r.clip; if (!K) return NaN;
+      let a = K[at(i)], b = K[at(i + 1)];
+      if (Number.isNaN(a) && Number.isNaN(b)) return NaN;
+      if (Number.isNaN(a)) a = Math.abs(b) < 1 ? b : -6; if (Number.isNaN(b)) b = Math.abs(a) < 1 ? a : -6;
+      return a + (b - a) * t;
+    };
     const cr = (A, i, t) => {
       const p0 = A[at(i - 1)], p1 = A[at(i)], p2 = A[at(i + 1)], p3 = A[at(i + 2)], t2 = t * t, t3 = t2 * t;
       return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
@@ -71,16 +80,18 @@ export class Road {
     };
     for (let i = i0; i <= i1; i++) for (let k = 0; k < (i < i1 ? SUB : 1); k++) {
       const t = k / SUB, dx = dcr(r.x, i, t), dz = dcr(r.z, i, t), l = Math.hypot(dx, dz) || 1;
-      C.push([cr(r.x, i, t), cr(r.z, i, t), cr(r.e, i, t), -dz / l, dx / l, (i + t) * r.step, i]);
+      C.push([cr(r.x, i, t), cr(r.z, i, t), cr(r.e, i, t), -dz / l, dx / l, (i + t) * r.step, i, clipAt(i, t)]);
     }
-    const mk = (C, w0, w1, dy, vScale = 12) => {
+    // cl : couper le ruban à gauche à la ligne médiane de l'entrée du rond-point de demi-tour (route.clip)
+    const mk = (C, w0, w1, dy, vScale = 12, cl = false) => {
       const cnt = C.length;
       const pos = new Float32Array(cnt * 2 * 3), uvs = new Float32Array(cnt * 2 * 2), idx = [];
       for (let k = 0; k < cnt; k++) {
-        const [x, z, e, px, pz, s] = C[k], y = e + dy;
-        pos.set([x + px * w0, y, z + pz * w0, x + px * w1, y, z + pz * w1], k * 6);
+        const [x, z, e, px, pz, s, , c] = C[k], y = e + dy;
+        const a = cl && !Number.isNaN(c) ? Math.min(w1, Math.max(w0, c)) : w0, ua = (a - w0) / (w1 - w0);
+        pos.set([x + px * a, y, z + pz * a, x + px * w1, y, z + pz * w1], k * 6);
         const v = s / vScale;
-        uvs.set([0, v, 1, v], k * 4);
+        uvs.set([ua, v, 1, v], k * 4);
         if (k < cnt - 1) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
       const g = new THREE.BufferGeometry();
@@ -103,14 +114,25 @@ export class Road {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
         // 2e passage sur la même route : un poil plus bas, pour que le 1er passage gagne quand les deux sont affichés
         const lo = run.dp ? -0.018 : 0;
-        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo), this.mats[asphVar(c)]); road.receiveShadow = true;
-        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo), this.matSh);
+        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo, 12, true), this.mats[asphVar(c)]); road.receiveShadow = true;
+        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo, 12, true), this.matSh);
         const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
+        // entrée du rond-point de demi-tour : ligne continue sur la médiane, jusqu'au nez où les deux rives se rejoignent
+        let seg = [];
+        const flush = () => {
+          if (seg.length > 1) {
+            const g = mk(seg.map(q => [q[0] + q[3] * q[7], q[1] + q[4] * q[7], q[2], q[3], q[4], q[5]]), -0.075, 0.075, 0.07 + lo);
+            const m = new THREE.Mesh(g, this.matLine); m.receiveShadow = true; grp.add(m);
+          }
+          seg = [];
+        };
+        for (const q of run.C) { if (!Number.isNaN(q[7]) && q[7] > -H + 0.1) seg.push(q); else flush(); }
+        flush();
       } else {
         const hw = Math.max(run.w > 0.4 && run.w < 12 ? run.w : 0, TRACK_W[run.code]) / 2;
-        const tr = new THREE.Mesh(mk(run.C, -hw, hw, run.dp ? 0.035 : 0.05, run.code === 4 ? 4 : hw * 4), this.trackMat(run.code)); tr.receiveShadow = true;
+        const tr = new THREE.Mesh(mk(run.C, -hw, hw, run.dp ? 0.035 : 0.05, run.code === 4 ? 4 : hw * 4, true), this.trackMat(run.code)); tr.receiveShadow = true;
         grp.add(tr);
         const dd = run.dp ? null : DEBRIS[run.code];   // cailloux déjà posés au 1er passage
         if (dd) {

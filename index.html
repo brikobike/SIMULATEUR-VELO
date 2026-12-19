@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.12">
+<link rel="icon" href="icon-192.png?v=11.21">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -123,6 +123,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-height:500px){#sos{width:52px;height:52px;font-size:15px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
 .tabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 4px;border-bottom:1px solid var(--line);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:0 0 auto;width:auto;margin:0;padding:9px 13px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--mute);font-size:15px;font-weight:600;cursor:pointer}
+.tabs .tabcafe{color:#e9b872}.tabs .tabcafe.live{color:#ff8a3d}.tabs .tabcafe.live i{animation:cafebip 1.6s infinite}@keyframes cafebip{50%{transform:scale(1.18)}}#cafeMsgs{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + var(--sat,0px));display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:5;max-width:min(560px,80vw)}.cafemsg{padding:8px 14px;font-size:16px;border-left:4px solid #e9b872;transition:opacity .6s,transform .6s;animation:cafein .35s ease-out}.cafemsg b{color:#e9b872}.cafemsg.out{opacity:0;transform:translateY(-8px)}@keyframes cafein{from{opacity:0;transform:translateY(-10px)}}
 .tabs button.on{color:inherit;border-bottom-color:#4da3ff;background:rgba(255,255,255,.06)}.tabs .tabsos{color:#ff7b7b}.tabs .tabsos.on{border-bottom-color:#d01818}
 section.tab{min-height:120px;padding-top:6px}section.tab .note{margin-top:10px}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2b3d44;background:#132127;color:var(--ink);font-size:16px;resize:vertical;margin-top:4px}
@@ -266,7 +267,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.12</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.21</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -274,7 +275,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
     <p id="resume" class="resume" hidden></p>
     <div id="crsBan" class="crsban" hidden></div>
     <div class="tabs" role="tablist">
-      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="courses" role="tab"><i>🏁</i><span>Courses</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
+      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="courses" role="tab"><i>🏁</i><span>Courses</span></button><button type="button" id="cafeTab" class="tabcafe" title="Briko-ride café : copains, messages, parcours sur le téléphone"><i>☕</i><span>Café</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
     </div>
     <div class="mbody">
     <section class="tab" data-tab="parcours">
@@ -381,6 +382,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <div class="devs"><b class="mptitle">Animaux</b>
       <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
+      </div>
+      <div class="devs"><b class="mptitle">Autres cyclistes</b>
+        <div class="row"><label>Cyclistes virtuels sur la route<select id="botsN"><option value="0">Aucun</option><option value="1">Quelques-uns</option><option value="2" selected>Normal</option><option value="3">Beaucoup</option></select></label></div>
+        <span class="st">Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d'autres arrivent en face. Jamais pendant une course.</span>
       </div>
       <div class="devs"><b class="mptitle">Son</b>
         <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Bruits de la nature</option><option value="music">Ma musique</option><option value="both">Ma musique + bruits de la nature</option><option value="off">Aucun son</option></select></label></div>
@@ -502,6 +507,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <div id="chainBan" class="chainban" hidden></div>
   <div id="turn" class="glass" hidden><span id="turnArr">↰</span><div><b id="turnTxt"></b><div id="turnDist"></div></div></div>
   <div id="mplist" class="glass" hidden></div>
+  <div id="cafeMsgs" hidden></div>
   <div id="raceHud" class="glass" hidden></div>
   <div id="crsAlert" class="glass" hidden><span id="crsAlertTxt"></span><div class="devrow"><button id="crsAlertGo" type="button" class="dev crgo">Rejoindre la course</button><button id="crsAlertNo" type="button" class="dev">Plus tard</button></div><span class="lab">Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.</span></div>
   <div class="top">
@@ -611,7 +617,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.12';
+  var V = '11.21';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -634,6 +640,12 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
+// 11.20 (Patrick) : émetteur du Ventoux d'après ses photos (tour carrée blanche évasée, panneaux, plateforme, cylindre rouge et blanc, mât) ; bâtiments bas et blancs au sommet ; coupole de l'observatoire.
+// 11.19 (Patrick) : Chalet Reynard refait d'après ses photos (blanc, toit rouge brun à pente unique, balcon noir, véranda sous store rayé « HOTEL RESTAURANT · Le Chalet Reynard · SNACK BAR », terrasse en bois, cabane de la remontée).
+// 11.18 (Patrick) : Chalet Reynard (Ventoux) dessiné comme le vrai chalet-bar (pierre et bois, toit gris, terrasse couverte, enseigne) au lieu d'un immeuble.
+// 11.17 (Patrick) : sommet du Ventoux, émetteur béton + antenne (plus de tour génoise hors Corse, anciens packs compris) ; entrée du rond-point de demi-tour sans lignes croisées ni scintillement.
+// 11.16 (Patrick) : cyclistes virtuels sur la route (dans notre sens et en face), tenues et vélos tirés au hasard ; Réglages > Ambiance > Autres cyclistes.
+// 11.15 (Patrick) : animaux qui traversent : plus de tremblement gauche/droite devant le vélo ; ils ne traversent que s'il reste le temps, sinon ils restent au bord.
 // 11.12 (Patrick) : sur téléphone ou tablette, dans le navigateur (Chrome Android…), plein écran au premier appui.
 // L'appui fait d'abord son action (Bluetooth, Strava…), le plein écran vient après. Pas dans l'APK ni l'appli
 // installée (déjà en plein écran), pas sur iPhone (Safari ne sait pas). Revient après un passage dans une autre appli ;
@@ -655,8 +667,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.12"></script>
-<script src="data-ortho.js?v=11.12"></script>
-<script src="app.js?v=11.12"></script>
+<script src="data.js?v=11.21"></script>
+<script src="data-ortho.js?v=11.21"></script>
+<script src="app.js?v=11.21"></script>
 </body>
 </html>
