@@ -32,11 +32,26 @@ export function createBots(deps) {
   };
   const rnd = (a, b) => a + Math.random() * (b - a);
 
+  // tenue tirée au hasard : maillot, bande, cuissard, casque, cadre, type de vélo, teint
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const MAILLOTS = ['#c0392b', '#e74c3c', '#1e8449', '#27ae60', '#f39c12', '#f1c40f', '#7d3c98', '#17202a', '#f5f5f5', '#16a085', '#2e86c1', '#d35400', '#e91e63', '#00bcd4', '#8bc34a', '#ff7043', '#5d6d7e', '#ad1457', '#004d40', '#fdd835', '#90caf9', '#b71c1c'];
+  const BANDES = ['#ffffff', '#141518', '#f2c230', '#e74c3c', '#2e86c1', '#27ae60', '#ff9800', '#9e9e9e'];
+  const CADRES = ['#b00d26', '#1d1f22', '#f2f2f2', '#1f4e8c', '#16a085', '#d4ac0d', '#922b21', '#5d6d7e', '#ff5722', '#2e7d32', '#6a1b9a', '#90a4ae', '#000000', '#00838f'];
+  const PEAUX = [0xf1c8a8, 0xe0ac8a, 0xc48a64, 0xa86e4a, 0x8a5636, 0x5e3a24];
+  const hexDark = (h, f) => { const n = parseInt(h.slice(1), 16); return '#' + [16, 8, 0].map(k => Math.round(((n >> k) & 255) * f).toString(16).padStart(2, '0')).join(''); };
+  function tenueHasard() {
+    const main = pick(MAILLOTS);
+    let band = pick(BANDES); if (band === main) band = main === '#ffffff' ? '#141518' : '#ffffff';
+    const shorts = Math.random() < 0.65 ? '#141518' : Math.random() < 0.5 ? hexDark(main, 0.55) : pick(['#1a237e', '#263238', '#4e342e', '#f5f5f5']);
+    const helmet = pick(['#f3f3f1', '#141518', main, band, '#9e9e9e']);
+    const cadre = pick(CADRES), deco = pick(['#ffffff', '#141518', band]);
+    return { main, dark: hexDark(main, 0.72), band, shorts, helmet, frame: parseInt(cadre.slice(1), 16), deco };
+  }
   function makeOne() {
-    const i = built++;
+    built++;
     const sex = Math.random() < 0.28 ? 'f' : 'm';
-    const j = deps.nJerseys > 1 ? 1 + [0, 3, 1, 5, 2, 4][i % 6] % (deps.nJerseys - 1) : 0;   // couleurs variées, jamais le maillot bleu par défaut
-    const obj = deps.makeRider(j, { sex });
+    const rv = Math.random(), velo = rv < 0.16 ? 'gravel' : rv < 0.21 ? 'chrono' : 'route';   // quelques gravels et vélos de chrono parmi les vélos de route
+    const obj = deps.makeRider(0, { sex, skin: pick(PEAUX), tenue: { J: tenueHasard(), velo, logo: null, sur: 0 } });
     obj.userData.setAero?.(false);
     obj.visible = false;
     deps.scene.add(obj);
@@ -82,18 +97,20 @@ export function createBots(deps) {
   api.update = function (dt, me) {
     const r = deps.route();
     const want = !api.enabled || !r ? 0 : Math.round((api.mobile ? 4 : 8) * [0, 0.6, 1, 1.6][api.density] * (me.night ? 0.35 : 1) * (me.rain ? 0.6 : 1));
-    poolMax = Math.max(poolMax, want);
+    poolMax = Math.max(poolMax, want ? want + (api.mobile ? 2 : 5) : 0);   // quelques tenues de plus que de cyclistes affichés : on ne revoit pas toujours les mêmes
     // construction étalée (un cycliste toutes les 0,4 s) pour ne pas faire sauter l'image
     if (built < poolMax && me.running && (buildT -= dt) <= 0) { makeOne(); buildT = 0.4; }
     let act = 0;
     for (const b of bots) if (b.active) act++;
     const go = me.running && !me.paused ? Math.min(1, me.rdt ?? dt) : 0;
     dt = Math.min(0.1, dt);
-    for (let i = 0; i < bots.length; i++) {
+    const order = bots.map((b, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [order[i], order[k]] = [order[k], order[i]]; }   // cyclistes libres pris au hasard
+    for (const i of order) {
       const b = bots[i];
       if (!b.active) {
         b.obj.visible = false;
-        if (i >= want || act >= want || !me.running) continue;
+        if (act >= want || !me.running) continue;
         if ((b.wait -= go || (me.running ? dt * 0.2 : 0)) > 0) continue;
         if (spawn(b, me, b.first !== false && me.t < 20)) { act++; b.first = false; } else b.wait = rnd(0.5, 2);
         continue;
@@ -118,16 +135,16 @@ export function createBots(deps) {
       if (b.s < 2 || b.s > r.length - 2 || d < (b.dir > 0 ? -450 : -160) || d > 2200) { b.active = false; b.obj.visible = false; b.wait = rnd(2, 14) / Math.max(0.5, api.density); act--; continue; }
     }
     // place sur la chaussée : sens inverse = côté opposé ; même sens = voie de droite, se décale à gauche pour doubler
-    const pick = [];
-    for (const b of bots) if (b.active) pick.push(b);
-    for (const b of pick) {
+    const actifs = [];
+    for (const b of bots) if (b.active) actifs.push(b);
+    for (const b of actifs) {
       const s = Math.max(0, Math.min(r.length, b.s)), info = deps.laneInfo(s);
       let want;
       if (b.dir < 0) want = info.track ? -Math.min(info.half, Math.max(0.55, info.half * 0.6)) : -Math.max(0.6, Math.min(info.base, info.half));
       else {
         want = info.base;
         // quelqu'un devant de 0 à 14 m, plus lent, ou à côté : on passe à gauche (nous compris)
-        const others = [{ s: me.s, v: me.v, lane: me.lane, me: true }, ...pick.filter(o => o !== b && o.dir > 0)];
+        const others = [{ s: me.s, v: me.v, lane: me.lane, me: true }, ...actifs.filter(o => o !== b && o.dir > 0)];
         let pass = false;
         for (const o of others) {
           const dd = o.s - b.s;
