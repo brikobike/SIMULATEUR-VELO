@@ -8,6 +8,7 @@
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
+#   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -25,7 +26,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.9.3'
+VERSION = '1.10.0'
 
 
 def _ip(environ):
@@ -432,6 +433,39 @@ def _api_amis(environ, start, parts, meth):
     return _json(start, environ, code, obj)
 
 
+def _api_cafe(environ, start, parts, meth):
+    import cafe as F
+    from urllib.parse import parse_qs, unquote
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    r = parts[2:]
+    if r == ['direct'] and meth == 'GET':
+        code, obj = F.direct(c, q)
+    elif r == ['pseudo'] and meth == 'POST':
+        code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
+    elif r == ['statut'] and meth == 'POST':
+        code, obj = F.statut(c, _corps_json(environ, 2000))
+    elif r == ['fin'] and meth == 'POST':
+        code, obj = F.fin(c, _corps_json(environ, 2000))
+    elif len(r) == 2 and r[0] == 'fil' and meth == 'GET':
+        code, obj = F.lire_fil(c, unquote(r[1]), q)
+    elif len(r) == 2 and r[0] == 'fil' and meth == 'POST':
+        code, obj = F.ecrire_fil(c, unquote(r[1]), _corps_json(environ, 4000))
+    elif r == ['copains'] and meth == 'POST':
+        code, obj = F.copain(c, _corps_json(environ, 2000))
+    elif r == ['copains', 'retirer'] and meth == 'POST':
+        code, obj = F.retirer(c, _corps_json(environ, 2000))
+    elif r in (['bloquer'], ['debloquer']) and meth == 'POST':
+        code, obj = F.bloquer(c, _corps_json(environ, 2000), r[0] == 'bloquer')
+    elif r == ['signaler'] and meth == 'POST':
+        code, obj = F.signaler(c, _corps_json(environ, 4000))
+    else:
+        code, obj = '404 Not Found', {'erreur': 'introuvable'}
+    return _json(start, environ, code, obj)
+
+
 def _html(start, code, texte):
     body = texte.encode('utf-8')
     start(code, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
@@ -451,7 +485,7 @@ def application(environ, start):
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif()})
+                                                    'strava': __import__('strava').actif(), 'cafe': True})
         if parts[:2] == ['api', 'strava']:
             import strava
             return strava.traiter(environ, start, parts, meth, lambda c, o: _json(start, environ, c, o), _cors(environ))
@@ -497,6 +531,22 @@ def application(environ, start):
             return _html(start, code, texte)
         if parts[:2] == ['api', 'amis']:
             return _api_amis(environ, start, parts, meth)
+        if parts[:2] == ['api', 'cafe']:
+            return _api_cafe(environ, start, parts, meth)
+        if parts == ['cafe-admin']:
+            import stats, secrets, cafe
+            from urllib.parse import parse_qs
+            k = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
+            if not k or not secrets.compare_digest(k, stats.cle()):
+                return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+            if meth == 'POST':
+                try:
+                    n = int(environ.get('CONTENT_LENGTH') or 0)
+                except ValueError:
+                    n = 0
+                cafe.moderer({a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()})
+            code, texte = cafe.page_admin(k)
+            return _html(start, code, texte)
         if parts[:2] in (['api', 'pret'], ['api', 'officiels']):
             return _api_partage(environ, start, parts, meth)
         if parts[:2] in (['api', 'courses'], ['api', 'points']):

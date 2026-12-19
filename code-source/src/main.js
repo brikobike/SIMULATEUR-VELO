@@ -28,6 +28,8 @@ import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { Banners } from './banners.js';
 import { presence } from './presence.js';
+import { CafeRide } from './cafe-ride.js';
+import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk } from './sync.js';
 import { empreinte } from './synchro.js';
@@ -1079,7 +1081,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
@@ -1161,7 +1163,7 @@ $('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
-  presence.fin(); setTimeout(acctSync, 3000);
+  presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
   if (captures.filming) captures.stopVideo();
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
@@ -1310,7 +1312,7 @@ function showTab(name) {
   try { localStorage.setItem('simvelo:tab', name); } catch (e) {}
   if (name === 'courses') coursesUI?.charger();
 }
-for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll('.tabs button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 { let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 // rouler au feeling : tous les compteurs cachés (réglage #nohud retenu, bouton 👁 ou touche H pendant la sortie)
@@ -1410,7 +1412,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -2984,12 +2986,46 @@ $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
   await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
 });
+// ---------- Briko-ride café (11.13, demande Patrick) : le compagnon téléphone ----------
+// Pendant une sortie avec un compte : l'état part au serveur (15 s) et les messages des copains s'affichent ici.
+const cafeRide = new CafeRide({
+  etat: () => { const P = pwrHist, w = P.length ? P.reduce((a, x) => a + x[1], 0) / P.length : (src.power || 0);
+    return { parcours: route?.name || '', km: Math.round(bike.s / 10) / 100, km_total: Math.round((route?.length || 0) / 10) / 100,
+      watts: Math.round(w), kmh: Math.round(bike.v * 36) / 10, fc: !$('hrbox').hidden ? parseInt($('hr').textContent, 10) || null : null }; },
+  onMessages: (list) => { for (const m of list) cafeBulle(m); },
+});
+function cafeResume() {
+  try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
+  catch (e) { return null; }
+}
+function cafeBulle(m) {
+  const box = $('cafeMsgs'); if (!box || !running) return;
+  const d = document.createElement('div'); d.className = 'cafemsg glass';
+  const b = document.createElement('b'); b.textContent = (m.moi ? t('Vous') : m.de) + ' ';
+  const s = document.createElement('span'); s.textContent = m.texte;
+  d.append('☕ ', b, s); box.append(d); box.hidden = false;
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.children.length) box.hidden = true; }, 600); }, 14000);
+}
+// Téléphone : si une sortie roule sur la TV ou le PC du même compte, on passe dans l'interface du café.
+let cafeOff = false;
+const resterIci = () => { try { return sessionStorage.getItem('simvelo:resterIci') === '1' || new URLSearchParams(location.search).has('nocafe'); } catch (e) { return false; } };
+async function cafeGuet() {
+  if (cafeOff || tvMode || running || !jeton() || !estTelephone() || resterIci() || document.hidden || $('menu').hidden) return;
+  try {
+    const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
+    const s = r.ma_seance;
+    if (s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); location.href = 'cafe.html?auto=1'; }
+  } catch (e) { if (e.status === 404) cafeOff = true; }
+}
+$('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
+$('cafeTab').addEventListener('click', () => { location.href = 'cafe.html'; });
 async function acctInit() {
   if (tvMode || new URLSearchParams(location.search).has('test')) return;
   try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); } catch (e) { acctReady = false; }
   acctUi(); if (!acctReady) return;
   let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
-  if (jeton()) acctSync();
+  if (jeton()) { acctSync(); cafeGuet(); setInterval(cafeGuet, 20000); }
   else if (!skip) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
 }
 

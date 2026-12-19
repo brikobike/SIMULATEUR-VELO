@@ -9,7 +9,7 @@ mkdir -p "$T/simvelo"
 git archive "$BR" convertisseur/ConvertisseurGPX.py convertisseur/simvelo | tar -x -C "$T/simvelo"
 mkdir -p "$T/simvelo/serveur"
 cp serveur/passenger_wsgi.py serveur/commun.py serveur/travailleur.py serveur/installer.py serveur/requirements.txt \
-   serveur/comptes.py serveur/paiement.py serveur/payplug.py serveur/paypal.py serveur/courriel.py serveur/pages.py serveur/signature.py serveur/groupe.py serveur/stats.py serveur/synchro.py serveur/courses.py serveur/tenues.py serveur/partage.py serveur/amis.py serveur/strava.py "$T/simvelo/serveur/"
+   serveur/comptes.py serveur/paiement.py serveur/payplug.py serveur/paypal.py serveur/courriel.py serveur/pages.py serveur/signature.py serveur/groupe.py serveur/stats.py serveur/synchro.py serveur/courses.py serveur/tenues.py serveur/partage.py serveur/amis.py serveur/strava.py serveur/cafe.py "$T/simvelo/serveur/"
 cp serveur/reglages-exemple.json "$T/simvelo/"
 # Clé privée de signature des packs (jamais dans le dépôt public) : CLE=/chemin/cle-signature.pem sh serveur/fabriquer-zip.sh
 if [ -n "$CLE" ]; then mkdir -p "$T/simvelo-serveur" && cp "$CLE" "$T/simvelo-serveur/cle-signature.pem"; fi

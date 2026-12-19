@@ -1,0 +1,407 @@
+# Briko-ride café (serveur 1.10.0, demande de Patrick le 2026-12-19) : le compagnon téléphone.
+#   - un pseudo public par compte (le seul nom que voient les autres, jamais l'e-mail) ;
+#   - des copains (demande puis acceptation) ;
+#   - « je roule » : pendant une sortie, l'appli qui roule (PC, TV, téléphone) envoie son état toutes les 15 s ;
+#     le téléphone du même compte le voit et passe en interface café ; les copains voient qui roule et qui a roulé ;
+#   - le fil de la sortie : messages des copains (et du cycliste depuis son téléphone), affichés sur l'écran qui roule ;
+#   - signaler, bloquer, et modération par Patrick (/cafe-admin?cle=…, même clé que /stats) : Apple et Google l'exigent.
+#
+#   GET  /api/cafe/direct?appareil=…   (compte) -> {pseudo, banni, ma_seance, copains, demandes, envoyees, bloques}
+#   POST /api/cafe/pseudo        {pseudo}
+#   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, depuis} -> {messages, seance}
+#   POST /api/cafe/fin           {appareil, parcours, km, dplus, duree, watts}
+#   GET  /api/cafe/fil/<pseudo|moi>?depuis=id   -> {seance, messages}
+#   POST /api/cafe/fil/<pseudo|moi>  {texte}
+#   POST /api/cafe/copains       {pseudo}           demande, ou acceptation si l'autre a déjà demandé
+#   POST /api/cafe/copains/retirer {pseudo}         retire le copain, ou refuse/annule une demande
+#   POST /api/cafe/bloquer       {pseudo}           et /api/cafe/debloquer {pseudo}
+#   POST /api/cafe/signaler      {pseudo, message, motif}
+# Base SQLite à part (DONNEES/cafe.db) : rien à créer chez l'hébergeur.
+import html, os, re, sqlite3, time
+import commun as C
+
+BASE = os.path.join(C.DONNEES, 'cafe.db')
+PSEUDO_RE = re.compile(r"^[0-9A-Za-zÀ-ÖØ-öø-ÿ][0-9A-Za-zÀ-ÖØ-öø-ÿ _.\-']{1,18}[0-9A-Za-zÀ-ÖØ-öø-ÿ.]$")
+EN_ROUTE = 90            # secondes sans nouvelles : la sortie n'est plus « en cours »
+NOUVELLE_SEANCE = 1800   # 30 min de silence : la prochaine sortie ouvre un nouveau fil
+FIL_GARDE = 2 * 3600     # on peut encore lire et écrire dans le fil 2 h après la fin de la sortie
+TEXTE_MAX = 300
+COPAINS_MAX = 300
+MSG_HEURE = 60           # messages par heure et par auteur
+
+
+def db():
+    os.makedirs(C.DONNEES, exist_ok=True)
+    c = sqlite3.connect(BASE, timeout=20, isolation_level=None)
+    c.row_factory = sqlite3.Row
+    c.executescript('''
+    PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS profils (compte INTEGER PRIMARY KEY, pseudo TEXT NOT NULL UNIQUE COLLATE NOCASE, cree REAL NOT NULL,
+        banni INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS liens (a INTEGER NOT NULL, b INTEGER NOT NULL, etat TEXT NOT NULL, quand REAL NOT NULL, PRIMARY KEY (a, b));
+    CREATE TABLE IF NOT EXISTS blocages (a INTEGER NOT NULL, b INTEGER NOT NULL, quand REAL NOT NULL, PRIMARY KEY (a, b));
+    CREATE TABLE IF NOT EXISTS seances (compte INTEGER PRIMARY KEY, appareil TEXT, plateforme TEXT, debut REAL NOT NULL, vu REAL NOT NULL,
+        fini REAL, parcours TEXT, km REAL, km_total REAL, watts INTEGER, kmh REAL, fc INTEGER);
+    CREATE TABLE IF NOT EXISTS sorties (id INTEGER PRIMARY KEY, compte INTEGER NOT NULL, quand REAL NOT NULL, parcours TEXT, km REAL,
+        dplus INTEGER, duree INTEGER, watts INTEGER);
+    CREATE INDEX IF NOT EXISTS sorties_compte ON sorties (compte, quand);
+    CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, cycliste INTEGER NOT NULL, debut REAL NOT NULL, auteur INTEGER NOT NULL,
+        texte TEXT NOT NULL, quand REAL NOT NULL, efface INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS messages_fil ON messages (cycliste, debut, id);
+    CREATE TABLE IF NOT EXISTS signalements (id INTEGER PRIMARY KEY, auteur INTEGER NOT NULL, cible INTEGER NOT NULL, message INTEGER,
+        motif TEXT, quand REAL NOT NULL, traite INTEGER NOT NULL DEFAULT 0);
+    ''')
+    return c
+
+
+def _texte(x, n):
+    return re.sub(r'[\x00-\x1f\x7f]+', ' ', str(x or '')).strip()[:n]
+
+
+def _nombre(x, mini, maxi):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if v != v else max(mini, min(maxi, v))
+
+
+def _profil(c, cid):
+    r = c.execute('SELECT * FROM profils WHERE compte = ?', (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def _par_pseudo(c, pseudo):
+    r = c.execute('SELECT * FROM profils WHERE pseudo = ? COLLATE NOCASE', (_texte(pseudo, 40),)).fetchone()
+    return dict(r) if r else None
+
+
+def _amis(c, a, b):
+    return c.execute("SELECT 1 FROM liens WHERE a = ? AND b = ? AND etat = 'ami'", (a, b)).fetchone() is not None
+
+
+def _bloque(c, a, b):
+    """Vrai si l'un des deux a bloqué l'autre."""
+    return c.execute('SELECT 1 FROM blocages WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', (a, b, b, a)).fetchone() is not None
+
+
+def _en_cours(s, t):
+    return bool(s) and not s['fini'] and t - s['vu'] < EN_ROUTE
+
+
+def _vue_seance(s, t):
+    if not s:
+        return None
+    return {'plateforme': s['plateforme'], 'appareil': s['appareil'], 'parcours': s['parcours'], 'km': s['km'], 'km_total': s['km_total'],
+            'watts': s['watts'], 'kmh': s['kmh'], 'fc': s['fc'], 'depuis_min': round((t - s['debut']) / 60),
+            'en_cours': _en_cours(s, t), 'il_y_a_s': round(t - s['vu']), 'debut': s['debut']}
+
+
+def _seance(c, cid):
+    r = c.execute('SELECT * FROM seances WHERE compte = ?', (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def _fil_ouvert(s, t):
+    """La séance dont on peut lire/écrire le fil : en cours, ou finie depuis moins de 2 h."""
+    if not s:
+        return False
+    fin = s['fini'] or s['vu']
+    return _en_cours(s, t) or t - fin < FIL_GARDE
+
+
+def _messages(c, s, depuis=0, limite=60):
+    rows = c.execute('''SELECT m.id, m.texte, m.quand, m.auteur, p.pseudo FROM messages m LEFT JOIN profils p ON p.compte = m.auteur
+                        WHERE m.cycliste = ? AND m.debut = ? AND m.id > ? AND m.efface = 0 ORDER BY m.id DESC LIMIT ?''',
+                     (s['compte'], s['debut'], int(depuis or 0), limite)).fetchall()
+    return [{'id': r['id'], 'texte': r['texte'], 'quand': r['quand'], 'de': r['pseudo'] or '?', 'moi': r['auteur'] == s['compte']}
+            for r in reversed(rows)]
+
+
+# ---------------- appels de l'appli ----------------
+
+def direct(compte, q):
+    cid, t = compte['id'], time.time()
+    c = db()
+    p = _profil(c, cid)
+    s = _seance(c, cid)
+    mine = None
+    if s and _fil_ouvert(s, t):
+        mine = _vue_seance(s, t)
+        mine['ici'] = bool(q.get('appareil')) and s['appareil'] == q.get('appareil')
+    if q.get('leger'):   # le téléphone regarde seulement si une sortie roule sur un autre écran du compte
+        return '200 OK', {'ma_seance': mine}
+    copains = []
+    for r in c.execute("""SELECT p.compte, p.pseudo FROM liens l JOIN profils p ON p.compte = l.b
+                          WHERE l.a = ? AND l.etat = 'ami' AND p.banni = 0 ORDER BY p.pseudo COLLATE NOCASE""", (cid,)).fetchall():
+        sc = _seance(c, r['compte'])
+        der = c.execute('SELECT quand, parcours, km, dplus, duree, watts FROM sorties WHERE compte = ? ORDER BY quand DESC LIMIT 1',
+                        (r['compte'],)).fetchone()
+        copains.append({'pseudo': r['pseudo'], 'seance': _vue_seance(sc, t) if sc and _fil_ouvert(sc, t) else None,
+                        'derniere': dict(der) if der else None})
+    copains.sort(key=lambda x: (not (x['seance'] and x['seance']['en_cours']), -((x['derniere'] or {}).get('quand') or 0)))
+    demandes = [r[0] for r in c.execute("""SELECT p.pseudo FROM liens l JOIN profils p ON p.compte = l.a
+                                            WHERE l.b = ? AND l.etat = 'demande' AND p.banni = 0""", (cid,)).fetchall()]
+    envoyees = [r[0] for r in c.execute("""SELECT p.pseudo FROM liens l JOIN profils p ON p.compte = l.b
+                                            WHERE l.a = ? AND l.etat = 'demande'""", (cid,)).fetchall()]
+    bloques = [r[0] for r in c.execute('SELECT p.pseudo FROM blocages b JOIN profils p ON p.compte = b.b WHERE b.a = ?', (cid,)).fetchall()]
+    sorties = [dict(r) for r in c.execute('SELECT quand, parcours, km, dplus, duree, watts FROM sorties WHERE compte = ? ORDER BY quand DESC LIMIT 10',
+                                          (cid,)).fetchall()]
+    return '200 OK', {'pseudo': p['pseudo'] if p else None, 'banni': bool(p and p['banni']), 'ma_seance': mine, 'copains': copains,
+                      'demandes': demandes, 'envoyees': envoyees, 'bloques': bloques, 'mes_sorties': sorties}
+
+
+def choisir_pseudo(compte, corps):
+    ps = _texte(corps.get('pseudo'), 40)
+    if not PSEUDO_RE.match(ps):
+        return '400 Bad Request', {'erreur': 'pseudo de 3 à 20 caractères (lettres, chiffres, espace, - _ .)'}
+    c = db()
+    autre = _par_pseudo(c, ps)
+    if autre and autre['compte'] != compte['id']:
+        return '409 Conflict', {'erreur': 'ce pseudo est déjà pris'}
+    if _profil(c, compte['id']):
+        c.execute('UPDATE profils SET pseudo = ? WHERE compte = ?', (ps, compte['id']))
+    else:
+        c.execute('INSERT INTO profils (compte, pseudo, cree) VALUES (?, ?, ?)', (compte['id'], ps, time.time()))
+    return '200 OK', {'pseudo': ps}
+
+
+def statut(compte, b):
+    cid, t = compte['id'], time.time()
+    c = db()
+    s = _seance(c, cid)
+    v = {'appareil': _texte(b.get('appareil'), 24), 'plateforme': _texte(b.get('plateforme'), 12), 'parcours': _texte(b.get('parcours'), 80),
+         'km': _nombre(b.get('km'), 0, 5000), 'km_total': _nombre(b.get('km_total'), 0, 5000), 'watts': _nombre(b.get('watts'), 0, 3000),
+         'kmh': _nombre(b.get('kmh'), 0, 150), 'fc': _nombre(b.get('fc'), 0, 250)}
+    v['watts'] = int(v['watts']) if v['watts'] is not None else None
+    v['fc'] = int(v['fc']) if v['fc'] is not None else None
+    if not s or s['fini'] or t - s['vu'] > NOUVELLE_SEANCE:
+        c.execute('''INSERT OR REPLACE INTO seances (compte, appareil, plateforme, debut, vu, fini, parcours, km, km_total, watts, kmh, fc)
+                     VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)''',
+                  (cid, v['appareil'], v['plateforme'], t, t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc']))
+    else:
+        c.execute('''UPDATE seances SET appareil = ?, plateforme = ?, vu = ?, parcours = ?, km = ?, km_total = ?, watts = ?, kmh = ?, fc = ?
+                     WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
+    s = _seance(c, cid)
+    return '200 OK', {'messages': _messages(c, s, b.get('depuis') or 0, 20), 'intervalle': 15}
+
+
+def fin(compte, b):
+    cid, t = compte['id'], time.time()
+    c = db()
+    s = _seance(c, cid)
+    if s and not s['fini']:
+        c.execute('UPDATE seances SET fini = ?, vu = ? WHERE compte = ?', (t, t, cid))
+    km = _nombre(b.get('km'), 0, 5000)
+    par = _texte(b.get('parcours'), 80)
+    der = c.execute('SELECT id, parcours, km, quand FROM sorties WHERE compte = ? ORDER BY quand DESC LIMIT 1', (cid,)).fetchone()
+    if km and km >= 1 and der and der['parcours'] == par and t - der['quand'] < 6 * 3600 and km >= (der['km'] or 0):
+        # retour au menu puis reprise de la même sortie : on complète la sortie déjà notée au lieu d'en ajouter une
+        c.execute('UPDATE sorties SET quand = ?, km = ?, dplus = ?, duree = ?, watts = ? WHERE id = ?',
+                  (t, round(km, 2), int(_nombre(b.get('dplus'), 0, 30000) or 0), int(_nombre(b.get('duree'), 0, 86400 * 3) or 0),
+                   int(_nombre(b.get('watts'), 0, 3000) or 0), der['id']))
+    elif km and km >= 1:
+        c.execute('INSERT INTO sorties (compte, quand, parcours, km, dplus, duree, watts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  (cid, t, _texte(b.get('parcours'), 80), round(km, 2), int(_nombre(b.get('dplus'), 0, 30000) or 0),
+                   int(_nombre(b.get('duree'), 0, 86400 * 3) or 0), int(_nombre(b.get('watts'), 0, 3000) or 0)))
+    entretien(c, t)
+    return '200 OK', {'ok': True}
+
+
+def _cible(c, compte, qui):
+    """(code, erreur, profil) du cycliste dont on veut le fil : soi-même ('moi') ou un copain."""
+    if qui == 'moi':
+        return None, _profil(c, compte['id']) or {'compte': compte['id'], 'pseudo': '?', 'banni': 0}
+    p = _par_pseudo(c, qui)
+    if not p or p['banni'] or not _amis(c, compte['id'], p['compte']) or _bloque(c, compte['id'], p['compte']):
+        return ('404 Not Found', {'erreur': 'copain introuvable'}), None
+    return None, p
+
+
+def lire_fil(compte, qui, q):
+    c, t = db(), time.time()
+    err, p = _cible(c, compte, qui)
+    if err:
+        return err
+    s = _seance(c, p['compte'])
+    if not s or not _fil_ouvert(s, t):
+        return '200 OK', {'seance': None, 'messages': []}
+    return '200 OK', {'seance': _vue_seance(s, t), 'messages': _messages(c, s, q.get('depuis') or 0)}
+
+
+def ecrire_fil(compte, qui, b):
+    c, t = db(), time.time()
+    moi = _profil(c, compte['id'])
+    if not moi:
+        return '400 Bad Request', {'erreur': 'choisissez d\'abord un pseudo'}
+    if moi['banni']:
+        return '403 Forbidden', {'erreur': 'compte suspendu du café'}
+    texte = _texte(b.get('texte'), TEXTE_MAX)
+    if not texte:
+        return '400 Bad Request', {'erreur': 'message vide'}
+    err, p = _cible(c, compte, qui)
+    if err:
+        return err
+    s = _seance(c, p['compte'])
+    if not s or not _fil_ouvert(s, t):
+        return '409 Conflict', {'erreur': 'pas de sortie en cours'}
+    der = c.execute('SELECT MAX(quand), COUNT(*) FROM messages WHERE auteur = ? AND quand > ?', (compte['id'], t - 3600)).fetchone()
+    if der[0] and t - der[0] < 2:
+        return '429 Too Many Requests', {'erreur': 'doucement : un message toutes les 2 secondes'}
+    if der[1] >= MSG_HEURE:
+        return '429 Too Many Requests', {'erreur': 'trop de messages cette heure-ci'}
+    c.execute('INSERT INTO messages (cycliste, debut, auteur, texte, quand) VALUES (?, ?, ?, ?, ?)', (p['compte'], s['debut'], compte['id'], texte, t))
+    return '200 OK', {'ok': True}
+
+
+def copain(compte, b):
+    c, t, cid = db(), time.time(), compte['id']
+    moi = _profil(c, cid)
+    if not moi:
+        return '400 Bad Request', {'erreur': 'choisissez d\'abord un pseudo'}
+    if moi['banni']:
+        return '403 Forbidden', {'erreur': 'compte suspendu du café'}
+    p = _par_pseudo(c, b.get('pseudo'))
+    if not p or p['banni'] or p['compte'] == cid:
+        return '404 Not Found', {'erreur': 'aucun cycliste avec ce pseudo'}
+    if _bloque(c, cid, p['compte']):
+        return '404 Not Found', {'erreur': 'aucun cycliste avec ce pseudo'}
+    if _amis(c, cid, p['compte']):
+        return '200 OK', {'etat': 'ami'}
+    n = c.execute("SELECT COUNT(*) FROM liens WHERE a = ?", (cid,)).fetchone()[0]
+    if n >= COPAINS_MAX:
+        return '403 Forbidden', {'erreur': 'trop de copains et de demandes'}
+    if c.execute("SELECT 1 FROM liens WHERE a = ? AND b = ? AND etat = 'demande'", (p['compte'], cid)).fetchone():
+        c.execute("UPDATE liens SET etat = 'ami', quand = ? WHERE a = ? AND b = ?", (t, p['compte'], cid))
+        c.execute("INSERT OR REPLACE INTO liens (a, b, etat, quand) VALUES (?, ?, 'ami', ?)", (cid, p['compte'], t))
+        return '200 OK', {'etat': 'ami'}
+    c.execute("INSERT OR REPLACE INTO liens (a, b, etat, quand) VALUES (?, ?, 'demande', ?)", (cid, p['compte'], t))
+    return '200 OK', {'etat': 'demande'}
+
+
+def retirer(compte, b):
+    c = db()
+    p = _par_pseudo(c, b.get('pseudo'))
+    if p:
+        c.execute('DELETE FROM liens WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', (compte['id'], p['compte'], p['compte'], compte['id']))
+    return '200 OK', {'ok': True}
+
+
+def bloquer(compte, b, oui=True):
+    c = db()
+    p = _par_pseudo(c, b.get('pseudo'))
+    if not p or p['compte'] == compte['id']:
+        return '404 Not Found', {'erreur': 'aucun cycliste avec ce pseudo'}
+    if oui:
+        c.execute('INSERT OR REPLACE INTO blocages (a, b, quand) VALUES (?, ?, ?)', (compte['id'], p['compte'], time.time()))
+        c.execute('DELETE FROM liens WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', (compte['id'], p['compte'], p['compte'], compte['id']))
+    else:
+        c.execute('DELETE FROM blocages WHERE a = ? AND b = ?', (compte['id'], p['compte']))
+    return '200 OK', {'ok': True}
+
+
+def signaler(compte, b):
+    c, t = db(), time.time()
+    p = _par_pseudo(c, b.get('pseudo'))
+    if not p:
+        return '404 Not Found', {'erreur': 'aucun cycliste avec ce pseudo'}
+    n = c.execute('SELECT COUNT(*) FROM signalements WHERE auteur = ? AND quand > ?', (compte['id'], t - 86400)).fetchone()[0]
+    if n >= 20:
+        return '429 Too Many Requests', {'erreur': 'trop de signalements aujourd\'hui'}
+    mid = _nombre(b.get('message'), 0, 1e12)
+    c.execute('INSERT INTO signalements (auteur, cible, message, motif, quand) VALUES (?, ?, ?, ?, ?)',
+              (compte['id'], p['compte'], int(mid) if mid else None, _texte(b.get('motif'), 300), t))
+    _prevenir_patrick(p['pseudo'], _texte(b.get('motif'), 300))
+    return '200 OK', {'ok': True}
+
+
+def _prevenir_patrick(pseudo, motif):
+    """E-mail à l'adresse d'alerte des statistiques (si réglée), pour modérer vite."""
+    try:
+        import stats, courriel
+        R = stats.reglages_alerte()
+        dest = (R.get('email') if isinstance(R, dict) else None) or next(iter(C.reglages().get('admins') or []), None)
+        if dest and hasattr(courriel, 'envoyer'):
+            adr = (C.reglages().get('adresse_serveur') or 'https://convertir.briko-bike.com').rstrip('/')
+            courriel.envoyer(dest, 'Briko-ride café : signalement', f'Signalement visant « {pseudo} » : {motif or "(sans motif)"}\n\n'
+                             f'Modération : {adr}/cafe-admin?cle={stats.cle()}')
+    except Exception:
+        pass
+
+
+def entretien(c=None, t=None):
+    c, t = c or db(), t or time.time()
+    c.execute('DELETE FROM messages WHERE quand < ?', (t - 30 * 86400,))
+    c.execute('DELETE FROM seances WHERE vu < ?', (t - 30 * 86400,))
+    c.execute('DELETE FROM sorties WHERE quand < ?', (t - 400 * 86400,))
+    c.execute("DELETE FROM liens WHERE etat = 'demande' AND quand < ?", (t - 90 * 86400,))
+
+
+def effacer_compte(cid):
+    c = db()
+    for sql in ('DELETE FROM profils WHERE compte = ?', 'DELETE FROM liens WHERE a = ? OR b = ?', 'DELETE FROM blocages WHERE a = ? OR b = ?',
+                'DELETE FROM seances WHERE compte = ?', 'DELETE FROM sorties WHERE compte = ?', 'DELETE FROM messages WHERE auteur = ? OR cycliste = ?',
+                'DELETE FROM signalements WHERE auteur = ?'):
+        c.execute(sql, (cid,) * sql.count('?'))
+
+
+# ---------------- modération (page réservée à Patrick, même clé que /stats) ----------------
+
+def moderer(form):
+    c = db()
+    a, x = form.get('action'), form.get('id')
+    try:
+        x = int(x)
+    except (TypeError, ValueError):
+        return
+    if a == 'effacer':
+        c.execute('UPDATE messages SET efface = 1 WHERE id = ?', (x,))
+        c.execute('UPDATE signalements SET traite = 1 WHERE message = ?', (x,))
+    elif a == 'bannir':
+        c.execute('UPDATE profils SET banni = 1 WHERE compte = ?', (x,))
+        c.execute('UPDATE signalements SET traite = 1 WHERE cible = ?', (x,))
+    elif a == 'retablir':
+        c.execute('UPDATE profils SET banni = 0 WHERE compte = ?', (x,))
+    elif a == 'classer':
+        c.execute('UPDATE signalements SET traite = 1 WHERE id = ?', (x,))
+
+
+def page_admin(cle):
+    c, t = db(), time.time()
+    e = html.escape
+    jour = lambda q: time.strftime('%d/%m %H:%M', time.localtime(q))
+
+    def bouton(action, ident, libelle):
+        return (f'<form method=post style="display:inline"><input type=hidden name=action value={action}>'
+                f'<input type=hidden name=id value={ident}><button>{libelle}</button></form>')
+    sig = []
+    for r in c.execute('''SELECT s.*, pa.pseudo AS de, pc.pseudo AS vise, pc.banni, m.texte, m.efface FROM signalements s
+                          LEFT JOIN profils pa ON pa.compte = s.auteur LEFT JOIN profils pc ON pc.compte = s.cible
+                          LEFT JOIN messages m ON m.id = s.message WHERE s.traite = 0 ORDER BY s.quand DESC LIMIT 200''').fetchall():
+        msg = f'« {e(r["texte"])} »' + (' (effacé)' if r['efface'] else '') if r['texte'] else '–'
+        act = (bouton('effacer', r['message'], 'Effacer le message') if r['texte'] and not r['efface'] else '') + \
+              (bouton('bannir', r['cible'], 'Suspendre ' + e(r['vise'] or '?')) if not r['banni'] else ' suspendu ') + bouton('classer', r['id'], 'Classer')
+        sig.append(f'<tr><td>{jour(r["quand"])}</td><td>{e(r["de"] or "?")}</td><td><b>{e(r["vise"] or "?")}</b></td><td>{msg}</td>'
+                   f'<td>{e(r["motif"] or "")}</td><td>{act}</td></tr>')
+    msgs = []
+    for r in c.execute('''SELECT m.*, pa.pseudo AS de, pc.pseudo AS pour FROM messages m LEFT JOIN profils pa ON pa.compte = m.auteur
+                          LEFT JOIN profils pc ON pc.compte = m.cycliste WHERE m.efface = 0 ORDER BY m.id DESC LIMIT 100''').fetchall():
+        msgs.append(f'<tr><td>{jour(r["quand"])}</td><td>{e(r["de"] or "?")}</td><td>{e(r["pour"] or "?")}</td><td>{e(r["texte"])}</td>'
+                    f'<td>{bouton("effacer", r["id"], "Effacer")}{bouton("bannir", r["auteur"], "Suspendre l’auteur")}</td></tr>')
+    bannis = ''.join(f'<li>{e(r["pseudo"])} {bouton("retablir", r["compte"], "Rétablir")}</li>'
+                     for r in c.execute('SELECT compte, pseudo FROM profils WHERE banni = 1 ORDER BY pseudo').fetchall()) or '<li>aucun</li>'
+    n_p = c.execute('SELECT COUNT(*) FROM profils').fetchone()[0]
+    n_r = c.execute('SELECT COUNT(*) FROM seances WHERE fini IS NULL AND vu > ?', (t - EN_ROUTE,)).fetchone()[0]
+    corps = f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Modération – Briko-ride café</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:1000px;margin:20px auto;padding:0 12px;color:#222}}table{{border-collapse:collapse;width:100%;font-size:14px}}
+td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}}button{{margin:2px;padding:4px 8px}}h2{{margin-top:28px}}</style>
+<h1>☕ Briko-ride café – modération</h1>
+<p>{n_p} pseudos · {n_r} en train de rouler · <a href="stats?cle={e(cle)}">statistiques</a></p>
+<h2>Signalements à traiter ({len(sig)})</h2>
+<table><tr><th>Quand</th><th>Signalé par</th><th>Visé</th><th>Message</th><th>Motif</th><th></th></tr>{"".join(sig) or "<tr><td colspan=6>Aucun signalement.</td></tr>"}</table>
+<h2>Derniers messages</h2>
+<table><tr><th>Quand</th><th>De</th><th>Sortie de</th><th>Texte</th><th></th></tr>{"".join(msgs) or "<tr><td colspan=5>Aucun message.</td></tr>"}</table>
+<h2>Comptes suspendus du café</h2><ul>{bannis}</ul>
+<p style="color:#888">Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p></html>'''
+    return '200 OK', corps

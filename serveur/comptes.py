@@ -164,6 +164,11 @@ def supprimer(cid):
         amis.effacer_compte(cid)
     except Exception:
         pass
+    try:
+        import cafe
+        cafe.effacer_compte(cid)
+    except Exception:
+        pass
 
 
 def nettoyer():
