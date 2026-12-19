@@ -74,7 +74,7 @@ export class StreetLamps {
     this.lights = [];
     for (let i = 0; i < nLights; i++) { const L = new THREE.PointLight(LAMP_COL, 0, 28, 1.6); L.position.set(0, -1000, 0); scene.add(L); this.lights.push(L); }
   }
-  setRoute(route, terrain) { this.route = route; this.terrain = terrain; this.built = -1e9; this.zones = (route.places || []).filter(p => p.typ !== 1).map(p => [p.s - 380, p.s + 380]); this.clear(); }
+  setRoute(route, terrain) { this.route = route; this.terrain = terrain; this.built = -1e9; this.zones = (route.places || []).filter(p => p.typ !== 1 && !p.auto).map(p => [p.s - 380, p.s + 380]); this.clear(); }
   clear() { if (this.mesh) { this.scene.remove(this.mesh, this.bulbs); this.mesh.dispose(); this.bulbs.dispose(); this.mesh = this.bulbs = null; } this.lamps = []; }
   inVillage(s) { for (const [a, b] of this.zones) if (s > a && s < b) return true; return false; }
   build(s) {

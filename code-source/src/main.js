@@ -35,7 +35,7 @@ import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
-import { KmPosts } from './kmposts.js';
+import { KmPosts, findClimbs } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
@@ -624,9 +624,15 @@ function placesOnRoute(list) {
     if (OLD_PLACES && runs.length > 1) runs.splice(0, runs.length, runs.reduce((a, r) => r.b < a.b ? r : a));
     for (const r of runs) out.push({ s: r.bi * route.step, name: String(name).slice(0, 40), imp: imp || 6, typ: typ | 0 });
   }
+  // 11.30 (Patrick, Ventoux km 20,6 : « Chalet Reynard dans 6,4 km » avant le sommet) : le sommet d'une montée
+  // de 300 m et plus est annoncé et marqué sur le profil, s'il n'a pas déjà un nom (col, sommet) tout près.
+  if (!OLD_PLACES) for (const c of findClimbs(route)) {
+    if (c.b > route.length - 100 || out.some(p => (p.typ === 1 || p.typ === 3) && Math.abs(p.s - c.b) < 500)) continue;
+    out.push({ s: c.b, name: t('Sommet') + ' (' + Math.round(c.top) + ' m)', imp: 3, typ: 3, auto: true });
+  }
   return out.sort((a, b) => a.s - b.s);
 }
-const placeLabel = (p) => (p.typ === 1 ? '▲ ' : '') + p.name;
+const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : '') + p.name;
 let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
 function drawProfile(rebuild) {
   const W = prof.clientWidth * devicePixelRatio, H = prof.clientHeight * devicePixelRatio;

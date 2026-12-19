@@ -98,7 +98,10 @@ export function buildBuildings(terrain, list) {
       villa = area < 220;                                                        // maison individuelle : 1 ou 2 niveaux
       hgt = villa ? (b.h > 0 && b.h < 4.6 ? 3.4 : (hsh >>> 11) % 3 ? 6.2 : 3.4) : Math.min(hgt, (hsh >>> 11) % 3 ? 9.4 : 6.4);   // sinon 2 ou 3 étages au plus ; hauteur IGN < 4,6 m = un seul niveau (cabanes, abris)
     }
-    const y0 = ymin - 0.8, top = plain ? Math.max(ymin + hgt, (ymin + ymax) / 2 + 3.5) : Math.max(ymin + hgt, ymax + 2.6);   // zone technique : à mi-pente (le haut s'enfonce dans le talus)
+    // 11.30 (Patrick, Ventoux km 16 : la cabane de 3,9 m paraissait une grande maison à étage) : un bâtiment d'un seul
+    // niveau sur une pente s'encastre dans le talus (comme en vrai) au lieu de dépasser de 2,6 m le point le plus haut.
+    const low = !OLD_WALLS && villa && hgt <= 3.4;
+    const y0 = ymin - 0.8, top = plain ? Math.max(ymin + hgt, (ymin + ymax) / 2 + 3.5) : low ? Math.max(ymin + hgt, ymax + 0.9, (ymin + ymax) / 2 + 3) : Math.max(ymin + hgt, ymax + 2.6);   // zone technique : à mi-pente (le haut s'enfonce dans le talus)
     // style : région du bâtiment ; en ville (haut ou très grand) : immeuble
     let style = regionXZ(cx, cz, ymin);
     const big = !villa && (hgt >= 12 || area > 450 || (smallOn && hgt > 7));
@@ -133,15 +136,16 @@ export function buildBuildings(terrain, list) {
           // regarde le sol à ses pieds : sous la première rangée de fenêtres hors de terre, un soubassement uni
           // (même enduit, sans fenêtre). Les étages restent alignés d'un mur à l'autre (pas de 3 m depuis le haut du terrain).
           const gw = Math.max(terrain.sample(ax, az).h, terrain.sample(bx, bz).h, terrain.sample((ax + bx) / 2, (az + bz) / 2).h);
-          const oW = Math.min(top - 2.4, ymax - 3 * Math.floor(Math.max(0, ymax - gw + 0.75) / 3));
-          const v1 = (top - ymax) / 3, vo = (oW - ymax) / 3;
+          let oW = Math.min(top - 2.4, ymax - 3 * Math.floor(Math.max(0, ymax - gw + 0.75) / 3));
+          if (low) oW = top - gw < 2.3 ? top : Math.max(gw - 0.15, top - 2.6);   // un seul niveau : fenêtres au ras du sol, mur plein côté talus
+          const ref = low ? oW : ymax, v1 = (top - ref) / 3, vo = (oW - ref) / 3;
           if (oW > y0 + 0.05) {
             W.pos.push(ax, y0, az, bx, oW, bz, bx, y0, bz, ax, y0, az, ax, oW, az, bx, oW, bz);
             W.uv.push(u0, WALL_V, u1, WALL_V, u1, WALL_V, u0, WALL_V, u0, WALL_V, u1, WALL_V);
           }
           const yb = Math.max(y0, oW);
-          W.pos.push(ax, yb, az, bx, top, bz, bx, yb, bz, ax, yb, az, ax, top, az, bx, top, bz);
-          W.uv.push(u0, 1 - vo, u1, 1 - v1, u1, 1 - vo, u0, 1 - vo, u0, 1 - v1, u1, 1 - v1);
+          if (top > yb + 0.05) W.pos.push(ax, yb, az, bx, top, bz, bx, yb, bz, ax, yb, az, ax, top, az, bx, top, bz);
+          if (top > yb + 0.05) W.uv.push(u0, 1 - vo, u1, 1 - v1, u1, 1 - vo, u0, 1 - vo, u0, 1 - v1, u1, 1 - v1);
         }
         run += l;
       }

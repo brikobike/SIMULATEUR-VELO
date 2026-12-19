@@ -3,6 +3,7 @@
 // Ce module ne dépend pas du moteur 3D : la même logique sera reprise dans Unity.
 
 export const STEP = 5; // m entre deux échantillons
+const OLD_TURNS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldturns');   // essais : détection des demi-tours d'avant la 11.30
 
 export function parseGPX(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -190,6 +191,11 @@ function uTurns(xs, zs, es, dup, n) {
     const ux = ax / la, uz = az / la, wx = uz, wz = -ux;   // u : sens de l'aller, w : à gauche
     let A = i, bv = -1e9;
     for (let k = i - K; k <= i + K; k++) { const v = (xs[k] - xs[i - K]) * ux + (zs[k] - zs[i - K]) * uz; if (v > bv) { bv = v; A = k; } }
+    // 11.30 (Patrick, dernier virage du Ventoux) : une épingle très serrée (180° en 60 m) passait pour un demi-tour et
+    // devenait un petit rond-point coupé en deux (rampe de demi-chaussée dans le vide). Vrai demi-tour = l'aller et le
+    // retour repassent au même endroit : à 30 m du sommet de part et d'autre, même point et même altitude. Épingle :
+    // les deux branches sont écartées (≥ 10 m) et décalées en hauteur (la route monte).
+    if (!OLD_TURNS && A - K >= 0 && A + K < n && (Math.hypot(xs[A - K] - xs[A + K], zs[A - K] - zs[A + K]) > 8 || Math.abs(es[A - K] - es[A + K]) > 2.5)) continue;
     const na = Math.max(4, Math.round(Math.PI * R / STEP)), a0 = A - Math.floor(na / 2), a1 = a0 + na;
     if (a0 - T < 1 || a1 + T > n - 2) continue;
     const cx = xs[A] - ux * R * 0.35, cz = zs[A] - uz * R * 0.35;

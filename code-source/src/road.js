@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const OLD_EDGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldedges');   // essais : bords d'avant la 11.30
 
 // balise de bord de route (blanche à bande noire et catadioptre orange)
 function baliseGeo() {
@@ -79,7 +80,13 @@ export class Road {
       return 0.5 * ((-p0 + p2) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (-p0 + 3 * p1 - 3 * p2 + p3) * t * t);
     };
     for (let i = i0; i <= i1; i++) for (let k = 0; k < (i < i1 ? SUB : 1); k++) {
-      const t = k / SUB, dx = dcr(r.x, i, t), dz = dcr(r.z, i, t), l = Math.hypot(dx, dz) || 1;
+      // 11.30 (Patrick, sommet du Ventoux : bords « en dents de scie ») : trace GPS bruitée = direction qui oscille d'un
+      // point à l'autre, et les bords, à 3-4 m de l'axe, zigzaguaient. La direction est moyennée sur ±1 point (≈ ±5 m),
+      // calculée d'après la position sur le parcours seulement : identique des deux côtés d'un raccord de tronçon.
+      const t = k / SUB;
+      let dx = 0, dz = 0;
+      for (const o of OLD_EDGES ? [0] : [-1, -0.5, 0, 0.5, 1]) { const u = i + t + o, iu = Math.floor(u), tu = u - iu; dx += dcr(r.x, iu, tu); dz += dcr(r.z, iu, tu); }
+      const l = Math.hypot(dx, dz) || 1;
       C.push([cr(r.x, i, t), cr(r.z, i, t), cr(r.e, i, t), -dz / l, dx / l, (i + t) * r.step, i, clipAt(i, t)]);
     }
     // cl : couper le ruban à gauche à la ligne médiane de l'entrée du rond-point de demi-tour (route.clip)
