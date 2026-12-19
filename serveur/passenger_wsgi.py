@@ -7,6 +7,8 @@
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
+#   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
+#   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -14,16 +16,17 @@
 #   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
 #   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
 #   POST /api/compte/deconnexion, POST /api/compte/supprimer
-#   POST /api/achat              {"imports", "cgv": true} -> {"url"} page de paiement Stripe
+#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?, "facturation"?} -> {"url"} page PayPlug, Stripe ou PayPal ("moyen": "paypal")
 #   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
 #   POST /api/stripe/webhook     notification de Stripe
+#   POST /api/payplug/notification  notification de PayPlug (relue chez PayPlug avant tout crédit)
 #   GET  /mentions-legales, /confidentialite, /cgv
 # Aucune dépendance en dehors de la bibliothèque standard de Python.
 import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.0'
+VERSION = '1.10.1'
 
 
 def _ip(environ):
@@ -33,7 +36,7 @@ def _ip(environ):
 
 def _cors(environ):
     o = environ.get('HTTP_ORIGIN', '')
-    if o and (o in C.ORIGINES or '*' in C.ORIGINES):
+    if o and (o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
         return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
                 ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
                 ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
@@ -200,8 +203,10 @@ def _api_compte(environ, start, parts, meth):
     if parts == ['api', 'offres']:
         R = C.reglages()
         return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
-                                                'paiement': bool(R.get('stripe_cle_secrete')),
+                                                'paiement': P.paiement_pret(R), 'prestataire': P.prestataire(R),
+                                                'paypal': __import__('paypal').actif(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
+                                                'boutique_site': bool(R.get('boutique_site')),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
                                                 'mentions': R['adresse_serveur'] + '/mentions-legales'})
     if parts == ['api', 'compte', 'code'] and meth == 'POST':
@@ -257,7 +262,8 @@ def _api_compte(environ, start, parts, meth):
             return _json(start, environ, '400 Bad Request', {'erreur': 'acceptez les conditions de vente'})
         K.accepter_cgv(c['id'])
         try:
-            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2])
+            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site',
+                                  b.get('facturation'), 'paypal' if b.get('moyen') == 'paypal' else None)
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'url': url})
@@ -427,6 +433,41 @@ def _api_amis(environ, start, parts, meth):
     return _json(start, environ, code, obj)
 
 
+def _api_cafe(environ, start, parts, meth):
+    import cafe as F
+    from urllib.parse import parse_qs, unquote
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    r = parts[2:]
+    if r == ['direct'] and meth == 'GET':
+        code, obj = F.direct(c, q)
+    elif r == ['pseudo'] and meth == 'POST':
+        code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
+    elif r == ['statut'] and meth == 'POST':
+        code, obj = F.statut(c, _corps_json(environ, 40000))
+    elif len(r) == 2 and r[0] == 'trace' and meth == 'GET':
+        code, obj = F.lire_trace(c, unquote(r[1]))
+    elif r == ['fin'] and meth == 'POST':
+        code, obj = F.fin(c, _corps_json(environ, 2000))
+    elif len(r) == 2 and r[0] == 'fil' and meth == 'GET':
+        code, obj = F.lire_fil(c, unquote(r[1]), q)
+    elif len(r) == 2 and r[0] == 'fil' and meth == 'POST':
+        code, obj = F.ecrire_fil(c, unquote(r[1]), _corps_json(environ, 4000))
+    elif r == ['copains'] and meth == 'POST':
+        code, obj = F.copain(c, _corps_json(environ, 2000))
+    elif r == ['copains', 'retirer'] and meth == 'POST':
+        code, obj = F.retirer(c, _corps_json(environ, 2000))
+    elif r in (['bloquer'], ['debloquer']) and meth == 'POST':
+        code, obj = F.bloquer(c, _corps_json(environ, 2000), r[0] == 'bloquer')
+    elif r == ['signaler'] and meth == 'POST':
+        code, obj = F.signaler(c, _corps_json(environ, 4000))
+    else:
+        code, obj = '404 Not Found', {'erreur': 'introuvable'}
+    return _json(start, environ, code, obj)
+
+
 def _html(start, code, texte):
     body = texte.encode('utf-8')
     start(code, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
@@ -445,7 +486,20 @@ def application(environ, start):
             n = sum(1 for _, e in C.tous_les_travaux() if e['etat'] in ('attente', 'encours'))
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
-                                                    'signature': os.path.exists(C.CLE_SIGNATURE)})
+                                                    'signature': os.path.exists(C.CLE_SIGNATURE),
+                                                    'strava': __import__('strava').actif(), 'cafe': True})
+        if parts[:2] == ['api', 'strava']:
+            import strava
+            return strava.traiter(environ, start, parts, meth, lambda c, o: _json(start, environ, c, o), _cors(environ))
+        if parts == ['api', 'payplug', 'notification'] and meth == 'POST':
+            import payplug
+            try:
+                n = int(environ.get('CONTENT_LENGTH') or 0)
+            except ValueError:
+                n = 0
+            corps = environ['wsgi.input'].read(n) if 0 < n < 1_000_000 else b''
+            ok = payplug.notification(corps)
+            return _json(start, environ, '200 OK', {'ok': ok})   # toujours 200 : PayPlug n'a rien à refaire
         if parts == ['api', 'stripe', 'webhook'] and meth == 'POST':
             import paiement as P
             try:
@@ -479,6 +533,22 @@ def application(environ, start):
             return _html(start, code, texte)
         if parts[:2] == ['api', 'amis']:
             return _api_amis(environ, start, parts, meth)
+        if parts[:2] == ['api', 'cafe']:
+            return _api_cafe(environ, start, parts, meth)
+        if parts == ['cafe-admin']:
+            import stats, secrets, cafe
+            from urllib.parse import parse_qs
+            k = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
+            if not k or not secrets.compare_digest(k, stats.cle()):
+                return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+            if meth == 'POST':
+                try:
+                    n = int(environ.get('CONTENT_LENGTH') or 0)
+                except ValueError:
+                    n = 0
+                cafe.moderer({a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()})
+            code, texte = cafe.page_admin(k)
+            return _html(start, code, texte)
         if parts[:2] in (['api', 'pret'], ['api', 'officiels']):
             return _api_partage(environ, start, parts, meth)
         if parts[:2] in (['api', 'courses'], ['api', 'points']):

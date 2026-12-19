@@ -42,10 +42,27 @@ REGLAGES_DEFAUT = {
     'points_par_import': 100,             # points de course échangés contre 1 import GPX
     'courses_bareme': None,               # points par place (None : 100, 80, 65, 55, 50… puis 10 par arrivant)
     'courses_points_clavier': False,      # true : points aussi pour ceux qui roulent sans home-trainer
+    'prestataire': 'payplug',             # "payplug" ou "stripe" : qui affiche la page de paiement
+    'payplug_client_id': '',              # clé OAuth2 (portail PayPlug → Paramètres → Clés API → Générer une nouvelle clé → OAuth2)
+    'payplug_client_secret': '',
+    'payplug_cle_secrete': '',            # ancienne clé sk_... (PayPlug va la supprimer), seulement si pas d'OAuth2
+    'paypal_actif': False,                # true : PayPal proposé en plus (developer.paypal.com → Apps & Credentials)
+    'paypal_client_id': '',
+    'paypal_secret': '',
+    'paypal_mode': 'live',                # "sandbox" pour essayer sans vrai paiement
     'stripe_cle_secrete': '',             # sk_test_... puis sk_live_... (tableau de bord Stripe → Développeurs → Clés API)
     'stripe_secret_webhook': '',          # whsec_... (Développeurs → Webhooks → point de terminaison)
     'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
+    # ---- boutique du site de présentation (réglée depuis le back-office du site, admin/) ----
+    'adresse_site': 'https://briko-ride-ultra.com/',   # retour après paiement acheté sur le site : <adresse_site>acheter.html
+    'boutique_site': False,               # true : le site affiche les tarifs et la page d'achat
+    'moyens_paiement': [],                # Stripe seulement (vide : ceux du tableau de bord) ; PayPlug : ceux activés dans l'espace PayPlug
+    'origines_en_plus': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'adresse_serveur': 'https://convertir.briko-bike.com',
+    'strava_client_id': '',               # envoi sur Strava (strava.py) : strava.com/settings/api → « Mon application API »
+    'strava_client_secret': '',           # ne jamais le mettre dans le dépôt ni dans l'appli
+    'strava_adresse_rappel': 'https://briko-ride-ultra.com/strava/',   # vide : <adresse_serveur>/api/strava/callback
+    'strava_retours': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
     'mail_expediteur': '',                # ex. "Simulateur vélo <no-reply@briko-bike.com>"
     'smtp': {},                           # vide : /usr/sbin/sendmail ; sinon {"hote","port","utilisateur","mot_de_passe"}
     'editeur': {                          # pour les mentions légales, la confidentialité et les conditions de vente

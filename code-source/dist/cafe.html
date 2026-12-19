@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17110d">
+<title>Briko-ride café</title>
+<link rel="icon" href="icon-192.png?v=11.13">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#17110d;--bg2:#211812;--card:#2b2019;--card2:#35281f;--line:rgba(243,231,211,.12);--txt:#f3e7d3;--mute:#b7a68f;--cara:#e9b872;--live:#ff6a1a;--ok:#7cc06b;--bad:#ff7b7b;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{display:flex;flex-direction:column;background:radial-gradient(120% 60% at 50% -10%,#3a2a1e 0%,var(--bg) 60%) fixed}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;padding:11px 16px;background:var(--card2);font-weight:600}
+button.main{background:var(--cara);color:#2a1a0c}button.live{background:var(--live);color:#fff}button.ghost{background:transparent;border:1px solid var(--line)}
+button:disabled{opacity:.5}
+input{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;outline:none}input:focus{border-color:var(--cara)}
+header{display:flex;align-items:center;gap:10px;padding:calc(12px + var(--sat)) 16px 10px}
+header .logo{font-size:26px}header h1{margin:0;font-size:19px;letter-spacing:.3px;line-height:1.1}header h1 small{display:block;font-size:11px;font-weight:600;color:var(--mute);letter-spacing:1.5px;text-transform:uppercase}
+header .me{margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:14px;color:var(--cara);font-weight:600;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{flex:1;overflow:auto;padding:4px 14px calc(90px + var(--sab))}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(23,17,13,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--sab))}
+nav button{flex:1;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:12px;color:var(--mute);border-radius:10px;position:relative}
+nav button i{font-style:normal;font-size:22px;line-height:1}nav button.on{color:var(--cara);background:rgba(233,184,114,.08)}
+nav .pastille{position:absolute;top:2px;right:calc(50% - 22px);background:var(--live);color:#fff;border-radius:10px;font-size:11px;padding:0 6px;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:10px 0}
+.card h2{margin:0 0 8px;font-size:17px}.card h3{margin:14px 0 6px;font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:1px}
+.mute{color:var(--mute)}.small{font-size:13px}.row{display:flex;gap:8px;align-items:center}.row>input{flex:1}.err{color:var(--bad);font-size:14px;min-height:1em}.okt{color:var(--ok)}
+.live{position:relative;overflow:hidden;background:linear-gradient(160deg,#3b2414 0%,#2b2019 55%);border-color:rgba(255,106,26,.35)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;letter-spacing:1.5px;color:var(--live);text-transform:uppercase}
+.badge::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 rgba(255,106,26,.7);animation:pulse 1.6s infinite}
+.badge.fini{color:var(--mute)}.badge.fini::before{background:var(--mute);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(255,106,26,0)}100%{box-shadow:0 0 0 0 rgba(255,106,26,0)}}
+.parcours{font-size:20px;font-weight:700;margin:6px 0 2px}
+.km{display:flex;align-items:baseline;gap:6px;margin:10px 0 6px}.km b{font-size:46px;line-height:1;font-variant-numeric:tabular-nums}.km span{color:var(--mute)}
+.bar{height:8px;background:rgba(255,255,255,.08);border-radius:5px;overflow:hidden}.bar>div{height:100%;background:linear-gradient(90deg,var(--cara),var(--live));border-radius:5px;transition:width .8s}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.tile{background:rgba(0,0,0,.22);border-radius:12px;padding:8px 6px;text-align:center}
+.tile b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.tile span{font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.fil{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:4px 2px}
+.msg{max-width:84%;background:var(--card2);border-radius:16px 16px 16px 4px;padding:8px 12px;align-self:flex-start;position:relative}
+.msg.moi{align-self:flex-end;background:#5a3c22;border-radius:16px 16px 4px 16px}.msg b{display:block;font-size:12px;color:var(--cara)}.msg time{font-size:11px;color:var(--mute);margin-left:6px}
+.msg .sig{position:absolute;right:-30px;top:50%;transform:translateY(-50%);background:transparent;padding:4px;font-size:15px;opacity:.6}
+.write{display:flex;gap:8px;margin-top:10px}.write input{flex:1}
+.pals{display:flex;flex-direction:column;gap:2px}
+.pal{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}.pal:last-child{border-bottom:0}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#2a1a0c;background:var(--cara);flex:0 0 auto;position:relative}
+.av.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:13px;height:13px;border-radius:50%;background:var(--live);border:2px solid var(--card)}
+.pal .who{flex:1;min-width:0}.pal .who b{display:block}.pal .who span{font-size:13px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pal .who .r{color:var(--live)}
+.pal button{padding:8px 12px;font-size:14px}
+.empty{text-align:center;padding:26px 10px;color:var(--mute)}.empty .big{font-size:44px;display:block;margin-bottom:6px}
+.list .it{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.list .it:last-child{border:0}.list .it div{flex:1;min-width:0}.list .it b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog{margin-top:10px}.prog .bar{margin:8px 0}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;z-index:20}.sheet[hidden]{display:none}
+.sheet>div{background:var(--bg2);width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + var(--sab));max-height:92vh;overflow:auto;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+.sheet .close{float:right;background:transparent;font-size:22px;padding:2px 8px}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.hero{text-align:center;padding:30px 10px 10px}.hero .logo{font-size:64px}.hero h2{margin:6px 0;font-size:24px}
+.toast{position:fixed;left:50%;bottom:calc(86px + var(--sab));transform:translateX(-50%);background:var(--cara);color:#2a1a0c;font-weight:700;padding:10px 16px;border-radius:14px;z-index:30;max-width:90vw;text-align:center}
+.ride{display:block;width:100%;margin-top:8px}
+a{color:var(--cara)}
+/* ordinateur / grand écran : colonne centrée, barre d'onglets centrée */
+html.grand main{width:100%;max-width:720px;margin:0 auto}html.grand header{width:100%;max-width:720px;margin:0 auto}
+html.grand nav{left:50%;right:auto;transform:translateX(-50%);width:min(720px,100%);border-radius:18px 18px 0 0;border:1px solid var(--line)}
+html.grand .sheet{align-items:center;justify-content:center}html.grand .sheet>div{max-width:720px;border-radius:22px}
+</style>
+</head>
+<body>
+<header><span class="logo">☕</span><h1><small>BRIKO-RIDE ULTRA</small>Briko-ride café</h1><span id="me" class="me" hidden></span></header>
+<main id="main"><div class="empty"><span class="big">☕</span>Le café ouvre…</div></main>
+<nav id="nav" hidden>
+  <button data-v="direct"><i>🚴</i>En direct<span id="pLive" class="pastille" hidden></span></button>
+  <button data-v="copains"><i>👥</i>Copains<span id="pDem" class="pastille" hidden></span></button>
+  <button data-v="parcours"><i>🗺️</i>Parcours</button>
+  <button data-v="moi"><i>👤</i>Moi</button>
+</nav>
+<div id="sheet" class="sheet" hidden><div id="sheetIn"></div></div>
+<script src="cafe.js?v=11.13"></script>
+</body>
+</html>

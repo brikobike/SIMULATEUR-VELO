@@ -270,7 +270,7 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}.v{{color:#aaa}
 <div class=c>Cyclistes aujourd'hui<b>{uniques(1)}</b></div><div class=c>Sur 7 jours<b>{uniques(7)}</b></div>
 <div class=c>Sur 30 jours<b>{uniques(30)}</b></div></div>
 <p class=v>Page actualisée toutes les 30 secondes. {"Sortie la plus longue en cours : %.0f min." % duree[-1] if duree else ""}
-Un « cycliste » = une appli (téléphone, PC…) ; heures de Paris.</p>
+Un « cycliste » = une appli (téléphone, PC…) ; heures de Paris. <a href="cafe-admin?cle={html.escape(cle_donnee)}">☕ Modération du Briko-ride café</a></p>
 <table><tr><th>Jour</th><th>Cyclistes</th><th>Sorties</th><th>Pic simultané</th><th>Temps roulé</th><th>Appareils</th></tr>
 {"".join(lignes)}</table>{_comptes()}{_formulaire(cle_donnee)}</html>'''
     return '200 OK', corps

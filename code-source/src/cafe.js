@@ -1,0 +1,386 @@
+// Briko-ride café (11.13, demande de Patrick le 2026-12-19) : l'interface compagnon du téléphone.
+// Page à part (cafe.html) : rien de la 3D n'est chargé. Même compte que l'appli (jeton dans localStorage).
+//   En direct : la sortie qui roule sur la TV ou le PC du compte (km, watts, cardio) et son fil de messages.
+//   Copains   : qui roule, qui a roulé, demandes, encourager, retirer / bloquer / signaler.
+//   Parcours  : les parcours du compte, conversion d'un GPX depuis le téléphone.
+//   Moi       : pseudo, mes sorties, bloqués, charte, déconnexion, suppression du compte.
+import { jeton, demanderCode, connexion, deconnexion, supprimerCompte } from './compte.js';
+import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api.js';
+import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';
+import { Synchro } from './synchro.js';
+import { CafeMap } from './cafe-map.js';
+
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+const fmt = (v, d = 0) => (v ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hm = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min`; };
+function quand(ep) {
+  const d = new Date(ep * 1000), now = new Date(), j = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const hr = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return j === 0 ? `aujourd'hui à ${hr}` : j === 1 ? `hier à ${hr}` : j < 7 ? d.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + hr : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+}
+const initiale = (p) => (p || '?').trim().charAt(0).toUpperCase();
+let toastT = 0;
+function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast' }, m); document.body.append(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), sec * 1000); }
+const auto = new URLSearchParams(location.search).has('auto');
+// ordinateur (Windows, Mac, navigateur) branché sur un grand écran : le café s'ouvre aussi, le bouton ramène au simulateur
+const TEL = estTelephone();
+const RETOUR = TEL ? RETOUR : '🚲 Retour au simulateur';
+if (!TEL) document.documentElement.classList.add('grand');
+
+// ---------------- état ----------------
+let D = null;            // dernière réponse /direct
+let vue = 'direct';
+let pollT = 0, filT = 0;
+let filQui = null, filDernier = 0, filSeance = null;   // fil ouvert : 'moi' ou un pseudo
+
+function allerRouler() {
+  try { sessionStorage.setItem('simvelo:resterIci', '1'); } catch (e) {}
+  location.href = 'index.html?nocafe=1';
+}
+
+// ---------------- connexion ----------------
+function ecranConnexion() {
+  $('nav').hidden = true; $('me').hidden = true;
+  const mail = h('input', { type: 'email', placeholder: 'votre@adresse.fr', autocomplete: 'email' });
+  const code = h('input', { inputmode: 'numeric', maxlength: 6, placeholder: 'Code à 6 chiffres', autocomplete: 'one-time-code' });
+  const err = h('div', { class: 'err' });
+  const ligneCode = h('div', { hidden: true }, h('p', { class: 'mute small' }, 'Code envoyé : regardez vos e-mails (et les indésirables).'), code,
+    h('button', { class: 'main ride', onclick: async (e) => {
+      const c = code.value.replace(/\D/g, ''); if (c.length !== 6) { err.textContent = 'Le code a 6 chiffres.'; return; }
+      e.target.disabled = true;
+      try { await connexion(serveur(), mail.value.trim(), c); try { localStorage.setItem('simvelo:acctMail', mail.value.trim()); } catch (x) {} demarrer(); }
+      catch (x) { err.textContent = 'Code refusé : ' + x.message; } finally { e.target.disabled = false; }
+    } }, 'Entrer au café'));
+  $('main').replaceChildren(
+    h('div', { class: 'hero' }, h('div', { class: 'logo' }, '☕'), h('h2', {}, 'Bienvenue au café'),
+      h('p', { class: 'mute' }, 'Vos copains, vos parcours et votre sortie en direct, sur le téléphone. Même compte que l\'appli BRIKO-RIDE ULTRA, sans mot de passe.')),
+    h('div', { class: 'card' }, h('h2', {}, 'Se connecter'), mail,
+      h('button', { class: 'main ride', onclick: async (e) => {
+        const m = mail.value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { err.textContent = 'Adresse e-mail invalide.'; return; }
+        e.target.disabled = true; err.textContent = '';
+        try { await demanderCode(serveur(), m, 'fr'); ligneCode.hidden = false; code.focus(); }
+        catch (x) { err.textContent = 'Envoi impossible : ' + x.message; } finally { e.target.disabled = false; }
+      } }, 'Recevoir un code par e-mail'), ligneCode, err),
+    h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
+}
+
+function ecranPseudo(msg) {
+  $('nav').hidden = true;
+  const ps = h('input', { maxlength: 20, placeholder: 'Ex. : Patrick du Cap', value: (() => { try { return localStorage.getItem('simvelo:name') || ''; } catch (e) { return ''; } })() });
+  const err = h('div', { class: 'err' }, msg || '');
+  $('main').replaceChildren(
+    h('div', { class: 'hero' }, h('div', { class: 'logo' }, '👋'), h('h2', {}, 'Votre pseudo au café'),
+      h('p', { class: 'mute' }, 'C\'est le seul nom que voient les autres cyclistes (jamais votre e-mail). Vos copains vous retrouvent avec.')),
+    h('div', { class: 'card' }, ps, h('button', { class: 'main ride', onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); await rafraichir(); montrer('copains'); }
+      catch (x) { err.textContent = x.message; } finally { e.target.disabled = false; }
+    } }, 'C\'est parti'), err),
+    charte());
+}
+
+const charte = () => h('div', { class: 'card small mute' }, h('h2', { style: 'color:var(--txt)' }, 'La charte du café'),
+  '☕ On s\'encourage, on se chambre gentiment, on ne s\'insulte pas. Pas de pub, pas de contenu choquant, pas de harcèlement. ',
+  'Un message ou un cycliste gênant ? « Signaler » prévient l\'équipe BRIKO-RIDE, « Bloquer » le fait disparaître pour vous. ',
+  'Les messages sont effacés au bout de 30 jours.');
+
+// ---------------- chargement ----------------
+async function rafraichir() {
+  D = await api('/direct?appareil=' + appareil());
+  $('me').hidden = !D.pseudo; $('me').textContent = D.pseudo || '';
+  const live = D.ma_seance && D.ma_seance.en_cours && !D.ma_seance.ici;
+  const potes = D.copains.filter(c => c.seance?.en_cours).length;
+  $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
+  $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
+  return D;
+}
+async function boucle() {
+  clearTimeout(pollT);
+  if (!document.hidden) {
+    try { await rafraichir(); if ($('sheet').hidden) dessiner(false); }
+    catch (e) { if (e.status === 401) return ecranConnexion(); }
+  }
+  pollT = setTimeout(boucle, 15000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && jeton() && D) { boucle(); if (filQui) lireFil(); } });
+
+function montrer(v) {
+  vue = v;
+  for (const b of $('nav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === v);
+  dessiner(true);
+}
+for (const b of document.querySelectorAll('#nav button')) b.addEventListener('click', () => montrer(b.dataset.v));
+
+let rendu = '';   // évite de redessiner (et de perdre la saisie) quand rien n'a changé
+function dessiner(force) {
+  if (!D) return;
+  if (!D.pseudo) return ecranPseudo();
+  $('nav').hidden = false;
+  const cle = vue + JSON.stringify(D);
+  if (!force && cle === rendu) return;
+  if (!force && document.activeElement?.tagName === 'INPUT' && document.activeElement.closest('#main')) return;   // on écrit : on ne touche à rien
+  rendu = cle;
+  const f = { direct: vueDirect, copains: vueCopains, parcours: vueParcours, moi: vueMoi }[vue];
+  $('main').replaceChildren(...f());
+}
+
+// ---------------- En direct ----------------
+function carteSeance(s, titre) {
+  const pct = s.km_total ? Math.min(100, s.km / s.km_total * 100) : 0;
+  return h('div', { class: 'card live' },
+    h('span', { class: 'badge' + (s.en_cours ? '' : ' fini') }, s.en_cours ? 'En direct · ' + titre : 'Sortie terminée · ' + titre),
+    h('div', { class: 'parcours' }, s.parcours || 'Parcours'),
+    h('div', { class: 'km' }, h('b', {}, fmt(s.km, 1)), h('span', {}, s.km_total ? `/ ${fmt(s.km_total, 0)} km` : 'km')),
+    h('div', { class: 'bar' }, h('div', { style: `width:${pct}%` })),
+    h('div', { class: 'tiles' },
+      h('div', { class: 'tile' }, h('b', {}, s.watts != null ? fmt(s.watts) : '–'), h('span', {}, 'watts')),
+      h('div', { class: 'tile' }, h('b', {}, s.kmh != null ? fmt(s.kmh, 1) : '–'), h('span', {}, 'km/h')),
+      h('div', { class: 'tile' }, h('b', {}, s.fc ? '♥ ' + s.fc : '–'), h('span', {}, 'cardio')),
+      h('div', { class: 'tile' }, h('b', {}, hm(s.depuis_min * 60)), h('span', {}, 'en selle'))),
+    !s.en_cours ? h('p', { class: 'mute small', style: 'margin:10px 0 0' }, `Dernières nouvelles il y a ${hm(s.il_y_a_s)}.`) : null);
+}
+
+function blocFil(qui, invite) {
+  const box = h('div', { class: 'fil', id: 'fil' }, h('div', { class: 'mute small' }, 'Chargement des messages…'));
+  const inp = h('input', { maxlength: 300, placeholder: invite, enterkeyhint: 'send' });
+  const envoyer = async () => {
+    const t = inp.value.trim(); if (!t) return; inp.disabled = true;
+    try { await api('/fil/' + encodeURIComponent(qui), { methode: 'POST', corps: { texte: t } }); inp.value = ''; await lireFil(); }
+    catch (e) { toast(e.message); } finally { inp.disabled = false; inp.focus(); }
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') envoyer(); });
+  ouvrirFil(qui);
+  return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+}
+// ---------------- carte en direct (11.13 : suivre un copain sur la carte) ----------------
+let carte = null, carteQui = null, carteDebut = null;
+function blocCarte(qui, s, label) {
+  const zone = h('div');
+  if (carte && carteQui === qui) zone.append(carte.el);   // même cycliste : on garde la carte (zoom, suivi)
+  else {
+    carte?.detruire(); carteQui = qui; carteDebut = null;
+    carte = new CafeMap(zone); carte.label = label;
+  }
+  carteMaj(s);
+  return h('div', { class: 'card' }, h('h2', {}, '📍 Sur la carte'), zone,
+    h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Le point avance en direct. Glissez pour regarder ailleurs, 🎯 pour le suivre à nouveau.'));
+}
+async function carteMaj(s) {
+  if (!carte || !s) return;
+  carte.update({ km: s.km, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: carte.label });
+  if (s.carte && carteDebut !== s.debut) {
+    carteDebut = s.debut; const qui = carteQui;
+    try { const r = await api('/trace/' + encodeURIComponent(qui)); if (carte && carteQui === qui) carte.setTrace(r.trace); } catch (e) { carteDebut = null; }
+  }
+}
+function fermerCarte() { carte?.detruire(); carte = null; carteQui = null; carteDebut = null; }
+
+function ouvrirFil(qui) {
+  filDernier = 0; filSeance = null;   // nouvelle boîte de messages : tout redessiner
+  filQui = qui; clearTimeout(filT); setTimeout(lireFil, 0);
+}
+function fermerFil() { filQui = null; clearTimeout(filT); fermerCarte(); }
+async function lireFil() {
+  clearTimeout(filT); const qui = filQui; if (!qui) return;
+  try {
+    const r = await api('/fil/' + encodeURIComponent(qui));
+    const box = $('fil'); if (!box || qui !== filQui) return;
+    if (r.seance && carteQui === qui) carteMaj(r.seance);
+    const msgs = r.messages || [];
+    const sig = JSON.stringify(msgs.map(m => m.id)) + (r.seance?.debut || '');
+    if (sig !== filSeance) {
+      filSeance = sig;
+      const bas = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      box.replaceChildren(...(msgs.length ? msgs.map(m => h('div', { class: 'msg' + (m.moi && qui === 'moi' || m.de === D?.pseudo ? ' moi' : '') },
+        h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de, h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte,
+        m.de !== D?.pseudo ? h('button', { class: 'sig', title: 'Signaler ce message', onclick: () => menuSignaler(m.de, m.id, m.texte) }, '⚑') : null))
+        : [h('div', { class: 'mute small' }, qui === 'moi' ? 'Pas encore de message. Ce que vous écrivez ici s\'affiche sur l\'écran où vous roulez, et vos copains le voient.' : 'Pas encore de message : lancez les encouragements !')]));
+      if (bas || !filDernier) box.scrollTop = box.scrollHeight;
+      filDernier = msgs.length ? msgs[msgs.length - 1].id : 0;
+    }
+  } catch (e) {}
+  filT = setTimeout(lireFil, document.hidden ? 30000 : 5000);
+}
+
+function vueDirect() {
+  const s = D.ma_seance, out = [];
+  if (s && !s.ici) {
+    out.push(carteSeance(s, 'sur ' + (NOM_PLATEFORME[s.plateforme] || NOM_PLATEFORME.autre)));
+    if (s.lat != null || s.carte) out.push(blocCarte('moi', s, 'Vous'));
+    out.push(blocFil('moi', 'Écrire (s\'affiche sur l\'écran où vous roulez)'));
+  } else {
+    fermerFil();
+    out.push(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'big' }, '📺'),
+      h('b', { style: 'color:var(--txt)' }, 'Aucune sortie en cours sur vos autres écrans'),
+      h('p', {}, TEL ? 'Lancez une sortie sur la TV ou l\'ordinateur avec le même compte : ce téléphone passe tout seul au café, avec vos compteurs, la carte et les messages des copains.'
+        : 'Vous roulez sur cet ordinateur (grand écran, TV branchée…) ? Lancez la sortie ici avec votre compte, et ouvrez le café sur votre téléphone : il suit la sortie tout seul.'))));
+    if (!TEL) out.push(h('div', { class: 'card' }, h('h2', {}, '📱 Le café sur votre téléphone'),
+      h('p', { class: 'mute small' }, 'Sur le téléphone, ouvrez l\'appli BRIKO-RIDE ULTRA (ou cette adresse dans Chrome / Safari) et connectez-vous avec le même compte. Dès que la sortie démarre sur l\'ordinateur, le téléphone passe au café : compteurs, carte, messages.'),
+      h('p', {}, h('b', { style: 'color:var(--cara);user-select:all' }, 'brikobike.github.io/SIMULATEUR-VELO/cafe.html'))));
+  }
+  const enRoute = D.copains.filter(c => c.seance?.en_cours);
+  out.push(h('div', { class: 'card' }, h('h2', {}, `🚴 Copains en route (${enRoute.length})`),
+    enRoute.length ? h('div', { class: 'pals' }, enRoute.map(ligneCopain)) : h('p', { class: 'mute small' }, 'Personne ne roule en ce moment.')));
+  out.push(h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
+  return out;
+}
+
+// ---------------- Copains ----------------
+function etatCopain(c) {
+  const s = c.seance;
+  if (s?.en_cours) return h('span', { class: 'r' }, `● roule · ${s.parcours || ''} · km ${fmt(s.km, 1)}${s.watts != null ? ' · ' + fmt(s.watts) + ' W' : ''}`);
+  const d = c.derniere;
+  if (d) return h('span', {}, `a roulé ${quand(d.quand)} · ${d.parcours || ''} · ${fmt(d.km, 1)} km${d.duree ? ' en ' + hm(d.duree) : ''}`);
+  return h('span', {}, 'pas encore de sortie');
+}
+function ligneCopain(c) {
+  const on = !!c.seance?.en_cours;
+  return h('div', { class: 'pal' }, h('div', { class: 'av' + (on ? ' on' : '') }, initiale(c.pseudo)),
+    h('div', { class: 'who', onclick: () => ficheCopain(c.pseudo) }, h('b', {}, c.pseudo), etatCopain(c)),
+    c.seance ? h('button', { class: on ? 'live' : '', onclick: () => ficheCopain(c.pseudo) }, on ? '📍 Suivre' : 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
+}
+function vueCopains() {
+  const add = h('input', { maxlength: 20, placeholder: 'Pseudo de votre copain' }), err = h('div', { class: 'err' });
+  const ajouter = async (e) => {
+    const p = add.value.trim(); if (!p) return; e && (e.target.disabled = true);
+    try { const r = await api('/copains', { methode: 'POST', corps: { pseudo: p } }); toast(r.etat === 'ami' ? `${p} est maintenant votre copain !` : `Demande envoyée à ${p}`); add.value = ''; await rafraichir(); dessiner(true); }
+    catch (x) { err.textContent = x.message; } finally { e && (e.target.disabled = false); }
+  };
+  add.addEventListener('keydown', (e) => { if (e.key === 'Enter') ajouter(); });
+  const out = [h('div', { class: 'card' }, h('h2', {}, '➕ Ajouter un copain'), h('div', { class: 'row' }, add, h('button', { class: 'main', onclick: ajouter }, 'Ajouter')), err,
+    h('p', { class: 'mute small', style: 'margin:8px 0 0' }, `Donnez-lui votre pseudo : `, h('b', { style: 'color:var(--cara)' }, D.pseudo), '.'))];
+  if (D.demandes.length) out.push(h('div', { class: 'card' }, h('h2', {}, '📨 Ils veulent rouler avec vous'),
+    h('div', { class: 'pals' }, D.demandes.map(p => h('div', { class: 'pal' }, h('div', { class: 'av' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, p)),
+      h('button', { class: 'main', onclick: async () => { await api('/copains', { methode: 'POST', corps: { pseudo: p } }).catch(e => toast(e.message)); await rafraichir(); dessiner(true); } }, 'Accepter'),
+      h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Non'))))));
+  out.push(h('div', { class: 'card' }, h('h2', {}, `👥 Mes copains (${D.copains.length})`),
+    D.copains.length ? h('div', { class: 'pals' }, D.copains.map(ligneCopain)) : h('div', { class: 'empty' }, h('span', { class: 'big' }, '🤝'), 'Ajoutez vos copains avec leur pseudo : vous verrez quand ils roulent, et vous pourrez les encourager pendant leur sortie.')));
+  if (D.envoyees.length) out.push(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Demandes en attente'),
+    h('div', { class: 'pals' }, D.envoyees.map(p => h('div', { class: 'pal' }, h('div', { class: 'av', style: 'opacity:.5' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, p), h('span', {}, 'attend sa réponse')),
+      h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Annuler'))))));
+  return out;
+}
+
+function feuille(...kids) { $('sheetIn').replaceChildren(h('button', { class: 'close', onclick: fermerFeuille, 'aria-label': 'Fermer' }, '✕'), ...kids); $('sheet').hidden = false; }
+function fermerFeuille() { $('sheet').hidden = true; $('sheetIn').replaceChildren(); if (vue === 'direct' && D?.ma_seance && !D.ma_seance.ici) { ouvrirFil('moi'); dessiner(true); } else fermerFil(); }
+$('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) fermerFeuille(); });
+
+function ficheCopain(pseudo) {
+  const c = D.copains.find(x => x.pseudo === pseudo); if (!c) return;
+  const kids = [h('h2', { style: 'margin:4px 0 10px' }, c.pseudo)];
+  if (c.seance) { kids.push(carteSeance(c.seance, 'sur ' + (NOM_PLATEFORME[c.seance.plateforme] || NOM_PLATEFORME.autre))); if (c.seance.lat != null || c.seance.carte) kids.push(blocCarte(c.pseudo, c.seance, c.pseudo)); kids.push(blocFil(c.pseudo, 'Un mot d\'encouragement (il s\'affiche sur son écran)')); }
+  else kids.push(h('p', { class: 'mute' }, c.derniere ? `Dernière sortie ${quand(c.derniere.quand)} : ${c.derniere.parcours || ''}, ${fmt(c.derniere.km, 1)} km${c.derniere.dplus ? ', ' + fmt(c.derniere.dplus) + ' m D+' : ''}${c.derniere.duree ? ' en ' + hm(c.derniere.duree) : ''}${c.derniere.watts ? ', ' + c.derniere.watts + ' W de moyenne' : ''}.` : 'Pas encore de sortie.'));
+  kids.push(h('button', { class: 'ghost ride', onclick: () => menuCopain(c.pseudo) }, '⋯ Retirer, bloquer ou signaler'));
+  feuille(...kids);
+}
+function menuCopain(p) {
+  feuille(h('h2', {}, p), h('div', { class: 'acts' },
+    h('button', { onclick: async () => { if (!confirm(`Retirer ${p} de vos copains ?`)) return; await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); fermerFeuille(); await rafraichir(); dessiner(true); } }, 'Retirer de mes copains'),
+    h('button', { onclick: async () => { if (!confirm(`Bloquer ${p} ? Vous ne vous verrez plus et il ne pourra plus vous écrire.`)) return; await api('/bloquer', { methode: 'POST', corps: { pseudo: p } }).catch(e => toast(e.message)); fermerFeuille(); toast(`${p} est bloqué`); await rafraichir(); dessiner(true); } }, '🚫 Bloquer'),
+    h('button', { onclick: () => menuSignaler(p) }, '⚑ Signaler à l\'équipe BRIKO-RIDE')));
+}
+function menuSignaler(p, mid, texte) {
+  const motif = h('input', { maxlength: 300, placeholder: 'Ce qui ne va pas (facultatif)' });
+  feuille(h('h2', {}, '⚑ Signaler ' + p), texte ? h('p', { class: 'mute' }, `« ${texte} »`) : null, motif,
+    h('div', { class: 'acts' }, h('button', { class: 'main', onclick: async () => {
+      try { await api('/signaler', { methode: 'POST', corps: { pseudo: p, message: mid || null, motif: motif.value.trim() } }); toast('Merci, l\'équipe BRIKO-RIDE va regarder.'); fermerFeuille(); }
+      catch (e) { toast(e.message); }
+    } }, 'Envoyer le signalement'),
+    h('button', { onclick: async () => { if (!confirm(`Bloquer aussi ${p} ?`)) return; await api('/bloquer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); fermerFeuille(); await rafraichir(); dessiner(true); } }, '🚫 Bloquer aussi')));
+}
+
+// ---------------- Parcours ----------------
+let parcoursCache = null, convMsg = '', convPct = -1;
+function vueParcours() {
+  fermerFil();
+  const file = h('input', { type: 'file', accept: '.gpx,application/gpx+xml', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) convertir(f); } });
+  const conv = h('div', { class: 'card' }, h('h2', {}, '☁️ Convertir un GPX'),
+    h('p', { class: 'mute small' }, 'Choisissez un fichier GPX sur le téléphone (Strava, Garmin, e-mail…) : le serveur prépare le décor réel, et le parcours arrive sur votre compte, donc sur la TV et le PC.'),
+    file, h('button', { class: 'main ride', onclick: () => file.click() }, 'Choisir un fichier GPX'),
+    convPct >= 0 ? h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('div', { style: `width:${convPct}%` })), h('div', { class: 'small mute', id: 'convTxt' }, convMsg)) : (convMsg ? h('p', { class: 'small' }, convMsg) : null));
+  const liste = h('div', { class: 'card' }, h('h2', {}, '🗺️ Mes parcours sur le compte'), h('div', { class: 'list', id: 'plist' }, h('div', { class: 'mute small' }, 'Chargement…')));
+  chargerParcours();
+  return [conv, liste];
+}
+async function chargerParcours() {
+  try { if (!parcoursCache) parcoursCache = await new Synchro(serveur(), jeton()).etat(); } catch (e) { const l = $('plist'); if (l) l.replaceChildren(h('div', { class: 'err' }, 'Liste indisponible : ' + e.message)); return; }
+  const l = $('plist'); if (!l) return;
+  const P = parcoursCache.parcours || [];
+  l.replaceChildren(...(P.length ? P.map(p => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🏔️'),
+    h('div', {}, h('b', {}, (p.nom || 'parcours').replace(/\.simvelo$/i, '')), h('span', { class: 'small mute' }, `ajouté ${quand(p.ajoute || 0)} · ${fmt((p.octets || 0) / 1048576, 1)} Mo`))))
+    : [h('div', { class: 'mute small' }, 'Aucun parcours sur le compte pour l\'instant.')]),
+    h('p', { class: 'small mute', style: 'margin:10px 0 0' }, `Place utilisée : ${fmt((parcoursCache.place?.utilise || 0) / 1048576, 0)} Mo sur ${fmt((parcoursCache.place?.maxi || 0) / 1048576, 0)} Mo. Pour rouler : ouvrez l'appli sur la TV ou le PC, le parcours y est (Mes parcours).`));
+}
+let convCtl = null;
+function convEtat(e) {
+  convPct = Math.round((e.avancement || 0) * 100);
+  convMsg = e.etat === 'envoi' ? 'Envoi du fichier…' : e.etat === 'attente' ? `En file d'attente${e.place ? ' : place ' + e.place : ''}${e.estimation_min ? ` (environ ${Math.max(1, Math.round(e.estimation_min))} min)` : ''}`
+    : e.etat === 'encours' ? `Préparation du décor : ${convPct} %` : e.etat === 'telechargement' ? 'Presque fini…' : e.etat === 'fini' ? 'Prêt !' : (e.texte || '');
+  const t = $('convTxt'); if (t && vue === 'parcours') { t.textContent = convMsg; t.previousSibling.firstChild.style.width = convPct + '%'; }
+}
+async function convertir(f, reprise = false) {
+  convCtl?.abort(); convCtl = new AbortController();
+  convEtat({ etat: 'envoi' }); if (vue === 'parcours') dessiner(true);
+  try {
+    const packs = reprise ? await reprendreConversion({ onEtat: convEtat, signal: convCtl.signal }) : await convertirEnLigne(f, { serveur: serveur(), onEtat: convEtat, signal: convCtl.signal });
+    convPct = -1; convMsg = packs && packs.length > 1 ? `✅ Prêt : ${packs.length} tronçons sont sur votre compte.` : '✅ Prêt : le parcours est sur votre compte. Il apparaît sur la TV et le PC à la prochaine ouverture de l\'appli.';
+    parcoursCache = null; toast('Parcours prêt !');
+  } catch (e) { convPct = -1; convMsg = 'Conversion impossible : ' + e.message; }
+  if (vue === 'parcours') dessiner(true);
+}
+
+// ---------------- Moi ----------------
+function vueMoi() {
+  fermerFil();
+  const ps = h('input', { maxlength: 20, value: D.pseudo }), err = h('div', { class: 'err' });
+  let mail = ''; try { mail = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
+  return [
+    h('div', { class: 'card' }, h('h2', {}, '👤 Mon pseudo'), h('div', { class: 'row' }, ps, h('button', { onclick: async () => {
+      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); toast('Pseudo changé'); await rafraichir(); dessiner(true); } catch (e) { err.textContent = e.message; } } }, 'Changer')), err,
+      mail ? h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Compte : ' + mail + ' (jamais montré aux autres)') : null),
+    h('div', { class: 'card' }, h('h2', {}, '📈 Mes dernières sorties'), D.mes_sorties.length ? h('div', { class: 'list' }, D.mes_sorties.map(s => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🚴'),
+      h('div', {}, h('b', {}, s.parcours || 'Sortie'), h('span', { class: 'small mute' }, `${quand(s.quand)} · ${fmt(s.km, 1)} km${s.dplus ? ' · ' + fmt(s.dplus) + ' m D+' : ''}${s.duree ? ' · ' + hm(s.duree) : ''}${s.watts ? ' · ' + s.watts + ' W' : ''}`)))))
+      : h('p', { class: 'mute small' }, 'Vos sorties avec le compte connecté apparaîtront ici (et chez vos copains).')),
+    D.bloques.length ? h('div', { class: 'card' }, h('h2', {}, '🚫 Cyclistes bloqués'), h('div', { class: 'pals' }, D.bloques.map(p => h('div', { class: 'pal' }, h('div', { class: 'who' }, h('b', {}, p)),
+      h('button', { class: 'ghost', onclick: async () => { await api('/debloquer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Débloquer'))))) : null,
+    charte(),
+    h('div', { class: 'card' }, h('div', { class: 'acts' },
+      h('button', { class: 'main', onclick: allerRouler }, RETOUR),
+      h('button', { class: 'ghost', onclick: async () => { if (!confirm('Se déconnecter ? Vos parcours restent sur le compte.')) return; await deconnexion(serveur()); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} ecranConnexion(); } }, 'Se déconnecter'),
+      h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: async () => {
+        if (!confirm('Supprimer définitivement votre compte ? Parcours du compte, pseudo, copains et messages seront effacés. Les parcours gardés sur vos appareils restent.')) return;
+        try { await supprimerCompte(serveur()); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} toast('Compte supprimé'); ecranConnexion(); } catch (e) { toast(e.message); }
+      } }, 'Supprimer mon compte'))),
+  ];
+}
+
+// ---------------- démarrage ----------------
+async function demarrer() {
+  if (!jeton()) return ecranConnexion();
+  try { await rafraichir(); }
+  catch (e) {
+    if (e.status === 401 || !jeton()) return ecranConnexion();
+    $('main').replaceChildren(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'big' }, '🔌'),
+      e.status === 404 ? 'Le serveur BRIKO-RIDE doit être mis à jour (1.10) pour ouvrir le café.' : 'Le café ne répond pas pour le moment. Réessayez dans un instant.')),
+      h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
+    return;
+  }
+  vue = D.pseudo && !(D.ma_seance && !D.ma_seance.ici) && auto === false && D.demandes.length ? 'copains' : 'direct';
+  if (D.pseudo) montrer(vue); else ecranPseudo();
+  if (auto && D.ma_seance && !D.ma_seance.ici) toast('Vous roulez sur ' + (NOM_PLATEFORME[D.ma_seance.plateforme] || NOM_PLATEFORME.autre) + ' : bienvenue au café ☕', 4);
+  if (conversionEnCours()) convertir(null, true);
+  pollT = setTimeout(boucle, 15000);
+}
+demarrer();
