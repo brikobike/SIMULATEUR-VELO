@@ -11,7 +11,7 @@ DOSSIER = os.path.join(C.DONNEES, 'logos')
 LOGO_MAXI = 120 * 1024
 MAX_LOGOS = int(os.environ.get('SIMVELO_LOGOS_MAX', 50000))
 ID_RE = re.compile(r'^[0-9a-f]{16}$')
-CODE_RE = re.compile(r'^1\|[0-2]\|[0-9a-f]{6}(\|[0-9a-f]{6}){5}\|[0-7]\|([0-9a-f]{16})?$')
+CODE_RE = re.compile(r'^1\|[0-2]\|[0-9a-f]{6}(\|[0-9a-f]{6}){5}\|[0-7]\|([0-9a-f]{16})?(\|[0-9a-f]{16})?$')   # dernier champ facultatif : maillot complet (motif)
 TYPES = {b'\x89PNG': ('png', 'image/png'), b'\xff\xd8\xff': ('jpg', 'image/jpeg'), b'RIFF': ('webp', 'image/webp')}
 
 

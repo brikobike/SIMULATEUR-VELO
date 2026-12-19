@@ -8,7 +8,7 @@
 
 export const VELOS = ['route', 'gravel', 'chrono'];
 export const DEFAUT = { perso: false, velo: 'route', cadre: '#b00d26', deco: '#ffffff', maillot: '#0f4f86', bande: '#f2c230',
-  cuissard: '#141518', casque: '#f3f3f1', logo: '', sur: 1 };   // sur : 1 maillot, 2 cuissard, 4 cadre
+  cuissard: '#141518', casque: '#f3f3f1', logo: '', sur: 1, motif: '' };   // sur : 1 maillot, 2 cuissard, 4 cadre ; motif : maillot complet d'après photo (rangé comme un logo)
 const HEX = /^#[0-9a-f]{6}$/i, LOGO_ID = /^[0-9a-f]{16}$/;
 
 export function charger() {
@@ -22,15 +22,16 @@ export function nettoyer(o) {
   if (VELOS.includes(o.velo)) t.velo = o.velo;
   for (const k of ['cadre', 'deco', 'maillot', 'bande', 'cuissard', 'casque']) if (HEX.test(o[k] || '')) t[k] = o[k].toLowerCase();
   if (LOGO_ID.test(o.logo || '')) t.logo = o.logo;
+  if (LOGO_ID.test(o.motif || '')) t.motif = o.motif;
   t.sur = (+o.sur || 0) & 7;
   return t;
 }
 
-// code court envoyé aux autres : « 1|v|cadre|deco|maillot|bande|cuissard|casque|sur|logo »
+// code court envoyé aux autres : « 1|v|cadre|deco|maillot|bande|cuissard|casque|sur|logo[|motif] »
 export function encode(t) {
   if (!t || !t.perso) return '';
   const h = (c) => c.slice(1);
-  return ['1', VELOS.indexOf(t.velo), h(t.cadre), h(t.deco), h(t.maillot), h(t.bande), h(t.cuissard), h(t.casque), t.sur, t.logo || ''].join('|');
+  return ['1', VELOS.indexOf(t.velo), h(t.cadre), h(t.deco), h(t.maillot), h(t.bande), h(t.cuissard), h(t.casque), t.sur, t.logo || '', ...(t.motif ? [t.motif] : [])].join('|');
 }
 export function decode(s) {
   if (typeof s !== 'string' || !s.startsWith('1|') || s.length > 100) return null;
@@ -38,7 +39,7 @@ export function decode(s) {
   if (p.length < 9) return null;
   const c = (x) => '#' + x;
   const t = nettoyer({ perso: true, velo: VELOS[+p[1]] || 'route', cadre: c(p[2]), deco: c(p[3]), maillot: c(p[4]), bande: c(p[5]),
-    cuissard: c(p[6]), casque: c(p[7]), sur: +p[8], logo: p[9] || '' });
+    cuissard: c(p[6]), casque: c(p[7]), sur: +p[8], logo: p[9] || '', motif: p[10] || '' });
   return t;
 }
 // ce que makeRider attend : couleurs du maillot au format de JERSEYS + le reste de la tenue
@@ -99,7 +100,7 @@ export async function preparerLogo(file, { fondBlanc = true } = {}) {
 export async function envoyerLogo(serveur, id) {
   const url = localStorage.getItem('simvelo:logo:' + id); if (!url || !serveur) return false;
   const blob = await (await fetch(url)).blob();
-  const r = await fetch(serveur.replace(/\/$/, '') + '/api/logo', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png' } });
+  const r = await fetch(serveur.replace(/\/$/, '') + '/api/logo', { method: 'POST', body: blob, headers: { 'Content-Type': blob.type || 'image/png' } });
   const j = await r.json().catch(() => ({}));
   return r.ok && j.id === id;
 }
@@ -131,6 +132,30 @@ export function logoPret(id, serveur) {
   ATTENTE.add(id);
   logoImage(id, serveur).then(img => { ATTENTE.delete(id); if (img) { PRETS.set(id, img); quandPret?.(id); } });
   return null;
+}
+
+// ---------------------------------------------------------------- maillot complet d'après photo
+// Le motif est une image « à plat » : moitié gauche = devant vu de face, moitié droite = dos vu de dos
+// (gabarit du cycliste détaillé au repos, bras à l'horizontale ; voir motifC dans riderbody.js).
+// Fabriqué à partir des photos du maillot (aujourd'hui par Claude dans le fil, plus tard par l'API Claude),
+// rangé comme un logo : WebP ≤ 120 Ko, id = empreinte, POST /api/logo.
+export const MOTIF_L = 1024, MOTIF_H = 407;
+export async function preparerMotif(file) {
+  const img = await imageDe(file);
+  const cv = document.createElement('canvas'); cv.width = MOTIF_L; cv.height = MOTIF_H;
+  cv.getContext('2d').drawImage(img, 0, 0, MOTIF_L, MOTIF_H);
+  let blob = null;
+  for (const q of [0.9, 0.82, 0.74, 0.66, 0.58, 0.5]) {
+    blob = await new Promise(r => cv.toBlob(r, 'image/webp', q));
+    if (blob && blob.type === 'image/webp' && blob.size <= 120000) break;
+    if (blob && blob.type !== 'image/webp') { blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); if (blob.size <= 120000) break; }
+  }
+  if (!blob || blob.size > 120000) throw new Error('motif trop lourd');
+  const id = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())).slice(0, 16);
+  const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  try { localStorage.setItem('simvelo:logo:' + id, url); } catch (e) {}
+  LOGOS.set(id, imageDe(blob).catch(() => null));
+  return { id, blob, url };
 }
 
 // ---------------------------------------------------------------- couleurs d'après une photo du vélo (sans IA)

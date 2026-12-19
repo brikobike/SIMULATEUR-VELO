@@ -61,16 +61,32 @@ function clubUniforms(sh, club, J) {
   sh.uniforms.uClubBack = { value: clubHalf(asp, 0.2, 0.12) };
   sh.uniforms.uClubChest = { value: clubHalf(asp, 0.1, 0.045) };
   sh.uniforms.uClubThigh = { value: clubHalf(asp, 0.18, 0.085) };
+  // maillot complet d'après photo (tenue.js preparerMotif) : devant | dos, gabarit du cycliste au repos
+  const mot = club && club.motif;
+  sh.uniforms.uMotif = { value: mot ? clubTex(mot) : BLANK };
+  sh.uniforms.uMotifOn = { value: mot ? 1 : 0 };
+  sh.uniforms.uMotifBox = { value: club?.box || MOTIF_BOX };
 }
+// gabarit du motif (cycliste détaillé, bras à l'horizontale) : demi-largeur, haut, hauteur (m)
+const MOTIF_BOX = new THREE.Vector3(0.34, 0.78, 0.54);
 const CLUB_GLSL = `uniform vec3 uMain; uniform sampler2D uClub; uniform vec2 uClubOn; uniform vec2 uClubBack; uniform vec2 uClubChest; uniform vec2 uClubThigh;
+uniform sampler2D uMotif; uniform float uMotifOn; uniform vec3 uMotifBox;
+// (texture retournée : flipY, v = 1 en haut de l image)
+// devant (moitié gauche, vu de face) et dos (moitié droite, vu de dos) projetés à plat, fondus sur les côtés
+vec3 motifC(vec3 p, vec3 nn) {
+  float v = 1.0 - (uMotifBox.y - p.y) / uMotifBox.z, h = clamp((p.x + uMotifBox.x) / (2.0 * uMotifBox.x), 0.002, 0.998);
+  vec3 f = texture2D(uMotif, vec2(0.5 * h, v)).rgb, b = texture2D(uMotif, vec2(1.0 - 0.5 * h, v)).rgb;
+  return pow(mix(b, f, smoothstep(-0.3, 0.3, nn.z)), vec3(2.2));
+}
 vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0); vec4 c = texture2D(uClub, uv); return vec4(pow(c.rgb, vec3(2.2)), c.a); }`;
 // p : position au repos ; nn : normale au repos ; top : maillot ; sh : cuissard ; ys : hauteur de référence du dos ; th : cuisse
 // Patrick : avec le logo du club sur le maillot, plus de « briko-bike.com » dans le dos ; cover = bande du dos repeinte
 // de la couleur du maillot (inscription peinte dans la texture du cycliste détaillé)
 const clubCode = (backY, chestY, cover = null) => `
+          if (uMotifOn > 0.5 && top) { a = 0.0; diffuseColor.rgb = motifC(vRP, nn); }
           if (uClubOn.x > 0.5 && top && nn.z < -0.35) {
             a = 0.0;
-            ${cover ? `{ float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
+            ${cover ? `if (uMotifOn < 0.5) { float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
               diffuseColor.rgb = mix(diffuseColor.rgb, uMain * 0.93, m); }` : ''}
             vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
@@ -105,6 +121,10 @@ function mhMesh(J, fem, skinHex, club) {
   { let hem = Infinity;
     for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && Math.abs(pos[3 * i]) > 0.08 && Math.abs(pos[3 * i]) < 0.14 && pos[3 * i + 1] > -0.1) hem = Math.min(hem, pos[3 * i + 1]); }
     if (hem < Infinity) for (let i = 0; i < n; i++) { const z0 = zone[i]; if (z0 >= 1 && z0 <= 3 && pos[3 * i + 1] < hem - 0.004 && Math.abs(pos[3 * i]) < 0.1) zone[i] = 4; } }
+  if (club?.motif) {   // gabarit du motif : boîte du maillot de ce corps (bras en A, le motif suit à peu près)
+    let X = 0, Y0 = 9, Y1 = -9; for (let i = 0; i < n; i++) if (zone[i] >= 1 && zone[i] <= 3) { X = Math.max(X, Math.abs(pos[3 * i])); Y0 = Math.min(Y0, pos[3 * i + 1]); Y1 = Math.max(Y1, pos[3 * i + 1]); }
+    club = { ...club, box: new THREE.Vector3(X + 0.01, Y1 + 0.01, Y1 - Y0 + 0.02) };
+  }
   const C = (h) => new THREE.Color(h);
   const pal = [C(skinHex), C(J.main), C(J.dark), C(J.band), C(J.shorts || 0x141518), C(0xf3f3f1), C(0x1a1b1e), C(0xf2f2f0), C(0x161616), fem ? C(skinHex).multiply(C(0xe0a8a0)) : C(skinHex).multiply(C(0xf2dcd6))];
   for (let i = 0; i < n; i++) pal[zone[i]].toArray(col, i * 3);
@@ -217,7 +237,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           bool top = vJ > 0.5, shorts = vS > 0.5;${clubCode('-0.18', '0.084')}
           diffuseColor.rgb = mix(diffuseColor.rgb, vS > 0.5 ? vec3(0.93) : uLogoCol, a);
         }
-        if (vJ > 0.5) {
+        if (vJ > 0.5 && uMotifOn < 0.5) {
           float e = fwidth(vRY) * 1.2;
           float band = smoothstep(uBand.x - e, uBand.x + e, vRY) * (1.0 - smoothstep(uBand.y - e, uBand.y + e, vRY));
           float line = smoothstep(uBand.x - uBand.z - e, uBand.x - uBand.z + e, vRY) * (1.0 - smoothstep(uBand.x - e, uBand.x + e, vRY));

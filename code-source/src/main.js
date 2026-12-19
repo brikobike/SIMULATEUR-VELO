@@ -1681,8 +1681,8 @@ const tenueSrv = () => {   // (convSrv n'est pas encore défini au tout début)
 function lookDe(sex, code) {
   const tn = TN.decode(code || '');
   if (!tn) return { look: { sex }, key: '' };
-  const img = TN.logoPret(tn.logo, tenueSrv());
-  return { look: { sex, tenue: { J: TN.versJersey(tn), velo: tn.velo, logo: img, sur: tn.sur } }, key: code + (img ? '+' : ''), main: tn.maillot };
+  const img = TN.logoPret(tn.logo, tenueSrv()), mot = TN.logoPret(tn.motif, tenueSrv());
+  return { look: { sex, tenue: { J: TN.versJersey(tn), velo: tn.velo, logo: img, sur: tn.sur, motif: mot } }, key: code + (img ? '+' : '') + (mot ? '*' : ''), main: tn.maillot };
 }
 const couleurDe = (j, code) => TN.decode(code || '')?.maillot || JERSEYS[j % JERSEYS.length].main;
 function setJersey() {
@@ -1708,6 +1708,8 @@ function tenueVersForm() {
   const url = tenue.logo && localStorage.getItem('simvelo:logo:' + tenue.logo);
   $('tnLogoImg').hidden = $('tnLogoDel').hidden = !tenue.logo;
   if (tenue.logo) $('tnLogoImg').src = url || `${tenueSrv()}/api/logo/${tenue.logo}`;
+  $('tnMotifImg').hidden = $('tnMotifDel').hidden = !tenue.motif;
+  if (tenue.motif) $('tnMotifImg').src = localStorage.getItem('simvelo:logo:' + tenue.motif) || `${tenueSrv()}/api/logo/${tenue.motif}`;
 }
 function tenueDepuisForm() {
   const o = { ...tenue, perso: $('tnOn').checked, velo: $('tnVelo').value,
@@ -1722,13 +1724,18 @@ function appliquerTenue(o) {
 }
 // le logo doit être sur le serveur pour que les autres le voient ; s'il n'a pas pu partir, nouvel essai à la prochaine ouverture
 async function envoyerLogoPlusTard() {
+  // maillot complet : même stockage que le logo
+  const mid = tenue.perso && tenue.motif;
+  if (mid && localStorage.getItem('simvelo:motifEnvoye') !== mid)
+    try { if (await TN.envoyerLogo(tenueSrv(), mid)) { localStorage.setItem('simvelo:motifEnvoye', mid); setSt('tnMotifSt', t('Maillot enregistré : les autres le voient sur vous.'), 'ok'); } }
+    catch (e) { setSt('tnMotifSt', t('Maillot gardé sur cet appareil : il sera envoyé dès que le serveur répondra.'), 'err'); }
   const id = tenue.perso && tenue.logo; if (!id || localStorage.getItem('simvelo:logoEnvoye') === id) return;
   try { if (await TN.envoyerLogo(tenueSrv(), id)) { localStorage.setItem('simvelo:logoEnvoye', id); setSt('tnLogoSt', t('Logo enregistré : les autres le voient sur votre tenue.'), 'ok'); } }
   catch (e) { setSt('tnLogoSt', t('Logo gardé sur cet appareil : il sera envoyé dès que le serveur répondra.'), 'err'); }
 }
 tenueVersForm();
 setTimeout(envoyerLogoPlusTard, 8000);
-TN.surLogoPret((id) => { if (id === tenue.logo) { rider.userData.tkey = null; setJersey(); } });
+TN.surLogoPret((id) => { if (id === tenue.logo || id === tenue.motif) { rider.userData.tkey = null; setJersey(); } });
 for (const id of ['tnOn', 'tnVelo', 'tnSurM', 'tnSurC', 'tnSurV', ...Object.keys(TN_COUL)]) $(id).addEventListener('change', tenueDepuisForm);
 for (const id of Object.keys(TN_COUL)) $(id).addEventListener('input', () => { clearTimeout($(id)._tt); $(id)._tt = setTimeout(tenueDepuisForm, 250); });
 $('tnLogoBtn').addEventListener('click', () => $('tnLogoFile').click());
@@ -1743,6 +1750,17 @@ $('tnLogoFile').addEventListener('change', async (e) => {
     setSt('tnLogoSt', t('Logo prêt.'), 'ok');
   } catch (err) { setSt('tnLogoSt', t('Image illisible ou trop lourde : essayez un autre fichier (PNG ou JPG).'), 'err'); }
 });
+$('tnMotifBtn').addEventListener('click', () => $('tnMotifFile').click());
+$('tnMotifFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  setSt('tnMotifSt', t('Préparation du maillot…'));
+  try {
+    const M = await TN.preparerMotif(f);
+    tenue = TN.nettoyer({ ...tenue, perso: true, motif: M.id }); tenueVersForm(); appliquerTenue(tenue);
+    setSt('tnMotifSt', t('Maillot prêt.'), 'ok');
+  } catch (err) { setSt('tnMotifSt', t('Image illisible ou trop lourde : essayez un autre fichier (PNG ou JPG).'), 'err'); }
+});
+$('tnMotifDel').addEventListener('click', () => { appliquerTenue({ ...tenue, motif: '' }); tenueVersForm(); setSt('tnMotifSt', t('Maillot retiré.')); });
 $('tnLogoDel').addEventListener('click', () => { appliquerTenue({ ...tenue, logo: '' }); tenueVersForm(); setSt('tnLogoSt', t('Logo retiré.')); });
 $('tnPhotoBtn').addEventListener('click', () => $('tnPhotoFile').click());
 $('tnPhotoFile').addEventListener('change', async (e) => {

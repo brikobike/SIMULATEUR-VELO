@@ -60,7 +60,8 @@ input[type=file]{padding:9px}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button{font:inherit;font-weight:600;font-size:18px;min-height:52px;width:100%;border:0;border-radius:10px;background:var(--acc);color:#1b1a10;cursor:pointer;margin-top:8px}
 button:hover{filter:brightness(1.06)}
-.tnsub{display:block;margin:16px 0 6px;font-size:15px}.tnlogo{height:44px;max-width:120px;object-fit:contain;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:6px;padding:3px}
+.tnsub{display:block;margin:16px 0 6px;font-size:15px}.tnmotif{height:44px;border-radius:4px;vertical-align:middle;margin:0 6px}
+.tnlogo{height:44px;max-width:120px;object-fit:contain;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:6px;padding:3px}
 .tnsur{display:flex;flex-wrap:wrap;gap:4px 18px}.tnsur .check{margin:4px 0}
 .tnpal{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 10px}.tnpal button{width:54px;height:40px;border-radius:9px;border:2px solid rgba(255,255,255,.55);padding:0;min-width:0;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 input[type=color]{width:100%;height:40px;padding:2px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent}
@@ -361,6 +362,9 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <div class="devrow"><button id="tnLogoBtn" class="dev" type="button">Choisir le logo du club…</button><img id="tnLogoImg" class="tnlogo" alt="" hidden><button id="tnLogoDel" class="dev" type="button" hidden>Retirer le logo</button><input id="tnLogoFile" type="file" accept="image/*" hidden></div>
       <div class="tnsur"><label class="check"><input id="tnSurM" type="checkbox" checked> sur le maillot (dos et poitrine)</label><label class="check"><input id="tnSurC" type="checkbox"> sur le cuissard</label><label class="check"><input id="tnSurV" type="checkbox"> sur le cadre</label></div>
       <span id="tnLogoSt" class="st">Une image PNG ou JPG. Un fond blanc uni est retiré tout seul.</span>
+      <b class="tnsub">Maillot complet du club</b>
+      <div class="devrow"><button id="tnMotifBtn" class="dev" type="button">Choisir le maillot complet…</button><img id="tnMotifImg" class="tnmotif" alt="" hidden><button id="tnMotifDel" class="dev" type="button" hidden>Retirer le maillot</button><input id="tnMotifFile" type="file" accept="image/*" hidden></div>
+      <span id="tnMotifSt" class="st">Le maillot à plat, devant à gauche et dos à droite, préparé d'après les photos de votre maillot. Il remplace la couleur et la bande du maillot.</span>
       <b class="tnsub">Couleurs d'après une photo de mon vélo</b>
       <div class="devrow"><button id="tnPhotoBtn" class="dev" type="button">Choisir une photo du vélo…</button><input id="tnPhotoFile" type="file" accept="image/*" hidden></div>
       <div id="tnPalRow" hidden><div class="row"><label>La couleur touchée va sur<select id="tnPalK"><option value="cadre">le cadre</option><option value="deco">les inscriptions du cadre</option><option value="maillot">le maillot</option><option value="bande">la bande du maillot</option><option value="cuissard">le cuissard</option><option value="casque">le casque</option></select></label></div>

@@ -220,7 +220,7 @@ export function makeRider(jersey = 0, look = {}) {
   const cyl = (r, h, m, seg = 16) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
 
   // ---------- corps d'abord : la hauteur de selle dépend de la longueur des jambes ----------
-  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(), T ? { img: T.logo, sur: T.sur } : null);
+  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(), T ? { img: T.logo, sur: T.sur, motif: T.motif } : null);
   const legLen = B.L.thigh + B.L.shin;
   // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale
   const HIP_Z = -0.165, ANK_Y = 0.18, ANK_Z = -0.07;
