@@ -11,6 +11,16 @@ import android.telephony.SmsManager;
 import android.telephony.SubscriptionManager;
 import java.util.ArrayList;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.media.MediaScannerConnection;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioManager;
@@ -31,12 +41,15 @@ import com.getcapacitor.annotation.PermissionCallback;
  *  - injecte simvelo-native.js (Web Bluetooth imité, téléchargements) avant chaque chargement de la page ;
  *  - ouvre les liens « intent: » (boutons Spotify / Deezer / YouTube Music) ;
  *  - quand la musique démarre dans l'autre appli, remet le simulateur au premier plan ;
+ *  - photos et vidéos de la sortie enregistrées dans la galerie (album BRIKO-RIDE ULTRA), sans passer par le partage ;
  *  - bouton URGENCE : SMS au proche envoyé directement (sans ouvrir Messages) puis appel.
  */
 @CapacitorPlugin(name = "SimVelo", permissions = {
     @Permission(alias = "sms", strings = { Manifest.permission.SEND_SMS }),
     @Permission(alias = "call", strings = { Manifest.permission.CALL_PHONE }),
-    @Permission(alias = "location", strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION })
+    @Permission(alias = "location", strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }),
+    // Android 9 et moins seulement : écrire dans Images / Vidéos / Téléchargements
+    @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
 })
 public class SimVeloPlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -103,6 +116,79 @@ public class SimVeloPlugin extends Plugin {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             getContext().startActivity(i);
         } catch (Exception ignored) {}
+    }
+
+    // ---------- PHOTOS / VIDÉOS DE LA SORTIE → GALERIE ----------
+    // La page écrit le fichier dans le cache de l'appli (Filesystem), puis on le copie dans la galerie :
+    // photos → Images/BRIKO-RIDE ULTRA, vidéos → Films/BRIKO-RIDE ULTRA, autre → Téléchargements/BRIKO-RIDE ULTRA.
+    static final String ALBUM = "BRIKO-RIDE ULTRA";
+
+    @PluginMethod
+    public void saveMedia(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 29 && getPermissionState("storage") != PermissionState.GRANTED) {
+            requestPermissionForAlias("storage", call, "saveMediaAllowed");
+            return;
+        }
+        doSaveMedia(call);
+    }
+
+    @PermissionCallback
+    private void saveMediaAllowed(PluginCall call) {
+        if (getPermissionState("storage") != PermissionState.GRANTED) { call.reject("Autorisation de stockage refusée"); return; }
+        doSaveMedia(call);
+    }
+
+    private void doSaveMedia(final PluginCall call) {
+        final String src = call.getString("uri", ""), name = call.getString("name", "briko-ride");
+        final String mime = call.getString("mime", "application/octet-stream");
+        new Thread(() -> {
+            File in = new File(Uri.parse(src).getPath());
+            try {
+                if (!in.isFile()) throw new java.io.IOException("fichier introuvable");
+                boolean img = mime.startsWith("image/"), vid = mime.startsWith("video/");
+                String dir = img ? Environment.DIRECTORY_PICTURES : vid ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_DOWNLOADS;
+                JSObject r = new JSObject();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContext().getContentResolver();
+                    Uri coll = img ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                        : vid ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                        : MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, dir + "/" + ALBUM);
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    Uri out = cr.insert(coll, v);
+                    if (out == null) throw new java.io.IOException("la galerie refuse le fichier");
+                    try (InputStream is = new FileInputStream(in); OutputStream os = cr.openOutputStream(out)) {
+                        if (os == null) throw new java.io.IOException("écriture impossible");
+                        copy(is, os);
+                    } catch (Exception e) { cr.delete(out, null, null); throw e; }
+                    v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    cr.update(out, v, null, null);
+                    r.put("uri", out.toString());
+                } else {
+                    File folder = new File(Environment.getExternalStoragePublicDirectory(dir), ALBUM);
+                    if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException("dossier impossible à créer");
+                    File out = new File(folder, name);
+                    try (InputStream is = new FileInputStream(in); OutputStream os = new FileOutputStream(out)) { copy(is, os); }
+                    MediaScannerConnection.scanFile(getContext(), new String[] { out.getAbsolutePath() }, new String[] { mime }, null);
+                    r.put("uri", Uri.fromFile(out).toString());
+                }
+                r.put("folder", dir + "/" + ALBUM);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            } finally {
+                try { in.delete(); } catch (Exception ignored) {}
+            }
+        }).start();
+    }
+
+    private static void copy(InputStream is, OutputStream os) throws java.io.IOException {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
     }
 
     // ---------- URGENCE ----------

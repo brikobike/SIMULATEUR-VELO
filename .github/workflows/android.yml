@@ -42,7 +42,9 @@ jobs:
         with:
           name: simulateur-velo-apk
           path: BRIKO-RIDE-ULTRA.apk
+      # « [essai] » dans le message du commit : APK seulement compilé (onglet Actions), pas publié
       - name: Publier dans la Release « android-test »
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -57,6 +57,8 @@
     <!-- bouton URGENCE : SMS au proche envoyé directement, appel, position dans le SMS -->
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- photos / vidéos de la sortie dans la galerie : permission utile seulement jusqu'à Android 9 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- box TV : pas d'écran tactile ; l'appli s'installe aussi sur téléphone et tablette -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
