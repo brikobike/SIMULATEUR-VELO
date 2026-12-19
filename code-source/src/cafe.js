@@ -5,9 +5,10 @@
 //   Parcours  : les parcours du compte, conversion d'un GPX depuis le téléphone.
 //   Moi       : pseudo, mes sorties, bloqués, charte, déconnexion, suppression du compte.
 import { jeton, demanderCode, connexion, deconnexion, supprimerCompte } from './compte.js';
-import { api, serveur, appareil, NOM_PLATEFORME } from './cafe-api.js';
+import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';
 import { Synchro } from './synchro.js';
+import { CafeMap } from './cafe-map.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -33,6 +34,10 @@ const initiale = (p) => (p || '?').trim().charAt(0).toUpperCase();
 let toastT = 0;
 function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast' }, m); document.body.append(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), sec * 1000); }
 const auto = new URLSearchParams(location.search).has('auto');
+// ordinateur (Windows, Mac, navigateur) branché sur un grand écran : le café s'ouvre aussi, le bouton ramène au simulateur
+const TEL = estTelephone();
+const RETOUR = TEL ? RETOUR : '🚲 Retour au simulateur';
+if (!TEL) document.documentElement.classList.add('grand');
 
 // ---------------- état ----------------
 let D = null;            // dernière réponse /direct
@@ -68,7 +73,7 @@ function ecranConnexion() {
         try { await demanderCode(serveur(), m, 'fr'); ligneCode.hidden = false; code.focus(); }
         catch (x) { err.textContent = 'Envoi impossible : ' + x.message; } finally { e.target.disabled = false; }
       } }, 'Recevoir un code par e-mail'), ligneCode, err),
-    h('button', { class: 'ghost ride', onclick: allerRouler }, '🚲 Rouler sur ce téléphone'));
+    h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
 }
 
 function ecranPseudo(msg) {
@@ -159,16 +164,40 @@ function blocFil(qui, invite) {
   ouvrirFil(qui);
   return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
 }
+// ---------------- carte en direct (11.13 : suivre un copain sur la carte) ----------------
+let carte = null, carteQui = null, carteDebut = null;
+function blocCarte(qui, s, label) {
+  const zone = h('div');
+  if (carte && carteQui === qui) zone.append(carte.el);   // même cycliste : on garde la carte (zoom, suivi)
+  else {
+    carte?.detruire(); carteQui = qui; carteDebut = null;
+    carte = new CafeMap(zone); carte.label = label;
+  }
+  carteMaj(s);
+  return h('div', { class: 'card' }, h('h2', {}, '📍 Sur la carte'), zone,
+    h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Le point avance en direct. Glissez pour regarder ailleurs, 🎯 pour le suivre à nouveau.'));
+}
+async function carteMaj(s) {
+  if (!carte || !s) return;
+  carte.update({ km: s.km, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: carte.label });
+  if (s.carte && carteDebut !== s.debut) {
+    carteDebut = s.debut; const qui = carteQui;
+    try { const r = await api('/trace/' + encodeURIComponent(qui)); if (carte && carteQui === qui) carte.setTrace(r.trace); } catch (e) { carteDebut = null; }
+  }
+}
+function fermerCarte() { carte?.detruire(); carte = null; carteQui = null; carteDebut = null; }
+
 function ouvrirFil(qui) {
   filDernier = 0; filSeance = null;   // nouvelle boîte de messages : tout redessiner
   filQui = qui; clearTimeout(filT); setTimeout(lireFil, 0);
 }
-function fermerFil() { filQui = null; clearTimeout(filT); }
+function fermerFil() { filQui = null; clearTimeout(filT); fermerCarte(); }
 async function lireFil() {
   clearTimeout(filT); const qui = filQui; if (!qui) return;
   try {
     const r = await api('/fil/' + encodeURIComponent(qui));
     const box = $('fil'); if (!box || qui !== filQui) return;
+    if (r.seance && carteQui === qui) carteMaj(r.seance);
     const msgs = r.messages || [];
     const sig = JSON.stringify(msgs.map(m => m.id)) + (r.seance?.debut || '');
     if (sig !== filSeance) {
@@ -189,17 +218,22 @@ function vueDirect() {
   const s = D.ma_seance, out = [];
   if (s && !s.ici) {
     out.push(carteSeance(s, 'sur ' + (NOM_PLATEFORME[s.plateforme] || NOM_PLATEFORME.autre)));
+    if (s.lat != null || s.carte) out.push(blocCarte('moi', s, 'Vous'));
     out.push(blocFil('moi', 'Écrire (s\'affiche sur l\'écran où vous roulez)'));
   } else {
     fermerFil();
     out.push(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'big' }, '📺'),
       h('b', { style: 'color:var(--txt)' }, 'Aucune sortie en cours sur vos autres écrans'),
-      h('p', {}, 'Lancez une sortie sur la TV ou le PC avec le même compte : ce téléphone passe tout seul au café, avec vos compteurs et les messages des copains.'))));
+      h('p', {}, TEL ? 'Lancez une sortie sur la TV ou l\'ordinateur avec le même compte : ce téléphone passe tout seul au café, avec vos compteurs, la carte et les messages des copains.'
+        : 'Vous roulez sur cet ordinateur (grand écran, TV branchée…) ? Lancez la sortie ici avec votre compte, et ouvrez le café sur votre téléphone : il suit la sortie tout seul.'))));
+    if (!TEL) out.push(h('div', { class: 'card' }, h('h2', {}, '📱 Le café sur votre téléphone'),
+      h('p', { class: 'mute small' }, 'Sur le téléphone, ouvrez l\'appli BRIKO-RIDE ULTRA (ou cette adresse dans Chrome / Safari) et connectez-vous avec le même compte. Dès que la sortie démarre sur l\'ordinateur, le téléphone passe au café : compteurs, carte, messages.'),
+      h('p', {}, h('b', { style: 'color:var(--cara);user-select:all' }, 'brikobike.github.io/SIMULATEUR-VELO/cafe.html'))));
   }
   const enRoute = D.copains.filter(c => c.seance?.en_cours);
   out.push(h('div', { class: 'card' }, h('h2', {}, `🚴 Copains en route (${enRoute.length})`),
     enRoute.length ? h('div', { class: 'pals' }, enRoute.map(ligneCopain)) : h('p', { class: 'mute small' }, 'Personne ne roule en ce moment.')));
-  out.push(h('button', { class: 'ghost ride', onclick: allerRouler }, '🚲 Rouler sur ce téléphone'));
+  out.push(h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
   return out;
 }
 
@@ -215,7 +249,7 @@ function ligneCopain(c) {
   const on = !!c.seance?.en_cours;
   return h('div', { class: 'pal' }, h('div', { class: 'av' + (on ? ' on' : '') }, initiale(c.pseudo)),
     h('div', { class: 'who', onclick: () => ficheCopain(c.pseudo) }, h('b', {}, c.pseudo), etatCopain(c)),
-    c.seance ? h('button', { class: on ? 'live' : '', onclick: () => ficheCopain(c.pseudo) }, on ? 'Encourager' : 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
+    c.seance ? h('button', { class: on ? 'live' : '', onclick: () => ficheCopain(c.pseudo) }, on ? '📍 Suivre' : 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
 }
 function vueCopains() {
   const add = h('input', { maxlength: 20, placeholder: 'Pseudo de votre copain' }), err = h('div', { class: 'err' });
@@ -246,7 +280,7 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) ferme
 function ficheCopain(pseudo) {
   const c = D.copains.find(x => x.pseudo === pseudo); if (!c) return;
   const kids = [h('h2', { style: 'margin:4px 0 10px' }, c.pseudo)];
-  if (c.seance) { kids.push(carteSeance(c.seance, 'sur ' + (NOM_PLATEFORME[c.seance.plateforme] || NOM_PLATEFORME.autre))); kids.push(blocFil(c.pseudo, 'Un mot d\'encouragement (il s\'affiche sur son écran)')); }
+  if (c.seance) { kids.push(carteSeance(c.seance, 'sur ' + (NOM_PLATEFORME[c.seance.plateforme] || NOM_PLATEFORME.autre))); if (c.seance.lat != null || c.seance.carte) kids.push(blocCarte(c.pseudo, c.seance, c.pseudo)); kids.push(blocFil(c.pseudo, 'Un mot d\'encouragement (il s\'affiche sur son écran)')); }
   else kids.push(h('p', { class: 'mute' }, c.derniere ? `Dernière sortie ${quand(c.derniere.quand)} : ${c.derniere.parcours || ''}, ${fmt(c.derniere.km, 1)} km${c.derniere.dplus ? ', ' + fmt(c.derniere.dplus) + ' m D+' : ''}${c.derniere.duree ? ' en ' + hm(c.derniere.duree) : ''}${c.derniere.watts ? ', ' + c.derniere.watts + ' W de moyenne' : ''}.` : 'Pas encore de sortie.'));
   kids.push(h('button', { class: 'ghost ride', onclick: () => menuCopain(c.pseudo) }, '⋯ Retirer, bloquer ou signaler'));
   feuille(...kids);
@@ -323,7 +357,7 @@ function vueMoi() {
       h('button', { class: 'ghost', onclick: async () => { await api('/debloquer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Débloquer'))))) : null,
     charte(),
     h('div', { class: 'card' }, h('div', { class: 'acts' },
-      h('button', { class: 'main', onclick: allerRouler }, '🚲 Rouler sur ce téléphone'),
+      h('button', { class: 'main', onclick: allerRouler }, RETOUR),
       h('button', { class: 'ghost', onclick: async () => { if (!confirm('Se déconnecter ? Vos parcours restent sur le compte.')) return; await deconnexion(serveur()); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} ecranConnexion(); } }, 'Se déconnecter'),
       h('button', { class: 'ghost', style: 'color:var(--bad)', onclick: async () => {
         if (!confirm('Supprimer définitivement votre compte ? Parcours du compte, pseudo, copains et messages seront effacés. Les parcours gardés sur vos appareils restent.')) return;
@@ -340,7 +374,7 @@ async function demarrer() {
     if (e.status === 401 || !jeton()) return ecranConnexion();
     $('main').replaceChildren(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'big' }, '🔌'),
       e.status === 404 ? 'Le serveur BRIKO-RIDE doit être mis à jour (1.10) pour ouvrir le café.' : 'Le café ne répond pas pour le moment. Réessayez dans un instant.')),
-      h('button', { class: 'ghost ride', onclick: allerRouler }, '🚲 Rouler sur ce téléphone'));
+      h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
     return;
   }
   vue = D.pseudo && !(D.ma_seance && !D.ma_seance.ici) && auto === false && D.demandes.length ? 'copains' : 'direct';

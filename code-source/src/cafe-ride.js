@@ -5,11 +5,11 @@ import { jeton } from './compte.js';
 import { api, appareil, plateforme } from './cafe-api.js';
 
 export class CafeRide {
-  constructor({ etat, onMessages }) { this.etat = etat; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; this.off = false; }
+  constructor({ etat, trace, onMessages }) { this.etat = etat; this.trace = trace; this.traceOk = false; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; this.off = false; }
   get actif() { return !!this.t; }
   debut() {
     if (this.t || !jeton() || this.off) return;
-    this.depuis = 0; this.premier = true;
+    this.depuis = 0; this.premier = true; this.traceOk = false;
     this.envoyer();
     this.t = setInterval(() => this.envoyer(), 15000);
   }
@@ -17,7 +17,10 @@ export class CafeRide {
     if (!jeton()) return this.arret();
     try {
       const e = this.etat();
+      // tracé du parcours (pour la carte des copains) : envoyé seulement si le serveur ne l'a pas encore pour cette sortie
+      if (!this.traceOk && this.trace) { const tr = this.trace(); if (tr) e.trace = tr; }
       const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...e } });
+      this.traceOk = r.trace_ok !== false;
       const m = r.messages || [];
       if (m.length) {
         this.depuis = m[m.length - 1].id;

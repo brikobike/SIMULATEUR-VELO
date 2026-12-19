@@ -8,9 +8,10 @@
 #
 #   GET  /api/cafe/direct?appareil=…   (compte) -> {pseudo, banni, ma_seance, copains, demandes, envoyees, bloques}
 #   POST /api/cafe/pseudo        {pseudo}
-#   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, depuis} -> {messages, seance}
+#   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, lat, lon, trace?, depuis} -> {messages, trace_ok}
 #   POST /api/cafe/fin           {appareil, parcours, km, dplus, duree, watts}
 #   GET  /api/cafe/fil/<pseudo|moi>?depuis=id   -> {seance, messages}
+#   GET  /api/cafe/trace/<pseudo|moi>          -> {trace: [[lat, lon, km]…]}  tracé du parcours (1.10.1, suivre sur la carte)
 #   POST /api/cafe/fil/<pseudo|moi>  {texte}
 #   POST /api/cafe/copains       {pseudo}           demande, ou acceptation si l'autre a déjà demandé
 #   POST /api/cafe/copains/retirer {pseudo}         retire le copain, ou refuse/annule une demande
@@ -51,6 +52,14 @@ def db():
     CREATE TABLE IF NOT EXISTS signalements (id INTEGER PRIMARY KEY, auteur INTEGER NOT NULL, cible INTEGER NOT NULL, message INTEGER,
         motif TEXT, quand REAL NOT NULL, traite INTEGER NOT NULL DEFAULT 0);
     ''')
+    # 1.10.1 : position sur la carte et tracé du parcours (suivre un copain sur la carte, demande Patrick)
+    cols = {r[1] for r in c.execute('PRAGMA table_info(seances)').fetchall()}
+    for col, typ in (('lat', 'REAL'), ('lon', 'REAL'), ('trace', 'TEXT')):
+        if col not in cols:
+            try:
+                c.execute(f'ALTER TABLE seances ADD COLUMN {col} {typ}')
+            except sqlite3.OperationalError:
+                pass
     return c
 
 
@@ -94,7 +103,8 @@ def _vue_seance(s, t):
         return None
     return {'plateforme': s['plateforme'], 'appareil': s['appareil'], 'parcours': s['parcours'], 'km': s['km'], 'km_total': s['km_total'],
             'watts': s['watts'], 'kmh': s['kmh'], 'fc': s['fc'], 'depuis_min': round((t - s['debut']) / 60),
-            'en_cours': _en_cours(s, t), 'il_y_a_s': round(t - s['vu']), 'debut': s['debut']}
+            'en_cours': _en_cours(s, t), 'il_y_a_s': round(t - s['vu']), 'debut': s['debut'],
+            'lat': s.get('lat'), 'lon': s.get('lon'), 'carte': bool(s.get('trace'))}
 
 
 def _seance(c, cid):
@@ -129,8 +139,12 @@ def direct(compte, q):
     if s and _fil_ouvert(s, t):
         mine = _vue_seance(s, t)
         mine['ici'] = bool(q.get('appareil')) and s['appareil'] == q.get('appareil')
-    if q.get('leger'):   # le téléphone regarde seulement si une sortie roule sur un autre écran du compte
-        return '200 OK', {'ma_seance': mine}
+    if q.get('leger'):   # l'appli regarde seulement si une sortie roule sur un autre écran du compte, et combien de copains roulent
+        n = 0
+        for r in c.execute("SELECT s.vu, s.fini FROM liens l JOIN seances s ON s.compte = l.b JOIN profils p ON p.compte = l.b "
+                           "WHERE l.a = ? AND l.etat = 'ami' AND p.banni = 0", (cid,)).fetchall():
+            n += 1 if not r['fini'] and t - r['vu'] < EN_ROUTE else 0
+        return '200 OK', {'ma_seance': mine, 'copains_en_route': n}
     copains = []
     for r in c.execute("""SELECT p.compte, p.pseudo FROM liens l JOIN profils p ON p.compte = l.b
                           WHERE l.a = ? AND l.etat = 'ami' AND p.banni = 0 ORDER BY p.pseudo COLLATE NOCASE""", (cid,)).fetchall():
@@ -175,6 +189,7 @@ def statut(compte, b):
          'kmh': _nombre(b.get('kmh'), 0, 150), 'fc': _nombre(b.get('fc'), 0, 250)}
     v['watts'] = int(v['watts']) if v['watts'] is not None else None
     v['fc'] = int(v['fc']) if v['fc'] is not None else None
+    lat, lon = _nombre(b.get('lat'), -90, 90), _nombre(b.get('lon'), -180, 180)
     if not s or s['fini'] or t - s['vu'] > NOUVELLE_SEANCE:
         c.execute('''INSERT OR REPLACE INTO seances (compte, appareil, plateforme, debut, vu, fini, parcours, km, km_total, watts, kmh, fc)
                      VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)''',
@@ -182,8 +197,40 @@ def statut(compte, b):
     else:
         c.execute('''UPDATE seances SET appareil = ?, plateforme = ?, vu = ?, parcours = ?, km = ?, km_total = ?, watts = ?, kmh = ?, fc = ?
                      WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
+    c.execute('UPDATE seances SET lat = ?, lon = ? WHERE compte = ?', (lat, lon, cid))
+    tr = _trace(b.get('trace'))
+    if tr:
+        c.execute('UPDATE seances SET trace = ? WHERE compte = ?', (tr, cid))
     s = _seance(c, cid)
-    return '200 OK', {'messages': _messages(c, s, b.get('depuis') or 0, 20), 'intervalle': 15}
+    return '200 OK', {'messages': _messages(c, s, b.get('depuis') or 0, 20), 'intervalle': 15, 'trace_ok': bool(s.get('trace'))}
+
+
+def _trace(x):
+    """Tracé simplifié du parcours : au plus 800 points [lat, lon, km]."""
+    if not isinstance(x, list) or not 2 <= len(x) <= 800:
+        return None
+    out = []
+    for p in x:
+        if not isinstance(p, list) or len(p) != 3:
+            return None
+        a, o, k = _nombre(p[0], -90, 90), _nombre(p[1], -180, 180), _nombre(p[2], 0, 5000)
+        if a is None or o is None or k is None:
+            return None
+        out.append([round(a, 5), round(o, 5), round(k, 3)])
+    import json
+    return json.dumps(out, separators=(',', ':'))
+
+
+def lire_trace(compte, qui):
+    import json
+    c, t = db(), time.time()
+    err, p = _cible(c, compte, qui)
+    if err:
+        return err
+    s = _seance(c, p['compte'])
+    if not s or not _fil_ouvert(s, t) or not s.get('trace'):
+        return '200 OK', {'trace': None}
+    return '200 OK', {'trace': json.loads(s['trace']), 'debut': s['debut']}
 
 
 def fin(compte, b):

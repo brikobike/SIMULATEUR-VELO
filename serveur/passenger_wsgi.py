@@ -26,7 +26,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.10.0'
+VERSION = '1.10.1'
 
 
 def _ip(environ):
@@ -446,7 +446,9 @@ def _api_cafe(environ, start, parts, meth):
     elif r == ['pseudo'] and meth == 'POST':
         code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
     elif r == ['statut'] and meth == 'POST':
-        code, obj = F.statut(c, _corps_json(environ, 2000))
+        code, obj = F.statut(c, _corps_json(environ, 40000))
+    elif len(r) == 2 and r[0] == 'trace' and meth == 'GET':
+        code, obj = F.lire_trace(c, unquote(r[1]))
     elif r == ['fin'] and meth == 'POST':
         code, obj = F.fin(c, _corps_json(environ, 2000))
     elif len(r) == 2 and r[0] == 'fil' and meth == 'GET':

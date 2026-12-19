@@ -1081,7 +1081,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
@@ -2991,9 +2991,23 @@ $('acctLogout').addEventListener('click', async () => {
 const cafeRide = new CafeRide({
   etat: () => { const P = pwrHist, w = P.length ? P.reduce((a, x) => a + x[1], 0) / P.length : (src.power || 0);
     return { parcours: route?.name || '', km: Math.round(bike.s / 10) / 100, km_total: Math.round((route?.length || 0) / 10) / 100,
-      watts: Math.round(w), kmh: Math.round(bike.v * 36) / 10, fc: !$('hrbox').hidden ? parseInt($('hr').textContent, 10) || null : null }; },
+      watts: Math.round(w), kmh: Math.round(bike.v * 36) / 10, fc: !$('hrbox').hidden ? parseInt($('hr').textContent, 10) || null : null,
+      ...cafePos(bike.s) }; },
+  trace: () => {   // tracé simplifié (≤ 600 points [lat, lon, km]) pour suivre le cycliste sur la carte du café
+    // points tous les 20 m puis simplification (Douglas-Peucker) : les lacets restent sur la route même zoomé, ≤ 800 points
+    if (!route?.length) return null; const P = [];
+    for (let sx = 0; ; sx = Math.min(route.length, sx + 20)) { const q = sampleAt(route, sx); P.push([q.x, q.z, sx]); if (sx >= route.length) break; }
+    const garde = (tol) => { const k = new Uint8Array(P.length); k[0] = k[P.length - 1] = 1; const pile = [[0, P.length - 1]];
+      while (pile.length) { const [a, b] = pile.pop(), A = P[a], B = P[b], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz) || 1; let m = -1, dm = tol;
+        for (let i = a + 1; i < b; i++) { const d = Math.abs((P[i][0] - A[0]) * dz - (P[i][1] - A[1]) * dx) / L; if (d > dm) { dm = d; m = i; } }
+        if (m > 0) { k[m] = 1; pile.push([a, m], [m, b]); } }
+      return k; };
+    let tol = 6, k = garde(tol); while (k.reduce((x, y) => x + y, 0) > 800) k = garde(tol *= 1.6);
+    const out = []; for (let i = 0; i < P.length; i++) if (k[i]) { const [lat, lon] = routeLatLon(P[i][0], P[i][1]); out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Math.round(P[i][2]) / 1000]); }
+    return out; },
   onMessages: (list) => { for (const m of list) cafeBulle(m); },
 });
+function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.length, sx))), [lat, lon] = routeLatLon(p.x, p.z); return { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 }; }
 function cafeResume() {
   try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
   catch (e) { return null; }
@@ -3011,11 +3025,15 @@ function cafeBulle(m) {
 let cafeOff = false;
 const resterIci = () => { try { return sessionStorage.getItem('simvelo:resterIci') === '1' || new URLSearchParams(location.search).has('nocafe'); } catch (e) { return false; } };
 async function cafeGuet() {
-  if (cafeOff || tvMode || running || !jeton() || !estTelephone() || resterIci() || document.hidden || $('menu').hidden) return;
+  if (cafeOff || tvMode || running || !jeton() || document.hidden || $('menu').hidden) return;
   try {
     const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
-    const s = r.ma_seance;
-    if (s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); location.href = 'cafe.html?auto=1'; }
+    const s = r.ma_seance, n = r.copains_en_route || 0;
+    // copains en route : pastille sur le bouton ☕ (on peut les suivre sans rouler soi-même)
+    $('cafeTab').querySelector('span').textContent = n ? t('Café') + ' · ' + n : t('Café');
+    $('cafeTab').classList.toggle('live', n > 0);
+    $('cafeTab').title = n ? t('{n} copain(s) roulent en ce moment : suivez-les dans le Briko-ride café', { n }) : t('Briko-ride café : copains, messages, parcours');
+    if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); location.href = 'cafe.html?auto=1'; }
   } catch (e) { if (e.status === 404) cafeOff = true; }
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
