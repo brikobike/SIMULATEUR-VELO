@@ -27,10 +27,20 @@
       "prix_cts": 7000
     }
   ],
+  "prestataire": "payplug",
+  "payplug_client_id": "",
+  "payplug_client_secret": "",
+  "payplug_cle_secrete": "",
+  "paypal_actif": false,
+  "paypal_client_id": "",
+  "paypal_secret": "",
+  "paypal_mode": "live",
   "stripe_cle_secrete": "",
   "stripe_secret_webhook": "",
   "adresse_appli": "https://brikobike.github.io/SIMULATEUR-VELO/",
   "adresse_serveur": "https://convertir.briko-bike.com",
+  "strava_client_id": "",
+  "strava_client_secret": "",
   "mail_expediteur": "",
   "smtp": {},
   "editeur": {

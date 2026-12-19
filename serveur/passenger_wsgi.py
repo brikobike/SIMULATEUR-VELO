@@ -7,6 +7,7 @@
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
+#   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -14,16 +15,17 @@
 #   POST /api/compte/connexion   {"email","code"}     -> {"jeton", "compte"}
 #   GET  /api/compte             (Authorization: Bearer <jeton>) -> crédits, historique
 #   POST /api/compte/deconnexion, POST /api/compte/supprimer
-#   POST /api/achat              {"imports", "cgv": true} -> {"url"} page de paiement Stripe
+#   POST /api/achat              {"imports", "cgv": true, "depuis": "site"?, "facturation"?} -> {"url"} page PayPlug, Stripe ou PayPal ("moyen": "paypal")
 #   GET  /api/achat/<session>    au retour du paiement : crédits ajoutés ?
 #   POST /api/stripe/webhook     notification de Stripe
+#   POST /api/payplug/notification  notification de PayPlug (relue chez PayPlug avant tout crédit)
 #   GET  /mentions-legales, /confidentialite, /cgv
 # Aucune dépendance en dehors de la bibliothèque standard de Python.
 import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.8.0'
+VERSION = '1.9.3'
 
 
 def _ip(environ):
@@ -33,7 +35,7 @@ def _ip(environ):
 
 def _cors(environ):
     o = environ.get('HTTP_ORIGIN', '')
-    if o and (o in C.ORIGINES or '*' in C.ORIGINES):
+    if o and (o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
         return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
                 ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
                 ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
@@ -200,8 +202,10 @@ def _api_compte(environ, start, parts, meth):
     if parts == ['api', 'offres']:
         R = C.reglages()
         return _json(start, environ, '200 OK', {'payant': bool(R.get('payant')), 'offres': P.offres(),
-                                                'paiement': bool(R.get('stripe_cle_secrete')),
+                                                'paiement': P.paiement_pret(R), 'prestataire': P.prestataire(R),
+                                                'paypal': __import__('paypal').actif(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
+                                                'boutique_site': bool(R.get('boutique_site')),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
                                                 'mentions': R['adresse_serveur'] + '/mentions-legales'})
     if parts == ['api', 'compte', 'code'] and meth == 'POST':
@@ -257,7 +261,8 @@ def _api_compte(environ, start, parts, meth):
             return _json(start, environ, '400 Bad Request', {'erreur': 'acceptez les conditions de vente'})
         K.accepter_cgv(c['id'])
         try:
-            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2])
+            url = P.creer_session(c, int(b.get('imports') or 0), str(b.get('langue') or 'fr')[:2], b.get('depuis') == 'site',
+                                  b.get('facturation'), 'paypal' if b.get('moyen') == 'paypal' else None)
         except (ValueError, RuntimeError) as ex:
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'url': url})
@@ -445,7 +450,20 @@ def application(environ, start):
             n = sum(1 for _, e in C.tous_les_travaux() if e['etat'] in ('attente', 'encours'))
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
-                                                    'signature': os.path.exists(C.CLE_SIGNATURE)})
+                                                    'signature': os.path.exists(C.CLE_SIGNATURE),
+                                                    'strava': __import__('strava').actif()})
+        if parts[:2] == ['api', 'strava']:
+            import strava
+            return strava.traiter(environ, start, parts, meth, lambda c, o: _json(start, environ, c, o), _cors(environ))
+        if parts == ['api', 'payplug', 'notification'] and meth == 'POST':
+            import payplug
+            try:
+                n = int(environ.get('CONTENT_LENGTH') or 0)
+            except ValueError:
+                n = 0
+            corps = environ['wsgi.input'].read(n) if 0 < n < 1_000_000 else b''
+            ok = payplug.notification(corps)
+            return _json(start, environ, '200 OK', {'ok': ok})   # toujours 200 : PayPlug n'a rien à refaire
         if parts == ['api', 'stripe', 'webhook'] and meth == 'POST':
             import paiement as P
             try:

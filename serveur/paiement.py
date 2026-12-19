@@ -1,6 +1,8 @@
-# Paiement par Stripe Checkout (page de paiement hébergée par Stripe : aucune carte ne passe par ce serveur).
-# Appels à l'API Stripe en HTTPS avec la bibliothèque standard (pas de module « stripe » à installer).
-import hashlib, hmac, json, time, urllib.error, urllib.parse, urllib.request
+# Paiement par page hébergée chez le prestataire (aucune carte ne passe par ce serveur) :
+#   - PayPlug (réglage "prestataire": "payplug", clé "payplug_cle_secrete")
+#   - Stripe Checkout (réglage "prestataire": "stripe", par défaut si rien n'est choisi)
+# Appels HTTPS avec la bibliothèque standard (pas de module à installer).
+import hashlib, hmac, json, secrets, time, urllib.error, urllib.parse, urllib.request
 import commun as C
 import comptes as K
 
@@ -29,13 +31,35 @@ def offres():
     return [dict(imports=int(o['imports']), prix_cts=int(o['prix_cts'])) for o in C.reglages().get('offres', [])]
 
 
-def creer_session(compte, imports, langue='fr'):
-    """Rend l'adresse de la page de paiement Stripe pour l'offre choisie."""
+def prestataire(R=None):
+    R = R or C.reglages()
+    return 'payplug' if str(R.get('prestataire') or '').lower() == 'payplug' else 'stripe'
+
+
+def paiement_pret(R=None):
+    """Vrai si la clé du prestataire choisi est renseignée."""
+    R = R or C.reglages()
+    if prestataire(R) == 'payplug':
+        import payplug
+        return payplug.configure(R)
+    return bool(R.get('stripe_cle_secrete'))
+
+
+def creer_session(compte, imports, langue='fr', site=False, facturation=None, moyen=None):
+    """Rend l'adresse de la page de paiement (PayPal si demandé, sinon PayPlug ou Stripe) pour l'offre choisie."""
+    if moyen == 'paypal':
+        import paypal
+        return paypal.creer_commande(compte, imports, langue, site)
+    if prestataire() == 'payplug':
+        import payplug
+        return payplug.creer_paiement(compte, imports, langue, site, facturation)
     o = next((x for x in offres() if x['imports'] == int(imports)), None)
     if not o:
         raise ValueError('offre inconnue')
     R = C.reglages()
     app = R['adresse_appli']
+    if site:   # achat fait sur le site de présentation : retour sur sa page d'achat
+        app = (R.get('adresse_site') or 'https://briko-ride-ultra.com/').rstrip('/') + '/acheter.html'
     sep = '&' if '?' in app else '?'
     nom = ('%d import GPX' % o['imports']) if o['imports'] == 1 else ('Pack de %d imports GPX' % o['imports'])
     champs = {
@@ -55,6 +79,8 @@ def creer_session(compte, imports, langue='fr'):
         'custom_text[submit][message]': ('En payant, vous demandez l\'accès immédiat aux imports et renoncez à votre droit de '
                                           'rétractation pour ce contenu numérique (conditions de vente : %s/cgv).' % R['adresse_serveur']),
     }
+    for i, m in enumerate(R.get('moyens_paiement') or []):   # vide : choix du tableau de bord Stripe
+        champs['payment_method_types[%d]' % i] = str(m)
     s = _appel('POST', 'checkout/sessions', champs)
     return s['url']
 
@@ -73,6 +99,12 @@ def _crediter(session):
 
 def verifier_session(session_id, compte):
     """Au retour de la page de paiement : l'appli demande si c'est payé (marche même sans webhook)."""
+    if session_id.startswith('pl_'):
+        import paypal
+        return paypal.verifier(session_id, compte)
+    if session_id.startswith('pp_'):
+        import payplug
+        return payplug.verifier(session_id, compte)
     if not session_id.startswith('cs_') or len(session_id) > 200:
         raise ValueError('session invalide')
     s = _appel('GET', 'checkout/sessions/' + urllib.parse.quote(session_id))
