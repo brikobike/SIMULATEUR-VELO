@@ -131,11 +131,31 @@ function woodTex() {
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-function signTex(text) {
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
+function signTex(text, bg = '#4a2c17', fg = '#f3e7c9') {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = '#4a2c17'; g.fillRect(0, 0, 1024, 128); g.strokeStyle = '#e9dcc0'; g.lineWidth = 6; g.strokeRect(8, 8, 1008, 112);
-  g.fillStyle = '#f3e7c9'; g.font = 'bold 78px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 512, 68);
+  g.fillStyle = bg; g.fillRect(0, 0, 1024, 256); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(10, 10, 1004, 236);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let fs = 120; do { g.font = `bold ${fs}px Georgia, serif`; fs -= 6; } while (g.measureText(text).width > 960 && fs > 30);
+  g.fillText(text, 512, 134);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// toile du store : bandes rouges et blanches dans le sens de la pente
+function awningTex() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const g = cv.getContext('2d');
+  for (let x = 0; x < 512; x += 32) { g.fillStyle = (x / 32) % 2 ? '#f4efe6' : '#b3262c'; g.fillRect(x, 0, 32, 64); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.repeat.set(4, 1); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// lambrequin du store : inscriptions (sans numéro de téléphone)
+function bannerTex() {
+  const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = '#f4efe6'; g.fillRect(0, 0, 2048, 64); g.fillStyle = '#b3262c'; g.fillRect(0, 56, 2048, 8);
+  g.fillStyle = '#7a1d22'; g.textBaseline = 'middle';
+  g.font = 'bold 40px Arial, sans-serif'; g.textAlign = 'left'; g.fillText('HOTEL RESTAURANT', 40, 30);
+  g.font = 'italic bold 40px Georgia, serif'; g.textAlign = 'center'; g.fillText('Le Chalet Reynard', 1024, 30);
+  g.font = 'bold 40px Arial, sans-serif'; g.textAlign = 'right'; g.fillText('SNACK BAR', 2008, 30);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
@@ -160,43 +180,72 @@ function obox(B, a, b, y, la, lb, h, list) {
   g.translate(B.cx + a * B.ux - b * B.uz, y + h / 2, B.cz + a * B.uz + b * B.ux);
   list.push(g);
 }
-// chalet de montagne : rez-de-chaussée en pierre, étage en bois, toit gris à deux pans, terrasse couverte côté route
+// Chalet Reynard d'après les photos de Patrick : rez-de-chaussée = grande véranda vitrée sous un store rayé
+// rouge et blanc (« HOTEL RESTAURANT · Le Chalet Reynard · SNACK BAR »), toit plat en balcon à garde-corps noir ;
+// étage blanc en retrait (à gauche), toit rouge brun à pente unique qui monte vers la droite, enseigne au pignon ;
+// terrasse en bois avec tables et chaises devant. Repère : a = longueur, b = profondeur, front = côté parcours.
 function chalet(B, y0, h, front, parts) {
-  const { ha, hb } = B, gf = Math.min(3.4, h * 0.55), top = y0 + h;
-  obox(B, 0, 0, y0 - 2, ha * 2, hb * 2, gf + 2, parts.stone);                                  // soubassement + rez-de-chaussée
-  obox(B, 0, 0, y0 + gf, ha * 2 - 0.3, hb * 2 - 0.3, h - gf, parts.wood);                       // étage bardé de bois
-  // grandes baies vitrées du rez-de-chaussée côté terrasse, fenêtres de l'étage
-  const fb = front * (hb + 0.03);
-  for (let a = -ha + 2.5; a <= ha - 2.5; a += 3.2) {
-    obox(B, a, fb, y0 + 0.4, 2.4, 0.12, gf - 0.9, parts.dark);                                   // baies (reflet sombre le jour)
-    obox(B, a, front * (hb - 0.12), y0 + gf + 0.7, 1.3, 0.12, 1.3, parts.glass);                // fenêtres de l'étage (allumées la nuit)
+  const { ha, hb } = B, gf = 3.2, f = front;
+  const Y = (y) => y0 + y;
+  // véranda : toute la largeur, moitié avant de la profondeur ; arrière (cuisine) en dur, blanc
+  const dv = hb * 1.1;                                   // profondeur de la véranda
+  const bv = f * (hb - dv / 2);                           // centre de la véranda (côté façade)
+  obox(B, 0, -f * (dv / 2), Y(-2), ha * 2, hb * 2 - dv, gf + 2, parts.white);           // fond du rez-de-chaussée
+  obox(B, 0, bv, Y(-2), ha * 2, dv, 2.3, parts.white);                                   // socle
+  obox(B, 0, bv, Y(0.3), ha * 2 - 0.4, dv - 0.4, gf - 0.5, parts.dark);                  // vitrages (reflet sombre)
+  const np = Math.max(3, Math.round(ha * 2 / 3.6));
+  for (let k = 0; k <= np; k++) obox(B, -ha + 0.2 + k * (ha * 2 - 0.4) / np, f * (hb - 0.2), Y(0.3), 0.45, 0.45, gf - 0.5, parts.pink);   // piliers
+  obox(B, 0, bv, Y(gf - 0.2), ha * 2 + 0.2, dv + 0.2, 0.35, parts.white);                // toit plat = balcon
+  // garde-corps noir du balcon (façade + côtés)
+  const rb = f * (hb + 0.05), rh = 1.0;
+  obox(B, 0, rb, Y(gf + 0.15 + rh - 0.05), ha * 2, 0.06, 0.06, parts.black);
+  obox(B, 0, rb, Y(gf + 0.25), ha * 2, 0.05, 0.05, parts.black);
+  for (let a = -ha; a <= ha + 1e-6; a += 0.35) obox(B, a, rb, Y(gf + 0.15), 0.035, 0.035, rh, parts.black);
+  // store rayé : pan incliné devant la véranda, lambrequin avec l'inscription
+  { const W = 2.2, drop = 0.9, ang = Math.atan2(drop, W), L = ha * 2 + 0.6;
+    const g = new THREE.BoxGeometry(L, 0.05, Math.hypot(W, drop)); g.rotateX(ang * (f > 0 ? 1 : -1));
+    g.translate(0, Y(gf - 0.35) - drop / 2, f * (hb + W / 2)); g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.awning.push(g);
+    const v = new THREE.PlaneGeometry(L, 0.55); if (f < 0) v.rotateY(Math.PI);
+    v.translate(0, Y(gf - 0.35) - drop - 0.27, f * (hb + W + 0.01)); v.rotateY(-Math.atan2(B.uz, B.ux)); v.translate(B.cx, 0, B.cz); parts.banner.push(v); }
+  // étage blanc en retrait sur la gauche (vu du parcours), toit rouge brun à pente unique montant vers la droite
+  const wl = ha * 2 * 0.62, side = -f, ac = side * (ha - wl / 2), de = hb * 2 - dv - 0.6;
+  const e0 = Y(gf + 0.1), e1 = e0 + Math.max(2.8, h - gf - 0.5), rise = Math.min(3, wl * 0.22);
+  obox(B, ac, -f * (hb - de / 2 - 0.1), e0 - 0.2, wl, de, e1 - e0 + 0.2, parts.white);
+  { // pointe du mur sous le toit (côté haut) : prisme triangulaire
+    const lo = ac - side * wl / 2, hi = ac + side * wl / 2;   // bas à gauche (vu du parcours), haut à droite
+    const x0 = Math.min(lo, hi), x1 = Math.max(lo, hi);
+    const sh = new THREE.Shape([new THREE.Vector2(x0, 0), new THREE.Vector2(x1, 0), new THREE.Vector2(hi, rise)]);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: de, bevelEnabled: false }); g.translate(0, e1, f > 0 ? -(hb - 0.1) : hb - 0.1 - de);
+    g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.white.push(g);
+    // toit : plaque inclinée avec débord
+    const L = Math.hypot(wl + 1.2, rise * (wl + 1.2) / wl), r = new THREE.BoxGeometry(L, 0.25, de + 1.4);
+    r.rotateZ(Math.atan2(rise, wl) * (hi > lo ? 1 : -1)); r.translate(ac, e1 + rise / 2 + 0.15, -f * (hb - 0.1 - de / 2));
+    r.rotateY(-Math.atan2(B.uz, B.ux)); r.translate(B.cx, 0, B.cz); parts.roof.push(r);
+    // cheminées
+    obox(B, lo + side * 0.9, -f * (hb - 1.2), e1, 0.9, 0.9, rise * 0.15 + 2.2, parts.white);
   }
-  // toit à deux pans (faîtage dans la longueur), débord 0,8 m, gris
-  const rise = Math.min(2.2, hb * 0.22), ov = 0.8, W = hb + ov, L = ha + ov, ang = Math.atan2(rise, W);
-  for (const sd of [-1, 1]) {
-    const g = new THREE.BoxGeometry(L * 2, 0.22, Math.hypot(W, rise));
-    g.rotateX(sd * ang); g.translate(0, top + rise / 2, sd * W / 2);
-    g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.roof.push(g);
+  // fenêtres de l'étage (cadres blancs = le mur), enseigne au pignon
+  const fb = -f * (hb - de - 0.1) + f * 0.05;
+  for (let k = 0; k < 3; k++) obox(B, ac - side * wl * (0.3 - k * 0.3), fb, e0 + 0.15, wl * 0.2, 0.1, 1.9, parts.dark);
+  { const g = new THREE.PlaneGeometry(3.2, 1.0); if (f < 0) g.rotateY(Math.PI);
+    g.translate(ac, e1 - 0.6 + rise * 0.3, fb + f * 0.08); g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.sign.push(g); }
+  // terrasse en bois devant, tables et chaises marron
+  const D = 4.5, tb = f * (hb + 2.2 + D / 2);
+  obox(B, 0, f * (hb + (2.2 + D) / 2), Y(-1.2), ha * 2 + 1, 2.2 + D, 1.45, parts.wood);
+  for (let a = -ha + 1; a <= ha - 0.8; a += 2.4) for (const db of [-1, 1]) {
+    const bb = tb + db * 1.2;
+    obox(B, a, bb, Y(0.25), 0.8, 0.8, 0.05, parts.dark); obox(B, a, bb, Y(0.25), 0.08, 0.08, 0.72, parts.dark);
+    obox(B, a, bb, Y(0.95), 0.8, 0.8, 0.05, parts.dark);
+    for (const s of [-1, 1]) { obox(B, a + s * 0.6, bb, Y(0.25), 0.42, 0.42, 0.45, parts.wood); obox(B, a + s * 0.8, bb, Y(0.7), 0.06, 0.42, 0.5, parts.wood); }
   }
-  for (const sa of [-1, 1]) {   // pignons
-    const sh = new THREE.Shape([new THREE.Vector2(-hb, 0), new THREE.Vector2(hb, 0), new THREE.Vector2(0, rise)]);
-    const g = new THREE.ShapeGeometry(sh); g.rotateY(Math.PI / 2 * sa); g.translate(sa * (ha - 0.15), top, 0);
-    g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.wood.push(g);
-  }
-  // enseigne au-dessus des baies
-  { const g = new THREE.PlaneGeometry(Math.min(ha * 1.3, 11), 1.35); if (front < 0) g.rotateY(Math.PI);
-    g.translate(0, y0 + gf + 0.02 + 0.7, front * (hb + 0.08)); g.rotateY(-Math.atan2(B.uz, B.ux)); g.translate(B.cx, 0, B.cz); parts.sign.push(g); }
-  // terrasse couverte : plancher, poteaux, pergola, tables et parasols
-  const D = 5.5, tb = front * (hb + D / 2);
-  obox(B, 0, tb, y0 - 1.2, ha * 2, D, 1.55, parts.wood);
-  for (let a = -ha + 0.4; a <= ha - 0.3; a += (ha * 2 - 0.7) / Math.max(1, Math.round(ha * 2 / 3.5))) obox(B, a, front * (hb + D - 0.2), y0 + 0.35, 0.22, 0.22, gf - 0.5, parts.wood);
-  obox(B, 0, tb, y0 + gf - 0.2, ha * 2 + 0.4, D + 0.4, 0.18, parts.wood);
-  obox(B, 0, front * (hb + D + 0.05), y0 + 0.35, ha * 2, 0.08, 0.9, parts.wood);   // garde-corps
-  for (let a = -ha + 2.2; a <= ha - 2; a += 3.6) {
-    obox(B, a, tb, y0 + 0.35, 1.1, 1.1, 0.75, parts.dark);
-    const pc = new THREE.ConeGeometry(1.3, 0.5, 10); pc.rotateY(-Math.atan2(B.uz, B.ux));
-    pc.translate(B.cx + a * B.ux - tb * B.uz, y0 + gf - 0.75, B.cz + a * B.uz + tb * B.ux); parts.red.push(pc);
-  }
+}
+// cabane en bois de la remontée, sur la pente derrière (« STATION CHALET REYNARD »)
+function liftHut(o, ry, parts) {
+  const B = { cx: o.x, cz: o.z, ux: Math.cos(ry), uz: Math.sin(ry) };
+  obox(B, 0, 0, o.y - 1, 3.2, 2.8, 3.8, parts.wood);
+  obox(B, 0, 0, o.y + 2.8, 3.8, 3.4, 0.2, parts.black);
+  const g = new THREE.PlaneGeometry(2.6, 0.6); g.translate(0, o.y + 2.35, 1.43); g.rotateY(-ry); g.translate(o.x, 0, o.z); parts.sign2.push(g);
+  obox(B, 3.5, 0.5, o.y - 1, 0.35, 0.35, 9, parts.black);   // pylône du téléski
 }
 
 export class Landmarks {
@@ -210,8 +259,10 @@ export class Landmarks {
       new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0x806a30, roughness: 0.15, metalness: 0.3 }),
       new THREE.MeshStandardMaterial({ color: 0xc8202a, roughness: 0.6 }),
       new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.9 }),
-      new THREE.MeshStandardMaterial({ color: 0x6c7075, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }),
-      null,   // enseigne : créée à la demande (texte)
+      new THREE.MeshStandardMaterial({ color: 0x7a3524, roughness: 0.8, side: THREE.DoubleSide }),   // toit rouge brun
+      null, null, null,   // enseigne, store, enseigne de la remontée : créés à la demande (texte)
+      new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.5, metalness: 0.4 }),   // garde-corps
+      new THREE.MeshStandardMaterial({ color: 0xc9a99a, roughness: 0.85 }),                  // piliers rosés
     ];
   }
   // points [x, z, rayon] où les bâtiments génériques ne doivent pas être dessinés (la tour les remplace)
@@ -229,7 +280,7 @@ export class Landmarks {
     this.count = 0;
     list = normalizeLandmarks(list) || [];
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
-    const parts = { stone: [], dark: [], white: [], glass: [], red: [], wood: [], roof: [], sign: [] };
+    const parts = { stone: [], dark: [], white: [], glass: [], red: [], wood: [], roof: [], sign: [], awning: [], sign2: [], black: [], pink: [], banner: [] };
     let sign = null;
     for (const k of KNOWN_BUILDINGS) {
       const pts = k.ring.map(([lo, la]) => [(lo - route.lon0) * kx, -(la - route.lat0) * kz]), B = obb(pts);
@@ -240,8 +291,15 @@ export class Landmarks {
       const front = (-(nx - B.cx) * B.uz + (nz - B.cz) * B.ux) >= 0 ? 1 : -1;
       let ymin = Infinity; for (const [x, z] of pts) ymin = Math.min(ymin, terrain.sample(x, z).h);
       chalet(B, ymin, k.h, front, parts); sign = k.name; this.count++;
+      { const d = Math.max(B.ha, B.hb) + 38, hx = B.cx + front * B.uz * d, hz = B.cz - front * B.ux * d;   // 38 m derrière, sur la pente
+        liftHut({ x: hx, y: terrain.sample(hx, hz).h, z: hz }, Math.atan2(B.uz, B.ux), parts); }
     }
-    if (sign && !this.mats[7]) this.mats[7] = new THREE.MeshStandardMaterial({ map: signTex(sign), roughness: 0.8 });
+    if (sign && !this.mats[7]) {
+      this.mats[7] = new THREE.MeshStandardMaterial({ map: signTex(sign, '#efe3cf', '#5a3a22'), roughness: 0.8 });
+      this.mats[8] = new THREE.MeshStandardMaterial({ map: awningTex(), roughness: 0.9, side: THREE.DoubleSide });
+      this.mats[9] = new THREE.MeshStandardMaterial({ map: signTex('STATION ' + sign, '#2b3f8f', '#ffffff'), roughness: 0.8 });
+      this.mats[12] = new THREE.MeshStandardMaterial({ map: bannerTex(), roughness: 0.9 });
+    }
     for (const [lat, lon, kind, hgt, rad, tele] of list) {
       if (kind !== 1 && kind !== 2 && kind !== 5 && !tele) continue;   // type 4 (tour quelconque) : le bâtiment BD TOPO suffit, sauf s'il porte une antenne
       const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz;
@@ -265,7 +323,7 @@ export class Landmarks {
       else lighthouse(o, Math.max(9, Math.min(30, hgt || 14)), parts);
       this.count++;
     }
-    const groups = ['stone', 'dark', 'white', 'glass', 'red', 'wood', 'roof', 'sign'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
+    const groups = ['stone', 'dark', 'white', 'glass', 'red', 'wood', 'roof', 'sign', 'awning', 'sign2', 'black', 'pink', 'banner'].map(k => parts[k].length ? mergeGeometries(parts[k].map(g => { const n = nonIndexed(g); for (const a of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(a)) n.deleteAttribute(a); return n; })) : null);
     const geos = [], mats = [];
     groups.forEach((g, i) => { if (g) { geos.push(g); mats.push(this.mats[i]); } });
     if (!geos.length) return;
