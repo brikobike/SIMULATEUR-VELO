@@ -8,6 +8,7 @@ import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS } from './rider.js';
+import { createBots } from './bots.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
@@ -84,12 +85,16 @@ const FEEL = [0, 7, 6, 6, 3];                                // motif Road Feel 
 const FEEL_I = [0, 35, 45, 55, 50];                          // intensité de base (%)
 // place sur la largeur de la chaussée au point s. rank = rang dans le groupe (même ordre sur tous les écrans) :
 // 0 = voie habituelle (droite sur route, milieu de piste), puis côte à côte vers la gauche, toujours sur le revêtement
-function laneAt(s, rank = 0) {
+function laneInfo(s) {
   const r = route, i = Math.min(r.n - 1, Math.max(0, Math.round(s / r.step))), c = r.surf[i], w = r.surfW[i];
   let base, half, gap;
   if (!c) { base = w > 2 && w < 6.4 ? Math.min(LANE, w / 4) : LANE; half = (w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF) - 0.45; gap = 0.9; }
   else { base = c === 3 ? 0 : Math.min(0.6, (w || 3) / 5); half = Math.max(0.15, Math.max(w > 0.4 && w < 12 ? w : 0, TRACK_W[c] || 3) / 2 - 0.35); gap = 0.75; }
   base = Math.min(base, half);
+  return { base, half, gap, track: !!c };
+}
+function laneAt(s, rank = 0) {
+  const { base, half, gap } = laneInfo(s);
   if (!rank) return base;
   const n = Math.floor((base + half) / gap) + 1;          // places de la voie habituelle jusqu'au bord gauche
   if (n <= 1) return base;
@@ -878,6 +883,19 @@ function seatOnRoad(obj, st, s, lane) {
   obj.rotation.set(0, st.head, 0);
   obj.rotateX(-pitch); // inclinaison dans la pente, roues posées sur la chaussée
 }
+// cycliste en sens inverse : même calage sur la chaussée, tourné de 180° (roue avant vers le début du parcours)
+function seatBack(obj, st, s, lane) {
+  const fx = -Math.sin(st.head), fz = -Math.cos(st.head);
+  const x = st.x + fz * lane, z = st.z - fx * lane;   // lane > 0 = à droite dans le sens du parcours
+  let e = st.e, pitch = -Math.atan(st.grade);
+  if (route && !OLD_PITCH) {
+    const eR = roadEAt(s - WB_R, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s - WB_F, x + fx * WB_F, z + fz * WB_F);
+    if (Number.isFinite(eR) && Number.isFinite(eF)) { pitch = Math.atan2(eF - eR, WB_F - WB_R); e = eR + (eF - eR) * (-WB_R / (WB_F - WB_R)) + 0.005; }
+  }
+  obj.position.set(x, e + 0.06, z);
+  obj.rotation.set(0, st.head + Math.PI, 0);
+  obj.rotateX(-pitch);
+}
 function placeRider(st) {
   seatOnRoad(rider, st, bike.s, lane);
   sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
@@ -989,7 +1007,8 @@ function frame(now) {
     const i = Math.min(route.n - 1, Math.round(bike.s / route.step)), c = route.surf[i], w = route.surfW[i];
     const maxLat = c ? Math.max(0.2, Math.max(w || 0, TRACK_W[c] || 3) / 2 - 0.5) : ROAD_HALF - 0.5;
     const av = boars.herds.length ? boars.avoid(st, lane, maxLat) : null;
-    lane += ((av ?? laneFor()) - lane) * Math.min(1, dt * (av != null ? 2.2 : 0.8)); }
+    const bp = av == null && running ? bots.myPass({ s: bike.s, v: bike.v, lane }, laneFor(), maxLat) : null;   // doubler un cycliste virtuel plus lent
+    lane += ((av ?? bp ?? laneFor()) - lane) * Math.min(1, dt * (av != null ? 2.2 : 0.8)); }
   bike.crr = CRR[st.surf] || CRR[0];
   if (src === trainer) {
     trainer.crr = bike.crr;
@@ -1032,6 +1051,7 @@ function frame(now) {
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
+  if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
@@ -1078,6 +1098,7 @@ async function prepareAndStart(resume = null) {
     if (startReady(r, rc, ts)) break;
     await new Promise(requestAnimationFrame);
   }
+  botsApply(); bots.reset();
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); }
   document.activeElement?.blur?.(); window.focus();
@@ -1626,6 +1647,13 @@ function updateWorkoutHud(dt) {
 
 // ---------- rouler à plusieurs ----------
 const group = new GroupHub(), ghosts = new Map();
+// cyclistes virtuels (Réglages > Ambiance) : jamais en course
+const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () => route, sampleAt, laneInfo,
+  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln) });
+bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
+window.__bots = bots;
+$('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
 try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
@@ -2994,7 +3022,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['nohud', 'capHud', 'boarsOn', 'lifeOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
+const KEEP = ['nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;

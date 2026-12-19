@@ -382,6 +382,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
       </div>
+      <div class="devs"><b class="mptitle">Autres cyclistes</b>
+        <div class="row"><label>Cyclistes virtuels sur la route<select id="botsN"><option value="0">Aucun</option><option value="1">Quelques-uns</option><option value="2" selected>Normal</option><option value="3">Beaucoup</option></select></label></div>
+        <span class="st">Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d'autres arrivent en face. Jamais pendant une course.</span>
+      </div>
       <div class="devs"><b class="mptitle">Son</b>
         <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Bruits de la nature</option><option value="music">Ma musique</option><option value="both">Ma musique + bruits de la nature</option><option value="off">Aucun son</option></select></label></div>
         <div class="row"><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
