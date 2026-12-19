@@ -1,5 +1,5 @@
 # Tenues personnalisées (vélo, couleurs, logo du club) : voir code-source/src/tenue.js.
-#   POST /api/logo            corps = image PNG/JPEG/WebP brute (≤ 120 Ko) -> {"id": 16 caractères hexadécimaux}
+#   POST /api/logo            corps = image PNG/JPEG/WebP brute (≤ 400 Ko) -> {"id": 16 caractères hexadécimaux}
 #   GET  /api/logo/<id>       l'image (mise en cache longtemps par les navigateurs : l'id est son empreinte)
 #   GET  /api/courses/<id>/tenues   {"tenues": {"<dossard>": "<code de tenue>"}} (codes donnés à l'inscription)
 # L'id d'un logo est le début de l'empreinte SHA-256 du fichier : deux cyclistes du même club qui envoient la
@@ -8,7 +8,7 @@ import hashlib, os, re
 import commun as C
 
 DOSSIER = os.path.join(C.DONNEES, 'logos')
-LOGO_MAXI = 120 * 1024
+LOGO_MAXI = 400 * 1024   # 400 Ko : maillots complets (motif 2048 px) rangés comme les logos
 MAX_LOGOS = int(os.environ.get('SIMVELO_LOGOS_MAX', 50000))
 ID_RE = re.compile(r'^[0-9a-f]{16}$')
 CODE_RE = re.compile(r'^1\|[0-2]\|[0-9a-f]{6}(\|[0-9a-f]{6}){5}\|[0-7]\|([0-9a-f]{16})?(\|[0-9a-f]{16})?$')   # dernier champ facultatif : maillot complet (motif)
@@ -38,7 +38,7 @@ def recevoir(environ):
     if n <= 0:
         return '400 Bad Request', {'erreur': 'image vide'}
     if n > LOGO_MAXI:
-        return '413 Payload Too Large', {'erreur': 'image trop lourde (120 Ko au plus)'}
+        return '413 Payload Too Large', {'erreur': 'image trop lourde (400 Ko au plus)'}
     data = environ['wsgi.input'].read(n)
     t = _type(data)
     if not t:

@@ -50,6 +50,14 @@ function clubTex(img) {
   cv.getContext('2d').drawImage(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; CLUBT.set(img, t); return t;
 }
+// texture du maillot complet : grande, filtrée au mieux (vue de près sur grand écran)
+const MOTT = new WeakMap();
+function motifTex(img) {
+  if (MOTT.has(img)) return MOTT.get(img);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  cv.getContext('2d').drawImage(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; MOTT.set(img, t); return t;
+}
 function clubUniforms(sh, club, J) {
   sh.uniforms.uMain = { value: new THREE.Color(J ? J.main : 0xffffff) };
 
@@ -63,7 +71,7 @@ function clubUniforms(sh, club, J) {
   sh.uniforms.uClubThigh = { value: clubHalf(asp, 0.18, 0.085) };
   // maillot complet d'après photo (tenue.js preparerMotif) : devant | dos, gabarit du cycliste au repos
   const mot = club && club.motif;
-  sh.uniforms.uMotif = { value: mot ? clubTex(mot) : BLANK };
+  sh.uniforms.uMotif = { value: mot ? motifTex(mot) : BLANK };
   sh.uniforms.uMotifOn = { value: mot ? 1 : 0 };
   sh.uniforms.uMotifBox = { value: club?.box || MOTIF_BOX };
 }
@@ -83,14 +91,14 @@ vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) 
 // Patrick : avec le logo du club sur le maillot, plus de « briko-bike.com » dans le dos ; cover = bande du dos repeinte
 // de la couleur du maillot (inscription peinte dans la texture du cycliste détaillé)
 const clubCode = (backY, chestY, cover = null) => `
-          if (uMotifOn > 0.5 && top) { a = 0.0; diffuseColor.rgb = motifC(vRP, nn); }
-          if (uClubOn.x > 0.5 && top && nn.z < -0.35) {
+          if (uMotifOn > 0.5) { a = 0.0; if (top) diffuseColor.rgb = motifC(vRP, nn); }   // Patrick : avec un maillot complet, aucun logo Briko-Bike (dos, poitrine, cuissard)
+          if (uClubOn.x > 0.5 && uMotifOn < 0.5 && top && nn.z < -0.35) {
             a = 0.0;
             ${cover ? `if (uMotifOn < 0.5) { float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
               diffuseColor.rgb = mix(diffuseColor.rgb, uMain * 0.93, m); }` : ''}
             vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
-          if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
-          if (uClubOn.y > 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
+          if (uClubOn.x > 0.5 && uMotifOn < 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
+          if (uClubOn.y > 0.5 && uMotifOn < 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
             a = 0.0;
             float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
             float u = (vRP.y - yc) / (2.0 * uClubThigh.x) + 0.5; if (vRP.x < 0.0) u = 1.0 - u;

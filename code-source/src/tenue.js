@@ -138,8 +138,8 @@ export function logoPret(id, serveur) {
 // Le motif est une image « à plat » : moitié gauche = devant vu de face, moitié droite = dos vu de dos
 // (gabarit du cycliste détaillé au repos, bras à l'horizontale ; voir motifC dans riderbody.js).
 // Fabriqué à partir des photos du maillot (aujourd'hui par Claude dans le fil, plus tard par l'API Claude),
-// rangé comme un logo : WebP ≤ 120 Ko, id = empreinte, POST /api/logo.
-export const MOTIF_L = 1024, MOTIF_H = 407;
+// rangé comme un logo : WebP ≤ 400 Ko, id = empreinte, POST /api/logo.
+export const MOTIF_L = 2048, MOTIF_H = 814, MOTIF_MAXI = 400000;   // serveur : LOGO_MAXI relevé à 400 Ko (tenues.py)
 export async function preparerMotif(file) {
   const img = await imageDe(file);
   const cv = document.createElement('canvas'); cv.width = MOTIF_L; cv.height = MOTIF_H;
@@ -147,10 +147,10 @@ export async function preparerMotif(file) {
   let blob = null;
   for (const q of [0.9, 0.82, 0.74, 0.66, 0.58, 0.5]) {
     blob = await new Promise(r => cv.toBlob(r, 'image/webp', q));
-    if (blob && blob.type === 'image/webp' && blob.size <= 120000) break;
-    if (blob && blob.type !== 'image/webp') { blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); if (blob.size <= 120000) break; }
+    if (blob && blob.type === 'image/webp' && blob.size <= MOTIF_MAXI) break;
+    if (blob && blob.type !== 'image/webp') { blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); if (blob.size <= MOTIF_MAXI) break; }
   }
-  if (!blob || blob.size > 120000) throw new Error('motif trop lourd');
+  if (!blob || blob.size > MOTIF_MAXI) throw new Error('motif trop lourd');
   const id = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())).slice(0, 16);
   const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
   try { localStorage.setItem('simvelo:logo:' + id, url); } catch (e) {}
