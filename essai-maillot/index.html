@@ -674,18 +674,22 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
-// ESSAI maillot complet (pas la version en ligne) : au 1er passage, le maillot Visma est rangé dans la tenue
+// ESSAI maillot complet (pas la version en ligne) : ?maillot=visma ou ?maillot=decathlon range ce maillot dans la tenue
+// (sans paramètre : le Visma, une seule fois)
 (async function () {
   try {
+    var q = new URLSearchParams(location.search).get('maillot'), nom = q || 'visma';
+    if (['visma', 'decathlon'].indexOf(nom) < 0) return;
+    if (!q && localStorage.getItem('simvelo:essaiMaillot') === '1') return;
     var t = JSON.parse(localStorage.getItem('simvelo:tenue') || 'null') || {};
-    if (localStorage.getItem('simvelo:essaiMaillot') === '1') return;
-    var b = await (await fetch('maillot-visma.webp')).arrayBuffer();
+    var b = await (await fetch('maillot-' + nom + '.webp')).arrayBuffer();
     var id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(function (x) { return x.toString(16).padStart(2, '0'); }).join('').slice(0, 16);
+    localStorage.setItem('simvelo:essaiMaillot', '1');
+    if (t.motif === id && t.perso) return;
     var url = await new Promise(function (r) { var f = new FileReader(); f.onload = function () { r(f.result); }; f.readAsDataURL(new Blob([b], { type: 'image/webp' })); });
     localStorage.setItem('simvelo:logo:' + id, url);
     t.perso = true; t.motif = id;
     localStorage.setItem('simvelo:tenue', JSON.stringify(t));
-    localStorage.setItem('simvelo:essaiMaillot', '1');
     location.reload();
   } catch (e) { console.warn('essai maillot', e); }
 })();
