@@ -41,3 +41,4 @@ Si macOS dit que l'appli « est endommagée », dans Terminal :
 Dernière publication : 1.2.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
 Dernière publication : 1.3.0, le 17/12/2026 (accord de Patrick), Windows et Mac.
 Dernière publication : 1.4.0, le 17/12/2026 (accord de Patrick), Windows et Mac (bouton Fermer + nouveau logo).
+- 1.5.0 (2026-12-19) : « Ne pas compter mes sorties » décoché par défaut (les cyclistes sur Mac/PC apparaissent dans le compteur).
