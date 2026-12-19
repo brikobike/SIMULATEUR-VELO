@@ -86,6 +86,33 @@ function lighthouse(o, h, parts) {
   const dome = new THREE.SphereGeometry(1.1, 16, 8, 0, TAU, 0, Math.PI / 2); parts.dark.push(place(dome, x, y + h + 2.15, z));
 }
 
+// tour de télécommunication en béton (TDF du mont Ventoux…) : fût clair, cabine plus large en haut, antenne posée dessus
+function telecomTower(o, r, h, parts) {
+  const { x, y, z } = o, c0 = h * 0.72, c1 = h * 0.93;
+  parts.white.push(place(lathe([[0, -3], [r * 1.1, -3], [r * 1.1, 0.5], [r, 1.5], [r * 0.92, c0 - 2], [r * 1.3, c0], [r * 1.3, c1], [r * 0.9, c1 + 0.6], [r * 0.9, h], [0, h]], 28, r), x, y, z));
+  parts.dark.push(place(new THREE.CylinderGeometry(r * 1.31, r * 1.31, (c1 - c0) * 0.35, 28, 1, true), x, y + c0 + (c1 - c0) * 0.45, z));   // bandeau vitré de la cabine
+}
+
+// Corse : seule région où une « tour » est une tour génoise (les anciens packs, avant le convertisseur 1.10,
+// marquaient toutes les tours en type 1 : au mont Ventoux, une tour génoise remplaçait l'émetteur)
+const CORSE = [41.3, 8.5, 43.1, 9.6];
+const inCorse = (lat, lon) => lat >= CORSE[0] && lat <= CORSE[2] && lon >= CORSE[1] && lon <= CORSE[3];
+// grands émetteurs connus, pour les packs qui n'ont pas l'antenne (type 5) : [lat, lon, hauteur de la tour, hauteur de l'antenne]
+const KNOWN_MASTS = [[44.173758, 5.277782, 44.8, 78]];   // mont Ventoux (BD TOPO)
+const near = (a, b, d) => Math.abs(a[0] - b[0]) < d && Math.abs(a[1] - b[1]) < d * 1.4;
+// liste corrigée : tours hors Corse en type 4, tours qui portent une antenne marquées « béton » (6e champ = 1)
+export function normalizeLandmarks(list) {
+  if (!list || !list.length) return list;
+  const out = list.map(l => (l[2] === 1 && !inCorse(l[0], l[1]) ? [l[0], l[1], 4, l[3], l[4]] : l.slice()));
+  for (const [la, lo, th, mh] of KNOWN_MASTS) {
+    const t = out.find(l => l[2] === 4 && near(l, [la, lo], 6e-4));
+    if (!t) continue;   // l'émetteur n'est pas dans ce pack (parcours ailleurs)
+    if (!out.some(l => l[2] === 5 && near(l, [la, lo], 6e-4))) { t[3] = Math.max(+t[3] || 0, th); out.push([t[0], t[1], 5, mh, 1.5]); }
+  }
+  for (const l of out) if (l[2] === 4 && out.some(m => m[2] === 5 && near(m, l, 2e-5))) l[5] = 1;
+  return out;
+}
+
 export class Landmarks {
   constructor(scene) {
     this.scene = scene; this.mesh = null; this.mask = [];
@@ -101,16 +128,17 @@ export class Landmarks {
   // points [x, z, rayon] où les bâtiments génériques ne doivent pas être dessinés (la tour les remplace)
   maskFor(list, route) {
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
-    return (list || []).filter(l => l[2] === 1 || l[2] === 2).map(([lat, lon, , , r]) => [(lon - route.lon0) * kx, -(lat - route.lat0) * kz, (r || 4) + 3]);
+    return (normalizeLandmarks(list) || []).filter(l => l[2] === 1 || l[2] === 2 || l[5] === 1).map(([lat, lon, , , r]) => [(lon - route.lon0) * kx, -(lat - route.lat0) * kz, (r || 4) + 3]);
   }
   build(list, route, terrain, shadows) {
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
     this.count = 0;
+    list = normalizeLandmarks(list);
     if (!list || !list.length) return;
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
     const parts = { stone: [], dark: [], white: [], glass: [], red: [] };
-    for (const [lat, lon, kind, hgt, rad] of list) {
-      if (kind !== 1 && kind !== 2 && kind !== 5) continue;   // type 4 (tour quelconque) : le bâtiment BD TOPO suffit
+    for (const [lat, lon, kind, hgt, rad, tele] of list) {
+      if (kind !== 1 && kind !== 2 && kind !== 5 && !tele) continue;   // type 4 (tour quelconque) : le bâtiment BD TOPO suffit, sauf s'il porte une antenne
       const x = (lon - route.lon0) * kx, z = -(lat - route.lat0) * kz;
       let near = false;                                              // seulement autour du parcours (6 km)
       for (let i = 0; i < route.n && !near; i += 20) near = Math.hypot(route.x[i] - x, route.z[i] - z) < 6000;
@@ -127,6 +155,7 @@ export class Landmarks {
         const t4 = list.find(l => l[2] === 4 && Math.abs(l[0] - lat) < 2e-5 && Math.abs(l[1] - lon) < 2e-5);
         mast(o, t4 ? Math.min(+t4[3] || 0, (hgt || 30) - 5) : 0, Math.max(10, Math.min(150, hgt || 30)), parts); this.count++; continue;
       }
+      if (tele) { telecomTower(o, Math.max(3, Math.min(6, (rad || 5) * 0.7)), Math.max(15, Math.min(80, hgt || 30)) + (s.h - ymin), parts); this.count++; continue; }
       if (kind === 1) tower(o, r, Math.max(7, Math.min(20, hgt || 12)) + (s.h - ymin) * 0.5, parts);
       else lighthouse(o, Math.max(9, Math.min(30, hgt || 14)), parts);
       this.count++;
