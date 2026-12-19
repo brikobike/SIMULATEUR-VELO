@@ -54,6 +54,7 @@ export function createBots(deps) {
     const obj = deps.makeRider(0, { sex, skin: pick(PEAUX), tenue: { J: tenueHasard(), velo, logo: null, sur: 0 } });
     obj.userData.setAero?.(false);
     obj.visible = false;
+    deps.warm?.(obj);
     deps.scene.add(obj);
     bots.push({ obj, active: false, wait: rnd(0, 6), id: ++seq, skip: 0 });
   }
