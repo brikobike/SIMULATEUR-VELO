@@ -170,6 +170,19 @@ export function normalizeLandmarks(list) {
 const KNOWN_BUILDINGS = [
   { name: 'CHALET REYNARD', kind: 'chalet', h: 6.2, ring: [[5.31890652, 44.15241044], [5.31901037, 44.15256492], [5.31906458, 44.15254487], [5.31903541, 44.15250406], [5.31912777, 44.15246879], [5.31910656, 44.15243953], [5.31915949, 44.1524186], [5.31909741, 44.15233797]] },
 ];
+// 11.31 (Patrick : « le chalet Reynard est en bord de route sur un très grand parking ») : parkings connus.
+// Emprise BD TOPO « Parking touristique » dans l'épingle + parvis devant le chalet (photo aérienne).
+const KNOWN_PARKINGS = [
+  [[5.31852992, 44.15164041], [5.31822479, 44.151917], [5.31857811, 44.15217787], [5.31866363, 44.15215895], [5.31875692, 44.15208494], [5.31880234, 44.15203355], [5.31880408, 44.15195338], [5.31870651, 44.15179966], [5.318572, 44.15166023]],
+  [[5.31880, 44.15232], [5.31892, 44.15239], [5.31911, 44.15233], [5.31908, 44.15221], [5.31892, 44.15214]],
+];
+function parkingTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = rng(77);
+  g.fillStyle = '#5d5d5b'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2500; i++) { const v = 70 + r() * 40 | 0; g.fillStyle = `rgb(${v},${v},${v - 2})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
+  g.fillStyle = 'rgba(235,235,228,0.85)'; g.fillRect(0, 0, 6, 256); g.fillRect(0, 0, 256, 5);   // places : 2,5 m × 5 m
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function woodTex() {
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d'), r = rng(31);
@@ -329,6 +342,35 @@ export class Landmarks {
     }
     return m;
   }
+  buildParkings(route, terrain, kx, kz) {
+    if (this.park) { this.scene.remove(this.park); this.park.geometry.dispose(); this.park = null; }
+    const pos = [], uv = [];
+    for (const ring of KNOWN_PARKINGS) {
+      const pts = ring.map(([lo, la]) => new THREE.Vector2((lo - route.lon0) * kx, -(la - route.lat0) * kz));
+      if (!route.n || Math.hypot(pts[0].x - route.x[0], pts[0].y - route.z[0]) > 60000) continue;
+      let near = Infinity; for (let i = 0; i < route.n; i += 4) near = Math.min(near, Math.hypot(route.x[i] - pts[0].x, route.z[i] - pts[0].y));
+      if (near > 400) continue;
+      // triangles découpés finement (≤ ~2 m) puis posés sur le sol : le parking suit la pente sans flotter
+      const tris = THREE.ShapeUtils.triangulateShape(pts, []);
+      const put = (a) => { const h = terrain.sample(a.x, a.y).h; pos.push(a.x, h + 0.07, a.y); uv.push(a.x / 2.5, a.y / 5); };
+      const split = (a, b, c, d) => {
+        if (d > 0 && Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) > 2.5) {
+          const ab = a.clone().lerp(b, 0.5), bc = b.clone().lerp(c, 0.5), ca = c.clone().lerp(a, 0.5);
+          split(a, ab, ca, d - 1); split(ab, b, bc, d - 1); split(ca, bc, c, d - 1); split(ab, bc, ca, d - 1); return;
+        }
+        put(a); put(c); put(b);
+      };
+      for (const [i, j, k] of tris) split(pts[i], pts[j], pts[k], 7);
+    }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    // vu du dessus quel que soit le sens des triangles : normales vers le haut
+    const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+    this.parkMat ||= new THREE.MeshStandardMaterial({ map: parkingTex(), roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    this.park = new THREE.Mesh(g, this.parkMat); this.park.receiveShadow = true; this.scene.add(this.park);
+  }
   build(list, route, terrain, shadows) {
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
     this.count = 0;
@@ -348,6 +390,7 @@ export class Landmarks {
       { const d = Math.max(B.ha, B.hb) + 38, hx = B.cx + front * B.uz * d, hz = B.cz - front * B.ux * d;   // 38 m derrière, sur la pente
         liftHut({ x: hx, y: terrain.sample(hx, hz).h, z: hz }, Math.atan2(B.uz, B.ux), parts); }
     }
+    this.buildParkings(route, terrain, kx, kz);
     if (sign && !this.mats[7]) {
       this.mats[7] = new THREE.MeshStandardMaterial({ map: signTex(sign, '#efe3cf', '#5a3a22'), roughness: 0.8 });
       this.mats[8] = new THREE.MeshStandardMaterial({ map: awningTex(), roughness: 0.9, side: THREE.DoubleSide });

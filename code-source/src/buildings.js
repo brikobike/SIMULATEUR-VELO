@@ -115,6 +115,10 @@ export function buildBuildings(terrain, list) {
     else if (big && b.use !== 4) wi = FAC0.ville + (hsh % 4);
     else if (style === 'med' || (style === 'corse' && (hsh >>> 3) % 2)) wi = b.use === 4 ? 3 : hsh % 6;
     else wi = FAC0[style] + (hsh % 4);
+    // 11.31 (Patrick, Ventoux km 16 : « maison crépie à tuiles rouges », fausse) : petite construction d'un seul niveau
+    // en montagne (> 1 000 m) = cabane en pierres sèches, toit de lauzes
+    const hut = low && ymin > 1000;
+    if (hut) wi = FAC0.corse + 1;
     // façades possibles pour découper une longue barre en « maisons » mitoyennes de couleurs différentes
     const mixF = style === 'med' || style === 'corse' ? [0, 1, 2, 4, 5, FAC0.vieux, FAC0.vieux + 1, FAC0.vieux + 2, FAC0.vieux + 3, FAC0.vieux + 4, FAC0.vieux + 5]
       : [0, 1, 2, 4, 5, FAC0[style], FAC0[style] + 1, FAC0[style] + 2, FAC0[style] + 3];
@@ -155,7 +159,7 @@ export function buildBuildings(terrain, list) {
     const pitched = !plain && (house || ((oldTown || (smallOn && big)) && area < 1200 && (hsh >>> 7) % 10 !== 0));   // immeubles anciens : toit à pans, quelques terrasses
     if (pitched) {
       // lauze (schiste) : petites maisons des villages de montagne corses seulement ; tuiles ailleurs en Corse
-      const rname = !house ? (style === 'nord' ? 'slate' : 'tile') : ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 && area < 250 ? 'lauze' : ST.roof);
+      const rname = hut ? 'lauze' : !house ? (style === 'nord' ? 'slate' : 'tile') : ST.roof2 && (hsh >>> 9) % 3 === 0 ? ST.roof2 : (style === 'corse' && ymin > 400 && area < 250 ? 'lauze' : ST.roof);
       const R = B[ROOF0 + ROOF_NAMES.indexOf(rname)], rh = house ? Math.min(style === 'nord' || style === 'scandi' ? 5 : 3.2, Math.sqrt(area) * ST.pitch) : Math.min(style === 'nord' ? 4 : 2.4, Math.sqrt(area) * (style === 'nord' ? 0.2 : 0.11));
       // débord du toit : rives repoussées vers l'extérieur et un peu plus bas
       const rp = pts.map(([x, z]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return [x + dx / d * ST.over, z + dz / d * ST.over]; });
