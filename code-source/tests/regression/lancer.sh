@@ -11,6 +11,7 @@ echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
+echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"

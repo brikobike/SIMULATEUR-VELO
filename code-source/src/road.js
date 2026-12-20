@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const OLD_OVERLAP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldoverlap');   // essais : passages superposés d'avant la 11.34
 const OLD_EDGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldedges');   // essais : bords d'avant la 11.30
 
 // balise de bord de route (blanche à bande noire et catadioptre orange)
@@ -58,7 +59,24 @@ export class Road {
   trackMat(k) {
     return this.trackMats[k] ||= new THREE.MeshStandardMaterial({ map: trackTex(k), roughness: k === 4 ? 0.8 : 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   }
-  buildChunk(c) {
+  // échantillons posés sur un passage précédent du parcours (pas dessinés : le 1er passage les couvre) (aller-retour, boucle) : à moins de 3,5 m d'un point passé au
+  // moins 200 m plus tôt, à la même altitude (±1,5 m : pas un pont ni le lacet du dessus)
+  overlap() {
+    if (this._ov) return this._ov;
+    // ov[i] = 1 + indice du point du passage précédent sous l'échantillon i (0 = aucun) : à moins de 3,5 m, passé au
+    // moins 200 m plus tôt, à la même altitude (±1,5 m : pas un pont ni le lacet du dessus)
+    const r = this.r, n = r.n, ov = new Int32Array(n), G = new Map(), C = 10, key = (a, b) => a * 100003 + b;
+    for (let i = 0; i < n; i++) {
+      const cx = Math.floor(r.x[i] / C), cz = Math.floor(r.z[i] / C);
+      search: for (let a = cx - 1; a <= cx + 1; a++) for (let b = cz - 1; b <= cz + 1; b++) {
+        const L = G.get(key(a, b)); if (!L) continue;
+        for (const j of L) if (i - j > 40 && Math.hypot(r.x[i] - r.x[j], r.z[i] - r.z[j]) < 3.5 && Math.abs(r.e[i] - r.e[j]) < 1.5) { ov[i] = j + 1; break search; }
+      }
+      const k = key(cx, cz); (G.get(k) || G.set(k, []).get(k)).push(i);
+    }
+    return (this._ov = ov);
+  }
+  buildChunk(c, shown) {
     const r = this.r, i0 = c * this.chunkLen, i1 = Math.min(r.n - 1, i0 + this.chunkLen + 1);
     // centre de chaussée sur-échantillonné (spline de Catmull-Rom, un point tous les 1,25 m) : bords bien ronds dans les virages
     const SUB = 4, C = [];
@@ -96,12 +114,12 @@ export class Road {
       // épingle plus serrée que la demi-largeur (dernier virage du Ventoux) : le bord intérieur repartait en arrière
       // et le ruban se repliait (lames tordues). Un point de bord qui recule par rapport au sens de la route reste
       // sur le précédent (le bord intérieur se resserre en un point, comme sur une vraie épingle).
-      const ex = [NaN, NaN], ez = [NaN, NaN];
+      const ex = [NaN, NaN], ez = [NaN, NaN], held = [new Uint8Array(cnt), new Uint8Array(cnt)];
       const edge = (k, j, x, z, w) => {
         let X = x + C[k][3] * w, Z = z + C[k][4] * w;
         if (k > 0 && !Number.isNaN(ex[j])) {
           const a = C[Math.max(0, k - 1)], b = C[Math.min(cnt - 1, k + 1)], tx = b[0] - a[0], tz = b[1] - a[1];
-          if ((X - ex[j]) * tx + (Z - ez[j]) * tz <= 0) { X = ex[j]; Z = ez[j]; }
+          if ((X - ex[j]) * tx + (Z - ez[j]) * tz <= 0) { X = ex[j]; Z = ez[j]; held[j][k] = 1; }
         }
         ex[j] = X; ez[j] = Z; return [X, Z];
       };
@@ -114,6 +132,21 @@ export class Road {
         uvs.set([ua, v, 1, v], k * 4);
         if (k < cnt - 1) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
+      // 11.34 (Patrick, dernière épingle du Ventoux : bord en escalier, bas-côté sur la route) : le point de bord gardé
+      // montait sur place avec la route (12 %) = lames de bitume verticales. Autour du point gardé (quelques points avant
+      // et après), la hauteur du bord suit la distance parcourue SUR LE BORD : pente régulière, aucune marche.
+      if (!OLD_OVERLAP) for (let j = 0; j < 2; j++) {
+        const H = held[j], W = 2 * SUB;
+        for (let k = 1; k < cnt;) {
+          if (!H[k]) { k++; continue; }
+          let m = k; while (m < cnt && H[m]) m++;
+          const kA = Math.max(0, k - 1 - W), kB = Math.min(cnt - 1, m + W), o = 1 + j * 3, d = [0];
+          for (let q = kA + 1; q <= kB; q++) d.push(d[d.length - 1] + Math.hypot(pos[q * 6 + o - 1] - pos[(q - 1) * 6 + o - 1], pos[q * 6 + o + 1] - pos[(q - 1) * 6 + o + 1]));
+          const yA = pos[kA * 6 + o], yB = pos[kB * 6 + o], D = d[d.length - 1] || 1;
+          for (let q = kA + 1; q < kB; q++) pos[q * 6 + o] = yA + (yB - yA) * d[q - kA] / D;
+          k = Math.max(kB, m);
+        }
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
@@ -122,21 +155,25 @@ export class Road {
     };
     const grp = new THREE.Group();
     // tronçons de même revêtement (asphalte ou piste), raccordés sur leur point commun
-    const sf = r.surf, runs = [];
+    const sf = r.surf, runs = [], ov = OLD_OVERLAP ? null : this.overlap(), dep = new Set();
     for (let k = 0; k < C.length; k++) {
-      const code = sf ? sf[C[k][6]] : 0, dp = r.dup ? r.dup[C[k][6]] : 0, last = runs[runs.length - 1];
-      if (last && last.code === code && last.dp === dp) last.C.push(C[k]);
-      else { if (last) last.C.push(C[k]); runs.push({ code, dp, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
+      const o = ov ? ov[C[k][6]] : 0, code = sf ? sf[C[k][6]] : 0, dp = (r.dup ? r.dup[C[k][6]] : 0), oc = o > 0 ? Math.floor((o - 1) / this.chunkLen) : -1, hide = oc >= 0 && !!shown && shown.has(oc), last = runs[runs.length - 1];
+      if (hide) dep.add(oc);
+      if (last && last.code === code && last.dp === dp && last.hide === hide) last.C.push(C[k]);
+      else { if (last) last.C.push(C[k]); runs.push({ code, dp, hide, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
     }
     for (const run of runs) {
-      if (run.C.length < 2) continue;
+      if (run.C.length < 2 || run.hide) continue;
       if (run.code === 0) {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
         // 2e passage sur la même route : un poil plus bas, pour que le 1er passage gagne quand les deux sont affichés
-        const lo = run.dp ? -0.018 : 0;
+        // 11.34 (Patrick, dernière épingle du Ventoux : bord en escalier, bas-côté beige sur la route) : le retour repassait
+        // sur l'aller, décalé par le GPS : rives et bas-côtés des deux rubans s'entremêlaient. Un passage posé sur un passage
+        // précédent n'est plus dessiné (overlap, run.hide) ; le 2e passage recalé (dup) reste un peu plus bas.
+        const lo = run.dp ? -0.018 : 0, loS = lo;
         const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo, 12, true), this.mats[asphVar(c)]); road.receiveShadow = true;
-        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, lo, 12, true), this.matSh);
-        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, lo), this.matSh);
+        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, loS, 12, true), this.matSh);
+        const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, loS), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
         // entrée du rond-point de demi-tour : ligne continue sur la médiane, jusqu'au nez où les deux rives se rejoignent
@@ -186,6 +223,7 @@ export class Road {
       }
       post.castShadow = true; grp.add(post);
     }
+    if (dep.size) grp.userData.dep = dep;
     return grp;
   }
   update(s, ahead, behind) {
@@ -194,7 +232,10 @@ export class Road {
     for (const [c, g] of this.chunks) if (c < a - 1 || c > b + 1) {
       this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); this.chunks.delete(c);
     }
-    for (let c = a; c <= b; c++) if (!this.chunks.has(c)) { const g = this.buildChunk(c); this.scene.add(g); this.chunks.set(c, g); }
+    // un tronçon qui cache sa partie posée sur un tronçon précédent (aller-retour) dépend de lui : refait s'il disparaît
+    for (const [c, g] of this.chunks) if (g.userData.dep && [...g.userData.dep].some(d => !this.chunks.has(d) && !(d >= a && d <= b))) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); this.chunks.delete(c); }
+    const shown = new Set([...this.chunks.keys()]); for (let c = a; c <= b; c++) shown.add(c);
+    for (let c = a; c <= b; c++) if (!this.chunks.has(c)) { const g = this.buildChunk(c, shown); this.scene.add(g); this.chunks.set(c, g); }
   }
   // Repère simple à proximité de la route : voisinage pour la vue du dessus (non utilisé en v0)
 }

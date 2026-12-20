@@ -242,5 +242,14 @@ function splitClips(xs, zs, turns, n) {
       }
     }
   }
+  // 11.34 (Patrick, dernière épingle du Ventoux : bord qui casse en escalier) : la coupe passait d'un coup de la chaussée
+  // entière à la demi-chaussée ; elle se resserre maintenant progressivement sur 40 m à chaque bout de la zone
+  if (!OLD_TURNS) for (let i = 0; i < n;) {
+    if (Number.isNaN(clip[i])) { i++; continue; }
+    let j = i; while (j < n && !Number.isNaN(clip[j])) j++;
+    const F = 8;
+    for (let k = i; k < j; k++) { const d = Math.min(k - i, j - 1 - k); if (d < F) { const t = (d + 1) / (F + 1), f = t * t * (3 - 2 * t); clip[k] = -3.4 + (clip[k] + 3.4) * f; } }
+    i = j;
+  }
   return clip;
 }
