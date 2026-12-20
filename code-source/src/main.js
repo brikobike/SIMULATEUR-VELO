@@ -18,7 +18,8 @@ import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
-import { GFX, gfxInit, gfxFrame, GROUND_BUMP, gfxFoliage, gfxGrassTuft, gfxVegetation, roundTreeNormals, GFXOFF } from './gfx.js';
+import { trees3dKinds, trees3dLeafMaps } from './trees3d.js';
+import { GFX, gfxInit, gfxFrame, GROUND_BUMP, gfxFoliage, gfxGrassTuft, gfxVegetation, roundTreeNormals, GFXOFF, GFXU } from './gfx.js';
 import { Post } from './post.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -273,11 +274,37 @@ function instTrees(lists, mats, shadow) {
 let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
+let build3d = null;   // ?gfx=1 : arbres 3D près du cycliste
 if (GFX) {   // ?gfx=1 : arbres en volume, vent, contre-jour ; herbe en brins effilés (voir gfx.js)
   roundTreeNormals(TREE_KINDS); const VK = ['tree', 'tree', 'bush'];
-  treeMats.forEach((m, i) => gfxVegetation(m, VK[i], i)); treeFarMats.forEach((m, i) => gfxVegetation(m, VK[i], 'f' + i));
+  treeMats.forEach((m, i) => gfxVegetation(m, VK[i], i, GFXOFF.has('3d') ? undefined : 'far')); treeFarMats.forEach((m, i) => gfxVegetation(m, VK[i], 'f' + i));
   cover.mats[0].map = gfxGrassTuft(); [0, 1].forEach(i => gfxVegetation(cover.mats[i], 'grass', i)); gfxVegetation(cover.mats[3], 'bush', 'c');
   Object.assign(QUALITY.basse, { cover: 45, coverD: 0.7 });   // téléphone : un peu d'herbe près de la route
+  if (!GFXOFF.has('3d')) {   // arbres en volume près du cycliste (trees3d.js), mêmes emplacements que les plans croisés
+    const K3 = trees3dKinds(), LM = trees3dLeafMaps();
+    const bark3 = addFade(gfxVegetation(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'tree3d', 'b', 'near'), 'b3');
+    const leaf3 = LM.map((t, i) => addFade(gfxVegetation(seasonize(new THREE.MeshStandardMaterial({ map: t, vertexColors: true, alphaTest: 0.5, alphaToCoverage: true, roughness: 0.85, side: THREE.DoubleSide }), SEA_KIND[i]), 'tree3d', 'l' + i, 'near'), 'l3' + i));
+    build3d = (lists, cards, shadows, ox, oz) => {
+      const out = [], m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+      lists.forEach((list, kind) => {
+        const n = list.length / 5; if (!n) return;
+        K3[kind].forEach((g0, va) => {
+          const ks = []; for (let k = va; k < n; k += 2) ks.push(k); if (!ks.length) return;
+          const g = g0.clone(); g.setAttribute('aBorn', bornAttr(ks.length));
+          const im = new THREE.InstancedMesh(g, [bark3, leaf3[kind]], ks.length);
+          ks.forEach((k, j) => {   // même placement et même teinte que l'arbre en plans croisés n° k
+            p.set(list[k * 5], list[k * 5 + 1], list[k * 5 + 2]);
+            const s = list[k * 5 + 3]; sc.set(s, s * (0.85 + (k % 5) * 0.08), s); qq.setFromAxisAngle(up, list[k * 5 + 4]);
+            im.setMatrixAt(j, m.compose(p, qq, sc));
+            const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500; im.setColorAt(j, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
+          });
+          im.castShadow = shadows; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.t3 = [ox, oz]; scene.add(im); out.push(im);
+        });
+      });
+      for (const c of cards) c.castShadow = false;   // l'ombre près du cycliste vient des arbres 3D
+      return out;
+    };
+  }
 }
 const boars = new Boars(scene);
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
@@ -525,6 +552,7 @@ function makeTile(w, otex) {
       im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
       scene.add(im); trees.push(im);
     });
+    if (build3d && !clumps) trees.push(...build3d(lists, trees.slice(), q.shadows && w.d < 260, ox, oz));
   }
   if (realOn && w.d < q.bldDist) {
     const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
@@ -1137,7 +1165,12 @@ function frame(now) {
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
-  gfxFrame(sun, scene, q.cover);
+  gfxFrame(sun, scene, q.cover, q.treeDist);
+  if (build3d) {   // arbres 3D : seulement les cases de 160 m qui touchent le rayon des arbres en volume
+    const R3 = GFXU.uLod.value + 14, cx = camera.position.x, cz = camera.position.z;
+    for (const t of tiles.values()) if (t.trees) for (const m of t.trees) { const o = m.userData.t3; if (!o) continue;
+      const dx = Math.max(o[0] - cx, 0, cx - o[0] - TILE), dz = Math.max(o[1] - cz, 0, cz - o[1] - TILE); m.visible = dx * dx + dz * dz < R3 * R3; }
+  }
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);

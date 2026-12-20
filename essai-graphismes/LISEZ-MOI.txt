@@ -1,8 +1,11 @@
 Version d'essai des graphismes (non officielle) — simulateur identique, seul le rendu change.
 - Page : essai-graphismes/ (nouveau rendu) ; essai-graphismes/?gfx=0 (ancien rendu, pour comparer).
-- Nouveau : brume atmosphérique selon l'altitude et le soleil, relief fin du sol, étalonnage doux,
-  arbres redessinés en volume avec contre-jour et vent, herbe en brins (un peu d'herbe aussi en qualité basse).
+- Nouveau : vrais arbres en volume près du cycliste (tronc, branches, grappes de feuilles ; ~110 m en qualité basse,
+  ~170 m en moyenne, ~245 m en haute), fondu vers les arbres en plans croisés au-delà ; vent et frémissement des feuilles ;
+  herbe en brins (un peu d'herbe aussi en qualité basse) ; brume atmosphérique selon l'altitude et le soleil ;
+  relief fin du sol ; étalonnage doux.
+- Diagnostic : ?gfxoff=3d (sans arbres 3D), fog, sol, tex, boule, vege (couper un effet à la fois).
 - Le décor (data.js, data-ortho.js), le cycliste (rider2.bin) et le café sont ceux du simulateur normal (../).
 - Réglages, parcours enregistrés et compte sont partagés avec le simulateur normal (même site).
-- Code source : branche claude/gallant-knuth-yvryes, fichier code-source/src/gfx.js (activé par window.SIMVELO_GFX ou ?gfx=1).
+- Code source : branche claude/gallant-knuth-yvryes, code-source/src/gfx.js et code-source/src/trees3d.js.
   app.js de ce dossier = build de cette branche, chemins ../ pour rider2.bin et cafe.html.

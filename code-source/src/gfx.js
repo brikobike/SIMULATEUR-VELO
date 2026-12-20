@@ -83,9 +83,10 @@ export const GROUND_BUMP = !GFX || GFXOFF.has('sol') ? '' : `
      diffuseColor.rgb *= mix(1.0, 0.8 + 0.35 * clamp(h0, 0.0, 1.0), bf * 0.5);   // creux plus sombres
    } }`;
 
-export function gfxFrame(sun, scene, coverR) {
+export function gfxFrame(sun, scene, coverR, treeDist) {
   if (!GFX) return;
   GFXU.uTime.value = performance.now() / 1000; if (coverR) GFXU.uCoverR.value = coverR;
+  if (treeDist) GFXU.uLod.value = THREE.MathUtils.clamp(treeDist * 0.35, 100, 330);   // basse ≈ 110 m, moyenne ≈ 170 m, haute ≈ 245 m
   const d = sun.position.clone().sub(sun.target.position).normalize();
   SUN[0] = d.x; SUN[1] = d.y; SUN[2] = d.z;
   const day = THREE.MathUtils.smoothstep(d.y, -0.05, 0.12), warm = 1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.6);
@@ -206,16 +207,16 @@ export function roundTreeNormals(geos) {
   });
 }
 
-export const GFXU = { uTime: { value: 0 }, uCoverR: { value: 100 } };
-// kind : 'tree' | 'bush' | 'grass'
-export function gfxVegetation(mat, kind, key) {
+export const GFXU = { uTime: { value: 0 }, uCoverR: { value: 100 }, uLod: { value: 170 } };
+// kind : 'tree' | 'bush' | 'grass' | 'tree3d' ; lod : 'near' (arbres 3D, en deçà de uLod) | 'far' (plans croisés, au-delà)
+export function gfxVegetation(mat, kind, key, lod) {
   if (!GFX || GFXOFF.has('vege')) return mat;
   const prev = mat.onBeforeCompile;
-  const amp = kind === 'tree' ? 0.0009 : kind === 'bush' ? 0.006 : 0.12;   // ≈ 15 cm en haut d'un pin de 14 m, 5 cm pour un buisson, 7 cm pour l'herbe
+  const amp = kind === 'tree' || kind === 'tree3d' ? 0.0009 : kind === 'bush' ? 0.006 : 0.12;   // ≈ 15 cm en haut d'un pin de 14 m, 5 cm pour un buisson, 7 cm pour l'herbe
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
     Object.assign(sh.uniforms, GFXU);
-    sh.vertexShader = 'uniform float uTime; varying float vLy; varying float vGd;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+    sh.vertexShader = 'uniform float uTime; uniform float uLod; varying float vLy; varying float vGd; varying float vLodD;\n' + sh.vertexShader.replace('#include <project_vertex>', `
       vLy = transformed.y;
       vec4 mvPosition = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
@@ -231,11 +232,15 @@ export function gfxVegetation(mat, kind, key) {
         float ag = ${amp.toFixed(3)} * hh * hh;
         mvPosition.xz += vec2(0.8, 0.6) * sway * ag;
         ${kind === 'grass' ? 'mvPosition.y -= abs(sway) * ag * 0.25;' : ''}
+        ${kind === 'tree3d' ? 'mvPosition.xyz += 0.03 * sin(uTime * 4.0 + dot(transformed, vec3(3.1, 1.7, 2.3))) * smoothstep(1.5, 5.0, hh) * (0.5 + gust);   // frémissement des feuilles' : ''}
       }
+      vLodD = distance(org, cameraPosition);
       vGd = distance(mvPosition.xyz, cameraPosition);
       mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;`);
-    sh.fragmentShader = 'uniform float uCoverR; varying float vLy; varying float vGd;\n' + (GFXOFF.has('fog') ? 'uniform vec3 aeroSun; uniform vec3 aeroSunCol;\n' : '#ifndef USE_FOG\nuniform vec3 aeroSun; uniform vec3 aeroSunCol;\n#endif\n') + sh.fragmentShader
+      gl_Position = projectionMatrix * mvPosition;
+      ${lod === 'near' ? 'if (vLodD > uLod + 12.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // hors rayon : triangles écrasés hors écran' : ''}
+      ${lod === 'far' ? 'if (vLodD < uLod - 12.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);' : ''}`);
+    sh.fragmentShader = 'uniform float uCoverR; uniform float uLod; varying float vLy; varying float vGd; varying float vLodD;\n' + (GFXOFF.has('fog') ? 'uniform vec3 aeroSun; uniform vec3 aeroSunCol;\n' : '#ifndef USE_FOG\nuniform vec3 aeroSun; uniform vec3 aeroSunCol;\n#endif\n') + sh.fragmentShader
       .replace('#include <alphatest_fragment>', `
       #ifdef USE_MAP
       { // le feuillage ne maigrit pas au loin : alpha renforcé selon le niveau de mipmap
@@ -246,11 +251,14 @@ export function gfxVegetation(mat, kind, key) {
       #endif
       ${kind === 'grass' ? `{ float f = clamp((uCoverR - vGd) / (uCoverR * 0.25), 0.0, 1.0);   // fondu en bord de zone (pointillés)
         if (f < 1.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > f) discard; }` : ''}
+      ${lod ? `{ float lf = clamp((uLod - vLodD) / 24.0 + 0.5, 0.0, 1.0), hz = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);   // fondu 3D ↔ plans croisés
+        if (${lod === 'near' ? 'hz > lf' : 'hz <= lf'}) discard; }` : ''}
       #include <alphatest_fragment>
       ${kind === 'tree' ? 'diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 3.5, vLy));   // pied de l\'arbre / sous le houppier plus sombre' : ''}
       ${kind === 'bush' ? 'diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, 1.2, vLy));' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      ${kind === 'grass' ? '' : 'normal = normalize(normal + vec3(0.0, 0.0, 0.9));   // normales tirées vers le spectateur : à contre-jour, le côté soleil des plans ne s\'allume plus'}`)
+      ${kind === 'tree3d' ? '#ifdef DOUBLE_SIDED\n normal *= faceDirection;   // grappes recto-verso : même normale « en boule » des deux côtés\n#endif' : ''}
+      ${kind === 'grass' || kind === 'tree3d' ? '' : 'normal = normalize(normal + vec3(0.0, 0.0, 0.9));   // normales tirées vers le spectateur : à contre-jour, le côté soleil des plans ne s\'allume plus'}`)
       .replace('#include <opaque_fragment>', `
       { // lumière à travers les feuilles quand on regarde vers le soleil
         vec3 sv = normalize(mat3(viewMatrix) * aeroSun), ev = normalize(-vViewPosition);
@@ -260,6 +268,6 @@ export function gfxVegetation(mat, kind, key) {
       #include <opaque_fragment>`);
   };
   const pk = mat.customProgramCacheKey?.bind(mat);
-  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'gfxv_' + kind + (key || '');
+  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'gfxv_' + kind + (key || '') + (lod || '');
   return mat;
 }
