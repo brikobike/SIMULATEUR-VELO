@@ -18,6 +18,7 @@ import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
+import { GFX, gfxInit, gfxFrame, GROUND_BUMP } from './gfx.js';
 import { Post } from './post.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -120,6 +121,7 @@ const SAT = Math.max(0.5, Math.min(2, parseFloat(new URLSearchParams(location.se
 if (SAT !== 1) THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
   /(vec3 ACESFilmicToneMapping\( vec3 color \) \{[\s\S]*?)return saturate\( color \);/,
   `$1color = saturate( color ); return saturate( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${SAT.toFixed(3)} ) );`);
+gfxInit();   // rendu expérimental ?gfx=1 (après la saturation : il la complète)
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
@@ -186,10 +188,11 @@ function groundShader(mat, withMap) {
         base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
         diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade);
         float sn = seaSnow(vWp, slope); if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW * mix(1.0, 0.8 + 0.2 * macro, fade), sn); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + GROUND_BUMP)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground4s' + withMap;
+  mat.customProgramCacheKey = () => 'ground4s' + withMap + (GFX ? 'g' : '');
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -1128,6 +1131,7 @@ function frame(now) {
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
+  gfxFrame(sun, scene);
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
