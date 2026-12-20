@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.32">
+<link rel="icon" href="icon-192.png?v=11.33">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -267,7 +267,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.32</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.33</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -618,7 +618,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.32';
+  var V = '11.33';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -644,6 +644,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.29 (Patrick) : reprise sur le téléphone d'une sortie commencée sur PC (parcours chargé tout seul) ; maisons sans fenêtres enterrées ; routes voisines en talus ; café : liste des parcours réparée ; lieux annoncés à chaque passage (Chalet Reynard) ; panneaux de ville à taille réelle
 // 11.30 (Patrick) : épingle très serrée plus prise pour un demi-tour (dernier virage du Ventoux) ; sommet annoncé ; bords de route lissés ; cabane du km 16 sur un niveau
 // 11.31 (Patrick) : cabane du km 16 du Ventoux en pierres sèches et lauzes ; grand parking du Chalet Reynard
+// 11.33 (Patrick) : couleurs plus vives sur tous les parcours (saturation +15 % à la sortie du tone mapping, main.js SAT ; ?sat=1 = avant)
 // 11.32 (Patrick) : sol détaillé jamais bloqué par une photo aérienne qui ne se décode pas (route enterrée et cycliste qui vole au sommet du Ventoux)
 // 11.28 (Patrick) : fluidité automatique coupée et case cachée (flashs noirs et saccades signalés sur la 11.27) ; textures partagées et cyclistes hors écran gardés
 // 11.27 (Patrick) : fluidité — textures du cycliste partagées (une copie pour tous), cyclistes virtuels hors écran ni dessinés ni animés, case « Fluidité automatique » (Réglages > Affichage) qui baisse un peu la netteté si l'image saccade (11.25 et 11.26 réservées à d'autres fils)
@@ -676,8 +677,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.32"></script>
-<script src="data-ortho.js?v=11.32"></script>
-<script src="app.js?v=11.32"></script>
+<script src="data.js?v=11.33"></script>
+<script src="data-ortho.js?v=11.33"></script>
+<script src="app.js?v=11.33"></script>
 </body>
 </html>

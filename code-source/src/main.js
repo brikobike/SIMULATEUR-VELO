@@ -114,6 +114,12 @@ const APPV = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d
 hookErrors(canvas);
 const lastCrash = checkCrash();
 jlog('LANCEMENT', `version ${APPV} · ${window.SIMVELO_APP ? 'appli ' + window.SIMVELO_APP : 'navigateur'} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '')} · écran ${screen.width}×${screen.height} ×${devicePixelRatio}${navigator.deviceMemory ? ' · RAM ' + navigator.deviceMemory + ' Go' : ''}`);
+// couleurs plus vives (Patrick, 11.33) : saturation ajoutée à la sortie du tone mapping, pour tout le décor, le ciel et les cyclistes.
+// Aucun objet, aucune texture ne change ; ?sat=1 = couleurs d'avant (essais).
+const SAT = Math.max(0.5, Math.min(2, parseFloat(new URLSearchParams(location.search).get('sat')) || 1.15));
+if (SAT !== 1) THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  /(vec3 ACESFilmicToneMapping\( vec3 color \) \{[\s\S]*?)return saturate\( color \);/,
+  `$1color = saturate( color ); return saturate( mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${SAT.toFixed(3)} ) );`);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
