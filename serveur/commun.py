@@ -143,7 +143,7 @@ def km_par_import():
 
 
 def imports_pour(km):
-    """Nombre d'imports facturés pour un parcours de km kilomètres : une tranche commencée compte entière,
-    avec 1 km de marge (un tracé « de 50 km » mesuré 50,6 km reste à 1 import)."""
+    """Nombre d'imports facturés pour un parcours de km kilomètres : 50 km MAXIMUM par import (choix de Patrick),
+    une tranche commencée compte entière (50,6 km = 2 imports)."""
     import math
-    return max(1, math.ceil((float(km) - 1) / km_par_import()))
+    return max(1, math.ceil(float(km) / km_par_import() - 1e-9))

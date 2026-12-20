@@ -89,7 +89,7 @@ def cgv():
 <h2>1. Vendeur</h2><p>{_v(E.get("nom"))} – {_v(E.get("statut"))} – SIRET {_v(E.get("siret"))} – {_v(E.get("adresse"))} – {_v(E.get("email"))}.</p>
 <h2>2. Ce qui est vendu</h2><p>L'application Simulateur vélo est gratuite pour les modes d'entraînement. Les « imports GPX » sont payants :
 un import permet d'envoyer un fichier GPX (ou TCX) au serveur, qui prépare son décor réel (relief, photos aériennes, routes, bâtiments)
-et le rend dans l'application. Un import couvre une tranche de {C.km_par_import()} km de parcours ; une tranche commencée compte pour un import
+et le rend dans l'application. Un import couvre au maximum {C.km_par_import()} km de parcours ; une tranche commencée compte pour un import
 (exemple : un parcours de 120 km = {C.imports_pour(120)} imports).
 Le parcours préparé reste ensuite utilisable sans limite de durée ni de nombre de sorties, sans supplément.</p>
 <h2>3. Prix</h2>{_prix()}<p>Prix en euros, toutes taxes comprises. {html.escape(E.get("tva") or "")}</p>
