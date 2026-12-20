@@ -18,7 +18,7 @@ import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
-import { GFX, gfxInit, gfxFrame, GROUND_BUMP } from './gfx.js';
+import { GFX, gfxInit, gfxFrame, GROUND_BUMP, gfxFoliage, gfxGrassTuft, gfxVegetation, roundTreeNormals } from './gfx.js';
 import { Post } from './post.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -213,7 +213,7 @@ terrainFarMat.onBeforeCompile = (sh) => {
 };
 terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
-const FOL = foliage();
+const FOL = GFX ? gfxFoliage() : foliage();   // ?gfx=1 : feuillages redessinés
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
 bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));
@@ -273,6 +273,12 @@ function instTrees(lists, mats, shadow) {
 let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
+if (GFX) {   // ?gfx=1 : arbres en volume, vent, contre-jour ; herbe en brins effilés (voir gfx.js)
+  roundTreeNormals(TREE_KINDS); const VK = ['tree', 'tree', 'bush'];
+  treeMats.forEach((m, i) => gfxVegetation(m, VK[i], i)); treeFarMats.forEach((m, i) => gfxVegetation(m, VK[i], 'f' + i));
+  cover.mats[0].map = gfxGrassTuft(); [0, 1].forEach(i => gfxVegetation(cover.mats[i], 'grass', i)); gfxVegetation(cover.mats[3], 'bush', 'c');
+  Object.assign(QUALITY.basse, { cover: 45, coverD: 0.7 });   // téléphone : un peu d'herbe près de la route
+}
 const boars = new Boars(scene);
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
@@ -1131,7 +1137,7 @@ function frame(now) {
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
-  gfxFrame(sun, scene);
+  gfxFrame(sun, scene, q.cover);
   if (dash) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
