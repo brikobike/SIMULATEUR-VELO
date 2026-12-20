@@ -521,6 +521,7 @@ function makeTile(w, otex) {
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
 const NEAR_START = 450, WAIT_ALL_MS = 2500, WAIT_MAX_MS = 15000;
 function startReady(r, rc, t0) { const el = performance.now() - t0; return !r.pending || (!r.near && !rc && el > WAIT_ALL_MS) || el > WAIT_MAX_MS; }
+const orthoWait = new Map();   // tuile -> début de l'attente de sa photo
 function updateTiles(x, z, budgetMs) {
   const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
   let pending = 0, near = 0;   // near : tuiles proches du cycliste encore à faire (le départ n'attend qu'elles)
@@ -532,6 +533,9 @@ function updateTiles(x, z, budgetMs) {
     if (orthoOn) {
       const cx = w.i * TILE + 1, cz = w.j * TILE + 1;
       if (ortho.has(cx, cz)) { usedO.add(ortho.keyOf(cx, cz)); otex = ortho.get(cx, cz); waitO = !otex; }
+      // 11.32 : jamais plus de 3 s sans sol détaillé en attendant la photo (le sol se refait avec la photo quand elle arrive)
+      if (waitO) { const t = orthoWait.get(w.key) ?? orthoWait.set(w.key, performance.now()).get(w.key); if (performance.now() - t > 3000 && !(cur && cur.seg >= w.seg)) waitO = false; }
+      else orthoWait.delete(w.key);
     }
     const ok = cur && cur.seg >= w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
     if (ok) continue;
@@ -544,6 +548,7 @@ function updateTiles(x, z, budgetMs) {
     tiles.set(w.key, nt);
   }
   for (const [k, t] of tiles) if (!keep.has(k)) { disposeTile(t); tiles.delete(k); }
+  for (const k of orthoWait.keys()) if (!keep.has(k)) orthoWait.delete(k);
   if (orthoOn) {
     if (++releaseN % 60 === 0) { for (const [tex, m] of orthoMats) if (![...tiles.values()].some(t => t.otex === tex)) { m.dispose(); orthoMats.delete(tex); } ortho.release(usedO); }
   }

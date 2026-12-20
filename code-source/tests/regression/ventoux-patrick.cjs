@@ -1,4 +1,4 @@
-// Trace réelle de Patrick (Bédoin - sommet - Bédoin, sortie Strava du 12/05/2026) : Chalet Reynard (véranda) et son parking,
+// (pack refait d'après sa trace Strava) Trace réelle de Patrick (Bédoin - sommet - Bédoin, sortie Strava du 12/05/2026) : Chalet Reynard (véranda) et son parking,
 // cabane du km 16 en pierre (pas une maison crépie), aucun faux demi-tour avant le sommet, pas d'erreur.
 const { chromium } = require('playwright');
 (async () => {
