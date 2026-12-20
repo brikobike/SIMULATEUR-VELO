@@ -6,7 +6,11 @@
 // 3) étalonnage : léger contraste en S, ombres un peu froides et hautes lumières un peu chaudes (dans le tone mapping, pas de passe).
 import * as THREE from 'three';
 
-export const GFX = new URLSearchParams(location.search).get('gfx') === '1';
+// ?gfx=1 active, ?gfx=0 désactive ; la page d'essai essai-graphismes/ l'active par défaut (window.SIMVELO_GFX)
+const GFXQ = new URLSearchParams(location.search).get('gfx');
+export const GFX = GFXQ === '1' || (GFXQ !== '0' && !!window.SIMVELO_GFX);
+// diagnostic : ?gfxoff=fog,sol,tex,boule,vent… coupe un effet à la fois
+export const GFXOFF = new Set((new URLSearchParams(location.search).get('gfxoff') || '').split(','));
 
 // partagés par référence (un Float32Array n'est pas recopié par UniformsUtils.clone) : mis à jour à chaque image
 const SUN = new Float32Array([0, 1, 0]), SUNCOL = new Float32Array([1, 0.9, 0.75]);
@@ -18,6 +22,7 @@ export function gfxInit() {
     u.aeroSun = { value: SUN }; u.aeroSunCol = { value: SUNCOL };
   }
   const C = THREE.ShaderChunk;
+  if (!GFXOFF.has('fog')) {
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogView;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogView = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG
@@ -54,6 +59,7 @@ export function gfxInit() {
   gl_FragColor.rgb = gl_FragColor.rgb * ext + haze * (1.0 - ext);
  }
 #endif`;
+  }
   // étalonnage dans la fonction ACES existante (après la saturation de 11.33) : courbe en S douce + ombres froides / lumières chaudes
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
     /(vec3 ACESFilmicToneMapping\( vec3 color \) \{[\s\S]*?)return (saturate\([\s\S]*?\));\n/,
@@ -64,7 +70,7 @@ export function gfxInit() {
 }
 
 // relief fin du sol (à insérer après <normal_fragment_maps> dans le shader du sol ; variables vWp, vWn, uG, uR, uS, uDetail du sol)
-export const GROUND_BUMP = !GFX ? '' : `
+export const GROUND_BUMP = !GFX || GFXOFF.has('sol') ? '' : `
  { float bd = distance(vWp, cameraPosition), bf = 1.0 - smoothstep(20.0, 120.0, bd);
    if (bf > 0.0) {
      // relief = grain de l'herbe/terre + bosses de 1–2 m ; gradient par différences finies en coordonnées monde (pas de dFdx : lisse)
@@ -185,6 +191,7 @@ export function gfxGrassTuft() {
 
 // normales « en boule » pour les plans croisés des arbres (centre et rayons du houppier en mètres, avant mise à l'échelle)
 export function roundTreeNormals(geos) {
+  if (GFXOFF.has('boule')) return;
   const crowns = [[0, 10.9, 0, 4.0, 2.4], [0, 6.2, 0, 3.0, 2.8], [0, 1.4, 0, 1.6, 1.0]];
   geos.forEach((g, i) => {
     const [cx, cy, cz, rh, rv] = crowns[i] || crowns[2], p = g.attributes.position, n = g.attributes.normal;
@@ -202,7 +209,7 @@ export function roundTreeNormals(geos) {
 export const GFXU = { uTime: { value: 0 }, uCoverR: { value: 100 } };
 // kind : 'tree' | 'bush' | 'grass'
 export function gfxVegetation(mat, kind, key) {
-  if (!GFX) return mat;
+  if (!GFX || GFXOFF.has('vege')) return mat;
   const prev = mat.onBeforeCompile;
   const amp = kind === 'tree' ? 0.0009 : kind === 'bush' ? 0.006 : 0.12;   // ≈ 15 cm en haut d'un pin de 14 m, 5 cm pour un buisson, 7 cm pour l'herbe
   mat.onBeforeCompile = (sh, r) => {
@@ -228,7 +235,7 @@ export function gfxVegetation(mat, kind, key) {
       vGd = distance(mvPosition.xyz, cameraPosition);
       mvPosition = modelViewMatrix * mvPosition;
       gl_Position = projectionMatrix * mvPosition;`);
-    sh.fragmentShader = 'uniform float uCoverR; varying float vLy; varying float vGd;\n#ifndef USE_FOG\nuniform vec3 aeroSun; uniform vec3 aeroSunCol;\n#endif\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform float uCoverR; varying float vLy; varying float vGd;\n' + (GFXOFF.has('fog') ? 'uniform vec3 aeroSun; uniform vec3 aeroSunCol;\n' : '#ifndef USE_FOG\nuniform vec3 aeroSun; uniform vec3 aeroSunCol;\n#endif\n') + sh.fragmentShader
       .replace('#include <alphatest_fragment>', `
       #ifdef USE_MAP
       { // le feuillage ne maigrit pas au loin : alpha renforcé selon le niveau de mipmap
@@ -242,11 +249,13 @@ export function gfxVegetation(mat, kind, key) {
       #include <alphatest_fragment>
       ${kind === 'tree' ? 'diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 3.5, vLy));   // pied de l\'arbre / sous le houppier plus sombre' : ''}
       ${kind === 'bush' ? 'diffuseColor.rgb *= mix(0.6, 1.0, smoothstep(0.0, 1.2, vLy));' : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${kind === 'grass' ? '' : 'normal = normalize(normal + vec3(0.0, 0.0, 0.9));   // normales tirées vers le spectateur : à contre-jour, le côté soleil des plans ne s\'allume plus'}`)
       .replace('#include <opaque_fragment>', `
       { // lumière à travers les feuilles quand on regarde vers le soleil
         vec3 sv = normalize(mat3(viewMatrix) * aeroSun), ev = normalize(-vViewPosition);
-        float bl = pow(max(dot(-ev, sv), 0.0), 3.0);
-        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.95, 0.55) * aeroSunCol * bl * ${kind === 'grass' ? '2.2' : '1.6'};
+        float bl = pow(max(dot(-ev, sv), 0.0), 4.0) * (1.0 - smoothstep(60.0, 250.0, vGd));   // de près seulement
+        outgoingLight += diffuseColor.rgb * vec3(1.0, 0.95, 0.55) * aeroSunCol * bl * ${kind === 'grass' ? '1.4' : '0.9'};
       }
       #include <opaque_fragment>`);
   };

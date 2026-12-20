@@ -18,7 +18,7 @@ import { TvSender, TvReceiver, newCode } from './tvlink.js';
 import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
-import { GFX, gfxInit, gfxFrame, GROUND_BUMP, gfxFoliage, gfxGrassTuft, gfxVegetation, roundTreeNormals } from './gfx.js';
+import { GFX, gfxInit, gfxFrame, GROUND_BUMP, gfxFoliage, gfxGrassTuft, gfxVegetation, roundTreeNormals, GFXOFF } from './gfx.js';
 import { Post } from './post.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
@@ -213,7 +213,7 @@ terrainFarMat.onBeforeCompile = (sh) => {
 };
 terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
-const FOL = GFX ? gfxFoliage() : foliage();   // ?gfx=1 : feuillages redessinés
+const FOL = GFX && !GFXOFF.has('tex') ? gfxFoliage() : foliage();   // ?gfx=1 : feuillages redessinés
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMats = makeBuildingMaterials();
 bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));

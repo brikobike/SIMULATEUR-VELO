@@ -1,0 +1,8 @@
+Version d'essai des graphismes (non officielle) — simulateur identique, seul le rendu change.
+- Page : essai-graphismes/ (nouveau rendu) ; essai-graphismes/?gfx=0 (ancien rendu, pour comparer).
+- Nouveau : brume atmosphérique selon l'altitude et le soleil, relief fin du sol, étalonnage doux,
+  arbres redessinés en volume avec contre-jour et vent, herbe en brins (un peu d'herbe aussi en qualité basse).
+- Le décor (data.js, data-ortho.js), le cycliste (rider2.bin) et le café sont ceux du simulateur normal (../).
+- Réglages, parcours enregistrés et compte sont partagés avec le simulateur normal (même site).
+- Code source : branche claude/gallant-knuth-yvryes, fichier code-source/src/gfx.js (activé par window.SIMVELO_GFX ou ?gfx=1).
+  app.js de ce dossier = build de cette branche, chemins ../ pour rider2.bin et cafe.html.
