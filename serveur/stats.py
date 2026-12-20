@@ -104,7 +104,7 @@ def presence(corps):
 
 
 # ------------------------------------------------------------------ alertes « quelqu'un roule »
-ALERTE_DEFAUT = {'actif': False, 'email': '', 'ntfy': '', 'minutes': 30}
+ALERTE_DEFAUT = {'actif': False, 'email': '', 'ntfy': '', 'minutes': 30, 'connexions': True}
 
 
 def reglages_alerte():
@@ -161,9 +161,44 @@ def _envoyer_alerte(R, att, n, dernier):
             pass
 
 
+def alerte_connexion(email, ip=''):
+    """Prévient Patrick (e-mail et/ou ntfy de la page Statistiques) à chaque demande de code de connexion.
+    Envoyé à part (thread) : la personne reçoit son code sans attendre."""
+    R = reglages_alerte()
+    if not R.get('connexions', True) or not (R.get('email') or R.get('ntfy')):
+        return
+    def go():
+        try:
+            import comptes as K
+            cpt = K.db().execute('SELECT credits FROM comptes WHERE email = ?', (email,)).fetchone()
+            qui = f'compte existant ({cpt["credits"]} import(s))' if cpt else 'NOUVEAU compte'
+        except Exception:
+            qui = ''
+        heure = datetime.fromtimestamp(time.time(), TZ).strftime('%d/%m %H:%M')
+        titre = 'Demande de code de connexion'
+        texte = f'{email} a demandé un code de connexion le {heure}. {qui}'.strip() + '\n'
+        lien = f'{(C.reglages().get("adresse_serveur") or "").rstrip("/")}/stats?cle={cle()}'
+        if R.get('email'):
+            try:
+                import courriel
+                courriel.envoyer(R['email'], f'{titre} : {email}', texte + '\nComptes : ' + lien + '\n\nPour couper ces messages : même page, case « À chaque demande de code ».\n')
+            except Exception:
+                pass
+        if R.get('ntfy'):
+            try:
+                import requests
+                requests.post('https://ntfy.sh/' + R['ntfy'], data=texte.encode('utf-8'), timeout=8,
+                              headers={'Title': titre.encode('utf-8'), 'Tags': 'key', 'Click': lien})
+            except Exception:
+                pass
+    import threading
+    threading.Thread(target=go, daemon=True).start()
+
+
 def enregistrer_alerte(form):
     R = reglages_alerte()
     R['actif'] = form.get('actif') == '1'
+    R['connexions'] = form.get('connexions') == '1'
     R['email'] = (form.get('email') or '').strip()[:120]
     R['ntfy'] = re.sub(r'[^A-Za-z0-9_-]', '', form.get('ntfy') or '')[:64]
     try:
@@ -304,6 +339,7 @@ def _formulaire(k):
     return f'''<h2>Alertes « quelqu'un roule »</h2>
 <form method=post action="stats?cle={e(k)}" style="display:grid;gap:8px;max-width:520px">
 <label><input type=checkbox name=actif value=1 {"checked" if R["actif"] else ""}> Alertes activées</label>
+<label><input type=checkbox name=connexions value=1 {"checked" if R.get("connexions", True) else ""}> Me prévenir aussi à chaque demande de code de connexion (adresse de la personne, nouveau compte ou non)</label>
 <label>E-mail : <input name=email type=email value="{e(R["email"])}" style="width:100%"></label>
 <label>Notification sur le téléphone (appli gratuite « ntfy », s'abonner au sujet) :
 <input name=ntfy value="{e(R["ntfy"])}" placeholder="{e(sug)}" style="width:100%"></label>

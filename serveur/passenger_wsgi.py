@@ -223,6 +223,11 @@ def _api_compte(environ, start, parts, meth):
         except Exception as ex:
             import sys
             print('envoi du code impossible :', ex, file=sys.stderr)
+        try:
+            import stats
+            stats.alerte_connexion(email, _ip(environ))   # Patrick prévenu (e-mail / téléphone), réglé sur la page Statistiques
+        except Exception:
+            pass
             return _json(start, environ, '502 Bad Gateway', {'erreur': 'envoi de l\'e-mail impossible pour le moment'})
         return _json(start, environ, '200 OK', {'ok': True})
     if parts == ['api', 'compte', 'connexion'] and meth == 'POST':
