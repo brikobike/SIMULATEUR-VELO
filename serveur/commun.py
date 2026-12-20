@@ -55,6 +55,7 @@ REGLAGES_DEFAUT = {
     'adresse_appli': 'https://brikobike.github.io/SIMULATEUR-VELO/',
     # ---- boutique du site de présentation (réglée depuis le back-office du site, admin/) ----
     'adresse_site': 'https://briko-ride-ultra.com/',   # retour après paiement acheté sur le site : <adresse_site>acheter.html
+    'km_par_import': 50,                  # un import = une tranche de N km de parcours (choix de Patrick : 50)
     'boutique_site': False,               # true : le site affiche les tarifs et la page d'achat
     'moyens_paiement': [],                # Stripe seulement (vide : ceux du tableau de bord) ; PayPlug : ceux activés dans l'espace PayPlug
     'origines_en_plus': ['https://briko-ride-ultra.com', 'https://www.briko-ride-ultra.com'],
@@ -131,3 +132,18 @@ def tous_les_travaux():
             out.append((i, e))
     out.sort(key=lambda x: x[1].get('cree', 0))
     return out
+
+
+def km_par_import():
+    """Longueur couverte par un import (km), d'après reglages.json (50 par défaut)."""
+    try:
+        return max(10, int(reglages().get('km_par_import') or 50))
+    except (TypeError, ValueError):
+        return 50
+
+
+def imports_pour(km):
+    """Nombre d'imports facturés pour un parcours de km kilomètres : une tranche commencée compte entière,
+    avec 1 km de marge (un tracé « de 50 km » mesuré 50,6 km reste à 1 import)."""
+    import math
+    return max(1, math.ceil((float(km) - 1) / km_par_import()))

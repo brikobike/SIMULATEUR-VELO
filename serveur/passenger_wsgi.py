@@ -26,7 +26,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.10.1'
+VERSION = '1.10.2'
 
 
 def _ip(environ):
@@ -115,13 +115,12 @@ def _creer(environ, start):
     km_uniques = min(km, len(cases) * 0.9)
     estimation = round(4 + 0.22 * km_uniques)
     nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
-    # Facturation indépendante du découpage technique en tronçons : 1 import jusqu'à 250 km,
-    # au-delà 1 import par 200 km (1000 km = 5 imports). Même règle que l'appli (main.js, confirmation).
-    etapes = 1 if km <= 250 else math.ceil(km / 200)
+    # Facturation : un import par tranche de km_par_import km (50 par défaut, reglages.json), tranche commencée = due.
+    etapes = C.imports_pour(km)
     if compte and not K.mouvement(compte['id'], -etapes, 'import', 'travail:' + job):
         _effacer(d)
         return _json(start, environ, '402 Payment Required', {
-            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de 200 km) : vous en avez {compte["credits"]}'
+            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de {C.km_par_import()} km) : vous en avez {compte["credits"]}'
             if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
                             km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],
@@ -207,6 +206,7 @@ def _api_compte(environ, start, parts, meth):
                                                 'paypal': __import__('paypal').actif(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
                                                 'boutique_site': bool(R.get('boutique_site')),
+                                                'km_par_import': C.km_par_import(),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
                                                 'mentions': R['adresse_serveur'] + '/mentions-legales'})
     if parts == ['api', 'compte', 'code'] and meth == 'POST':
