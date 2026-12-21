@@ -51,12 +51,18 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          if [ ! -f build/developer-id.p12.enc ] || [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+          if [ ! -f build/developer-id.cer ] || [ ! -f build/developer-id-cle.pem.enc ] || [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
             echo "Pas de certificat Developer ID : signature ad hoc."; exit 0
           fi
           umask 077
-          P=$(node outils/mot-de-passe.js); echo "::add-mask::$P"
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in build/developer-id.p12.enc -out "$RUNNER_TEMP/id.p12" -pass "pass:$P"
+          P=$(node outils/mot-de-passe.js); echo "::add-mask::$P"; export P
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in build/developer-id-cle.pem.enc -out "$RUNNER_TEMP/cle.pem" -pass env:P
+          # certificat téléchargé chez Apple : binaire (DER) ou texte (PEM)
+          openssl x509 -inform DER -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem" 2>/dev/null || openssl x509 -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -subject -enddate
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/cle.pem" -in "$RUNNER_TEMP/cert.pem" -name "BRIKO-RIDE ULTRA Developer ID" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -passout env:P -out "$RUNNER_TEMP/id.p12"
+          rm -f "$RUNNER_TEMP/cle.pem"
           node -e "const k=process.env.ASC_KEY_P8.replace(/\\\\n/g,'\\n').trim();require('fs').writeFileSync(process.argv[1],k.includes('BEGIN')?k+'\\n':'-----BEGIN PRIVATE KEY-----\\n'+k.replace(/\\s+/g,'').match(/.{1,64}/g).join('\\n')+'\\n-----END PRIVATE KEY-----\\n')" "$RUNNER_TEMP/AuthKey.p8"
           {
             echo "CSC_LINK=$RUNNER_TEMP/id.p12"

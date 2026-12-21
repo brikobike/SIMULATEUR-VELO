@@ -1,9 +1,12 @@
-# Crée, une seule fois, le certificat Apple « Developer ID Application » de l'appli Mac, sans Mac :
-# Lancé le 21/12/2026 avec l’accord de Patrick.
-# clé et demande (CSR) faites ici avec openssl, certificat demandé à Apple par l'API App Store Connect
-# (secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), puis rangé chiffré (AES-256, mot de passe tiré du secret
-# ASC_KEY_P8) dans windows-app/build/developer-id.p12.enc. mac.yml s'en sert ensuite pour signer et notariser.
-# Ne se lance que sur un commit dont le message contient [creer-certificat-mac] (ou à la main).
+# Prépare, une seule fois, la demande de certificat Apple « Developer ID Application » de l'appli Mac, sans Mac.
+# Apple ne laisse créer ce certificat qu'au titulaire du compte (refus « Account Holder » par l'API), donc :
+#  1. ce workflow fait la clé privée et la demande (CSR) avec openssl, range la clé CHIFFRÉE (AES-256, mot de passe
+#     tiré du secret ASC_KEY_P8, outils/mot-de-passe.js) dans windows-app/build/developer-id-cle.pem.enc et la
+#     demande (publique) dans windows-app/build/developer-id.csr ;
+#  2. Patrick envoie la demande sur developer.apple.com (Certificates > + > Developer ID Application) et renvoie
+#     le certificat téléchargé, rangé ensuite dans windows-app/build/developer-id.cer (public) ;
+#  3. mac.yml assemble clé + certificat, signe et fait notariser l'appli.
+# Ne se lance que sur un commit dont le message contient [csr-mac] (ou à la main).
 name: Certificat Apple de l'appli Mac
 
 on:
@@ -16,53 +19,36 @@ permissions:
   contents: write
 
 jobs:
-  certificat:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[creer-certificat-mac]')
+  demande:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[csr-mac]')
     runs-on: ubuntu-latest
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      MSG: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Vérifier les secrets
-        env:
-          MSG: ${{ github.event.head_commit.message }}
+      - name: Vérifier
         run: |
-          for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
-            if [ -z "${!s}" ]; then echo "::error::secret $s absent (Settings > Secrets and variables > Actions)"; exit 1; fi
-          done
-          if [ -f windows-app/build/developer-id.p12.enc ] && ! grep -q '\[remplacer\]' <<< "$MSG"; then
-            echo "::error::un certificat est déjà rangé (build/developer-id.p12.enc) ; ajouter [remplacer] au message pour en refaire un"; exit 1
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error::secret ASC_KEY_P8 absent"; exit 1; fi
+          if [ -f windows-app/build/developer-id-cle.pem.enc ] && ! grep -q '\[remplacer\]' <<< "$MSG"; then
+            echo "::error::une clé est déjà rangée ; ajouter [remplacer] au message pour en refaire une"; exit 1
           fi
-      - name: Certificats Developer ID déjà présents sur le compte
-        run: node windows-app/outils/asc.js lister
-      - name: Clé, demande et certificat
+      - name: Clé privée chiffrée + demande de certificat
         run: |
           umask 077
           mkdir -p "$RUNNER_TEMP/cert" && cd "$RUNNER_TEMP/cert"
           openssl genrsa -out cle.pem 2048
-          openssl req -new -key cle.pem -subj "/CN=BRIKO-RIDE ULTRA/O=brikobike" -out demande.csr
-          node "$GITHUB_WORKSPACE/windows-app/outils/asc.js" creer demande.csr certificat.cer
-          openssl x509 -inform DER -in certificat.cer -out certificat.pem
-          openssl x509 -in certificat.pem -noout -subject -enddate
-      - name: Ranger le certificat chiffré dans le dépôt
-        run: |
-          umask 077
-          cd "$RUNNER_TEMP/cert"
+          openssl req -new -key cle.pem -subj "/emailAddress=brikobike@users.noreply.github.com/CN=BRIKO-RIDE ULTRA/C=FR" -out "$GITHUB_WORKSPACE/windows-app/build/developer-id.csr"
           P=$(node "$GITHUB_WORKSPACE/windows-app/outils/mot-de-passe.js"); echo "::add-mask::$P"; export P
-          openssl pkcs12 -export -inkey cle.pem -in certificat.pem -name "BRIKO-RIDE ULTRA Developer ID" \
-            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -passout env:P -out id.p12
-          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in id.p12 -out "$GITHUB_WORKSPACE/windows-app/build/developer-id.p12.enc" -pass env:P
-          { echo "Certificat Developer ID de l'appli Mac (créé par .github/workflows/mac-certificat.yml le $(date -u '+%d/%m/%Y'))";
-            openssl x509 -in certificat.pem -noout -subject -enddate; } > "$GITHUB_WORKSPACE/windows-app/build/developer-id.txt"
-          rm -f cle.pem id.p12
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in cle.pem -out "$GITHUB_WORKSPACE/windows-app/build/developer-id-cle.pem.enc" -pass env:P
+          rm -f cle.pem
           cd "$GITHUB_WORKSPACE"
+          rm -f windows-app/build/developer-id.cer
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add windows-app/build/developer-id.p12.enc windows-app/build/developer-id.txt
-          git commit -m "Certificat Developer ID de l'appli Mac (chiffré)"
+          git add -A windows-app/build
+          git commit -m "Demande de certificat Developer ID de l'appli Mac (clé chiffrée + CSR)"
           git push origin "HEAD:${GITHUB_REF_NAME}"
