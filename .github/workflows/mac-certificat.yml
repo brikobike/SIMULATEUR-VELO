@@ -1,4 +1,5 @@
 # Crée, une seule fois, le certificat Apple « Developer ID Application » de l'appli Mac, sans Mac :
+# Lancé le 21/12/2026 avec l’accord de Patrick.
 # clé et demande (CSR) faites ici avec openssl, certificat demandé à Apple par l'API App Store Connect
 # (secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8), puis rangé chiffré (AES-256, mot de passe tiré du secret
 # ASC_KEY_P8) dans windows-app/build/developer-id.p12.enc. mac.yml s'en sert ensuite pour signer et notariser.
