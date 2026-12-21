@@ -42,7 +42,37 @@ jobs:
       - name: Copier la page dans l'appli
         working-directory: windows-app
         run: node preparer-web.js ../site "$(git -C ../site rev-parse HEAD)" "$(git -C ../site log -1 --format=%cI)"
-      - name: Appli + .dmg (electron-builder, universel, signature ad hoc)
+      # Signature Apple « Developer ID » + notarisation, si le certificat a été créé (mac-certificat.yml) et que
+      # les secrets App Store Connect sont là. Sinon : signature ad hoc gratuite comme avant.
+      - name: Signature Apple (si le certificat existe)
+        working-directory: windows-app
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ ! -f build/developer-id.p12.enc ] || [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "Pas de certificat Developer ID : signature ad hoc."; exit 0
+          fi
+          umask 077
+          P=$(node outils/mot-de-passe.js); echo "::add-mask::$P"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in build/developer-id.p12.enc -out "$RUNNER_TEMP/id.p12" -pass "pass:$P"
+          node -e "const k=process.env.ASC_KEY_P8.replace(/\\\\n/g,'\\n').trim();require('fs').writeFileSync(process.argv[1],k.includes('BEGIN')?k+'\\n':'-----BEGIN PRIVATE KEY-----\\n'+k.replace(/\\s+/g,'').match(/.{1,64}/g).join('\\n')+'\\n-----END PRIVATE KEY-----\\n')" "$RUNNER_TEMP/AuthKey.p8"
+          {
+            echo "CSC_LINK=$RUNNER_TEMP/id.p12"
+            echo "CSC_KEY_PASSWORD=$P"
+            echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY_ID=$ASC_KEY_ID"
+            echo "APPLE_API_ISSUER=$ASC_ISSUER_ID"
+            echo "SIGNE_APPLE=1"
+          } >> "$GITHUB_ENV"
+          node -e "
+            const f='package.json', p=JSON.parse(require('fs').readFileSync(f,'utf8')), m=p.build.mac;
+            delete m.identity; m.hardenedRuntime=true; m.notarize=true;
+            m.entitlements=m.entitlementsInherit='build/entitlements.mac.plist';
+            require('fs').writeFileSync(f, JSON.stringify(p,null,2));"
+          echo "Signature Developer ID + notarisation activées."
+      - name: Appli + .dmg (electron-builder, universel)
         working-directory: windows-app
         run: |
           npx electron-builder --mac --universal --publish never
@@ -52,7 +82,11 @@ jobs:
         run: |
           APP="dist/mac-universal/BRIKO-RIDE ULTRA.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier|flags"
+          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier|flags|Authority|TeamIdentifier"
+          if [ "$SIGNE_APPLE" = "1" ]; then
+            spctl --assess --type execute --verbose=4 "$APP"
+            xcrun stapler validate "$APP"
+          fi
           lipo -archs "$APP/Contents/MacOS/BRIKO-RIDE ULTRA"
           /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$APP/Contents/Info.plist"
       - name: Essai de démarrage (20 s)
