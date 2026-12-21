@@ -35,7 +35,7 @@ jobs:
           npm ci
       - name: Projet Xcode
         working-directory: ios-app
-        run: LOGO=../site/icon-512.png bash scripts/preparer-ios.sh
+        run: bash scripts/preparer-ios.sh
       - name: Compilation (simulateur iPhone)
         working-directory: ios-app/ios/App
         run: |

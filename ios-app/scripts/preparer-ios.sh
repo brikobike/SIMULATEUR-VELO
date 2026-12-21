@@ -3,7 +3,7 @@
 # Usage : depuis ios-app/ : bash scripts/preparer-ios.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-LOGO=${LOGO:-../icon-512.png}
+LOGO=${LOGO:-icone-1024.png}
 
 # page de secours + pont natif (repris de l'appli Android, SIMVELO_APP = 'iphone')
 rm -rf www && mkdir -p www
@@ -29,6 +29,8 @@ pb "Add :NSLocationWhenInUseUsageDescription string Votre position est ajoutée 
 pb "Delete :UIBackgroundModes"
 pb "Add :UIBackgroundModes array"
 pb "Add :UIBackgroundModes:0 string bluetooth-central"
+pb "Delete :ITSAppUsesNonExemptEncryption"
+pb "Add :ITSAppUsesNonExemptEncryption bool false"
 pb "Delete :CFBundleDisplayName"
 pb "Add :CFBundleDisplayName string BRIKO-RIDE ULTRA"
 

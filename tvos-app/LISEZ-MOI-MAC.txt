@@ -22,7 +22,7 @@ Limite du compte gratuit : l'appli s'arrête au bout de 7 jours ; il suffit de r
 
 5. Dans Xcode : cliquer sur « BrikoRide » tout en haut à gauche > onglet « Signing & Capabilities » :
    - Team : choisir votre nom (Personal Team) ;
-   - si Xcode dit que l'identifiant est déjà pris, remplacer « com.brikobike.brikorideultra »
+   - si Xcode dit que l'identifiant est déjà pris, remplacer « com.brikobike.brikoride »
      par exemple par « com.votrenom.brikoride ».
    En haut de la fenêtre, choisir l'Apple TV comme destination, puis bouton Lecture (▶).
    L'appli s'installe et se lance. Elle reste sur l'Apple TV (7 jours).
