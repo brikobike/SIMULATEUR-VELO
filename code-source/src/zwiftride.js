@@ -56,12 +56,13 @@ export class ZwiftRideCtl {
   async connect(broad = false) {
     if (!navigator.bluetooth) throw new Error('Bluetooth indisponible dans ce navigateur');
     // iPhone / iPad (Bluefy) : le filtre « données fabricant » n'y est pas fiable (liste vide constatée chez un testeur iPad) → recherche par nom
+    // ou par le service annoncé FC82 (iOS ne donne pas toujours le nom de l'appareil avant connexion)
     const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (IOS && !broad) {
-      const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'Zwift Ride' }, { namePrefix: 'Zwift Play' }, { namePrefix: 'Zwift Click' }], optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+      const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'Zwift Ride' }, { namePrefix: 'Zwift Play' }, { namePrefix: 'Zwift Click' }, { services: [SVC16] }], optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
       return this.attach(dev);
     }
-    const filters = broad ? (IOS ? [{ namePrefix: 'Zwift' }] : [{ namePrefix: 'Zwift' }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }])
+    const filters = broad ? (IOS ? [{ namePrefix: 'Zwift' }, { services: [SVC16] }] : [{ namePrefix: 'Zwift' }, { services: [SVC16] }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }])
       : [{ manufacturerData: [{ companyIdentifier: ZWIFT_CO, dataPrefix: new Uint8Array([RIDE_LEFT]) }] }];
     const opts = (f) => ({ filters: f, optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
     let dev;
