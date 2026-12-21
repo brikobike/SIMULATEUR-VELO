@@ -245,12 +245,19 @@ function recolor(img, J, key) {
   const M = new THREE.Color(J.main), Bd = new THREE.Color(J.band);
   const m = [M.r * 255, M.g * 255, M.b * 255], b = [Bd.r * 255, Bd.g * 255, Bd.b * 255];
   const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  // (même calcul que hsv() mais sans créer de tableau par pixel : 4 millions de pixels par tenue, sans à-coup du ramasse-miettes)
+  const m0 = m[0], m1 = m[1], m2 = m[2], b0 = b[0], b1 = b[1], b2 = b[2];
   for (let i = 0; i < a.length; i += 4) {
-    const [h, sat, v] = hsv(a[i], a[i + 1], a[i + 2]);
-    let w = 0, tg = null, f = 1;
-    if (h > 190 && h < 255) { w = sm(0.25, 0.45, sat); tg = m; f = Math.min(1.6, v / 102); }
-    else if (h > 8 && h < 48) { w = sm(0.68, 0.8, sat) * sm(150, 190, v); tg = b; f = Math.min(1.2, v / 250); }
-    if (w > 0) for (let k = 0; k < 3; k++) a[i + k] = a[i + k] * (1 - w) + Math.min(255, tg[k] * f) * w;
+    const r = a[i], gg = a[i + 1], bb = a[i + 2];
+    const mx = r > gg ? (r > bb ? r : bb) : (gg > bb ? gg : bb), mn = r < gg ? (r < bb ? r : bb) : (gg < bb ? gg : bb), dd = mx - mn;
+    if (!dd || !mx) continue;   // gris : teinte 0 → ni bleu ni orange, inchangé
+    let h = mx === r ? ((gg - bb) / dd) % 6 : mx === gg ? (bb - r) / dd + 2 : (r - gg) / dd + 4;
+    h = (h * 60 + 360) % 360;
+    const sat = dd / mx, v = mx;
+    let w = 0, t0, t1, t2, f = 1;
+    if (h > 190 && h < 255) { w = sm(0.25, 0.45, sat); t0 = m0; t1 = m1; t2 = m2; f = Math.min(1.6, v / 102); }
+    else if (h > 8 && h < 48) { w = sm(0.68, 0.8, sat) * sm(150, 190, v); t0 = b0; t1 = b1; t2 = b2; f = Math.min(1.2, v / 250); }
+    if (w > 0) { const q = 1 - w; a[i] = r * q + Math.min(255, t0 * f) * w; a[i + 1] = gg * q + Math.min(255, t1 * f) * w; a[i + 2] = bb * q + Math.min(255, t2 * f) * w; }
   }
   c.putImageData(d, 0, 0);
   const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
