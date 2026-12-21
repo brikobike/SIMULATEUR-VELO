@@ -192,9 +192,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "résolution inchangée : $_" }
           Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+          New-Item -ItemType Directory -Path C:\Parcours -Force | Out-Null
+          Copy-Item "store\convertisseur\Mont Ventoux.gpx" C:\Parcours\
           foreach ($l in @('fr', 'en')) {
-            python store\convertisseur\captures.py src\convertisseur "store\convertisseur\Mont Ventoux.gpx" $l captures
+            Remove-Item 'C:\Parcours\*.simvelo' -ErrorAction SilentlyContinue
+            python store\convertisseur\captures.py src\convertisseur "C:\Parcours\Mont Ventoux.gpx" $l captures
             if ($LASTEXITCODE -ne 0) { throw "captures $l" }
           }
           Get-ChildItem captures

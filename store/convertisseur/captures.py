@@ -13,8 +13,12 @@ os.makedirs(out, exist_ok=True)
 ctypes.windll.shcore.SetProcessDpiAwareness(2)
 
 import tkinter as tk
+import tkinter.font
 from PIL import Image, ImageDraw, ImageFont, ImageGrab
 import ConvertisseurGPX as C
+import shutil
+from simvelo.net import default_cache_dir
+shutil.rmtree(default_cache_dir(), ignore_errors=True)  # vraie conversion à chaque langue (sinon finie trop vite)
 
 C.guess_lang = lambda: LANG
 LEGENDES = {
@@ -76,7 +80,18 @@ def bouton(root, texte):
 
 def scenario(root):
     T = C.T[LANG]
-    root.geometry('760x700+30+10')
+    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+    print('écran', sw, sh)
+    if sw >= 1600 and sh >= 1000:
+        root.tk.call('tk', 'scaling', 1.75)   # texte plus grand, lisible sur la fiche du Store
+        for f in ('TkDefaultFont', 'TkTextFont', 'TkFixedFont', 'TkHeadingFont', 'TkMenuFont'):
+            try:
+                tk.font.nametofont(f).configure(size=abs(tk.font.nametofont(f).cget('size')) + 2)
+            except Exception:
+                pass
+        root.geometry('1150x820+20+0')
+    else:
+        root.geometry('760x660+20+0')
     root.lift(); root.attributes('-topmost', True)
     def etape1():
         photo(root, 0)
@@ -84,7 +99,7 @@ def scenario(root):
         if b is None:
             print('bouton Convertir introuvable'); root.destroy(); return
         b.invoke(); etat['t0'] = time.time()
-        root.after(9000, etape2)
+        root.after(7000, etape2)
     def etape2():
         photo(root, 1)
         attendre()
