@@ -28,9 +28,18 @@ export function createBots(deps) {
   let poolMax = 0, built = 0, buildT = 0, seq = 0;
   const api = {
     enabled: true, density: 1, mobile: false,
+    peloton: 0,   // essais de fluidité (?peloton=N) : N cyclistes groupés autour de nous, qui roulent à notre vitesse
     get list() { return bots; },
   };
   const rnd = (a, b) => a + Math.random() * (b - a);
+  // essai : au-delà de 15 m, les petites pièces du vélo ne font plus d'ombre (invisible à cette distance) ; ?botlod
+  const LOD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('botlod');
+  function shadowLod(b, d) {
+    if (!LOD) return;
+    if (!b.small) { b.small = []; b.obj.traverse(m => { if (m.isMesh && m.castShadow && !m.isSkinnedMesh) { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius < 0.25) b.small.push(m); } }); }
+    const far = d > 15;
+    if (b.far !== far) { b.far = far; for (const m of b.small) m.castShadow = !far; }
+  }
 
   // tenue tirée au hasard : maillot, bande, cuissard, casque, cadre, type de vélo, teint
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -47,11 +56,17 @@ export function createBots(deps) {
     const cadre = pick(CADRES), deco = pick(['#ffffff', '#141518', band]);
     return { main, dark: hexDark(main, 0.72), band, shorts, helmet, frame: parseInt(cadre.slice(1), 16), deco };
   }
+  // ?fige (essais d'image avant/après) : tenues tirées d'une suite fixe, identiques d'un essai à l'autre
+  const FIGE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fige');
   function makeOne() {
+    if (FIGE) { const R0 = Math.random; let x = 2463534242 + built * 7919; Math.random = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296; }; try { return make1(); } finally { Math.random = R0; } }
+    return make1();
+  }
+  function make1() {
     built++;
     const sex = Math.random() < 0.28 ? 'f' : 'm';
     const rv = Math.random(), velo = rv < 0.16 ? 'gravel' : rv < 0.21 ? 'chrono' : 'route';   // quelques gravels et vélos de chrono parmi les vélos de route
-    const obj = deps.makeRider(0, { sex, skin: pick(PEAUX), tenue: { J: tenueHasard(), velo, logo: null, sur: 0 } });
+    const obj = deps.makeRider(0, { sex, skin: pick(PEAUX), tenue: { J: tenueHasard(), velo, logo: null, sur: 0 }, shadowProxy: true });
     obj.userData.setAero?.(false);
     obj.visible = false;
     deps.warm?.(obj);
@@ -97,6 +112,7 @@ export function createBots(deps) {
   // me = { s, v, grade, lane, running, paused, night, rain }
   api.update = function (dt, me) {
     const r = deps.route();
+    if (api.peloton) return pelotonUpdate(dt, me, r);
     const want = !api.enabled || !r ? 0 : Math.round((api.mobile ? 4 : 8) * [0, 0.6, 1, 1.6][api.density] * (me.night ? 0.35 : 1) * (me.rain ? 0.6 : 1));
     poolMax = Math.max(poolMax, want ? want + (api.mobile ? 2 : 5) : 0);   // quelques tenues de plus que de cyclistes affichés : on ne revoit pas toujours les mêmes
     // construction étalée (un cycliste toutes les 0,4 s) pour ne pas faire sauter l'image
@@ -160,12 +176,33 @@ export function createBots(deps) {
       if (!b.obj.visible) continue;
       const st = deps.sampleAt(r, s);
       deps.seat(b.obj, st, s, b.lane, b.dir);
+      shadowLod(b, dme);
       if (deps.inView && !deps.inView(b.obj)) { b.obj.visible = false; b.acc = Math.min(0.5, (b.acc || 0) + (me.paused ? 0 : dt)); continue; }   // hors de l'écran : ni dessiné ni animé
       // loin (> 250 m) : jambes animées une image sur quatre seulement (économie sur téléphone)
       b.acc = (b.acc || 0) + (me.paused ? 0 : dt);
       if (dme < 250 || ++b.skip % 4 === 0 || !b.skip) { b.obj.userData.animate(b.acc, me.paused ? 0 : b.v, me.paused || b.coast ? 0 : b.cad, st.grade * b.dir, b.pw || 0); b.acc = 0; }
     }
   };
+
+  // essai de fluidité : un peloton de N cyclistes en rangs de 3, de 4 m derrière à ~25 m devant, à notre vitesse
+  function pelotonUpdate(dt, me, r) {
+    const N = api.peloton;
+    if (!r || !me.running) return;
+    while (built < N) makeOne();   // tout de suite : c'est une mesure, pas une sortie
+    bots.forEach((b, i) => {
+      if (!b.active) { b.active = true; b.dir = 1; b.off = -4 + Math.floor(i / 3) * 2.6 + (i % 2) * 0.6; b.col = (i % 3) - 1; b.cad = rnd(80, 95); b.v = me.v; }
+      b.v = me.v; b.s = me.s + b.off;
+      if (b.s < 2 || b.s > r.length - 2) { b.obj.visible = false; return; }
+      const s = b.s, info = deps.laneInfo(s);
+      b.lane = info.base + b.col * 0.75 - (b.off > -1.5 && b.off < 1.5 && b.col === 0 ? 0.9 : 0);   // pas dans notre roue
+      b.obj.visible = true;
+      deps.seat(b.obj, deps.sampleAt(r, s), s, b.lane, 1);
+      shadowLod(b, Math.abs(b.off));
+      if (deps.inView && !deps.inView(b.obj)) { b.obj.visible = false; return; }
+      if (FIGE) return;   // essais d'image : peloton immobile, pose identique d'un essai à l'autre
+      b.obj.userData.animate(Math.min(0.1, dt), me.paused ? 0 : Math.max(b.v, 6), me.paused ? 0 : b.cad, me.grade, 220);
+    });
+  }
 
   // notre propre écart pour doubler un cycliste virtuel plus lent juste devant (null = rien à faire)
   api.myPass = function (me, base, maxLat) {
