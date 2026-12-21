@@ -77,6 +77,7 @@ jobs:
       - name: Démarrage de l'appli installée (25 s)
         run: |
           $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          "Famille du paquet : $env:FAMILLE (attendu pour le Store : BRIKO-RIDEULTRA.BRIKO-RIDEULTRA_nrr6tn3f55t3y)"
           Start-Process "shell:AppsFolder\$($env:FAMILLE)!$($id.appli.applicationId)"
           Start-Sleep -Seconds 25
           $p = Get-Process -Name 'BRIKO-RIDE ULTRA' -ErrorAction SilentlyContinue
