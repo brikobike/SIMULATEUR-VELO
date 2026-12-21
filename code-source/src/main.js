@@ -2335,6 +2335,7 @@ function powerAt(v, grade) {
 let vgK = 1, vgCadT = 0, vgLogT = 0;
 // vrai rapport de la chaîne sur le home-trainer (réglage) : on ne se fie PLUS à la vitesse annoncée par le home-trainer,
 // qui chez certains (essai Patrick 11.40) suit déjà la sortie et annulait l'effet des vitesses
+const VG_GAIN = 2;   // rapport^2 : passer de 46 à 30 = pente envoyée −58 % au lieu de −35 % (essai Patrick 11.47 sur KICKR CORE)
 const vgReal = () => (parseFloat($('vgRealF').value) || 50) / (parseFloat($('vgRealC').value) || 17);
 function vgStep(dt, grade) {
   // Comme sur un vrai vélo à roues de 700 (2,105 m) : vitesse = cadence × développement du rapport choisi.
@@ -2348,7 +2349,7 @@ function vgStep(dt, grade) {
   // on pédale : le vélo suit cadence × développement (roue libre seulement si on descend plus vite que le rapport)
   if (pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
   const v = pedal ? vCad : bike.v;
-  vgK = Math.max(0.1, Math.min(5, Math.pow(vg.ratio() / vgReal(), parseFloat($('vgGain').value) || 1)));   // effet renforcé au choix (le home-trainer a une résistance minimale qui écrase les petits rapports)
+  vgK = Math.max(0.1, Math.min(5, Math.pow(vg.ratio() / vgReal(), VG_GAIN)));   // effet très marqué (choix Patrick) : le home-trainer a une résistance minimale qui écrase les petits rapports
   const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
   const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force de la route virtuelle à la vitesse v
@@ -2356,7 +2357,7 @@ function vgStep(dt, grade) {
   vgNeed = 0;
   if (now - vgLogT > 15000 || (vgShiftAt && vgShiftAt > vgLogT && now - vgShiftAt > 2500)) {   // journal : 15 s et 2,5 s après chaque changement
     vgLogT = now;
-    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} (effet ×${$('vgGain').value}) · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
+    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} (effet ×${VG_GAIN}) · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
   }
 }
 let vgShiftAt = 0;
@@ -2374,7 +2375,7 @@ $('vgFront').value = '50/34'; $('vgCass').value = '11-30';
 $('vgRealF').innerHTML = [30, 34, 36, 38, 39, 40, 42, 44, 46, 48, 50, 52, 53, 54].map(n => `<option>${n}</option>`).join(''); $('vgRealF').value = '50';
 $('vgRealC').innerHTML = Array.from({ length: 25 }, (_, k) => 10 + k).map(n => `<option>${n}</option>`).join(''); $('vgRealC').value = '17';
 $('vgRealKind').value = 'bike';
-for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealKind', 'vgRealF', 'vgRealC', 'vgGain']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
+for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealKind', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
 // ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
 const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
@@ -3261,7 +3262,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC', 'vgGain'];
+const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;

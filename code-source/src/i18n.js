@@ -16,10 +16,6 @@ export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } ca
 
 const D = {
   // ---- vitesses virtuelles réglées sur la vraie chaîne (11.41) ----
-  "Effet des changements de vitesse": ["Strength of gear changes", "Wirkung der Gangwechsel", "Effetto dei cambi di marcia", "Efecto de los cambios de marcha"],
-  "Réel (comme dehors)": ["Real (like outdoors)", "Real (wie draußen)", "Reale (come fuori)", "Real (como fuera)"],
-  "Renforcé": ["Stronger", "Verstärkt", "Rinforzato", "Reforzado"],
-  "Très marqué": ["Very strong", "Sehr deutlich", "Molto marcato", "Muy marcado"],
   "Votre VRAI vélo sur le home-trainer": ["Your REAL bike on the trainer", "Ihr ECHTES Rad auf dem Rollentrainer", "La tua bici VERA sul rullo", "Tu bici REAL en el rodillo"],
   "Zwift Ride (42 × 14) : rien à régler": ["Zwift Ride (42 × 14): nothing to set", "Zwift Ride (42 × 14): nichts einstellen", "Zwift Ride (42 × 14): niente da regolare", "Zwift Ride (42 × 14): nada que ajustar"],
   "Zwift Cog 14 dents : choisir le plateau": ["Zwift Cog 14 teeth: pick chainring", "Zwift Cog 14 Zähne: Kettenblatt wählen", "Zwift Cog 14 denti: scegli corona", "Zwift Cog 14 dientes: elige plato"],
