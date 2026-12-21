@@ -2363,6 +2363,8 @@ let vgShiftAt = 0;
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
   $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off'; $('vgRealRow').hidden = vg.mode === 'off';
+  const rk = $('vgRealKind').value; if (rk !== 'bike') $('vgRealC').value = '14'; if (rk === 'zr') $('vgRealF').value = '42';
+  $('vgRealFL').hidden = rk === 'zr'; $('vgRealCL').hidden = rk !== 'bike';
   trainer.gearOff = 0; trainer.sentGrade = null; trainer.vgEff = null; if (vg.mode === 'off' && !(wk && !wk.done && wk.target() != null)) trainer.setTarget(null);
   pbKey = '';
 }
@@ -2371,7 +2373,8 @@ $('vgCass').innerHTML = Object.keys(CASSETTES).map(k => `<option value="${k}">${
 $('vgFront').value = '50/34'; $('vgCass').value = '11-30';
 $('vgRealF').innerHTML = [30, 34, 36, 38, 39, 40, 42, 44, 46, 48, 50, 52, 53, 54].map(n => `<option>${n}</option>`).join(''); $('vgRealF').value = '50';
 $('vgRealC').innerHTML = Array.from({ length: 25 }, (_, k) => 10 + k).map(n => `<option>${n}</option>`).join(''); $('vgRealC').value = '17';
-for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
+$('vgRealKind').value = 'bike';
+for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealKind', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
 // ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
 const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
@@ -2422,6 +2425,8 @@ async function zrConnect(broad) {
 }
 function zrConnected(auto) {
   if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); }
+  // vraie chaîne jamais réglée (50 × 17 d'usine) : c'est le Zwift Ride complet (42 × Zwift Cog 14)
+  if ($('vgRealKind').value === 'bike' && $('vgRealF').value === '50' && $('vgRealC').value === '17') { $('vgRealKind').value = 'zr'; vgUI(); saveUI(); }
   jlog('BLUETOOTH', `manettes Zwift Ride connectées${auto ? ' toutes seules' : ''} (${zr.count}${zr.devs[0]?.fw ? ', micrologiciel ' + zr.devs[0].fw : ''})`);
   zrUI();
 }
@@ -3256,7 +3261,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealF', 'vgRealC'];
+const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
