@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.47">
+<link rel="icon" href="icon-192.png?v=11.48">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -88,6 +88,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 @media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist .mpb{max-height:30vh}}
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
+#trainBox{margin-top:8px}.trainbest{outline:1px solid #3d8fd1;border-radius:6px}
 #wk{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:10px 16px;min-width:300px;pointer-events:none}
 #wk .wkl{font-weight:600;font-size:15px}#wk .wkrow{display:flex;justify-content:space-between;gap:24px;margin:2px 0}
 #wk .wkt{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}#wkChart{width:100%;height:46px;display:block;margin-top:6px}
@@ -267,7 +268,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.47</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.48</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -320,6 +321,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       </div>
       <p id="progDesc" class="lab"></p>
       <canvas id="progChart" height="60"></canvas>
+      <div id="trainBox" hidden><b class="mptitle">Parcours d'entraînement</b><div id="trainList"></div><span id="trainSt" class="st"></span></div>
       <span id="ftpHist" class="st"></span>
     </div>
     </section>
@@ -622,7 +624,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.47';
+  var V = '11.48';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -686,8 +688,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.47"></script>
-<script src="data-ortho.js?v=11.47"></script>
-<script src="app.js?v=11.47"></script>
+<script src="data.js?v=11.48"></script>
+<script src="data-ortho.js?v=11.48"></script>
+<script src="app.js?v=11.48"></script>
 </body>
 </html>

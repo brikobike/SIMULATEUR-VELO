@@ -15,6 +15,14 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- parcours d'entraînement (11.48) ----
+  "Parcours d'entraînement": ["Training routes", "Trainingsstrecken", "Percorsi di allenamento", "Recorridos de entrenamiento"],
+  "Montée régulière · Alpe d'Huez": ["Steady climb · Alpe d'Huez", "Gleichmäßiger Anstieg · Alpe d'Huez", "Salita regolare · Alpe d'Huez", "Subida regular · Alpe d'Huez"],
+  "14 km · 8 % de moyenne · 1 100 m D+": ["14 km · 8% average · 1,100 m climbing", "14 km · 8 % im Schnitt · 1.100 Hm", "14 km · 8% di media · 1.100 m D+", "14 km · 8 % de media · 1.100 m D+"],
+  "Plat · Camargue": ["Flat · Camargue", "Flach · Camargue", "Pianura · Camargue", "Llano · Camarga"],
+  "66 km aller-retour · tout plat": ["66 km out and back · completely flat", "66 km hin und zurück · ganz flach", "66 km andata e ritorno · tutto piatto", "66 km ida y vuelta · totalmente llano"],
+  "conseillé pour cette séance": ["recommended for this workout", "empfohlen für dieses Training", "consigliato per questa seduta", "recomendado para esta sesión"],
+  "« {n} » est chargé : appuyez sur Rouler.": ["“{n}” is loaded: press Ride.", "„{n}“ ist geladen: auf Fahren tippen.", "« {n} » è caricato: premi Pedala.", "« {n} » está cargado: pulsa Rodar."],
   // ---- vitesses virtuelles réglées sur la vraie chaîne (11.41) ----
   "Votre VRAI vélo sur le home-trainer": ["Your REAL bike on the trainer", "Ihr ECHTES Rad auf dem Rollentrainer", "La tua bici VERA sul rullo", "Tu bici REAL en el rodillo"],
   "Zwift Ride (42 × 14) : rien à régler": ["Zwift Ride (42 × 14): nothing to set", "Zwift Ride (42 × 14): nichts einstellen", "Zwift Ride (42 × 14): niente da regolare", "Zwift Ride (42 × 14): nada que ajustar"],

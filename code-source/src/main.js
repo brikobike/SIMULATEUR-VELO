@@ -1717,9 +1717,58 @@ function drawWorkout(cv, w, ftp, tNow) {
   }
   if (tNow != null) { g.fillStyle = 'rgba(8,14,20,.55)'; g.fillRect(0, 0, tNow / T * W, H); g.fillStyle = '#fff'; g.fillRect(tNow / T * W - dpr, 0, 2 * dpr, H); }
 }
+// ---------- parcours d'entraînement (gratuits, hébergés avec l'appli) ----------
+// Test FTP et séances au seuil : longue montée régulière (pas de descente pendant l'effort) ; le reste : plat.
+const TRAIN_BASE = new URLSearchParams(location.search).get('trainBase') || 'https://brikobike.github.io/SIMULATEUR-VELO/parcours-entrainement/';
+const TRAIN = [
+  { id: 'montee', ico: '⛰️', nom: "Montée régulière · Alpe d'Huez", info: '14 km · 8 % de moyenne · 1 100 m D+', files: ['montee-alpe-huez.simvelo'],
+    pour: ['ftp', 'sweet', 'seuil', 'over', 'vo2'] },
+  { id: 'plat', ico: '➖', nom: 'Plat · Camargue', info: '66 km aller-retour · tout plat', files: ['plat-camargue-1.simvelo', 'plat-camargue-2.simvelo'],
+    pour: ['recup', 'endu', 'tempo', 'anaer'] },
+];
+let trainBusy = false;
+// premier tronçon déjà dans Mes parcours (la liste est rangée du plus récent au plus ancien)
+const trainFirst = (id) => libCache.filter(e => e.trainId === id).sort((a, b) => (a.serie?.n || 0) - (b.serie?.n || 0))[0];
+function trainDraw() {
+  try {
+    const box = $('trainBox'), list = $('trainList'), w = $('prog').value;
+    box.hidden = !WORKOUTS.some(x => x.id === w); if (box.hidden) return;
+    list.textContent = '';
+    for (const tr of [...TRAIN].sort((a, b) => b.pour.includes(w) - a.pour.includes(w))) {
+      const conseil = tr.pour.includes(w), mine = libCache.filter(e => e.trainId === tr.id).length >= tr.files.length && trainFirst(tr.id);
+      const row = document.createElement('div'); row.className = 'librow offrow' + (conseil ? ' trainbest' : '');
+      const nm = document.createElement('span'); nm.className = 'libname'; nm.textContent = tr.ico + ' ' + t(tr.nom) + ' · ' + t(tr.info);
+      if (conseil) { const sm = document.createElement('small'); sm.textContent = t('conseillé pour cette séance'); nm.append(sm); }
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'dev';
+      const on = !!mine && libCache.some(e => e.trainId === tr.id && e.id === curLib);
+      go.textContent = on ? t('chargé') : mine ? t('Charger') : t('Ajouter (gratuit)'); go.disabled = on || trainBusy;
+      go.onclick = () => trainGo(tr, go);
+      row.append(nm, go); list.append(row);
+    }
+  } catch (e) {}
+}
+async function trainGo(tr, go) {
+  trainBusy = true; trainDraw(); go.disabled = true;
+  try {
+    let first = libCache.filter(e => e.trainId === tr.id).length >= tr.files.length ? trainFirst(tr.id)?.id : null;   // tronçon manquant : on reprend tout
+    if (!first) {
+      for (let i = 0; i < tr.files.length; i++) {
+        const buf = await dlPack(TRAIN_BASE + encodeURIComponent(tr.files[i]), (x) => { go.textContent = Math.round((i + x) / tr.files.length * 100) + ' %'; });
+        const p = parsePack(await unwrapPack(buf));
+        const n = tr.files.length, id = await libAdd(t(tr.nom) + (n > 1 ? ` (${i + 1}/${n})` : ''), 'pack', buf, packKm(p), { ...packMeta(p), trainId: tr.id });
+        if (!i) first = id;
+      }
+    }
+    await openLib(first);
+    // une séance part toujours du début (pas de reprise en haut de la montée)
+    try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; showSessBox();
+    setSt('trainSt', t('« {n} » est chargé : appuyez sur Rouler.', { n: t(tr.nom) }), 'ok');
+  } catch (e) { setSt('trainSt', t('Impossible de lire ce fichier : {m}', { m: e.message }), 'err'); }
+  trainBusy = false; trainDraw();
+}
 function updateProg() {
   const w = WORKOUTS.find(x => x.id === $('prog').value);
-  $('progChart').hidden = !w;
+  $('progChart').hidden = !w; trainDraw();
   if (!w) { $('progDesc').textContent = t('Roulez librement sur le parcours : la résistance suit les pentes.'); return; }
   const m = Math.round(totalDur(w) / 60);
   $('progDesc').textContent = `${m} min · ${t(w.desc)}` + (w.test ? '' : t(" Puissances calculées sur votre FTP ({ftp} W). Le home-trainer impose la puissance (mode ERG) : gardez une cadence régulière ; flèches ↑ ↓ = ±2 % d'intensité.", { ftp: getFtp() }));
@@ -2792,7 +2841,7 @@ let drawGen = 0;
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
-  const list = await libList(); libCache = list; if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
+  const list = await libList(); libCache = list; trainDraw(); if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
   if (await libPurgeAmi(curLib)) return drawLib();   // parcours prêtés par un ami arrivés à échéance
   await pretPurge(curLib); pretCache = await pretList();
   // tronçons d'un même parcours : une seule ligne
