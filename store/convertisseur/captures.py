@@ -6,7 +6,7 @@ import ctypes, os, sys, time
 from ctypes import wintypes
 
 src, gpx, LANG, out = sys.argv[1:5]
-gpx, out = os.path.abspath(gpx), os.path.abspath(out)
+src, gpx, out = os.path.abspath(src), os.path.abspath(gpx), os.path.abspath(out)
 sys.path.insert(0, src)
 os.chdir(src)
 os.makedirs(out, exist_ok=True)
