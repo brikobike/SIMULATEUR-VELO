@@ -28,7 +28,7 @@ env:
 
 jobs:
   iphone:
-    if: inputs.quoi != 'apple-tv'
+    if: inputs.quoi != 'apple-tv' && !contains(github.event.head_commit.message, '[tv seule]')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +106,7 @@ jobs:
           echo "iPhone : version ${{ inputs.version || '1.0' }} (${{ github.run_number }}) envoyée à TestFlight" >> "$GITHUB_STEP_SUMMARY"
 
   apple-tv:
-    if: inputs.quoi != 'iphone'
+    if: inputs.quoi != 'iphone' && !contains(github.event.head_commit.message, '[iphone seul]')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +161,7 @@ jobs:
           set -o pipefail
           xcodebuild -project BrikoRide.xcodeproj -scheme BrikoRide -configuration Release \
             -destination 'generic/platform=tvOS' -archivePath "$RUNNER_TEMP/tv.xcarchive" archive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             MARKETING_VERSION="${{ inputs.version || '1.0' }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 \
