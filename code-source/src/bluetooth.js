@@ -113,7 +113,7 @@ export class FtmsSource {
   // abonnement aux notifications : ignoré si la liaison a été coupée depuis (évite les doublons après reconnexion)
   sub(ch, fn) { const g = this.gen || 0; ch.addEventListener('characteristicvaluechanged', (e) => { if (g === (this.gen || 0)) fn(e); }); }
   async setup(dev, tries) {
-    this.queue = Promise.resolve();   // une écriture restée en suspens sur l'ancienne liaison ne bloque pas la nouvelle
+    this.queue = Promise.resolve(); this.wq = new Map(); this.wRun = 0;   // une écriture restée en suspens sur l'ancienne liaison ne bloque pas la nouvelle
     let server = null, err = null;
     for (let k = 0; k < tries && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
       try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
@@ -214,12 +214,32 @@ export class FtmsSource {
   fecPage(page, ch = this.cp) {
     const msg = [0xA4, 0x09, 0x4F, 0x05, ...page];
     msg.push(msg.reduce((a, b) => a ^ b, 0));
-    this.queue = this.queue.then(() => (ch.writeValueWithoutResponse || ch.writeValue).call(ch, new Uint8Array(msg))).catch((e) => console.warn('écriture FE-C', e));
+    return this.send('fec' + page[0] + (ch === this.cp ? '' : 'tx'), () => (ch.writeValueWithoutResponse || ch.writeValue).call(ch, new Uint8Array(msg)));
   }
   write(bytes) {
-    // les écritures doivent se suivre, jamais en parallèle
-    this.queue = this.queue.then(() => (this.cp.writeValueWithResponse || this.cp.writeValue).call(this.cp, new Uint8Array(bytes))).catch((e) => console.warn('écriture FTMS', e));
-    return this.queue;
+    const cp = this.cp, op = bytes[0];
+    // pente, ERG, extension Wahoo : seul le DERNIER ordre de chaque sorte compte
+    return this.send([0x11, 0x05, 0x46, 0x42].includes(op) ? 'cp' + op : null, () => (cp.writeValueWithResponse || cp.writeValue).call(cp, new Uint8Array(bytes)));
+  }
+  // Écritures Bluetooth l'une après l'autre, jamais en parallèle. Si une écriture traîne (Android, home-trainer lent),
+  // les ordres de même sorte en attente sont REMPLACÉS par le plus récent au lieu de s'empiler : avant, chaque
+  // changement de pente attendait derrière toutes les anciennes (jusqu'à 15 s de retard sur les vitesses virtuelles).
+  send(key, fn) {
+    const q = this.wq ||= new Map(); if (key == null) key = Symbol();
+    const old = q.get(key); let res; const p = new Promise((r) => { res = r; });
+    q.delete(key); q.set(key, { fn, rs: old ? [...old.rs, res] : [res] });
+    if (!this.wRun) this.pump(this.wRun = (this.wGen || 0) + 1);
+    return p;
+  }
+  async pump(run) {
+    this.wGen = run;
+    while (this.wq.size && this.wRun === run) {
+      const [k, e] = this.wq.entries().next().value; this.wq.delete(k);
+      const t0 = performance.now();
+      try { await Promise.race([e.fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('écriture trop longue')), 4000))]); } catch (x) { console.warn('écriture Bluetooth', x); }
+      this.wLag = performance.now() - t0; e.rs.forEach((r) => r());
+    }
+    if (this.wRun === run) this.wRun = 0;
   }
   parse(v) {
     const flags = v.getUint16(0, true); let o = 2;

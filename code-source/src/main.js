@@ -893,12 +893,12 @@ function updateHUD(st) {
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
   $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
-  { // encart des vitesses (demande Patrick) : rapport et développement toujours visibles en sortie
-    const on = running && vgActive() && !(wk && !wk.done && wk.target() != null), gb = $('gearBox');
-    if (gb.hidden === on) gb.hidden = !on;
-    if (on) { const k = vg.label(fmt, t); if (gb.dataset.k !== k) { gb.dataset.k = k; const [a, b] = k.split(' · '); gb.innerHTML = '⚙️ ' + a + (b ? '<br><small style="font-weight:500;font-size:14px">' + b + '</small>' : ''); gb.style.transform = 'scale(1.15)'; setTimeout(() => { gb.style.transform = ''; }, 180); } }
+  // rapport des vitesses virtuelles en gras dans la ligne du home-trainer (demande Patrick, à la place de l'encart)
+  if (src === trainer && vgActive() && !(wk && !wk.done && wk.target() != null)) {
+    const el = $('src'), lab = vg.label(fmt, t), tx = el.textContent, k = tx.indexOf(lab);
+    if (k >= 0) { el.textContent = tx.slice(0, k); const b = document.createElement('b'); b.style.cssText = 'font-size:1.25em;color:#fff'; b.textContent = lab; el.append(b, tx.slice(k + lab.length)); }
   }
-  { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').textContent += ' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) }); }
+  { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').append(' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) })); }
 }
 
 // ---------- caméra ----------
@@ -2326,7 +2326,7 @@ function vgStep(dt, grade) {
   vgNeed = 0;
   if (now - vgLogT > 15000 || (vgShiftAt && vgShiftAt > vgLogT && now - vgShiftAt > 2500)) {   // journal : 15 s et 2,5 s après chaque changement
     vgLogT = now;
-    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode}`);
+    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
   }
 }
 let vgShiftAt = 0;
@@ -2347,7 +2347,7 @@ const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
 function shift(d, front = false) {
   if (src === kbd && running) { kbd.power = Math.max(0, Math.min(1500, kbd.power + 10 * d)); toast(t('{w} W', { w: kbd.power })); return; }
-  if (vg.mode !== 'off') { vg.shift(d, front && vg.mode === 'cass'); vgShiftAt = performance.now(); trainer.lastSend = 0; toast(vg.label(fmt, t)); return; }
+  if (vg.mode !== 'off') { vg.shift(d, front && vg.mode === 'cass'); vgShiftAt = performance.now(); trainer.lastSend = 0; return; }   // rapport affiché en gras dans le panneau (plus de bulle, demande Patrick)
   gear = Math.max(1, Math.min(GEARS, gear + d)); trainer.gearOff = (gear - GEAR0) * 0.01; trainer.sentGrade = null;
   toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
 }
