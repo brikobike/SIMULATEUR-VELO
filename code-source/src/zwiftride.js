@@ -6,7 +6,8 @@
 // Les Zwift Ride V2 (micrologiciel 1.3 et plus) cachent ce service tant qu'ils n'ont pas été déverrouillés dans Zwift.
 import { btKnown } from './bluetooth.js';
 const BASE = (n) => `0000000${n}-19ca-4651-86e5-fa29dcdd09d1`;
-const SVC16 = 0xfc82, SVC = BASE(1), ASYNC = BASE(2), RX = BASE(3), TX = BASE(4);
+// UUID toujours en texte complet : Bluefy (iPad/iPhone) refuse les nombres et les noms courts (« échec · 2 » sans fenêtre, 11.49)
+const SVC16 = '0000fc82-0000-1000-8000-00805f9b34fb', BATT = '0000180f-0000-1000-8000-00805f9b34fb', BATT_LVL = '00002a19-0000-1000-8000-00805f9b34fb', SVC = BASE(1), ASYNC = BASE(2), RX = BASE(3), TX = BASE(4);
 const RIDE_ON = [0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e];
 export const BTN = {
   left: 0x1, up: 0x2, right: 0x4, down: 0x8, a: 0x10, b: 0x20, y: 0x40, z: 0x80,
@@ -58,13 +59,20 @@ export class ZwiftRideCtl {
     // iPhone / iPad (Bluefy) : le filtre « données fabricant » n'y est pas fiable (liste vide constatée chez un testeur iPad) → recherche par nom
     // ou par le service annoncé FC82 (iOS ne donne pas toujours le nom de l'appareil avant connexion)
     const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (IOS && !broad) {
-      const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'Zwift Ride' }, { namePrefix: 'Zwift Play' }, { namePrefix: 'Zwift Click' }, { services: [SVC16] }], optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+    if (IOS) {
+      const opt = [SVC16, SVC, BATT, DEV_INFO];
+      let dev;
+      try { dev = await navigator.bluetooth.requestDevice(broad ? { filters: [{ namePrefix: 'Zwift' }, { services: [SVC16] }], optionalServices: opt }
+        : { filters: [{ namePrefix: 'Zwift Ride' }, { namePrefix: 'Zwift Play' }, { namePrefix: 'Zwift Click' }, { services: [SVC16] }], optionalServices: opt }); }
+      catch (e) {   // demande refusée d'emblée par le navigateur (pas « aucun appareil choisi ») : liste de tous les appareils
+        if (e && e.name === 'NotFoundError') throw e;
+        dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: opt });
+      }
       return this.attach(dev);
     }
-    const filters = broad ? (IOS ? [{ namePrefix: 'Zwift' }, { services: [SVC16] }] : [{ namePrefix: 'Zwift' }, { services: [SVC16] }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }])
+    const filters = broad ? ([{ namePrefix: 'Zwift' }, { services: [SVC16] }, { manufacturerData: [{ companyIdentifier: ZWIFT_CO }] }])
       : [{ manufacturerData: [{ companyIdentifier: ZWIFT_CO, dataPrefix: new Uint8Array([RIDE_LEFT]) }] }];
-    const opts = (f) => ({ filters: f, optionalServices: [SVC16, SVC, 'battery_service', DEV_INFO] });
+    const opts = (f) => ({ filters: f, optionalServices: [SVC16, SVC, BATT, DEV_INFO] });
     let dev;
     try { dev = await navigator.bluetooth.requestDevice(opts(filters)); }
     catch (e) {   // navigateur qui ne gère pas le filtre « données fabricant » (Bluefy sur iPhone ?) : recherche élargie
@@ -102,7 +110,7 @@ export class ZwiftRideCtl {
     if (tx) { tx.addEventListener('characteristicvaluechanged', on); await tx.startNotifications().catch(() => {}); }
     const hello = new Uint8Array(RIDE_ON);
     await (rx.writeValueWithoutResponse ? rx.writeValueWithoutResponse(hello) : rx.writeValue(hello)).catch(() => rx.writeValue(hello));
-    try { const bs = await gatt.getPrimaryService('battery_service'); const bl = await bs.getCharacteristic('battery_level'); d.battery = this.battery = (await bl.readValue()).getUint8(0); } catch (e) {}
+    try { const bs = await gatt.getPrimaryService(BATT); const bl = await bs.getCharacteristic(BATT_LVL); d.battery = this.battery = (await bl.readValue()).getUint8(0); } catch (e) {}
     if (!d.fw) try { const di = await gatt.getPrimaryService(DEV_INFO); d.fw = new TextDecoder().decode(await (await di.getCharacteristic(FW_REV)).readValue()).replace(/\0/g, '').trim(); } catch (e) {}
     d.ok = true; d.at = performance.now();
   }
