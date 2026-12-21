@@ -54,7 +54,7 @@ function allerRouler() {
 
 // ---------------- connexion ----------------
 function ecranConnexion() {
-  $('nav').hidden = true; $('me').hidden = true;
+  $('nav').hidden = true; $('me').hidden = true; $('points').hidden = true;
   const mail = h('input', { type: 'email', placeholder: 'votre@adresse.fr', autocomplete: 'email' });
   const code = h('input', { inputmode: 'numeric', maxlength: 6, placeholder: 'Code à 6 chiffres', autocomplete: 'one-time-code' });
   const err = h('div', { class: 'err' });
@@ -79,7 +79,7 @@ function ecranConnexion() {
 }
 
 function ecranPseudo(msg) {
-  $('nav').hidden = true;
+  $('nav').hidden = true; $('points').hidden = true;
   const ps = h('input', { maxlength: 20, placeholder: 'Ex. : Patrick du Cap', value: (() => { try { return localStorage.getItem('simvelo:name') || ''; } catch (e) { return ''; } })() });
   const err = h('div', { class: 'err' }, msg || '');
   $('main').replaceChildren(
@@ -118,12 +118,63 @@ async function boucle() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && jeton() && D) { boucle(); if (filQui) lireFil(); } });
 
-function montrer(v) {
+const VUES = ['direct', 'copains', 'parcours', 'moi'];
+function montrer(v, sens) {
+  const avant = VUES.indexOf(vue);
   vue = v;
   for (const b of $('nav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === v);
+  const i = VUES.indexOf(v);
+  if (sens == null && avant >= 0 && i >= 0 && avant !== i) sens = i > avant ? 1 : -1;
+  const m = $('main');
+  m.classList.remove('de-droite', 'de-gauche');
+  if (sens) { void m.offsetWidth; m.classList.add(sens > 0 ? 'de-droite' : 'de-gauche'); }
+  [...$('points').children].forEach((p, k) => p.classList.toggle('on', k === i));
   dessiner(true);
+  if (sens) window.scrollTo({ top: 0 });
 }
 for (const b of document.querySelectorAll('#nav button')) b.addEventListener('click', () => montrer(b.dataset.v));
+
+// Glisser le doigt à gauche / à droite pour changer d'onglet (téléphone).
+{
+  let x0 = null, y0 = 0, t0 = 0;
+  const ignorer = (t) => t.closest('.cmap, input, textarea, select, .sheet') || $('nav').hidden;
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || ignorer(e.target)) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    x0 = null;
+    if (Date.now() - t0 > 800 || Math.abs(dx) < 60 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    if (!$('sheet').hidden) return;
+    const i = VUES.indexOf(vue) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= VUES.length) return;
+    try { localStorage.setItem('simvelo:cafeGlisse', '1'); } catch {}
+    montrer(VUES[i], dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+function astuceGlisser() {
+  if (!TEL || !('ontouchstart' in window)) return;
+  try { if (localStorage.getItem('simvelo:cafeGlisse')) return; localStorage.setItem('simvelo:cafeGlisse', '1'); } catch { return; }
+  setTimeout(() => toast('👆 Astuce : glissez le doigt à gauche ou à droite pour changer d\'onglet', 5), 1200);
+}
+
+// Couleurs : une teinte par copain, une pastille colorée devant chaque titre.
+function teinte(p) { let x = 0; for (const c of p || '') x = (x * 31 + c.charCodeAt(0)) >>> 0; return x % 360; }
+function egayer(root) {
+  let k = 0;
+  for (const t of root.querySelectorAll('.card h2')) {
+    const m = t.firstChild?.nodeType === 3 && t.firstChild.data.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u);
+    if (!m) continue;
+    t.firstChild.data = t.firstChild.data.slice(m[0].length);
+    t.prepend(h('span', { class: 'puce p' + (k++ % 5 + 1) }, m[1]));
+  }
+  for (const pal of root.querySelectorAll('.pal')) {
+    const av = pal.querySelector('.av'), nom = pal.querySelector('.who b')?.textContent;
+    if (av && nom) { const hu = teinte(nom); av.style.background = `linear-gradient(135deg,hsl(${hu} 85% 62%),hsl(${(hu + 35) % 360} 80% 50%))`; }
+  }
+}
 
 let rendu = '';   // évite de redessiner (et de perdre la saisie) quand rien n'a changé
 function dessiner(force) {
@@ -135,7 +186,9 @@ function dessiner(force) {
   if (!force && document.activeElement?.tagName === 'INPUT' && document.activeElement.closest('#main')) return;   // on écrit : on ne touche à rien
   rendu = cle;
   const f = { direct: vueDirect, copains: vueCopains, parcours: vueParcours, moi: vueMoi }[vue];
-  $('main').replaceChildren(...f());
+  $('main').replaceChildren(...f().filter(Boolean));
+  egayer($('main'));
+  $('points').hidden = false;
 }
 
 // ---------------- En direct ----------------
@@ -147,10 +200,10 @@ function carteSeance(s, titre) {
     h('div', { class: 'km' }, h('b', {}, fmt(s.km, 1)), h('span', {}, s.km_total ? `/ ${fmt(s.km_total, 0)} km` : 'km')),
     h('div', { class: 'bar' }, h('div', { style: `width:${pct}%` })),
     h('div', { class: 'tiles' },
-      h('div', { class: 'tile' }, h('b', {}, s.watts != null ? fmt(s.watts) : '–'), h('span', {}, 'watts')),
-      h('div', { class: 'tile' }, h('b', {}, s.kmh != null ? fmt(s.kmh, 1) : '–'), h('span', {}, 'km/h')),
-      h('div', { class: 'tile' }, h('b', {}, s.fc ? '♥ ' + s.fc : '–'), h('span', {}, 'cardio')),
-      h('div', { class: 'tile' }, h('b', {}, hm(s.depuis_min * 60)), h('span', {}, 'en selle'))),
+      h('div', { class: 'tile w' }, h('em', {}, '⚡'), h('b', {}, s.watts != null ? fmt(s.watts) : '–'), h('span', {}, 'watts')),
+      h('div', { class: 'tile v' }, h('em', {}, '💨'), h('b', {}, s.kmh != null ? fmt(s.kmh, 1) : '–'), h('span', {}, 'km/h')),
+      h('div', { class: 'tile c' }, h('em', {}, '❤️'), h('b', {}, s.fc ? String(s.fc) : '–'), h('span', {}, 'cardio')),
+      h('div', { class: 'tile t' }, h('em', {}, '⏱️'), h('b', {}, hm(s.depuis_min * 60)), h('span', {}, 'en selle'))),
     !s.en_cours ? h('p', { class: 'mute small', style: 'margin:10px 0 0' }, `Dernières nouvelles il y a ${hm(s.il_y_a_s)}.`) : null);
 }
 
@@ -275,7 +328,7 @@ function vueCopains() {
   return out;
 }
 
-function feuille(...kids) { $('sheetIn').replaceChildren(h('button', { class: 'close', onclick: fermerFeuille, 'aria-label': 'Fermer' }, '✕'), ...kids); $('sheet').hidden = false; }
+function feuille(...kids) { $('sheetIn').replaceChildren(h('button', { class: 'close', onclick: fermerFeuille, 'aria-label': 'Fermer' }, '✕'), ...kids); egayer($('sheetIn')); $('sheet').hidden = false; }
 function fermerFeuille() { $('sheet').hidden = true; $('sheetIn').replaceChildren(); if (vue === 'direct' && D?.ma_seance && !D.ma_seance.ici) { ouvrirFil('moi'); dessiner(true); } else fermerFil(); }
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) fermerFeuille(); });
 
@@ -386,7 +439,7 @@ async function demarrer() {
     return;
   }
   vue = D.pseudo && !(D.ma_seance && !D.ma_seance.ici) && auto === false && D.demandes.length ? 'copains' : 'direct';
-  if (D.pseudo) montrer(vue); else ecranPseudo();
+  if (D.pseudo) { montrer(vue); astuceGlisser(); } else ecranPseudo();
   if (auto && D.ma_seance && !D.ma_seance.ici) toast('Vous roulez sur ' + (NOM_PLATEFORME[D.ma_seance.plateforme] || NOM_PLATEFORME.autre) + ' : bienvenue au café ☕', 4);
   if (conversionEnCours()) convertir(null, true);
   pollT = setTimeout(boucle, 15000);
