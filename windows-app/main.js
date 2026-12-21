@@ -47,7 +47,9 @@ function journal(...m) {
 }
 
 // ---------- réglages ----------
-const DEFAUT = { neCompterPas: true, horsLigne: false, majAuto: true, pleinEcran: true, menuPleinePage: true, rv: 3 };
+// 1.5 (Patrick : « mon ami roule avec un Mac et il n'apparaît pas dans le compteur ») : « Ne pas compter mes sorties »
+// était coché d'office, donc tous les cyclistes sur Mac/Windows étaient invisibles. Décoché par défaut désormais.
+const DEFAUT = { neCompterPas: false, horsLigne: false, majAuto: true, pleinEcran: true, menuPleinePage: true, rv: 4 };
 let reglages = { ...DEFAUT };
 function lireReglages() {
   try { reglages = { ...DEFAUT, ...JSON.parse(fs.readFileSync(F_REGLAGES(), 'utf8')) }; } catch (e) {}
@@ -55,6 +57,8 @@ function lireReglages() {
   // déjà l'appli 1.0/1.1 (où « pleinEcran: false » était gardé par défaut).
   // 1.3 : « pleinEcran » = ouvrir en plein écran (case du menu Fichier), plus modifié par F11 ; remis à oui une fois.
   if (!(reglages.rv >= 3)) { reglages.pleinEcran = true; reglages.menuPleinePage = true; reglages.rv = 3; ecrireReglages(); }
+  // 1.5 : décoche une fois « Ne pas compter mes sorties » chez qui avait l'appli 1.0 à 1.4 (Patrick la recoche sur ses appareils)
+  if (!(reglages.rv >= 4)) { reglages.neCompterPas = false; reglages.rv = 4; ecrireReglages(); }
 }
 function ecrireReglages() {
   try { fs.writeFileSync(F_REGLAGES(), JSON.stringify(reglages, null, 2)); } catch (e) {}
