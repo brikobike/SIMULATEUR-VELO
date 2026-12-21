@@ -32,6 +32,7 @@ import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
+import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
@@ -1335,6 +1336,15 @@ $('flReset').addEventListener('click', () => { resetPanels(); toast(t('Fenêtres
 const sosNative = () => window.Capacitor?.Plugins?.SimVelo;
 const sosNum = () => ($('sosNum').value || '112').replace(/[^0-9+]/g, '') || '112';
 const sosKinNum = () => ($('sosKin').value || '').replace(/[^0-9+]/g, '');
+const sosMailVal = () => { const v = ($('sosMail').value || '').trim(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : ''; };
+// 11.44 : e-mail automatique au proche par le serveur (en secours, sur tous les appareils) ; une fois par alerte
+let sosMailEnvoye = false;
+async function sosMailEnvoyer() {
+  const email = sosMailVal(); if (!email || sosMailEnvoye) return null; sosMailEnvoye = true;
+  const ok = await sosEnvoyerEmail(convSrv(), { email, adresse: ($('sosAddr').value || '').trim(), pos: sosPos, nom: $('mpName').value.trim() || $('crsName').value.trim(), langue: LANG });
+  if (!ok) sosMailEnvoye = false;
+  return ok;
+}
 let sosPos = null;   // dernière position connue (lien carte dans le SMS)
 async function sosLocate() {
   sosPos = null;
@@ -1350,15 +1360,21 @@ function sosMsg() {
     + (sosPos ? ' ' + t('Position : {u}', { u: `https://maps.google.com/?q=${(+sosPos.lat).toFixed(5)},${(+sosPos.lon).toFixed(5)}` }) : '');
 }
 function sosSmsHref() { const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); return 'sms:' + sosKinNum() + (ios ? '&' : '?') + 'body=' + encodeURIComponent(sosMsg()); }
-$('sos').addEventListener('click', () => {
+function sosRelache() {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
+}
+$('sos').addEventListener('click', () => {
+  sosRelache();
   const n = sosNum(), kin = sosKinNum(), addr = ($('sosAddr').value || '').trim();
   $('sosShow').textContent = n;
   $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
-  $('sosGo').hidden = !phone; $('sosPc').hidden = phone;
-  $('sosTxt').textContent = phone ? (kin ? t('Un appui : SMS à votre proche avec l\'adresse et la position, puis appel du {n}.', { n }) : t('Un appui : appel du {n}.', { n })) : t('Appeler le numéro d\'urgence ?');
-  $('sosSms').hidden = true; $('sosDone').hidden = true;
+  const mail = sosMailVal(); sosMailEnvoye = false;
+  // 11.44 : sur PC / Mac / Windows, « Alerter maintenant » aussi (WhatsApp pré-rempli + e-mail automatique), s'il y a un proche
+  $('sosGo').hidden = !phone && !kin && !mail; $('sosPc').hidden = phone;
+  $('sosTxt').textContent = phone ? (kin ? t('Un appui : SMS à votre proche avec l\'adresse et la position, puis appel du {n}.', { n }) : t('Un appui : appel du {n}.', { n }))
+    : (kin || mail) ? [kin ? t('Un appui : WhatsApp s\'ouvre avec le message et la position déjà écrits, appuyez sur Envoyer.') : '', mail ? t('Un e-mail part tout seul à votre proche.') : ''].filter(Boolean).join(' ') : t('Appeler le numéro d\'urgence ?');
+  $('sosSms').hidden = true; $('sosWa').hidden = true; $('sosDone').hidden = true;
   $('sosKinPc').hidden = phone || !kin; $('sosKinPc').textContent = kin ? t('Proche à prévenir : {n}', { n: kin }) : '';
   $('sosPanel').hidden = false;
   sosLocate();
@@ -1366,6 +1382,13 @@ $('sos').addEventListener('click', () => {
 $('sosGo').addEventListener('click', async () => {
   const n = sosNum(), kin = sosKinNum(), P = sosNative(), done = $('sosDone');
   done.hidden = false; done.textContent = t('Alerte en cours…');
+  const mailP = sosMailEnvoyer();   // e-mail au proche en même temps (si renseigné), sans attendre
+  const mailFin = () => mailP.then((ok) => { if (ok === null) return; done.textContent += ' ' + (ok ? t('✓ E-mail envoyé au proche.') : t('E-mail non envoyé (pas de réseau ?).')); });
+  if (!phone) {   // 11.44 : ordinateur (pas de carte SIM) → WhatsApp pré-rempli + e-mail, et le numéro à composer sur le téléphone
+    if (kin) { const u = lienWhatsApp(kin, sosMsg(), LANG); $('sosWa').href = u; $('sosWa').hidden = false; window.open(u, '_blank', 'noopener'); }
+    done.textContent = (kin ? t('WhatsApp s\'ouvre : appuyez sur Envoyer.') + ' ' : '') + t('Appelez le {n} avec votre téléphone.', { n });
+    mailFin(); return;
+  }
   if (P?.sos) {
     let r = {};
     // autorisations manquantes : demandées tout de suite (une seule fois, ensuite tout part sans question)
@@ -1373,12 +1396,14 @@ $('sosGo').addEventListener('click', async () => {
     try { r = await P.sos({ num: n, kin, text: sosMsg() }); } catch (e) { r = {}; }
     done.textContent = (kin ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + (r.smsErr ? ' (' + r.smsErr + ')' : '') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n }));
     if (kin && !r.sms) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
-    return;
+    mailFin(); return;
   }
   if (window.SIMVELO_APP === 'android') done.textContent = t('Appli Android trop ancienne : installez le nouvel APK pour l\'envoi direct du SMS.') + ' ';
   // navigateur : l'appel d'abord ; le SMS pré-rempli reste à un appui en revenant
   if (kin) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
   done.textContent = (window.SIMVELO_APP === 'android' ? done.textContent : '') + (kin ? t('Appel du {n}… Ensuite : « SMS à un proche » (message déjà écrit).', { n }) : t('Appel du {n}…', { n }));
+  const mailO = sosMailVal() ? await Promise.race([mailP, new Promise((ok) => setTimeout(ok, 2500))]) : null;   // l'e-mail a le temps de partir avant l'appel
+  if (mailO != null) done.textContent += ' ' + (mailO ? t('✓ E-mail envoyé au proche.') : t('E-mail non envoyé (pas de réseau ?).'));
   location.href = 'tel:' + n;
 });
 // appli Android : autorisations demandées à l'avance (SMS direct, appel, position), jamais pendant l'urgence
@@ -1399,7 +1424,7 @@ setTimeout(async () => {
   sosPrepUI(true);
 }, 2500);
 $('sosKin').addEventListener('change', () => { if (sosKinNum() && sosNative()?.sosPrepare) sosPrepUI(true); });
-for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosAddr']]) {
+for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosAddr'], ['sosMail', 'simvelo:sosMail']]) {
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
 }
@@ -3175,7 +3200,10 @@ const cafeRide = new CafeRide({
     let tol = 6, k = garde(tol); while (k.reduce((x, y) => x + y, 0) > 800) k = garde(tol *= 1.6);
     const out = []; for (let i = 0; i < P.length; i++) if (k[i]) { const [lat, lon] = routeLatLon(P[i][0], P[i][1]); out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Math.round(P[i][2]) / 1000]); }
     return out; },
-  onMessages: (list) => { for (const m of list) cafeBulle(m); },
+  onMessages: (list) => { for (const m of list) {
+    // 11.44 : URGENCE lancée depuis le café du téléphone (même compte) → pause et plus de résistance ici aussi
+    if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
+    cafeBulle(m); } },
 });
 function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.length, sx))), [lat, lon] = routeLatLon(p.x, p.z); return { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 }; }
 function cafeResume() {

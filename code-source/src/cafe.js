@@ -10,6 +10,7 @@ import { convertirEnLigne, reprendreConversion, conversionEnCours } from './conv
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
+import { sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -108,6 +109,7 @@ async function rafraichir() {
   $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
   $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
   $('pCpt').hidden = !D.comptoir || vue === 'comptoir'; $('pCpt').textContent = D.comptoir > 9 ? '9+' : D.comptoir;
+  $('csos').hidden = !(TEL && live);   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
   return D;
 }
 async function boucle() {
@@ -438,6 +440,41 @@ function vueMoi() {
       } }, 'Supprimer mon compte'))),
   ];
 }
+
+// ---------------- URGENCE (11.44) ----------------
+// Sur PC pas de SMS : le téléphone, à côté, alerte à sa place. Mêmes réglages que l'onglet Urgence (synchronisés par le compte).
+// Appli Android : SMS envoyé tout seul + appel ; navigateur : appel, puis SMS déjà écrit à un appui. E-mail au proche en plus.
+// Le fil de la sortie reçoit « 🚨 URGENCE… » : le PC se met en pause et relâche la résistance (≤ 15 s).
+const ID = (x) => x;   // textes du café en français
+let sosPos = null, sosMailOk = false;
+$('csos').addEventListener('click', async () => {
+  const n = sosNumero(), kin = sosProche(), adr = sosAdresse();
+  $('csosNum').textContent = n; $('csosAdr').hidden = !adr; $('csosAdr').textContent = adr;
+  $('csosTxt').textContent = kin ? `Un appui : SMS à votre proche avec l'adresse et la position, puis appel du ${n}.` : `Un appui : appel du ${n}. (Ajoutez un proche dans l'onglet Urgence du menu.)`;
+  $('csosFait').hidden = true; $('csosSms').hidden = true; sosMailOk = false; $('csosP').hidden = false;
+  api('/fil/moi', { methode: 'POST', corps: { texte: '🚨 URGENCE lancée depuis le téléphone' } }).catch(() => {});
+  sosPos = await sosPosition();
+});
+$('csosNon').addEventListener('click', () => { $('csosP').hidden = true; });
+$('csosGo').addEventListener('click', async () => {
+  const n = sosNumero(), kin = sosProche(), mail = sosEmail(), fait = $('csosFait'), P = window.Capacitor?.Plugins?.SimVelo;
+  const texte = sosTexte(ID, sosAdresse(), sosPos);
+  fait.hidden = false; fait.textContent = 'Alerte en cours…';
+  const mailP = mail && !sosMailOk ? sosEnvoyerEmail(serveur(), { email: mail, adresse: sosAdresse(), pos: sosPos, nom: D?.pseudo || '', langue: 'fr' }).then((ok) => (sosMailOk = ok)) : Promise.resolve(null);
+  const finMail = (ok) => { if (ok != null) fait.textContent += ok ? ' ✓ E-mail envoyé au proche.' : ' E-mail non envoyé.'; };
+  if (P?.sos) {
+    let r = {};
+    try { const st = await P.sosStatus(); if (!(st.sms && st.call)) { fait.textContent = 'Autorisez SMS et Téléphone, l\'alerte part juste après.'; await P.sosPrepare(); } } catch (e) {}
+    try { r = await P.sos({ num: n, kin, text: texte }); } catch (e) { r = {}; }
+    fait.textContent = (kin ? (r.sms ? `✓ SMS envoyé à ${kin}. ` : 'SMS non envoyé (autorisation manquante). ') : '') + (r.call === 'dialer' ? `Appuyez sur le bouton vert pour appeler le ${n}.` : `Appel du ${n}…`);
+    if (kin && !r.sms) { $('csosSms').href = lienSms(kin, texte); $('csosSms').hidden = false; }
+    finMail(await mailP); return;
+  }
+  if (kin) { $('csosSms').href = lienSms(kin, texte); $('csosSms').hidden = false; }
+  fait.textContent = kin ? `Appel du ${n}… Ensuite : « SMS à un proche » (message déjà écrit).` : `Appel du ${n}…`;
+  finMail(mail ? await Promise.race([mailP, new Promise((ok) => setTimeout(ok, 2500))]) : null);
+  location.href = 'tel:' + n;
+});
 
 initComptoir({ h, feuille, fermerFeuille, toast, quand, fmt, hm, D: () => D, redessiner: () => { if (vue === 'comptoir') dessiner(true); } });
 

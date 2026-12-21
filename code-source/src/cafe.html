@@ -138,6 +138,15 @@ textarea{width:100%;font:inherit;color:var(--txt);background:rgba(0,0,0,.25);bor
 input[type=checkbox]{width:auto;margin:0}a.fb{display:block;margin-top:10px;text-align:center;background:#1877f2;color:#fff!important;text-decoration:none;font-weight:800;border-radius:12px;padding:11px}
 img.apercu{width:62%;display:block;margin:6px auto 12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
+/* 11.44 (Patrick : « ajouter le bouton dans le café quand on roule sur PC ») : URGENCE, le téléphone envoie le SMS */
+#csos{position:fixed;right:10px;top:46%;z-index:8;width:64px;height:64px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(208,24,24,.92)!important;color:#fff!important;font:800 17px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#csos small{font-size:8px;margin-top:2px}#csos[hidden]{display:none}
+#csosP{position:fixed;inset:0;z-index:90;background:rgba(60,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px}#csosP[hidden]{display:none}
+#csosP .box{width:min(420px,100%);background:#1d2823;border:3px solid #d01818;border-radius:18px;padding:18px;text-align:center;color:#f4efe2}
+#csosP h2{color:#ff6b6b;margin:0 0 6px;font-size:26px}#csosP .num{font-size:40px;font-weight:800;margin:8px 0}
+#csosP .adr{background:rgba(255,255,255,.1);border-radius:12px;padding:10px;margin:8px 0;font-size:19px;font-weight:700}
+#csosP .go{display:block;width:100%;margin:10px 0 0;padding:18px;border-radius:12px;background:#d01818!important;color:#fff!important;font-size:24px;font-weight:800;text-decoration:none;border:0}
+#csosP [hidden]{display:none!important}#csosP .go.sms{background:#1c6fd1!important;font-size:20px}#csosP .fait{font-weight:700;margin:10px 0 0}#csosP .non{margin-top:12px}
 </style>
 </head>
 <body>
@@ -152,6 +161,11 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
   <button data-v="moi"><i>👤</i>Moi</button>
 </nav>
 <div id="sheet" class="sheet" hidden><div id="sheetIn"></div></div>
-<script src="cafe.js?v=11.42"></script>
+<button id="csos" type="button" hidden aria-label="URGENCE">SOS<small>URGENCE</small></button>
+<div id="csosP" hidden><div class="box"><h2>Urgence</h2><p id="csosTxt"></p><div class="num" id="csosNum"></div><div class="adr" id="csosAdr" hidden></div>
+  <button id="csosGo" type="button" class="go">🚨 Alerter maintenant</button><p id="csosFait" class="fait" hidden></p>
+  <a id="csosSms" class="go sms" href="sms:" hidden>SMS à un proche</a>
+  <button id="csosNon" type="button" class="ghost non">Annuler</button></div></div>
+<script src="cafe.js?v=11.44"></script>
 </body>
 </html>

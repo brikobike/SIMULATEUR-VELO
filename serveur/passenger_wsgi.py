@@ -9,6 +9,7 @@
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
+#   POST /api/sos               e-mail d'alerte au proche (bouton URGENCE, voir sos.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -26,7 +27,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.11.0'
+VERSION = '1.12.0'
 
 
 def _ip(environ):
@@ -529,7 +530,11 @@ def application(environ, start):
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif(), 'cafe': True})
+                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True})
+        if parts == ['api', 'sos'] and meth == 'POST':
+            import sos
+            code, obj = sos.alerter(_corps_json(environ, 4000), _ip(environ), _compte(environ))
+            return _json(start, environ, code, obj)
         if parts[:2] == ['api', 'strava']:
             import strava
             return strava.traiter(environ, start, parts, meth, lambda c, o: _json(start, environ, c, o), _cors(environ))
