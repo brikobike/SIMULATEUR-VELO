@@ -2794,7 +2794,7 @@ async function drawLib() {
   }
 }
 // carte plein écran d'un parcours de la liste, avant de le choisir (Patrick, 10.93)
-const mapPts = new Map();
+const mapPts = new Map(), OLD_MAPLEGS = /[?&]oldmaplegs\b/.test(location.search);
 async function libMapPts(e) {
   const key = (e.ids || [e.id]).join(','); if (mapPts.has(key)) return mapPts.get(key);
   let pts;
@@ -2803,11 +2803,26 @@ async function libMapPts(e) {
   else {
     const all = await libList(), ids = e.ids || [e.id];
     const items = all.filter(x => ids.includes(x.id)).sort((a, b) => (a.serie?.n || 0) - (b.serie?.n || 0));
-    pts = [];
+    // 11.35 (Patrick, carte du BikingMan Corsica en 11 tronçons pleine de lignes droites sur la version web) : les
+    // tronçons sont rangés d'après le numéro écrit DANS le pack (pas seulement la liste de l'appareil), un tronçon en
+    // double n'est pris qu'une fois, et le km de recouvrement en fin de tronçon est coupé au départ du suivant.
+    const legs = [];
     for (const x of items) {
       const b = await libGet(x.id); if (!b) continue;
-      pts = pts.concat(x.kind === 'pack' ? parsePack(await unwrapPack(b)).route.pts : parseGPX(typeof b === 'string' ? b : new TextDecoder().decode(b)).pts);
+      if (x.kind === 'pack') { const p = parsePack(await unwrapPack(b)); legs.push({ n: +(p.header.serie?.n ?? x.serie?.n ?? 0) || 0, pts: p.route.pts }); }
+      else legs.push({ n: +(x.serie?.n || 0), pts: parseGPX(typeof b === 'string' ? b : new TextDecoder().decode(b)).pts });
     }
+    if (!OLD_MAPLEGS) legs.sort((a, b) => a.n - b.n);
+    const use = OLD_MAPLEGS ? legs : legs.filter((l, i) => !i || !l.n || l.n !== legs[i - 1].n);
+    const dm = (a, b) => Math.hypot((b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180), (b[0] - a[0]) * 110540);
+    pts = [];
+    for (let i = 0; i < use.length; i++) {
+      let L = use[i].pts; const nx = use[i + 1]?.pts?.[0];
+      if (nx && !OLD_MAPLEGS) { let bi = -1, bd = 150; for (let j = Math.max(1, L.length - 600); j < L.length; j++) { const d = dm(L[j], nx); if (d < bd) { bd = d; bi = j; } } if (bi > 0) L = L.slice(0, bi); }
+      pts = pts.concat(L);
+    }
+    let jump = 0; for (let i = 1; i < pts.length; i++) jump = Math.max(jump, dm(pts[i - 1], pts[i]));
+    jlog('CARTE', `${e.name} : tronçons ${legs.map(l => l.n).join(',')} (${items.length} dans la liste), ${pts.length} points, plus grand saut ${Math.round(jump)} m`);
   }
   if (mapPts.size > 6) mapPts.delete(mapPts.keys().next().value);
   mapPts.set(key, pts); return pts;
