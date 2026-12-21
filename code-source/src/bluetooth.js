@@ -255,7 +255,7 @@ export class FtmsSource {
     if (!this.connected || !this.cp || this.ergOn) return;
     // vgEff : vitesses virtuelles (main.js vgStep) = pente déjà calculée, vent compris → envoyée telle quelle, sans vent ni CdA
     const vgm = this.vgEff != null, now = performance.now(), eff = vgm ? this.vgEff : g * this.difficulty * (this.load || 1) + (this.gearOff || 0);   // gearOff : vitesses (manettes, sans vitesses virtuelles) ; load : (cycliste + vélo + sacoches) / (cycliste + vélo)
-    if (this.sentGrade !== null && (now - this.lastSend < 1000 || (Math.abs(eff - this.sentGrade) < (vgm ? 0.002 : 0.001) && this.crr === this.sentCrr))) return;
+    if (this.sentGrade !== null && (now - this.lastSend < (vgm ? 500 : 1000) || (Math.abs(eff - this.sentGrade) < (vgm ? 0.002 : 0.001) && this.crr === this.sentCrr))) return;
     this.lastSend = now; this.sentGrade = eff; this.sentCrr = this.crr;
     const grade = Math.round(Math.max(-0.2, Math.min(0.2, eff)) * 10000);   // en 0,01 %
     if (this.mode === 'cps') { this.write([0x46, ...le16(Math.round((Math.max(-0.2, Math.min(0.2, eff)) + 1) * 32767))]); return; }   // extension Wahoo : pente

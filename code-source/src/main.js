@@ -2297,19 +2297,36 @@ function powerAt(v, grade) {
 // qui se répondent = puissance qui oscille (constaté avec Zwift Ride + KICKR CORE 2). Ici le home-trainer reste en
 // simulation : on lui envoie la pente qui donne, sur son vrai pignon, la même force aux pédales que sur le rapport
 // choisi. Il régule lui-même, vite et en douceur ; la vitesse vient de la puissance mesurée.
-let vgReal = 2.4;   // rapport réel estimé (plateau / pignon du home-trainer) ; Zwift Ride + Zwift Cog ≈ 34/14
+let vgReal = 2.4;   // rapport réel estimé (plateau / pignon du home-trainer), seulement si le home-trainer n'annonce pas sa vitesse
+let vgK = 1, vgCadT = 0;
 function vgStep(dt, grade) {
+  // Comme sur un vrai vélo à roues de 700 (2,105 m) : vitesse = cadence × développement du rapport choisi.
+  // La résistance envoyée est celle de la route virtuelle À CETTE VITESSE : passer un rapport plus grand à la même
+  // cadence = plus vite = plus dur tout de suite (frottement de l'air au carré), comme dehors.
+  const now = performance.now(), c = src.cadence || 0;
+  if (c > 0) { vgCadT = now; vgCad += (c - vgCad) * Math.min(1, dt * 3); }
+  else if (now - vgCadT > 2500) vgCad = 0;                  // trous de cadence < 2,5 s ignorés (trames perdues)
   bike.step(dt, src.power || 0, grade);
-  // rapport réel d'après la vitesse que le home-trainer annonce et la cadence (il calcule sa vitesse sur son propre pignon)
-  const c = src.cadence || 0, vt = (trainer.speedKmh || 0) / 3.6;
-  if (c > 45 && vt > 2.5) { const r = vt / (c / 60 * WHEEL); if (r > 0.9 && r < 5.5) vgReal += (r - vgReal) * Math.min(1, dt * 0.1); }
-  const k = vg.ratio() / vgReal;
-  const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = bike.v + (bike.wind || 0);
+  const pedal = vgCad > 20, vCad = vgCad / 60 * vg.dev();
+  // on pédale : le vélo suit cadence × développement (roue libre seulement si on descend plus vite que le rapport)
+  if (pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
+  const v = pedal ? vCad : bike.v;
+  // k = vitesse virtuelle / vitesse que le home-trainer croit avoir (sur son vrai pignon) : il freine alors exactement
+  // comme la route virtuelle au rapport choisi → puissance mesurée = puissance réelle à cette vitesse
+  const vt = (trainer.speedKmh || 0) / 3.6;
+  let kGoal;
+  if (pedal && vt > 1.5) { kGoal = vCad / vt; const r = vt / (vgCad / 60 * WHEEL); if (r > 0.9 && r < 5.5) vgReal += (r - vgReal) * Math.min(1, dt * 0.1); }
+  else kGoal = vg.ratio() / vgReal;
+  kGoal = Math.max(0.15, Math.min(4, kGoal));
+  vgK += (kGoal - vgK) * Math.min(1, dt * 2);
+  if (vgShiftAt && now - vgShiftAt < 1500) vgK = kGoal;   // juste après un changement de vitesse : effet immédiat
+  const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
-  const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force sur la vraie route virtuelle
-  trainer.vgEff = Math.max(-0.1, Math.min(0.2, k * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
+  const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force de la route virtuelle à la vitesse v
+  trainer.vgEff = Math.max(-0.1, Math.min(0.2, vgK * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
   vgNeed = 0;
 }
+let vgShiftAt = 0;
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
   $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off';
@@ -2325,7 +2342,7 @@ const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
 function shift(d, front = false) {
   if (src === kbd && running) { kbd.power = Math.max(0, Math.min(1500, kbd.power + 10 * d)); toast(t('{w} W', { w: kbd.power })); return; }
-  if (vg.mode !== 'off') { vg.shift(d, front && vg.mode === 'cass'); toast(vg.label(fmt, t)); return; }
+  if (vg.mode !== 'off') { vg.shift(d, front && vg.mode === 'cass'); vgShiftAt = performance.now(); trainer.lastSend = 0; toast(vg.label(fmt, t)); return; }
   gear = Math.max(1, Math.min(GEARS, gear + d)); trainer.gearOff = (gear - GEAR0) * 0.01; trainer.sentGrade = null;
   toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
 }
