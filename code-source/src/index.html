@@ -332,8 +332,9 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…) ou pédales à capteur de puissance.</p>
       <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span></div>
       <div class="row"><label>Vitesses<select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
+      <div class="row" id="vgRealRow" hidden><label>Chaîne sur le home-trainer : plateau<select id="vgRealF"></select></label><label>pignon<select id="vgRealC"></select></label></div>
       <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
-      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Le home-trainer reste en mode pente : un grand rapport le rend plus dur, un petit plus souple, et votre vitesse vient de la puissance mesurée. Fonctionne avec le home-trainer connecté.</p>
+      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : vitesse = cadence × développement, et le home-trainer donne la résistance de la route à cette vitesse. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
       <details class="more"><summary>Boutons des manettes</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details>
       <p id="btNote" class="note warn" hidden></p>
       <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
@@ -688,5 +689,6 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script src="data.js?v=11.44"></script>
 <script src="data-ortho.js?v=11.44"></script>
 <script src="app.js?v=11.44"></script>
+<div id="gearBox" hidden style="position:fixed;right:12px;top:38%;z-index:30;background:rgba(10,20,24,.62);color:#fff;font:700 20px/1.15 system-ui,sans-serif;padding:7px 12px;border-radius:12px;text-align:center;pointer-events:none;transition:transform .15s"></div>
 </body>
 </html>
