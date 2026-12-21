@@ -46,8 +46,19 @@ jobs:
         run: |
           test -n "$ASC_KEY_ID" || { echo "::error::Secret ASC_KEY_ID manquant"; exit 1; }
           mkdir -p "$RUNNER_TEMP/cle"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8"
-          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8" || { echo "::error::ASC_KEY_P8 ne ressemble pas à un fichier .p8"; exit 1; }
+          f="$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8"
+          k=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r')
+          if ! printf '%s' "$k" | grep -q "BEGIN PRIVATE KEY"; then
+            # Collé en base64 (fichier entier) ? sinon seulement le corps de la clé, sans les lignes -----BEGIN/END-----
+            d=$(printf '%s' "$k" | tr -d ' \n' | base64 -d 2>/dev/null || true)
+            if printf '%s' "$d" | grep -q "BEGIN PRIVATE KEY"; then k="$d"
+            else b=$(printf '%s' "$k" | tr -cd 'A-Za-z0-9+/='); k=$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----' "$(printf '%s' "$b" | fold -w 64)"); fi
+          fi
+          printf '%s\n' "$k" > "$f"
+          # Diagnostic sans rien révéler : taille et validité seulement
+          echo "Secret ASC_KEY_P8 : ${#ASC_KEY_P8} caractères, $(printf '%s\n' "$ASC_KEY_P8" | wc -l | tr -d ' ') ligne(s)"
+          openssl pkey -in "$f" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 n'est pas une clé .p8 valide (coller tout le contenu du fichier AuthKey_XXXX.p8 ouvert avec le Bloc-notes)"; exit 1; }
+          echo "Clé .p8 valide"
       - name: Projet Xcode
         working-directory: ios-app
         run: |
@@ -118,8 +129,19 @@ jobs:
         run: |
           test -n "$ASC_KEY_ID" || { echo "::error::Secret ASC_KEY_ID manquant"; exit 1; }
           mkdir -p "$RUNNER_TEMP/cle"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8"
-          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8" || { echo "::error::ASC_KEY_P8 ne ressemble pas à un fichier .p8"; exit 1; }
+          f="$RUNNER_TEMP/cle/AuthKey_$ASC_KEY_ID.p8"
+          k=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r')
+          if ! printf '%s' "$k" | grep -q "BEGIN PRIVATE KEY"; then
+            # Collé en base64 (fichier entier) ? sinon seulement le corps de la clé, sans les lignes -----BEGIN/END-----
+            d=$(printf '%s' "$k" | tr -d ' \n' | base64 -d 2>/dev/null || true)
+            if printf '%s' "$d" | grep -q "BEGIN PRIVATE KEY"; then k="$d"
+            else b=$(printf '%s' "$k" | tr -cd 'A-Za-z0-9+/='); k=$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----' "$(printf '%s' "$b" | fold -w 64)"); fi
+          fi
+          printf '%s\n' "$k" > "$f"
+          # Diagnostic sans rien révéler : taille et validité seulement
+          echo "Secret ASC_KEY_P8 : ${#ASC_KEY_P8} caractères, $(printf '%s\n' "$ASC_KEY_P8" | wc -l | tr -d ' ') ligne(s)"
+          openssl pkey -in "$f" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 n'est pas une clé .p8 valide (coller tout le contenu du fichier AuthKey_XXXX.p8 ouvert avec le Bloc-notes)"; exit 1; }
+          echo "Clé .p8 valide"
       - name: Projet Xcode
         working-directory: tvos-app
         run: |
