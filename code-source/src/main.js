@@ -704,8 +704,8 @@ function drawProfile(rebuild) {
   const x = bike.s / route.length * W;
   pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
   pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
-  // étiquette « km actuel » à côté du curseur
-  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)}`;
+  // étiquette « km actuel » + D+ fait à côté du curseur (Patrick : voir le dénivelé positif au fur et à mesure)
+  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, bike.s).up))} m`;
   pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'bottom';
   const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
   pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
@@ -732,7 +732,7 @@ function drawProfile(rebuild) {
   }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
-    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)}` + (near ? ' · ' + placeLabel(near) : '');
+    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, profDrag).up))} m` + (near ? ' · ' + placeLabel(near) : '');
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
@@ -897,6 +897,11 @@ function updateHUD(st) {
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
   $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
+  { // encart des vitesses (demande Patrick) : rapport et développement toujours visibles en sortie
+    const on = running && vgActive() && !(wk && !wk.done && wk.target() != null), gb = $('gearBox');
+    if (gb.hidden === on) gb.hidden = !on;
+    if (on) { const k = vg.label(fmt, t); if (gb.dataset.k !== k) { gb.dataset.k = k; const [a, b] = k.split(' · '); gb.innerHTML = '⚙️ ' + a + (b ? '<br><small style="font-weight:500;font-size:14px">' + b + '</small>' : ''); gb.style.transform = 'scale(1.15)'; setTimeout(() => { gb.style.transform = ''; }, 180); } }
+  }
   { const w = bike.wind || 0; if (Math.abs(w) > 0.8) $('src').textContent += ' · ' + t(w > 0 ? 'vent de face {v} km/h' : 'vent de dos {v} km/h', { v: fmt(Math.abs(w) * 3.6) }); }
 }
 
@@ -2302,12 +2307,14 @@ function powerAt(v, grade) {
 // qui se répondent = puissance qui oscille (constaté avec Zwift Ride + KICKR CORE 2). Ici le home-trainer reste en
 // simulation : on lui envoie la pente qui donne, sur son vrai pignon, la même force aux pédales que sur le rapport
 // choisi. Il régule lui-même, vite et en douceur ; la vitesse vient de la puissance mesurée.
-let vgReal = 2.4;   // rapport réel estimé (plateau / pignon du home-trainer), seulement si le home-trainer n'annonce pas sa vitesse
-let vgK = 1, vgCadT = 0;
+let vgK = 1, vgCadT = 0, vgLogT = 0;
+// vrai rapport de la chaîne sur le home-trainer (réglage) : on ne se fie PLUS à la vitesse annoncée par le home-trainer,
+// qui chez certains (essai Patrick 11.40) suit déjà la sortie et annulait l'effet des vitesses
+const vgReal = () => (parseFloat($('vgRealF').value) || 50) / (parseFloat($('vgRealC').value) || 17);
 function vgStep(dt, grade) {
   // Comme sur un vrai vélo à roues de 700 (2,105 m) : vitesse = cadence × développement du rapport choisi.
-  // La résistance envoyée est celle de la route virtuelle À CETTE VITESSE : passer un rapport plus grand à la même
-  // cadence = plus vite = plus dur tout de suite (frottement de l'air au carré), comme dehors.
+  // La résistance envoyée est celle de la route virtuelle À CETTE VITESSE, ramenée au vrai rapport de la chaîne :
+  // force au home-trainer = force de la route × (rapport choisi / vrai rapport) → même effort aux pédales que dehors.
   const now = performance.now(), c = src.cadence || 0;
   if (c > 0) { vgCadT = now; vgCad += (c - vgCad) * Math.min(1, dt * 3); }
   else if (now - vgCadT > 2500) vgCad = 0;                  // trous de cadence < 2,5 s ignorés (trames perdues)
@@ -2316,32 +2323,30 @@ function vgStep(dt, grade) {
   // on pédale : le vélo suit cadence × développement (roue libre seulement si on descend plus vite que le rapport)
   if (pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
   const v = pedal ? vCad : bike.v;
-  // k = vitesse virtuelle / vitesse que le home-trainer croit avoir (sur son vrai pignon) : il freine alors exactement
-  // comme la route virtuelle au rapport choisi → puissance mesurée = puissance réelle à cette vitesse
-  const vt = (trainer.speedKmh || 0) / 3.6;
-  let kGoal;
-  if (pedal && vt > 1.5) { kGoal = vCad / vt; const r = vt / (vgCad / 60 * WHEEL); if (r > 0.9 && r < 5.5) vgReal += (r - vgReal) * Math.min(1, dt * 0.1); }
-  else kGoal = vg.ratio() / vgReal;
-  kGoal = Math.max(0.15, Math.min(4, kGoal));
-  vgK += (kGoal - vgK) * Math.min(1, dt * 2);
-  if (vgShiftAt && now - vgShiftAt < 1500) vgK = kGoal;   // juste après un changement de vitesse : effet immédiat
+  vgK = Math.max(0.1, Math.min(5, vg.ratio() / vgReal()));
   const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
   const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force de la route virtuelle à la vitesse v
   trainer.vgEff = Math.max(-0.1, Math.min(0.2, vgK * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
   vgNeed = 0;
+  if (now - vgLogT > 15000 || (vgShiftAt && vgShiftAt > vgLogT && now - vgShiftAt > 2500)) {   // journal : 15 s et 2,5 s après chaque changement
+    vgLogT = now;
+    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode}`);
+  }
 }
 let vgShiftAt = 0;
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
-  $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off';
+  $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off'; $('vgRealRow').hidden = vg.mode === 'off';
   trainer.gearOff = 0; trainer.sentGrade = null; trainer.vgEff = null; if (vg.mode === 'off' && !(wk && !wk.done && wk.target() != null)) trainer.setTarget(null);
   pbKey = '';
 }
 $('vgFront').innerHTML = Object.keys(FRONTS).map(k => `<option value="${k}">${k.includes('/') ? k : t('mono-plateau {n}', { n: k })}</option>`).join('');
 $('vgCass').innerHTML = Object.keys(CASSETTES).map(k => `<option value="${k}">${k}</option>`).join('');
 $('vgFront').value = '50/34'; $('vgCass').value = '11-30';
-for (const id of ['vgMode', 'vgFront', 'vgCass']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
+$('vgRealF').innerHTML = [30, 34, 36, 38, 39, 40, 42, 44, 46, 48, 50, 52, 53, 54].map(n => `<option>${n}</option>`).join(''); $('vgRealF').value = '50';
+$('vgRealC').innerHTML = Array.from({ length: 25 }, (_, k) => 10 + k).map(n => `<option>${n}</option>`).join(''); $('vgRealC').value = '17';
+for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
 // ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
 const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
@@ -3223,7 +3228,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode'];
+const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
