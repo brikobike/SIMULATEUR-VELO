@@ -12,24 +12,27 @@ import commun as C
 
 DOSSIER = os.path.join(C.DONNEES, 'synchro')
 H_RE = re.compile(r'^[0-9a-f]{64}$')
-MAXI_OCTETS_DEFAUT = 5_000_000_000   # place par compte (un parcours de 2600 km ≈ 330 Mo)
+PLACE_MO_DEFAUT = 500          # place par compte (Mo) pour « Mes parcours »
+PLACE_ADMIN_MO_DEFAUT = 5000   # comptes administrateurs (réglage « admins ») : un parcours de 2600 km ≈ 330 Mo
 
 
-def _maxi():
-    """Place par compte : réglage « synchro_place_mo » de reglages.json (en Mo), sinon variable
-    SIMVELO_SYNCHRO_MAXI (octets), sinon 5 Go. Lu à chaque appel : pas besoin de redémarrer."""
+def _maxi(cid):
+    """Place du compte, en octets. Réglages de reglages.json (en Mo, relus à chaque appel, pas de Restart) :
+    « synchro_place_mo » pour tout le monde, « synchro_place_admin_mo » pour les comptes listés dans « admins »."""
+    r = C.reglages()
+    mo, defaut = r.get('synchro_place_mo'), PLACE_MO_DEFAUT
     try:
-        mo = C.reglages().get('synchro_place_mo')
-        if mo:
-            return int(float(mo) * 1_000_000)
-    except (TypeError, ValueError):
+        import comptes
+        cpt = comptes.lire(cid) or {}
+        admins = [str(x).strip().lower() for x in (r.get('admins') or [])]
+        if str(cpt.get('email') or '').lower() in admins:
+            mo, defaut = r.get('synchro_place_admin_mo'), PLACE_ADMIN_MO_DEFAUT
+    except Exception:
         pass
     try:
-        return int(os.environ.get('SIMVELO_SYNCHRO_MAXI') or MAXI_OCTETS_DEFAUT)
-    except ValueError:
-        return MAXI_OCTETS_DEFAUT
-PACK_MAXI = 120_000_000
-DONNEES_MAXI = 3_000_000
+        return int(float(mo if mo else defaut) * 1_000_000)
+    except (TypeError, ValueError):
+        return defaut * 1_000_000
 
 
 def _dossier(cid):
@@ -68,7 +71,7 @@ def vue(cid):
     idx = _index(cid)
     lst = [dict(h=h, **p) for h, p in idx['parcours'].items()]
     lst.sort(key=lambda p: -p.get('ajoute', 0))
-    return {'parcours': lst, 'donnees': idx['donnees'], 'place': {'utilise': _utilise(idx), 'maxi': _maxi()}}
+    return {'parcours': lst, 'donnees': idx['donnees'], 'place': {'utilise': _utilise(idx), 'maxi': _maxi(cid)}}
 
 
 def fusionner_donnees(cid, recu):
@@ -104,7 +107,7 @@ def ajouter_fichier(cid, chemin, nom):
     with _verrou(cid):
         idx = _index(cid)
         if h not in idx['parcours']:
-            if _utilise(idx) + taille > _maxi():
+            if _utilise(idx) + taille > _maxi(cid):
                 return None
             shutil.copyfile(chemin, os.path.join(_dossier(cid), 'parcours', h + '.simvelo'))
             idx['parcours'][h] = {'nom': _nom_propre(nom), 'octets': taille, 'ajoute': time.time()}
@@ -124,7 +127,7 @@ def recevoir_parcours(cid, h, environ):
     idx = _index(cid)
     if h in idx['parcours']:
         return '200 OK', {'ok': True, 'deja': True}
-    if _utilise(idx) + n > _maxi():
+    if _utilise(idx) + n > _maxi(cid):
         return '507 Insufficient Storage', {'erreur': 'plus de place sur votre compte : supprimez des parcours'}
     d = _dossier(cid)
     tmp = os.path.join(d, 'parcours', h + '.part')
