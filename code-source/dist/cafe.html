@@ -59,7 +59,7 @@ nav .pastille{position:absolute;top:2px;right:calc(50% - 24px);background:var(--
 .msg{max-width:84%;background:#f6efe6;border-radius:18px 18px 18px 6px;padding:8px 12px;align-self:flex-start;position:relative}
 .msg.moi{align-self:flex-end;background:linear-gradient(135deg,#ff9a2e,#ff5a1f);color:#fff;border-radius:18px 18px 6px 18px}.msg b{display:block;font-size:12px;color:#c2410c}.msg.moi b{color:#fff3e0}.msg time{font-size:11px;color:var(--mute);margin-left:6px;font-weight:500}.msg.moi time{color:rgba(255,255,255,.8)}
 .msg .sig{position:absolute;right:-30px;top:50%;transform:translateY(-50%);background:transparent;padding:4px;font-size:15px;opacity:.5}
-.write{display:flex;gap:8px;margin-top:10px}.write input{flex:1}
+.write{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.write input,.write textarea{flex:1;margin:0}
 .pals{display:flex;flex-direction:column;gap:2px}
 .pal{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}.pal:last-child{border-bottom:0}
 .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#fff;background:var(--cara);flex:0 0 auto;position:relative;font-size:18px;text-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -121,14 +121,32 @@ header{border-bottom:3px solid rgba(25,14,6,.6)}
 .points i{background:rgba(255,240,210,.35)}
 nav button i{font-size:27px}nav button{padding:7px 2px 6px}nav .pastille{right:calc(50% - 27px)}main{padding-bottom:calc(104px + var(--sab))}
 .sheet h2{font-family:'Caveat Brush',cursive;font-weight:400;font-size:30px;color:#f4efe2}
+.post .phead{display:flex;align-items:center;gap:10px;margin-bottom:6px}.post .phead .av{width:40px;height:40px;font-size:17px}.post .phead .who{flex:1;min-width:0;cursor:pointer}.post .phead .who b{display:block}.post .phead .who span{font-size:12px;color:var(--mute)}
+.post .plus{padding:4px 10px}.epingle{font-size:18px}
+.ptitre{font-family:'Caveat Brush',cursive;font-size:26px;line-height:1.15;margin:4px 0 6px;color:#9fd3a8}.post.sujet .ptitre{color:#f6c945;font-size:29px}
+.ptexte{white-space:pre-wrap;margin:8px 0;line-height:1.45}
+canvas.trace{display:block;width:100%;height:150px;margin-top:10px;border-radius:10px;background:rgba(0,0,0,.18)}
+.photos{display:grid;gap:6px;margin-top:10px}.photos.n1{grid-template-columns:1fr}.photos.n2{grid-template-columns:1fr 1fr}.photos.n3{grid-template-columns:1fr 1fr 1fr}
+.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;cursor:pointer;display:block}.photos.n1 img{aspect-ratio:16/10}
+.photos.edit{grid-template-columns:repeat(3,1fr)}.photos .ph{position:relative}.photos .ph button{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.6);color:#fff;border:0}
+.acts2{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.act{background:rgba(244,239,226,.1);border-radius:20px;padding:7px 12px;font-size:14px}.act.on{background:#f6c945;color:#1d2823}
+.comms{margin-top:8px;display:flex;flex-direction:column;gap:6px}.cm{background:rgba(244,239,226,.08);border-radius:12px;padding:6px 10px;font-size:14px;position:relative;padding-right:34px}.cm b{color:#f6c945;cursor:pointer}
+.cm .mini{position:absolute;right:4px;top:2px}.mini{padding:2px 8px;font-size:13px}
+button.lien{background:none;padding:6px 0 0;color:var(--mute);font-weight:600;font-size:14px;display:block}
+textarea{width:100%;font:inherit;color:var(--txt);background:rgba(0,0,0,.25);border:1.5px solid rgba(244,239,226,.3);border-radius:14px;padding:12px 14px;outline:none;resize:vertical;margin:6px 0}textarea:focus{border-color:#f6c945}
+.sheet input{margin:6px 0}.sheet .card{margin:12px 0}
+input[type=checkbox]{width:auto;margin:0}a.fb{display:block;margin-top:10px;text-align:center;background:#1877f2;color:#fff!important;text-decoration:none;font-weight:800;border-radius:12px;padding:11px}
+img.apercu{width:62%;display:block;margin:6px auto 12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
 </style>
 </head>
 <body>
 <header><a id="retour" class="retour" href="index.html?nocafe=1">← Menu<span> BRIKO-RIDE</span></a><span class="logo">☕</span><h1><small>BRIKO-RIDE ULTRA</small>Briko-ride café</h1><span id="me" class="me" hidden></span></header>
-<div id="points" class="points" hidden><i></i><i></i><i></i><i></i></div>
+<div id="points" class="points" hidden><i></i><i></i><i></i><i></i><i></i></div>
 <main id="main"><div class="empty"><span class="big">☕</span>Le café ouvre…</div></main>
 <nav id="nav" hidden>
   <button data-v="direct"><i>🚴</i>En direct<span id="pLive" class="pastille" hidden></span></button>
+  <button data-v="comptoir"><i>🗞️</i>Comptoir<span id="pCpt" class="pastille" hidden></span></button>
   <button data-v="copains"><i>👥</i>Copains<span id="pDem" class="pastille" hidden></span></button>
   <button data-v="parcours"><i>🗺️</i>Parcours</button>
   <button data-v="moi"><i>👤</i>Moi</button>

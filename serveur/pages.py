@@ -59,6 +59,7 @@ seuls des totaux par jour sont gardés. Base légale : intérêt légitime (6.1.
 <p>Base légale : l'exécution du contrat (articles 6.1.b du RGPD) et notre intérêt légitime à protéger le service (6.1.f).</p>
 <p>La liste des comptes (adresse e-mail, date d'inscription, dernière visite, crédits) n'est consultable que par l'éditeur, pour gérer le service.
 Elle ne sert pas à envoyer de publicité sans votre accord.</p>
+<h2>Briko-ride café (facultatif)</h2><p>Si vous choisissez un pseudo dans le café, vos sorties terminées (parcours, distance, dénivelé, durée, puissance moyenne et tracé du parcours) sont publiées au « comptoir », visibles seulement de vos copains et des cyclistes qui vous suivent. Les mots, photos et commentaires que vous ajoutez sont visibles des mêmes personnes (et de tous pour les réponses aux sujets de l'équipe). Seul votre pseudo apparaît, jamais votre e-mail. Vous pouvez effacer chaque publication ou commentaire ; les messages des sorties sont effacés au bout de 30 jours, les publications de sorties au bout de 400 jours, et tout est effacé avec le compte.</p>
 <h2>Envoi sur Strava (facultatif)</h2><p>Si vous cliquez sur « Connecter Strava », vous autorisez l'application, sur le site de Strava, à <b>ajouter vos sorties</b> à votre compte Strava (autorisation « activity:write » seulement : elle ne lit ni vos autres activités ni vos données de santé). Les clés d'accès remises par Strava restent dans votre navigateur ; notre serveur les transmet à Strava au moment de l'envoi sans les conserver. Chaque sortie est envoyée en « Vélo virtuel ». Vous pouvez retirer cet accès à tout moment sur strava.com, Paramètres, « Mes applications ».</p>
 <h2>Paiement</h2><p>{_presta()}
 Nous ne voyons jamais votre numéro de carte.</p>
@@ -89,8 +90,8 @@ def cgv():
 <h2>1. Vendeur</h2><p>{_v(E.get("nom"))} – {_v(E.get("statut"))} – SIRET {_v(E.get("siret"))} – {_v(E.get("adresse"))} – {_v(E.get("email"))}.</p>
 <h2>2. Ce qui est vendu</h2><p>L'application Simulateur vélo est gratuite pour les modes d'entraînement. Les « imports GPX » sont payants :
 un import permet d'envoyer un fichier GPX (ou TCX) au serveur, qui prépare son décor réel (relief, photos aériennes, routes, bâtiments)
-et le rend dans l'application. Un import couvre un parcours jusqu'à environ 200 km (250 km au plus) ;
-au-delà, chaque tranche de 200 km compte pour un import (exemple : 1 000 km = 5 imports).
+et le rend dans l'application. Un import couvre au maximum {C.km_par_import()} km de parcours ; une tranche commencée compte pour un import
+(exemple : un parcours de 120 km = {C.imports_pour(120)} imports).
 Le parcours préparé reste ensuite utilisable sans limite de durée ni de nombre de sorties, sans supplément.</p>
 <h2>3. Prix</h2>{_prix()}<p>Prix en euros, toutes taxes comprises. {html.escape(E.get("tva") or "")}</p>
 <h2>4. Commande et paiement</h2><p>L'achat se fait depuis l'application ou le site, avec un compte (adresse e-mail). Le paiement par carte est réalisé

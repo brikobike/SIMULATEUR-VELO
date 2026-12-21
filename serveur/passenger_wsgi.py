@@ -26,7 +26,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.10.1'
+VERSION = '1.11.0'
 
 
 def _ip(environ):
@@ -115,13 +115,12 @@ def _creer(environ, start):
     km_uniques = min(km, len(cases) * 0.9)
     estimation = round(4 + 0.22 * km_uniques)
     nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
-    # Facturation indépendante du découpage technique en tronçons : 1 import jusqu'à 250 km,
-    # au-delà 1 import par 200 km (1000 km = 5 imports). Même règle que l'appli (main.js, confirmation).
-    etapes = 1 if km <= 250 else math.ceil(km / 200)
+    # Facturation : un import par tranche de km_par_import km (50 par défaut, reglages.json), tranche commencée = due.
+    etapes = C.imports_pour(km)
     if compte and not K.mouvement(compte['id'], -etapes, 'import', 'travail:' + job):
         _effacer(d)
         return _json(start, environ, '402 Payment Required', {
-            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de 200 km) : vous en avez {compte["credits"]}'
+            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de {C.km_par_import()} km) : vous en avez {compte["credits"]}'
             if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
                             km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],
@@ -207,6 +206,7 @@ def _api_compte(environ, start, parts, meth):
                                                 'paypal': __import__('paypal').actif(R),
                                                 'credits_offerts': int(R.get('credits_offerts') or 0),
                                                 'boutique_site': bool(R.get('boutique_site')),
+                                                'km_par_import': C.km_par_import(),
                                                 'cgv': R['adresse_serveur'] + '/cgv', 'confidentialite': R['adresse_serveur'] + '/confidentialite',
                                                 'mentions': R['adresse_serveur'] + '/mentions-legales'})
     if parts == ['api', 'compte', 'code'] and meth == 'POST':
@@ -223,6 +223,11 @@ def _api_compte(environ, start, parts, meth):
         except Exception as ex:
             import sys
             print('envoi du code impossible :', ex, file=sys.stderr)
+        try:
+            import stats
+            stats.alerte_connexion(email, _ip(environ))   # Patrick prévenu (e-mail / téléphone), réglé sur la page Statistiques
+        except Exception:
+            pass
             return _json(start, environ, '502 Bad Gateway', {'erreur': 'envoi de l\'e-mail impossible pour le moment'})
         return _json(start, environ, '200 OK', {'ok': True})
     if parts == ['api', 'compte', 'connexion'] and meth == 'POST':
@@ -441,8 +446,45 @@ def _api_cafe(environ, start, parts, meth):
     if not c:
         return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
     r = parts[2:]
+    import cafe_social as S
+    import courses as Q
+    admin = Q.est_admin(c)
+    pid = None
+    if len(r) >= 2 and r[0] in ('post', 'commentaire'):
+        try:
+            pid = int(r[1])
+        except ValueError:
+            pid = None
     if r == ['direct'] and meth == 'GET':
-        code, obj = F.direct(c, q)
+        code, obj = F.direct(c, q, admin)
+    elif r == ['comptoir'] and meth == 'GET':
+        code, obj = S.comptoir(c, q, admin)
+    elif pid and r == ['post', r[1]] and meth == 'GET':
+        code, obj = S.lire_post(c, pid, admin)
+    elif r == ['publier'] and meth == 'POST':
+        code, obj = S.publier(c, _corps_json(environ, 20000), admin)
+    elif pid and len(r) == 3 and r[0] == 'post' and meth == 'POST' and r[2] in ('modifier', 'bravo', 'commenter', 'effacer'):
+        if r[2] == 'modifier':
+            code, obj = S.modifier(c, pid, _corps_json(environ, 20000), admin)
+        elif r[2] == 'bravo':
+            code, obj = S.bravo(c, pid)
+        elif r[2] == 'commenter':
+            code, obj = S.commenter(c, pid, _corps_json(environ, 6000))
+        else:
+            code, obj = S.effacer_post(c, pid, admin)
+    elif pid and r == ['commentaire', r[1], 'effacer'] and meth == 'POST':
+        code, obj = S.effacer_commentaire(c, pid, admin)
+    elif r == ['suivre'] and meth == 'POST':
+        code, obj = S.suivre(c, _corps_json(environ, 2000))
+    elif len(r) == 2 and r[0] == 'profil' and meth == 'GET':
+        code, obj = S.profil(c, unquote(r[1]), admin)
+    elif r == ['photo'] and meth == 'POST':
+        try:
+            n = int(environ.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            n = 0
+        corps = environ['wsgi.input'].read(n) if 0 < n <= S.PHOTO_MAX else b''
+        code, obj = S.recevoir_photo(c, corps)
     elif r == ['pseudo'] and meth == 'POST':
         code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
     elif r == ['statut'] and meth == 'POST':
@@ -533,6 +575,16 @@ def application(environ, start):
             return _html(start, code, texte)
         if parts[:2] == ['api', 'amis']:
             return _api_amis(environ, start, parts, meth)
+        if parts[:3] == ['api', 'cafe', 'photo'] and len(parts) == 4 and meth in ('GET', 'HEAD'):
+            import cafe_social
+            f = cafe_social.chemin_photo(parts[3])
+            if not f:
+                return _json(start, environ, '404 Not Found', {'erreur': 'photo introuvable'})
+            with open(f, 'rb') as fh:
+                body = fh.read()
+            start('200 OK', [('Content-Type', 'image/jpeg'), ('Cache-Control', 'public, max-age=31536000, immutable'),
+                             ('Content-Length', str(len(body))), ('Access-Control-Allow-Origin', '*')])   # image publique (nom secret) : lisible par le partage
+            return [body]
         if parts[:2] == ['api', 'cafe']:
             return _api_cafe(environ, start, parts, meth)
         if parts == ['cafe-admin']:

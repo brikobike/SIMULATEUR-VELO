@@ -9,6 +9,7 @@ import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api
 import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
+import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -106,19 +107,27 @@ async function rafraichir() {
   const potes = D.copains.filter(c => c.seance?.en_cours).length;
   $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
   $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
+  $('pCpt').hidden = !D.comptoir || vue === 'comptoir'; $('pCpt').textContent = D.comptoir > 9 ? '9+' : D.comptoir;
   return D;
 }
 async function boucle() {
   clearTimeout(pollT);
   if (!document.hidden) {
-    try { await rafraichir(); if ($('sheet').hidden) dessiner(false); }
+    try {
+      await rafraichir();
+      if (vue === 'comptoir' && $('sheet').hidden && document.activeElement?.tagName !== 'INPUT') {
+        const avant = JSON.stringify(comptoirCache()?.posts?.slice(0, 15));
+        await chargerComptoir().catch(() => {});
+        if (JSON.stringify(comptoirCache()?.posts?.slice(0, 15)) !== avant) dessiner(true);
+      } else if ($('sheet').hidden) dessiner(false);
+    }
     catch (e) { if (e.status === 401) return ecranConnexion(); }
   }
   pollT = setTimeout(boucle, 15000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && jeton() && D) { boucle(); if (filQui) lireFil(); } });
 
-const VUES = ['direct', 'copains', 'parcours', 'moi'];
+const VUES = ['direct', 'comptoir', 'copains', 'parcours', 'moi'];
 function montrer(v, sens) {
   const avant = VUES.indexOf(vue);
   vue = v;
@@ -129,6 +138,7 @@ function montrer(v, sens) {
   m.classList.remove('de-droite', 'de-gauche');
   if (sens) { void m.offsetWidth; m.classList.add(sens > 0 ? 'de-droite' : 'de-gauche'); }
   [...$('points').children].forEach((p, k) => p.classList.toggle('on', k === i));
+  if (v === 'comptoir') { $('pCpt').hidden = true; if (comptoirCache()) chargerComptoir().then(() => vue === 'comptoir' && $('sheet').hidden && dessiner(true)).catch(() => {}); }
   dessiner(true);
   if (sens) window.scrollTo({ top: 0 });
 }
@@ -185,7 +195,8 @@ function dessiner(force) {
   if (!force && cle === rendu) return;
   if (!force && document.activeElement?.tagName === 'INPUT' && document.activeElement.closest('#main')) return;   // on écrit : on ne touche à rien
   rendu = cle;
-  const f = { direct: vueDirect, copains: vueCopains, parcours: vueParcours, moi: vueMoi }[vue];
+  const f = { direct: vueDirect, comptoir: vueComptoir, copains: vueCopains, parcours: vueParcours, moi: vueMoi }[vue];
+  if (vue === 'comptoir') fermerFil();
   $('main').replaceChildren(...f().filter(Boolean));
   egayer($('main'));
   $('points').hidden = false;
@@ -328,7 +339,7 @@ function vueCopains() {
   return out;
 }
 
-function feuille(...kids) { $('sheetIn').replaceChildren(h('button', { class: 'close', onclick: fermerFeuille, 'aria-label': 'Fermer' }, '✕'), ...kids); egayer($('sheetIn')); $('sheet').hidden = false; }
+function feuille(...kids) { $('sheetIn').replaceChildren(h('button', { class: 'close', onclick: fermerFeuille, 'aria-label': 'Fermer' }, '✕'), ...kids.flat().filter(Boolean)); egayer($('sheetIn')); $('sheet').hidden = false; }
 function fermerFeuille() { $('sheet').hidden = true; $('sheetIn').replaceChildren(); if (vue === 'direct' && D?.ma_seance && !D.ma_seance.ici) { ouvrirFil('moi'); dessiner(true); } else fermerFil(); }
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) fermerFeuille(); });
 
@@ -416,6 +427,7 @@ function vueMoi() {
       : h('p', { class: 'mute small' }, 'Vos sorties avec le compte connecté apparaîtront ici (et chez vos copains).')),
     D.bloques.length ? h('div', { class: 'card' }, h('h2', {}, '🚫 Cyclistes bloqués'), h('div', { class: 'pals' }, D.bloques.map(p => h('div', { class: 'pal' }, h('div', { class: 'who' }, h('b', {}, p)),
       h('button', { class: 'ghost', onclick: async () => { await api('/debloquer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Débloquer'))))) : null,
+    comptoirCache()?.facebook ? h('div', { class: 'card' }, h('a', { class: 'fb', href: comptoirCache().facebook, target: '_blank', rel: 'noopener' }, '👍 Suivez BRIKO-RIDE ULTRA sur Facebook')) : null,
     charte(),
     h('div', { class: 'card' }, h('div', { class: 'acts' },
       h('button', { class: 'main', onclick: allerRouler }, RETOUR),
@@ -426,6 +438,8 @@ function vueMoi() {
       } }, 'Supprimer mon compte'))),
   ];
 }
+
+initComptoir({ h, feuille, fermerFeuille, toast, quand, fmt, hm, D: () => D, redessiner: () => { if (vue === 'comptoir') dessiner(true); } });
 
 // ---------------- démarrage ----------------
 async function demarrer() {

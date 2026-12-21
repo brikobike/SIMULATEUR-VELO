@@ -130,7 +130,8 @@ def _messages(c, s, depuis=0, limite=60):
 
 # ---------------- appels de l'appli ----------------
 
-def direct(compte, q):
+def direct(compte, q, admin=False):
+    import cafe_social
     cid, t = compte['id'], time.time()
     c = db()
     p = _profil(c, cid)
@@ -144,7 +145,7 @@ def direct(compte, q):
         for r in c.execute("SELECT s.vu, s.fini FROM liens l JOIN seances s ON s.compte = l.b JOIN profils p ON p.compte = l.b "
                            "WHERE l.a = ? AND l.etat = 'ami' AND p.banni = 0", (cid,)).fetchall():
             n += 1 if not r['fini'] and t - r['vu'] < EN_ROUTE else 0
-        return '200 OK', {'ma_seance': mine, 'copains_en_route': n}
+        return '200 OK', {'ma_seance': mine, 'copains_en_route': n, 'comptoir': cafe_social.nouveautes(cafe_social.db(), cid) if p else 0}
     copains = []
     for r in c.execute("""SELECT p.compte, p.pseudo FROM liens l JOIN profils p ON p.compte = l.b
                           WHERE l.a = ? AND l.etat = 'ami' AND p.banni = 0 ORDER BY p.pseudo COLLATE NOCASE""", (cid,)).fetchall():
@@ -162,7 +163,8 @@ def direct(compte, q):
     sorties = [dict(r) for r in c.execute('SELECT quand, parcours, km, dplus, duree, watts FROM sorties WHERE compte = ? ORDER BY quand DESC LIMIT 10',
                                           (cid,)).fetchall()]
     return '200 OK', {'pseudo': p['pseudo'] if p else None, 'banni': bool(p and p['banni']), 'ma_seance': mine, 'copains': copains,
-                      'demandes': demandes, 'envoyees': envoyees, 'bloques': bloques, 'mes_sorties': sorties}
+                      'demandes': demandes, 'envoyees': envoyees, 'bloques': bloques, 'mes_sorties': sorties,
+                      'admin': admin, 'comptoir': cafe_social.nouveautes(cafe_social.db(), cid) if p else 0}
 
 
 def choisir_pseudo(compte, corps):
@@ -247,10 +249,14 @@ def fin(compte, b):
         c.execute('UPDATE sorties SET quand = ?, km = ?, dplus = ?, duree = ?, watts = ? WHERE id = ?',
                   (t, round(km, 2), int(_nombre(b.get('dplus'), 0, 30000) or 0), int(_nombre(b.get('duree'), 0, 86400 * 3) or 0),
                    int(_nombre(b.get('watts'), 0, 3000) or 0), der['id']))
+        import cafe_social
+        cafe_social.sortie_terminee(c, cid, der['id'])
     elif km and km >= 1:
-        c.execute('INSERT INTO sorties (compte, quand, parcours, km, dplus, duree, watts) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                  (cid, t, _texte(b.get('parcours'), 80), round(km, 2), int(_nombre(b.get('dplus'), 0, 30000) or 0),
-                   int(_nombre(b.get('duree'), 0, 86400 * 3) or 0), int(_nombre(b.get('watts'), 0, 3000) or 0)))
+        cur = c.execute('INSERT INTO sorties (compte, quand, parcours, km, dplus, duree, watts) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        (cid, t, _texte(b.get('parcours'), 80), round(km, 2), int(_nombre(b.get('dplus'), 0, 30000) or 0),
+                         int(_nombre(b.get('duree'), 0, 86400 * 3) or 0), int(_nombre(b.get('watts'), 0, 3000) or 0)))
+        import cafe_social
+        cafe_social.sortie_terminee(c, cid, cur.lastrowid)
     entretien(c, t)
     return '200 OK', {'ok': True}
 
@@ -356,8 +362,11 @@ def signaler(compte, b):
     if n >= 20:
         return '429 Too Many Requests', {'erreur': 'trop de signalements aujourd\'hui'}
     mid = _nombre(b.get('message'), 0, 1e12)
-    c.execute('INSERT INTO signalements (auteur, cible, message, motif, quand) VALUES (?, ?, ?, ?, ?)',
-              (compte['id'], p['compte'], int(mid) if mid else None, _texte(b.get('motif'), 300), t))
+    import cafe_social
+    cafe_social.db()
+    po, cm = _nombre(b.get('post'), 0, 1e12), _nombre(b.get('commentaire'), 0, 1e12)
+    c.execute('INSERT INTO signalements (auteur, cible, message, motif, quand, post, commentaire) VALUES (?, ?, ?, ?, ?, ?, ?)',
+              (compte['id'], p['compte'], int(mid) if mid else None, _texte(b.get('motif'), 300), t, int(po) if po else None, int(cm) if cm else None))
     _prevenir_patrick(p['pseudo'], _texte(b.get('motif'), 300))
     return '200 OK', {'ok': True}
 
@@ -382,6 +391,8 @@ def entretien(c=None, t=None):
     c.execute('DELETE FROM seances WHERE vu < ?', (t - 30 * 86400,))
     c.execute('DELETE FROM sorties WHERE quand < ?', (t - 400 * 86400,))
     c.execute("DELETE FROM liens WHERE etat = 'demande' AND quand < ?", (t - 90 * 86400,))
+    import cafe_social
+    cafe_social.entretien(c, t)
 
 
 def effacer_compte(cid):
@@ -390,6 +401,8 @@ def effacer_compte(cid):
                 'DELETE FROM seances WHERE compte = ?', 'DELETE FROM sorties WHERE compte = ?', 'DELETE FROM messages WHERE auteur = ? OR cycliste = ?',
                 'DELETE FROM signalements WHERE auteur = ?'):
         c.execute(sql, (cid,) * sql.count('?'))
+    import cafe_social
+    cafe_social.effacer_compte(c, cid)
 
 
 # ---------------- modération (page réservée à Patrick, même clé que /stats) ----------------
@@ -411,6 +424,9 @@ def moderer(form):
         c.execute('UPDATE profils SET banni = 0 WHERE compte = ?', (x,))
     elif a == 'classer':
         c.execute('UPDATE signalements SET traite = 1 WHERE id = ?', (x,))
+    else:
+        import cafe_social
+        cafe_social.moderer(c, a, x, form)
 
 
 def page_admin(cle):
@@ -422,11 +438,21 @@ def page_admin(cle):
         return (f'<form method=post style="display:inline"><input type=hidden name=action value={action}>'
                 f'<input type=hidden name=id value={ident}><button>{libelle}</button></form>')
     sig = []
-    for r in c.execute('''SELECT s.*, pa.pseudo AS de, pc.pseudo AS vise, pc.banni, m.texte, m.efface FROM signalements s
+    import cafe_social
+    cafe_social.db()
+    for r in c.execute('''SELECT s.*, pa.pseudo AS de, pc.pseudo AS vise, pc.banni, m.texte, m.efface,
+                          po.texte AS ptexte, po.titre AS ptitre, po.efface AS pefface, cm.texte AS ctexte, cm.efface AS cefface FROM signalements s
                           LEFT JOIN profils pa ON pa.compte = s.auteur LEFT JOIN profils pc ON pc.compte = s.cible
-                          LEFT JOIN messages m ON m.id = s.message WHERE s.traite = 0 ORDER BY s.quand DESC LIMIT 200''').fetchall():
+                          LEFT JOIN messages m ON m.id = s.message LEFT JOIN posts po ON po.id = s.post LEFT JOIN commentaires cm ON cm.id = s.commentaire
+                          WHERE s.traite = 0 ORDER BY s.quand DESC LIMIT 200''').fetchall():
         msg = f'« {e(r["texte"])} »' + (' (effacé)' if r['efface'] else '') if r['texte'] else '–'
+        if r['commentaire']:
+            msg = f'Commentaire « {e(r["ctexte"] or "")} »' + (' (effacé)' if r['cefface'] else '')
+        elif r['post']:
+            msg = f'Publication « {e(r["ptitre"] or "")} {e(r["ptexte"] or "")} »' + (' (effacée)' if r['pefface'] else '')
         act = (bouton('effacer', r['message'], 'Effacer le message') if r['texte'] and not r['efface'] else '') + \
+              (bouton('effacer_comm', r['commentaire'], 'Effacer le commentaire') if r['commentaire'] and not r['cefface'] else '') + \
+              (bouton('effacer_post', r['post'], 'Effacer la publication') if r['post'] and not r['commentaire'] and not r['pefface'] else '') + \
               (bouton('bannir', r['cible'], 'Suspendre ' + e(r['vise'] or '?')) if not r['banni'] else ' suspendu ') + bouton('classer', r['id'], 'Classer')
         sig.append(f'<tr><td>{jour(r["quand"])}</td><td>{e(r["de"] or "?")}</td><td><b>{e(r["vise"] or "?")}</b></td><td>{msg}</td>'
                    f'<td>{e(r["motif"] or "")}</td><td>{act}</td></tr>')
@@ -449,6 +475,7 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:t
 <table><tr><th>Quand</th><th>Signalé par</th><th>Visé</th><th>Message</th><th>Motif</th><th></th></tr>{"".join(sig) or "<tr><td colspan=6>Aucun signalement.</td></tr>"}</table>
 <h2>Derniers messages</h2>
 <table><tr><th>Quand</th><th>De</th><th>Sortie de</th><th>Texte</th><th></th></tr>{"".join(msgs) or "<tr><td colspan=5>Aucun message.</td></tr>"}</table>
+{cafe_social.admin_html(c, bouton, e, jour)}
 <h2>Comptes suspendus du café</h2><ul>{bannis}</ul>
 <p style="color:#888">Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p></html>'''
     return '200 OK', corps
