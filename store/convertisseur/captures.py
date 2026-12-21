@@ -99,8 +99,19 @@ def scenario(root):
         if b is None:
             print('bouton Convertir introuvable'); root.destroy(); return
         b.invoke(); etat['t0'] = time.time()
-        root.after(7000, etape2)
+        root.after(3000, etape2)
+    def barre():
+        pile = [root]
+        while pile:
+            w = pile.pop()
+            if w.winfo_class() == 'TProgressbar':
+                return w
+            pile.extend(w.winfo_children())
     def etape2():
+        b = barre()
+        v = float(b.cget('value')) if b is not None else 100
+        if v < 25 and time.time() - etat['t0'] < 600:
+            root.after(500, etape2); return   # photo « en cours » quand la conversion est bien avancée
         photo(root, 1)
         attendre()
     def attendre():
