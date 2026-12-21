@@ -177,6 +177,54 @@ const downTubeTex = (base, deco = C.white, logo = null) => canvasTex(256, 1024, 
   g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
 });
 
+// Pièces fixes d'un même groupe et d'une même matière fusionnées en un seul maillage : image identique,
+// beaucoup moins de dessins par image (≈ 113 → 50 par cycliste). ?nomerge = ancien comportement (mesures).
+const NOMERGE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nomerge');
+const _mm = new THREE.Matrix4();
+function mergeStatic(group) {
+  if (NOMERGE) return;
+  group.updateMatrix();
+  const sets = new Map();
+  for (const o of group.children) {
+    if (!o.isMesh || o.isSkinnedMesh || !o.visible || Array.isArray(o.material) || o.children.length || o.geometry.morphAttributes?.position) continue;
+    o.updateMatrix();
+    if (o.matrix.determinant() < 0) continue;   // pièce retournée (miroir) : on la laisse seule
+    const g = o.geometry, key = [o.material.uuid, o.castShadow, o.receiveShadow, !!g.index, Object.keys(g.attributes).sort().join(',')].join('|');
+    (sets.get(key) || sets.set(key, []).get(key)).push(o);
+  }
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(o => { const g = o.geometry.clone(); g.applyMatrix4(_mm.copy(o.matrix)); for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; });
+    let merged;
+    try { merged = mergeGeometries(geos); } catch (e) { merged = null; }
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const m = new THREE.Mesh(merged, list[0].material);
+    m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder;
+    for (const o of list) group.remove(o);
+    group.add(m);
+  }
+}
+
+// Ombre d'un seul tenant pour le cadre et les pièces fixes du vélo (cyclistes virtuels) : les pièces gardent leur
+// matière à l'image mais leur ombre est dessinée d'un coup. Ce maillage n'est visible que pendant le calcul des ombres
+// (voir shadowOnly dans main.js, autour de renderer.shadowMap.render). ?noproxy = ancien comportement (mesures).
+export const SHADOW_ONLY = new Set();
+const NOPROXY = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noproxy');
+function shadowProxy(group) {
+  if (NOMERGE || NOPROXY) return;
+  const list = group.children.filter(o => o.isMesh && !o.isSkinnedMesh && o.visible && o.castShadow && !Array.isArray(o.material) && !o.children.length);
+  if (list.length < 2) return;
+  const geos = list.map(o => { o.updateMatrix(); const g = new THREE.BufferGeometry(); g.setAttribute('position', o.geometry.attributes.position.clone()); if (o.geometry.index) g.setIndex(o.geometry.index.clone()); g.applyMatrix4(o.matrix); return g.index ? g.toNonIndexed() : g; });
+  let merged; try { merged = mergeGeometries(geos); } catch (e) { merged = null; }
+  if (!merged) return;
+  merged.computeBoundingSphere();
+  const m = new THREE.Mesh(merged, new THREE.MeshBasicMaterial());   // matière jamais affichée : seule l'ombre compte
+  m.castShadow = true; m.visible = false; m.name = 'ombreVelo';
+  for (const o of list) o.castShadow = false;
+  group.add(m); SHADOW_ONLY.add(m);
+}
+
 // maillots : 0 = le vôtre ; les autres pour les cyclistes du groupe
 export const JERSEYS = [
   { main: '#0f4f86', dark: '#0a3963', band: '#f2c230', frame: 0xb00d26 },
@@ -594,6 +642,21 @@ export function makeRider(jersey = 0, look = {}) {
     headBone.rotateX(HEAD_UP - aw * 0.3);   // le cou se tend, la tête se relève : le regard porte loin devant
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
+  // fusion des pièces fixes (vélo, roues, cassette, plateaux, casque, lunettes) : mêmes matières, mêmes positions
+  for (const g of [bike, ...wheels, cas, ringsG, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) mergeStatic(g);
+  if (look.shadowProxy && !NOMERGE && !NOPROXY) {
+    for (const g of [bike, ...wheels, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) shadowProxy(g);
+    // corps : une seule passe d'ombre au lieu d'une par matière (peau, maillot, cuissard…), même squelette
+    const bm = B.mesh, src = bm.geometry, sg = new THREE.BufferGeometry();
+    for (const k of ['position', 'skinIndex', 'skinWeight']) if (src.attributes[k]) sg.setAttribute(k, src.attributes[k]);
+    if (src.index) sg.setIndex(src.index);
+    sg.boundingSphere = src.boundingSphere;
+    const sm = new THREE.SkinnedMesh(sg, new THREE.MeshBasicMaterial());
+    sm.position.copy(bm.position); sm.quaternion.copy(bm.quaternion); sm.scale.copy(bm.scale);
+    sm.frustumCulled = false; sm.castShadow = true; sm.visible = false; sm.name = 'ombreCorps';
+    bm.parent.add(sm); sm.bind(bm.skeleton, bm.bindMatrix);
+    bm.castShadow = false; SHADOW_ONLY.add(sm);
+  }
   root.userData.animate(0, 0, 0);
   return root;
 }

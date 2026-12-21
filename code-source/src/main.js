@@ -7,7 +7,7 @@ import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmal
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
-import { makeRider, JERSEYS } from './rider.js';
+import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
@@ -129,6 +129,10 @@ const GPU_SOFT = /SwiftShader|llvmpipe|softpipe|Basic Render|Software/i.test(GPU
 jlog('CARTE GRAPHIQUE', GPU_NAME + (GPU_SOFT ? ' · RENDU LOGICIEL (sans puce graphique)' : ''));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.5;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// maillages « ombre seulement » (vélos des cyclistes virtuels) : visibles uniquement pendant le calcul des ombres,
+// qui a lieu après le tri des objets à afficher (ils ne sont donc jamais dessinés à l'image)
+{ const smr = renderer.shadowMap.render.bind(renderer.shadowMap);
+  renderer.shadowMap.render = (...a) => { for (const m of SHADOW_ONLY) m.visible = true; try { smr(...a); } finally { for (const m of SHADOW_ONLY) m.visible = false; } }; }
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color(0xa9c0d6);
 scene.fog = new THREE.Fog(HORIZON, 250, 9000);
@@ -1783,6 +1787,7 @@ function botInView(obj) {
   botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
 }
 bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
 window.__bots = bots;
 $('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
