@@ -184,6 +184,24 @@ jobs:
           if (-not $p) { throw "le convertisseur installé ne s'ouvre pas" }
           "Convertisseur ouvert"
           $p | Stop-Process -Force
+      # Captures pour la fiche du Store (vraie fenêtre, français et anglais), seulement si le commit contient
+      # [captures-store]. Rangées dans la Release pré-version « store-convertisseur ».
+      - name: Captures d'écran pour la fiche du Store
+        if: contains(github.event.head_commit.message, '[captures-store]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+          foreach ($l in @('fr', 'en')) {
+            python store\convertisseur\captures.py src\convertisseur "store\convertisseur\Mont Ventoux.gpx" $l captures
+            if ($LASTEXITCODE -ne 0) { throw "captures $l" }
+          }
+          Get-ChildItem captures
+          if ((Get-ChildItem captures\*.png).Count -lt 6) { throw 'captures manquantes' }
+          gh release view store-convertisseur 2>$null
+          if ($LASTEXITCODE -ne 0) { throw 'Release store-convertisseur absente' }
+          gh release upload store-convertisseur (Get-ChildItem captures\*.png).FullName --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: store-convertisseur-GPX
