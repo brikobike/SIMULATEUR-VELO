@@ -14,7 +14,10 @@ const PANELS = () => [
   ['profile', document.querySelector('#hud .bottom')],
   ['btns', $('ctrls')],
 ].filter(p => p[1]);
-const wide = (k) => k === 'profile' || k === 'btns';
+// seul le profil garde une largeur fixe ; la barre de boutons change de largeur (☰ replié/ouvert sur téléphone en paysage,
+// mode feeling) : elle prend la largeur de ses boutons et reste toujours dans l'écran (11.41, bug signalé par Patrick)
+const wide = (k) => k === 'profile';
+const isBtns = (el) => el.id === 'ctrls';
 // endroits où l'on ne commence pas un déplacement : la courbe du profil, la liste du groupe qui défile
 const NODRAG = '#profile, #mplist .mpb';
 
@@ -25,9 +28,12 @@ const shown = (el) => el.getClientRects().length > 0;
 
 function clear(el) {
   el.classList.remove('fl');
-  for (const p of ['left', 'top', 'right', 'bottom', 'width', 'transform']) el.style.removeProperty(p);
+  for (const p of ['left', 'top', 'right', 'bottom', 'width', 'max-width', 'transform']) el.style.removeProperty(p);
+  delete el._fx; delete el._fy; delete el._fw;
 }
 function put(el, x, y, w) {
+  el._fx = x; el._fy = y; el._fw = w || 0;   // place voulue : on y revient quand la fenêtre change de taille
+  if (isBtns(el)) { el.style.width = 'max-content'; el.style.maxWidth = 'calc(100vw - 12px)'; }
   const W = w || el.offsetWidth, H = el.offsetHeight;
   x = Math.max(0, Math.min(innerWidth - Math.min(W, innerWidth), x));
   y = Math.max(0, Math.min(innerHeight - Math.min(H, 40), y));
@@ -42,7 +48,7 @@ export function applyPanels() {
   for (const [k, el] of PANELS()) {
     clear(el);
     const p = cur[k]; if (!p) continue;
-    put(el, p.x * innerWidth, p.y * innerHeight, p.w ? Math.min(p.w * innerWidth, innerWidth) : 0);
+    put(el, p.x * innerWidth, p.y * innerHeight, p.w && wide(k) ? Math.min(p.w * innerWidth, innerWidth) : 0);
   }
   dispatchEvent(new Event('flpanels'));
 }
@@ -88,6 +94,13 @@ export function initPanels() {
     el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
     // un glissé n'est pas un clic : le bouton ou la carte sous le doigt ne réagit pas
     el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  }
+  // une fenêtre qui grandit (barre ☰ ouverte, compteurs revenus après le feeling) est ramenée dans l'écran
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver((list) => {
+      for (const { target: el } of list) if (el.classList.contains('fl') && !el.classList.contains('fldrag') && el._fx != null) put(el, el._fx, el._fy, el._fw);
+    });
+    for (const [, el] of PANELS()) ro.observe(el);
   }
   addEventListener('resize', applyPanels);
   applyPanels();
