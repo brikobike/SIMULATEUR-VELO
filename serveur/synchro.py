@@ -14,6 +14,8 @@ DOSSIER = os.path.join(C.DONNEES, 'synchro')
 H_RE = re.compile(r'^[0-9a-f]{64}$')
 PLACE_MO_DEFAUT = 500          # place par compte (Mo) pour « Mes parcours »
 PLACE_ADMIN_MO_DEFAUT = 5000   # comptes administrateurs (réglage « admins ») : un parcours de 2600 km ≈ 330 Mo
+PACK_MAXI = 120_000_000
+DONNEES_MAXI = 3_000_000
 
 
 def _maxi(cid):
