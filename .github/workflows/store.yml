@@ -176,6 +176,7 @@ jobs:
           "Pack de test fabriqué par la version Store : $($b.Length) octets"
       - name: Fenêtre du convertisseur installé (15 s)
         run: |
+          "Famille du paquet : $env:FAMILLE (attendu pour le Store : BRIKO-RIDEULTRA.BRIKO-RIDEULTRAConvertisseurGPX_nrr6tn3f55t3y)"
           $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
           Start-Process "shell:AppsFolder\$($env:FAMILLE)!$($id.convertisseur.applicationId)"
           Start-Sleep -Seconds 15
@@ -187,3 +188,18 @@ jobs:
         with:
           name: store-convertisseur-GPX
           path: sortie/*.msix
+      # Lien public sans compte GitHub : Release pré-version « store-convertisseur », seulement si le commit contient
+      # [paquet-store]. Ne touche pas les Releases convertisseur-v* (la mise à jour auto des installeurs ne lit que celles-là).
+      - name: Lien de téléchargement (Release « store-convertisseur »)
+        if: contains(github.event.head_commit.message, '[paquet-store]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view store-convertisseur 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create store-convertisseur --prerelease --target $env:GITHUB_SHA --title "Paquet Microsoft Store du convertisseur (à envoyer dans Partner Center)" --notes "Paquet du convertisseur GPX pour le Microsoft Store, à déposer dans Partner Center. Ne s'installe pas directement : utiliser le Store ou l'installeur des Releases convertisseur-v*."
+          }
+          gh release upload store-convertisseur "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'envoi impossible' }
+          "Lien : https://github.com/$env:GH_REPO/releases/download/store-convertisseur/ConvertisseurGPX-Store-$env:APP_VERSION.msix"
