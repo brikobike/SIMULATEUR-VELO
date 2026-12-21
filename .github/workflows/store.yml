@@ -19,7 +19,7 @@ on:
         default: 'claude/project-thread-gxx14b'
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   BRANCHE_APPLI: ${{ inputs.branche_appli || 'claude/project-thread-jm1am5' }}
@@ -91,6 +91,26 @@ jobs:
         with:
           name: store-appli-BRIKO-RIDE-ULTRA
           path: src/windows-app/dist/*.appx
+      # Copie du paquet dans une Release à part « store-appli » (pré-version, jamais « latest ») pour un lien
+      # téléchargeable sans compte GitHub. Seulement si le message du commit contient [paquet-store].
+      # Ne touche ni windows-test, ni mac-test, ni convertisseur-v*. Ce fichier ne s'installe pas tel quel
+      # (non signé) : il sert uniquement à l'envoi dans Partner Center.
+      - name: Lien de téléchargement (Release « store-appli »)
+        if: contains(github.event.head_commit.message, '[paquet-store]')
+        working-directory: src/windows-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $paquet = (Get-ChildItem dist\*.appx | Select-Object -First 1).FullName
+          gh release view store-appli 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create store-appli --prerelease --target $env:GITHUB_SHA --title "Paquet Microsoft Store (à envoyer dans Partner Center)" --notes "Paquet de l'appli BRIKO-RIDE ULTRA pour le Microsoft Store, à déposer dans Partner Center. Ne s'installe pas directement : utiliser le Store ou l'installeur de la Release windows-test."
+          }
+          gh release upload store-appli $paquet --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'envoi impossible' }
+          "Lien : https://github.com/$env:GH_REPO/releases/download/store-appli/BRIKO-RIDE-ULTRA-Store.appx (version $v)"
 
   convertisseur:
     runs-on: windows-latest
