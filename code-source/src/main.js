@@ -700,8 +700,8 @@ function drawProfile(rebuild) {
   const x = bike.s / route.length * W;
   pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
   pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
-  // étiquette « km actuel » à côté du curseur
-  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)}`;
+  // étiquette « km actuel » + D+ fait à côté du curseur (Patrick : voir le dénivelé positif au fur et à mesure)
+  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, bike.s).up))} m`;
   pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'bottom';
   const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
   pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
@@ -728,7 +728,7 @@ function drawProfile(rebuild) {
   }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
-    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)}` + (near ? ' · ' + placeLabel(near) : '');
+    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, profDrag).up))} m` + (near ? ' · ' + placeLabel(near) : '');
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
