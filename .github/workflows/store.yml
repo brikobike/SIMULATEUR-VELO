@@ -1,0 +1,168 @@
+# Fabrique les paquets Microsoft Store (MSIX/AppX non signés : le Store les signe) de l'appli de bureau
+# BRIKO-RIDE ULTRA et du convertisseur GPX, les installe pour essai sur la machine GitHub, et les garde en
+# « artifacts » du workflow. NE PUBLIE RIEN : aucune Release n'est créée ni modifiée. L'envoi au Store se
+# fait à la main dans Partner Center (voir store/LISEZ-MOI.md).
+name: Paquets Microsoft Store
+
+on:
+  push:
+    paths:
+      - 'store/**'
+      - '.github/workflows/store.yml'
+  workflow_dispatch:
+    inputs:
+      branche_appli:
+        description: "Branche du code de l'appli de bureau (dossier windows-app)"
+        default: 'claude/project-thread-jm1am5'
+      branche_convertisseur:
+        description: 'Branche du code du convertisseur (dossier convertisseur)'
+        default: 'claude/project-thread-gxx14b'
+
+permissions:
+  contents: read
+
+env:
+  BRANCHE_APPLI: ${{ inputs.branche_appli || 'claude/project-thread-jm1am5' }}
+  BRANCHE_CONV: ${{ inputs.branche_convertisseur || 'claude/project-thread-gxx14b' }}
+
+jobs:
+  appli:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code de l'appli de bureau
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_APPLI }}
+          path: src
+      - name: Page du simulateur (branche main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Préparation
+        working-directory: src/windows-app
+        run: |
+          npm ci
+          $sha = git -C ..\..\site rev-parse HEAD
+          $date = git -C ..\..\site log -1 --format=%cI
+          node preparer-web.js ..\..\site $sha $date
+          pip install pillow
+          python ..\..\store\icones.py build\icon.png build\appx
+          Copy-Item ..\..\store\appli\ajout-bluetooth.js .
+          node ..\..\store\appli\config-store.js . ..\..\store\identite.json
+      - name: Paquet Store (electron-builder, cible appx)
+        working-directory: src/windows-app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npx electron-builder --win appx --x64 --config electron-builder-store.json --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'electron-builder a échoué' }
+          Get-ChildItem dist
+      - name: Essai d'installation et de démarrage
+        working-directory: src/windows-app
+        run: |
+          $id = Get-Content ..\..\store\identite.json -Raw | ConvertFrom-Json
+          $paquet = (Get-ChildItem dist\*.appx | Select-Object -First 1).FullName
+          & ..\..\store\essai-installation.ps1 -Paquet $paquet -Publisher $id.editeur.publisher -Nom $id.appli.identityName
+      - name: Démarrage de l'appli installée (25 s)
+        run: |
+          $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          Start-Process "shell:AppsFolder\$($env:FAMILLE)!$($id.appli.applicationId)"
+          Start-Sleep -Seconds 25
+          $p = Get-Process -Name 'BRIKO-RIDE ULTRA' -ErrorAction SilentlyContinue
+          foreach ($j in @("$env:LOCALAPPDATA\Packages\$env:FAMILLE\LocalCache\Roaming\BRIKO-RIDE ULTRA\journal.txt", "$env:APPDATA\BRIKO-RIDE ULTRA\journal.txt")) {
+            if (Test-Path $j) { "--- $j"; Get-Content $j }
+          }
+          if (-not $p) { throw "l'appli installée depuis le paquet ne tourne pas" }
+          "Appli en marche (processus $($p.Id -join ', '))"
+          $p | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-appli-BRIKO-RIDE-ULTRA
+          path: src/windows-app/dist/*.appx
+
+  convertisseur:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code du convertisseur
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_CONV }}
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        working-directory: src/convertisseur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+          $v = (Select-String -Path simvelo/__init__.py -Pattern "VERSION = '(.+)'").Matches[0].Groups[1].Value
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Version Store sans mise à jour automatique (le Store s'en charge)
+        working-directory: src/convertisseur
+        run: |
+          $ajout = @"
+
+          # --- version Microsoft Store : les mises à jour arrivent par le Store, pas par GitHub ---
+          def derniere(version_actuelle):
+              return None
+          "@
+          Add-Content -Path simvelo\maj.py -Value $ajout -Encoding utf8
+          python -c "import simvelo.maj as m; assert m.derniere('0.0.0') is None; print('mise à jour GitHub coupée')"
+      - name: Programme (PyInstaller)
+        working-directory: src/convertisseur
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
+            --add-data "icone.ico;." --collect-all tkinterdnd2 ConvertisseurGPX.py
+      - name: Paquet MSIX
+        run: |
+          python store\icones.py src\convertisseur\icone.ico "$env:RUNNER_TEMP\assets-conv"
+          New-Item -ItemType Directory -Path sortie -Force | Out-Null
+          & store\convertisseur\fabriquer-msix.ps1 -Programme src\convertisseur\dist\ConvertisseurGPX `
+            -Version $env:APP_VERSION -Identite store\identite.json -Assets "$env:RUNNER_TEMP\assets-conv" `
+            -Sortie "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix"
+      - name: Essai d'installation
+        run: |
+          $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          & store\essai-installation.ps1 -Paquet "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix" -Publisher $id.editeur.publisher -Nom $id.convertisseur.identityName
+      - name: Essai réel du convertisseur installé (commande convertisseur-gpx --cli)
+        run: |
+          $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\convertisseur-gpx.exe"
+          $gpx = Resolve-Path src\convertisseur\tests\test-frontiere.gpx
+          $out = "$PWD\test-store.simvelo"
+          $p = Start-Process -FilePath $alias -ArgumentList '--cli', "`"$gpx`"", "`"$out`"" -Wait -PassThru
+          foreach ($j in @("$env:LOCALAPPDATA\Packages\$env:FAMILLE\LocalCache\Local\SimulateurVelo\journal.txt", "$env:LOCALAPPDATA\SimulateurVelo\journal.txt")) {
+            if (Test-Path $j) { "--- $j"; Get-Content $j -Tail 40 }
+          }
+          if (-not (Test-Path $out)) { throw "pack non créé (code $($p.ExitCode))" }
+          $b = [System.IO.File]::ReadAllBytes($out)
+          if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -ne 'SIMVELO2') { throw 'pack invalide' }
+          "Pack de test fabriqué par la version Store : $($b.Length) octets"
+      - name: Fenêtre du convertisseur installé (15 s)
+        run: |
+          $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          Start-Process "shell:AppsFolder\$($env:FAMILLE)!$($id.convertisseur.applicationId)"
+          Start-Sleep -Seconds 15
+          $p = Get-Process -Name ConvertisseurGPX -ErrorAction SilentlyContinue
+          if (-not $p) { throw "le convertisseur installé ne s'ouvre pas" }
+          "Convertisseur ouvert"
+          $p | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-convertisseur-GPX
+          path: sortie/*.msix

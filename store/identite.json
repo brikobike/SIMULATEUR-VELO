@@ -1,0 +1,17 @@
+{
+  "_note": "Valeurs d'ESSAI tant que le compte Partner Center n'existe pas. Après la réservation des deux noms dans Partner Center (Gestion du produit > Identité du produit), remplacer chaque valeur par celle affichée : Package/Identity/Name, Package/Identity/Publisher, Package/Properties/PublisherDisplayName. Le même éditeur sert aux deux applis.",
+  "editeur": {
+    "publisher": "CN=BRIKO-RIDE-ESSAI",
+    "publisherDisplayName": "BRIKO-RIDE"
+  },
+  "appli": {
+    "identityName": "BRIKORIDE.ESSAI.BRIKORIDEULTRA",
+    "applicationId": "BRIKORIDEULTRA",
+    "displayName": "BRIKO-RIDE ULTRA"
+  },
+  "convertisseur": {
+    "identityName": "BRIKORIDE.ESSAI.ConvertisseurGPX",
+    "applicationId": "ConvertisseurGPX",
+    "displayName": "BRIKO-RIDE ULTRA Convertisseur GPX"
+  }
+}
