@@ -2421,8 +2421,9 @@ function zrUI(err) {
 async function zrConnect(broad) {
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stZr', btHelp(), 'err'); return; }
   setSt('stZr', broad ? t('Choisissez une manette « Zwift Ride » dans la fenêtre (appuyez sur un bouton de cette manette)') : t('Recherche… appuyez sur un bouton des manettes et choisissez « Zwift Ride » dans la fenêtre'));
+  jlog('BLUETOOTH', `manettes Zwift Ride : recherche${broad ? ' élargie' : ''}`);
   try { await zr.connect(broad); zrConnected(); }
-  catch (e) { zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') + (broad ? '' : t(' — si « Zwift Ride » n\'apparaissait pas, essayez la recherche élargie')) : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+  catch (e) { jlog('BLUETOOTH', `manettes Zwift Ride : échec${broad ? ' (recherche élargie)' : ''} · ${e.name || '?'} : ${e.message || e}`); zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') + (broad ? '' : t(' — si « Zwift Ride » n\'apparaissait pas, essayez la recherche élargie')) : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 }
 function zrConnected(auto) {
   if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); }
