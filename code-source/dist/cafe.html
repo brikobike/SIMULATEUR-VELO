@@ -112,12 +112,10 @@ nav{background:linear-gradient(180deg,#6e4826,#4a3020);border-radius:14px;box-sh
 .av.on{box-shadow:0 0 0 3px #26332d,0 0 0 5px #9fd3a8}.av.on::after{background:#9fd3a8;border-color:#26332d}
 .card [style*="var(--cara)"]{color:#f6c945!important}.card [style*="var(--txt)"]{color:#f4efe2!important}
 .sheet .close{background:#f4efe2;color:#1d2823}.toast{background:#f6c945;color:#1d2823}
-html,body,.sheet>div{background-color:#6e4826;background-image:
- repeating-linear-gradient(90deg,transparent 0 44px,rgba(25,14,6,.5) 44px 46px,rgba(255,220,170,.10) 46px 47px),
- repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 7px,rgba(255,230,190,.04) 7px 9px,transparent 9px 13px),
- repeating-linear-gradient(180deg,transparent 0 380px,rgba(25,14,6,.3) 380px 382px,transparent 382px 760px),
- linear-gradient(180deg,#7a5030,#8a5c36 30%,#6e4826 55%,#83552f 80%,#73492a);background-attachment:local}
-nav{background:repeating-linear-gradient(90deg,rgba(0,0,0,.12) 0 3px,transparent 3px 22px),linear-gradient(180deg,#6e4826,#4a3020)}
+:root{--planches:repeating-linear-gradient(90deg,transparent 0 44px,rgba(25,14,6,.5) 44px 46px,rgba(255,220,170,.10) 46px 47px),repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 7px,rgba(255,230,190,.04) 7px 9px,transparent 9px 13px)}
+html,body,.sheet>div{background-color:#7a5030;background-image:var(--planches);background-attachment:fixed}
+header{background-color:#5e3d22;background-image:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.12)),var(--planches);background-attachment:fixed}
+nav{background-color:#4a3020;background-image:var(--planches);background-attachment:fixed}
 header{border-bottom:3px solid rgba(25,14,6,.6)}
 .card,.card.live{box-shadow:0 8px 18px rgba(20,10,3,.55),inset 0 0 40px rgba(0,0,0,.35);border:3px solid #4a3020;outline:2px dashed rgba(244,239,226,.28);outline-offset:-9px}
 .points i{background:rgba(255,240,210,.35)}
