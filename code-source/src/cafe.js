@@ -591,12 +591,13 @@ $('csos').addEventListener('click', async () => {
   const n = sosNumero(), kin = sosProche(), adr = sosAdresse();
   $('csosNum').textContent = n; $('csosAdr').hidden = !adr; $('csosAdr').textContent = adr;
   $('csosTxt').textContent = kin ? `Un appui : SMS à votre proche avec l'adresse et la position, puis appel du ${n}.` : `Un appui : appel du ${n}. (Ajoutez un proche dans l'onglet Urgence du menu.)`;
+  if (kin) window.Capacitor?.Plugins?.SimVelo?.sosStatus?.().then((st) => { if (st?.smsPossible === false) $('csosTxt').textContent = `Un appui : appel du ${n}, puis SMS déjà écrit à envoyer à votre proche.`; }).catch(() => {});
   $('csosFait').hidden = true; $('csosSms').hidden = true; sosMailOk = false; $('csosP').hidden = false;
-  api('/fil/moi', { methode: 'POST', corps: { texte: '🚨 URGENCE lancée depuis le téléphone' } }).catch(() => {});
   sosPos = await sosPosition();
 });
 $('csosNon').addEventListener('click', () => { $('csosP').hidden = true; });
 $('csosGo').addEventListener('click', async () => {
+  api('/fil/moi', { methode: 'POST', corps: { texte: '🚨 URGENCE lancée depuis le téléphone' } }).catch(() => {});   // 11.57 : seulement quand l'alerte part (met la sortie en pause sur le PC), plus à l'ouverture
   const n = sosNumero(), kin = sosProche(), mail = sosEmail(), fait = $('csosFait'), P = window.Capacitor?.Plugins?.SimVelo;
   const texte = sosTexte(ID, sosAdresse(), sosPos);
   fait.hidden = false; fait.textContent = 'Alerte en cours…';

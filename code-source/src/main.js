@@ -1376,8 +1376,7 @@ function sosRelache() {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
 }
-$('sos').addEventListener('click', () => {
-  sosRelache();
+$('sos').addEventListener('click', () => {   // 11.57 (Patrick) : la sortie continue ; pause et résistance relâchée seulement si l'alerte part vraiment
   const n = sosNum(), kin = sosKinNum(), addr = ($('sosAddr').value || '').trim();
   $('sosShow').textContent = n;
   $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
@@ -1392,6 +1391,7 @@ $('sos').addEventListener('click', () => {
   sosLocate();
 });
 $('sosGo').addEventListener('click', async () => {
+  sosRelache();
   const n = sosNum(), kin = sosKinNum(), P = sosNative(), done = $('sosDone');
   done.hidden = false; done.textContent = t('Alerte en cours…');
   const mailP = sosMailEnvoyer();   // e-mail au proche en même temps (si renseigné), sans attendre
