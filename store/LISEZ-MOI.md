@@ -8,7 +8,7 @@ gratuitement. Les installeurs .exe du site / des Releases ne changent pas et gar
 - Ne publie rien : ni Release GitHub, ni envoi au Store. Les paquets sont dans les « artifacts » du run.
 - Appli : code de `windows-app/` (branche `claude/project-thread-jm1am5` par défaut) + page de `main`,
   electron-builder cible `appx` (non signé), capacités internet + Bluetooth.
-- Convertisseur : code de `convertisseur/` (branche `claude/project-thread-gxx14b` = 1.14.0 publié),
+- Convertisseur : code de `convertisseur/` (branche `claude/project-thread-5nfuuz`, 1.16.0 avec verrou),
   PyInstaller puis `makeappx`. La mise à jour par GitHub (simvelo/maj.py) est coupée dans cette version :
   c'est le Store qui met à jour. Commande `convertisseur-gpx --cli` et « Ouvrir avec » pour les .gpx.
 - Essai : une copie est signée avec un certificat d'essai, installée comme par le Store, puis lancée

@@ -17,7 +17,7 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 
 ## Qui peut convertir ?
 
-La conversion demande un **compte BRIKO-RIDE** et un **code testeur** (ou des imports) :
+Depuis la version 1.16, la conversion demande un **compte BRIKO-RIDE** et un **code testeur** (ou des imports) :
 cliquez **Se connecter…**, entrez votre e-mail puis le code à 6 chiffres reçu, et cliquez **Code testeur…** pour saisir
 le code donné par BRIKO-RIDE. Le nombre d'imports restants s'affiche sous votre adresse. Un import = 50 km de parcours.
 Relancer la conversion d'un même GPX ne décompte rien de plus.
