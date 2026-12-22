@@ -3,7 +3,7 @@
 // et après un ajout ou une suppression de parcours (jamais en boucle, jamais onglet caché).
 import { jeton } from './compte.js';
 import { Synchro, empreinte } from './synchro.js';
-import { libList, libGet, libDel } from './pack.js';
+import { libList, libGet, libDel, libPatch, libNoms, parsePack, unwrapPack } from './pack.js';
 
 // réglages suivis (localStorage) ; la dernière modification gagne, clé par clé
 export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:sex', 'simvelo:jersey',
@@ -39,8 +39,51 @@ async function syncData(s) {
     } else snap[k] = mine;
   }
   setJ(SNAP, snap);
-  return changed;
+  return { changed, donnees: d };
 }
+
+// noms choisis dans « Mes parcours » (11.63, Patrick : « il revient dans l'ancien nom ») : le nom d'origine est écrit dans
+// le pack, donc l'autre appareil l'affichait toujours. Chaque nom est gardé sur le compte sous sa propre clé (empreinte
+// du pack, ou identifiant de la série pour un parcours en tronçons) ; le renommage le plus récent gagne.
+const cleNom = (e, map) => e.serie ? 'nom:s:' + String(e.serie.id).slice(0, 90) : map[e.id]?.h ? 'nom:' + map[e.id].h : null;
+async function syncNoms(s, d = null) {
+  const map = getJ(LIBH, {}), par = new Map();
+  for (const e of await libList()) {
+    if (e.kind !== 'pack' || e.pretFin) continue;
+    const c = cleNom(e, map); if (!c) continue;
+    const g = par.get(c) || { ids: [], v: null, t: 0 }; par.set(c, g); g.ids.push(e.id);
+    if ((e.nomT || 0) > g.t) { g.t = e.nomT; g.v = e.serie ? e.serie.nom : e.name; }
+  }
+  const envoi = {};
+  for (const [c, g] of par) if (g.t && !(d && d[c] && d[c].t >= g.t)) envoi[c] = { v: g.v, t: g.t };
+  if (!d || Object.keys(envoi).length) d = (await s.envoyerDonnees(envoi)).donnees || {};
+  const noms = [];
+  for (const [c, g] of par) {
+    const x = d[c]?.v && d[c].t >= g.t ? d[c] : g.t ? g : null;   // le nôtre aussi : un tronçon arrivé après le renommage le prend
+    if (x) noms.push({ ids: g.ids, v: x.v, t: x.t });
+  }
+  return libNoms(noms);
+}
+// parcours renommés avant la 11.63 (moment du renommage inconnu) : reconnus une seule fois, en comparant au nom écrit dans le pack
+async function anciensNoms() {
+  const vus = new Map();
+  for (const e of await libList()) {
+    if (e.nomVu || e.nomT || e.kind !== 'pack' || e.pretFin) continue;
+    const o = { nomVu: 1 };
+    try {
+      if (!e.trainId && !e.offId) {
+        let nom = e.serie && vus.get(e.serie.id);
+        if (!nom) { const H = parsePack(await unwrapPack(await libGet(e.id))).header; nom = e.serie ? H.serie?.nom : H.name || H.route?.name; if (e.serie) vus.set(e.serie.id, nom); }
+        if (nom && nom !== (e.serie ? e.serie.nom : e.name)) { o.nomT = 1; if (!e.serie) o.nom0 = nom; }
+      }
+    } catch (x) {}
+    // renommé pendant la vérification : on ne touche pas à ce nom plus récent
+    if (!(await libList()).find(x => x.id === e.id)?.nomT) await libPatch(e.id, o);
+    await new Promise(r => setTimeout(r, 20));
+  }
+}
+// tout de suite après un renommage (sans attendre la prochaine synchro complète)
+export async function pushNoms(serveur) { if (jeton()) try { await syncNoms(new Synchro(serveur, jeton())); } catch (e) {} }
 
 // parcours : packs envoyés s'ils manquent sur le compte, téléchargés s'ils manquent ici
 async function syncLib(s, st, { add, current, onProgress }) {
@@ -88,11 +131,13 @@ export function syncNow(serveur, hooks) {
     const s = new Synchro(serveur, jeton());
     const etape = async (nom, f) => { hooks.onProgress?.('· ' + nom); try { return await f(); } catch (e) { e.etape = e.etape || nom; throw e; } };
     // 11.54 : si les réglages ne passent pas, les parcours se synchronisent quand même (un ami ne recevait pas un parcours donné)
-    let changed = false, errReg = null;
-    try { changed = await etape('réglages', () => syncData(s)); } catch (e) { if (!jeton()) throw e; errReg = e; }
+    let changed = false, donnees = null, errReg = null;
+    try { ({ changed, donnees } = await etape('réglages', () => syncData(s))); } catch (e) { if (!jeton()) throw e; errReg = e; }
     const st = await etape('liste des parcours', () => s.etat());
     const lib = await syncLib(s, st, hooks);
-    const res = { changed, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
+    let noms = 0;
+    try { await anciensNoms(); noms = await etape('noms', () => syncNoms(s, donnees)); } catch (e) { console.warn('noms des parcours non synchronisés', e); }
+    const res = { changed, noms, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
     if (errReg) { res.fail = (res.fail || 0); res.err = ('réglages : ' + String(errReg.status || errReg.message || errReg)).slice(0, 120) + (res.err ? ' · ' + res.err : ''); res.regFail = true; }
     setJ(LAST, res);
     return res;

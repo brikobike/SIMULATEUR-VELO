@@ -15,6 +15,10 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- Strava dans les applis installées ----
+  "Strava s'ouvre dans votre navigateur : autorisez l'accès, puis revenez ici.": ["Strava opens in your browser: allow access, then come back here.", "Strava öffnet sich im Browser: Zugriff erlauben, dann hierher zurückkehren.", "Strava si apre nel browser: autorizza l'accesso, poi torna qui.", "Strava se abre en tu navegador: autoriza el acceso y vuelve aquí."],
+  "Strava n'a pas confirmé la connexion. Si Strava affiche « limite d'athlètes », l'envoi direct n'est pas encore ouvert à tous : utilisez « Enregistrer pour Strava » (fichier .fit).": ["Strava did not confirm the connection. If Strava shows “athlete limit”, direct upload is not open to everyone yet: use “Save for Strava” (.fit file).", "Strava hat die Verbindung nicht bestätigt. Zeigt Strava „Limit der Sportler“, ist der direkte Upload noch nicht für alle offen: „Für Strava speichern“ verwenden (.fit-Datei).", "Strava non ha confermato la connessione. Se Strava mostra «limite di atleti», l'invio diretto non è ancora aperto a tutti: usa «Salva per Strava» (file .fit).", "Strava no confirmó la conexión. Si Strava muestra «límite de deportistas», el envío directo aún no está abierto a todos: usa «Guardar para Strava» (archivo .fit)."],
+  "Accès à Strava refusé. Utilisez « Enregistrer pour Strava » (fichier .fit).": ["Strava access refused. Use “Save for Strava” (.fit file).", "Strava-Zugriff verweigert. „Für Strava speichern“ verwenden (.fit-Datei).", "Accesso a Strava rifiutato. Usa «Salva per Strava» (file .fit).", "Acceso a Strava denegado. Usa «Guardar para Strava» (archivo .fit)."],
   // ---- verrou de la conversion et codes testeurs (11.51) ----
   "mettez le serveur à jour ({v})": ["update the server ({v})", "Server aktualisieren ({v})", "aggiorna il server ({v})", "actualiza el servidor ({v})"],
   "Codes testeurs": ["Tester codes", "Tester-Codes", "Codici tester", "Códigos de tester"],

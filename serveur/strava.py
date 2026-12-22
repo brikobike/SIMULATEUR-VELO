@@ -6,13 +6,59 @@
 #   POST /api/strava/upload    (multipart, Authorization: Bearer <jeton Strava>) -> envoi de la sortie
 #   GET  /api/strava/upload/<id>                         -> suivi du traitement par Strava
 #   POST /api/strava/activity/<id>  {"sport_type": …}    -> passer l'activité en « Vélo virtuel »
+# Applis installées (Android, Windows, Mac…) : l'autorisation se fait dans le navigateur du système, qui ne peut pas
+# revenir dans l'appli. L'appli tire un numéro au hasard (sid), ouvre /api/strava/auth?sid=<sid> dans le navigateur,
+# puis demande GET /api/strava/session/<sid> toutes les 3 s : les jetons y sont déposés au retour de Strava (10 min max).
 # Réglages dans ~/simvelo-serveur/reglages.json :
 #   "strava_client_id": "123456", "strava_client_secret": "…"
 #   "strava_adresse_rappel": page où Strava renvoie le cycliste (son domaine = « Domaine du rappel » chez Strava)
 #   "strava_retours": [] adresses d'appli acceptées en plus des origines CORS (ex. "https://briko-ride-ultra.com")
 # Le jeton de chaque cycliste reste dans SON navigateur : le serveur ne garde rien (aucun fichier écrit).
-import base64, json, re, urllib.error, urllib.parse, urllib.request
+import base64, html, json, os, re, time, urllib.error, urllib.parse, urllib.request
 import commun as C
+
+SID_RE = re.compile(r'^[0-9a-f]{32}$')
+SESSIONS = os.path.join(C.DONNEES, 'strava-sessions')
+SESSION_DUREE = 600
+
+
+def _session_ecrire(sid, obj):
+    os.makedirs(SESSIONS, exist_ok=True)
+    maintenant = time.time()
+    for n in os.listdir(SESSIONS):   # ménage : sessions de plus de 10 min
+        try:
+            if maintenant - os.path.getmtime(os.path.join(SESSIONS, n)) > SESSION_DUREE:
+                os.remove(os.path.join(SESSIONS, n))
+        except OSError:
+            pass
+    tmp = os.path.join(SESSIONS, sid + '.tmp')
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f)
+    os.replace(tmp, os.path.join(SESSIONS, sid + '.json'))
+
+
+def _session_lire(sid):
+    p = os.path.join(SESSIONS, sid + '.json')
+    try:
+        if time.time() - os.path.getmtime(p) > SESSION_DUREE:
+            os.remove(p)
+            return None
+        with open(p, encoding='utf-8') as f:
+            obj = json.load(f)
+        os.remove(p)   # remis une seule fois
+        return obj
+    except (OSError, ValueError):
+        return None
+
+
+def _page(start, titre, texte, ok=True):
+    b = ('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+         '<title>BRIKO-RIDE ULTRA</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0c1418;'
+         'color:#f4f2ea;font:17px/1.5 system-ui,sans-serif;text-align:center;padding:20px"><div style="max-width:420px">'
+         f'<div style="font-size:56px">{"✅" if ok else "⚠️"}</div><h1 style="font-size:24px;color:#f6c945">{html.escape(titre)}</h1>'
+         f'<p>{html.escape(texte)}</p></div></body></html>').encode('utf-8')
+    start('200 OK', [('Content-Type', 'text/html; charset=utf-8'), ('Cache-Control', 'no-store'), ('Content-Length', str(len(b)))])
+    return [b]
 
 API = 'https://www.strava.com'
 UPLOAD_MAX = 15_000_000
@@ -100,7 +146,9 @@ def traiter(environ, start, parts, meth, json_rep, cors):
     # 1. l'appli envoie le cycliste ici pour autoriser l'accès à SON compte Strava
     if parts[2:] == ['auth']:
         retour = arg('return')
-        if not _retour_ok(retour):
+        if SID_RE.match(arg('sid')):
+            retour = 'sid:' + arg('sid')
+        elif not _retour_ok(retour):
             return _texte(start, '400 Bad Request', 'Adresse de retour refusée')
         a = API + '/oauth/authorize?' + urllib.parse.urlencode({
             'client_id': cid, 'response_type': 'code', 'approval_prompt': 'auto', 'scope': 'activity:write',
@@ -108,6 +156,30 @@ def traiter(environ, start, parts, meth, json_rep, cors):
         return _rediriger(start, a)
 
     # 2. Strava revient ici avec un code : échangé contre les jetons, puis retour à l'appli
+    if parts[2:] == ['callback'] and arg('state').startswith('sid:'):
+        sid = arg('state')[4:]
+        if not SID_RE.match(sid):
+            return _texte(start, '400 Bad Request', 'Demande invalide')
+        if arg('error'):
+            _session_ecrire(sid, {'error': arg('error')})
+            return _page(start, 'Accès refusé', "Strava n'a pas donné l'accès. Revenez dans l'appli BRIKO-RIDE ULTRA.", False)
+        if 'activity:write' not in arg('scope'):
+            _session_ecrire(sid, {'error': "autorisation d'envoi non cochée"})
+            return _page(start, 'Case non cochée', "Il faut laisser cochée la case d'envoi des activités. Revenez dans l'appli et recommencez.", False)
+        try:
+            tok = _jetons({'code': arg('code'), 'grant_type': 'authorization_code'})
+        except Exception as e:
+            _session_ecrire(sid, {'error': str(e)[:200]})
+            return _page(start, 'Strava a refusé', str(e)[:200], False)
+        _session_ecrire(sid, {'jetons': tok})
+        return _page(start, 'Strava est connecté', "Revenez dans l'appli BRIKO-RIDE ULTRA : vous pouvez fermer cette page.")
+
+    if len(parts) == 4 and parts[2] == 'session' and meth == 'GET':
+        if not SID_RE.match(parts[3]):
+            return json_rep('400 Bad Request', {'error': 'demande invalide'})
+        obj = _session_lire(parts[3])
+        return json_rep('200 OK', obj if obj else {'attente': True})
+
     if parts[2:] == ['callback']:
         retour = arg('state')
         if not _retour_ok(retour):
