@@ -1138,6 +1138,7 @@ function frame(now) {
   }
   amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
+  cafeCopUpdate(dt);
   if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
   if (race) raceHud();
   updateWorkoutHud(dt);
@@ -2115,6 +2116,62 @@ function nameLabel(text, color) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); sp.scale.set(1.6, 0.4, 1); sp.position.y = 2.25;
   return sp;
+}
+// ---------- Rejoindre un copain depuis le café (11.55, demande Patrick) ----------
+// Le café note {pseudo, lib} puis ouvre cette page : on charge son parcours (on l'a forcément, sinon pas de bouton),
+// on propose de partir juste derrière lui, puis on le voit rouler à côté de soi d'après sa position au café
+// (envoyée toutes les 15 s par son appli, avancée à sa vitesse entre deux). Rien à faire de son côté.
+const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false };
+async function cafeCopLire() {
+  const c = cafeCop; if (!c.pseudo || !jeton()) return null;
+  try {
+    const r = await cafeApi('/fil/' + encodeURIComponent(c.pseudo)), s = r.seance; if (!s) return null;
+    const neuf = !c.at; c.s = (s.km || 0) * 1000; c.v = s.en_cours ? (s.kmh || 0) / 3.6 : 0; c.p = s.watts || 0;
+    c.at = performance.now() - (s.il_y_a_s || 0) * 1000; c.fini = !s.en_cours; c.parcours = s.parcours || '';
+    if (neuf) c.shown = c.s;
+    return s;
+  } catch (e) { return null; }
+}
+const cafeCopIci = () => cafeCop.s + cafeCop.v * Math.min(40, (performance.now() - cafeCop.at) / 1000);
+function cafeCopUpdate(dt) {
+  const c = cafeCop; if (!c.pseudo || !route) return;
+  if (!running) { if (c.g) c.g.visible = false; return; }
+  const now = performance.now();
+  if (now - c.t > 5000) { c.t = now; cafeCopLire(); }
+  if (!c.at) return;
+  const ok = !c.fini && (!c.parcours || c.parcours === route.name);
+  if (!ok && !c.perdu) { c.perdu = true; toast(c.fini ? t('{n} a terminé sa sortie.', { n: c.pseudo }) : t('{n} roule maintenant sur un autre parcours.', { n: c.pseudo }), 6); }
+  if (ok) c.perdu = false;
+  c.shown += (cafeCopIci() - c.shown) * Math.min(1, dt * 0.5);   // rattrapage doux entre deux nouvelles
+  if (!ok || Math.abs(c.shown - bike.s) > 450) { if (c.g) c.g.visible = false; return; }
+  if (!c.g) { c.g = makeRider(2, lookDe('m', '').look); c.g.add(nameLabel(c.pseudo, couleurDe(2, ''))); c.g.userData.setAero?.(false); scene.add(c.g); }
+  const ss = Math.max(0, Math.min(route.length, c.shown)), st = sampleAt(route, ss);
+  c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1));
+  c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
+}
+async function cafeRejoindreBoot() {
+  let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:rejoindre') || 'null'); localStorage.removeItem('simvelo:rejoindre'); } catch (e) {}
+  if (!o || !o.pseudo || Date.now() - (o.t || 0) > 10 * 60000) return;
+  cafeCop.pseudo = String(o.pseudo).slice(0, 20);
+  if (o.lib && o.lib !== curLib) { try { await openLib(o.lib); } catch (e) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); return; } }
+  const s = await cafeCopLire();
+  if (!s || !s.en_cours) { toast(t('{n} ne roule plus en ce moment.', { n: cafeCop.pseudo }), 6); return; }
+  if (s.parcours !== route.name) { toast(t('{n} roule sur un autre parcours (« {r} »).', { n: cafeCop.pseudo, r: s.parcours }), 7); return; }
+  jlog('CAFÉ', `rejoindre ${cafeCop.pseudo} au km ${fmt(s.km, 2)} (${s.parcours})`);
+  const box = $('grpStart'), btns = $('grpStartBtns');
+  $('grpStartTxt').textContent = t('{n} roule déjà :', { n: cafeCop.pseudo }); btns.textContent = '';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sessgo';
+  b.textContent = t('Rejoindre {n} (km {k})', { n: cafeCop.pseudo, k: fmt(s.km, 1) });
+  b.addEventListener('click', async () => {
+    await cafeCopLire();
+    $('startkm').value = (Math.max(0, Math.min(route.length - 60, cafeCopIci() - 8)) / 1000).toFixed(3);   // juste derrière lui
+    jlog('CAFÉ', `départ avec ${cafeCop.pseudo} au km ${$('startkm').value}`);
+    box.hidden = true; amb.unlock(); await prepareAndStart();
+    toast(t('Vous roulez avec {n} : vous le voyez sur la route d\'après sa position au café (mise à jour toutes les 15 s).', { n: cafeCop.pseudo }), 8);
+  });
+  const n = document.createElement('button'); n.type = 'button'; n.className = 'sessno'; n.textContent = t('Partir du début');
+  n.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
+  btns.append(b, n); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
 }
 let listT = 0;
 function updateGroup(dt, bgOnly = false) {
@@ -3296,7 +3353,7 @@ const cafeRide = new CafeRide({
   etat: () => { const P = pwrHist, w = P.length ? P.reduce((a, x) => a + x[1], 0) / P.length : (src.power || 0);
     return { parcours: route?.name || '', km: Math.round(bike.s / 10) / 100, km_total: Math.round((route?.length || 0) / 10) / 100,
       watts: Math.round(w), kmh: Math.round(bike.v * 36) / 10, fc: !$('hrbox').hidden ? parseInt($('hr').textContent, 10) || null : null,
-      ...cafePos(bike.s) }; },
+      ...cafePos(bike.s), ...cafePente() }; },
   trace: () => {   // tracé simplifié (≤ 600 points [lat, lon, km]) pour suivre le cycliste sur la carte du café
     // points tous les 20 m puis simplification (Douglas-Peucker) : les lacets restent sur la route même zoomé, ≤ 800 points
     if (!route?.length) return null; const P = [];
@@ -3315,6 +3372,8 @@ const cafeRide = new CafeRide({
     if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
     cafeBulle(m); } },
 });
+// 11.55 : D+ fait (le même que le compteur) et pente où l'on roule, pour les copains qui suivent la sortie au café
+function cafePente() { const st = sampleAt(route, bike.s); return { dplus: Math.round(Math.max(0, st.up)), pente: Math.round(st.grade * 1000) / 10 }; }
 function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.length, sx))), [lat, lon] = routeLatLon(p.x, p.z); return { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 }; }
 function cafeResume() {
   try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
@@ -3393,6 +3452,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
   drawLib(); convResume(); acctInit(); coursesUI.charger();
+  cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
   if (ami) { showTab('parcours'); $('amiBox').open = true; $('amiIn').value = cleanCode(ami); amiReceive(ami); history.replaceState(null, '', location.pathname); }

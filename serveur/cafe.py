@@ -8,7 +8,7 @@
 #
 #   GET  /api/cafe/direct?appareil=…   (compte) -> {pseudo, banni, ma_seance, copains, demandes, envoyees, bloques}
 #   POST /api/cafe/pseudo        {pseudo}
-#   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, lat, lon, trace?, depuis} -> {messages, trace_ok}
+#   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, lat, lon, dplus, pente, trace?, depuis} -> {messages, trace_ok}
 #   POST /api/cafe/fin           {appareil, parcours, km, dplus, duree, watts}
 #   GET  /api/cafe/fil/<pseudo|moi>?depuis=id   -> {seance, messages}
 #   GET  /api/cafe/trace/<pseudo|moi>          -> {trace: [[lat, lon, km]…]}  tracé du parcours (1.10.1, suivre sur la carte)
@@ -54,7 +54,8 @@ def db():
     ''')
     # 1.10.1 : position sur la carte et tracé du parcours (suivre un copain sur la carte, demande Patrick)
     cols = {r[1] for r in c.execute('PRAGMA table_info(seances)').fetchall()}
-    for col, typ in (('lat', 'REAL'), ('lon', 'REAL'), ('trace', 'TEXT')):
+    # 1.13.2 : D+ fait et pente où roule le cycliste (suivi des copains, demande Patrick)
+    for col, typ in (('lat', 'REAL'), ('lon', 'REAL'), ('trace', 'TEXT'), ('dplus', 'REAL'), ('pente', 'REAL')):
         if col not in cols:
             try:
                 c.execute(f'ALTER TABLE seances ADD COLUMN {col} {typ}')
@@ -104,7 +105,7 @@ def _vue_seance(s, t):
     return {'plateforme': s['plateforme'], 'appareil': s['appareil'], 'parcours': s['parcours'], 'km': s['km'], 'km_total': s['km_total'],
             'watts': s['watts'], 'kmh': s['kmh'], 'fc': s['fc'], 'depuis_min': round((t - s['debut']) / 60),
             'en_cours': _en_cours(s, t), 'il_y_a_s': round(t - s['vu']), 'debut': s['debut'],
-            'lat': s.get('lat'), 'lon': s.get('lon'), 'carte': bool(s.get('trace'))}
+            'lat': s.get('lat'), 'lon': s.get('lon'), 'carte': bool(s.get('trace')), 'dplus': s.get('dplus'), 'pente': s.get('pente')}
 
 
 def _seance(c, cid):
@@ -199,7 +200,8 @@ def statut(compte, b):
     else:
         c.execute('''UPDATE seances SET appareil = ?, plateforme = ?, vu = ?, parcours = ?, km = ?, km_total = ?, watts = ?, kmh = ?, fc = ?
                      WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
-    c.execute('UPDATE seances SET lat = ?, lon = ? WHERE compte = ?', (lat, lon, cid))
+    c.execute('UPDATE seances SET lat = ?, lon = ?, dplus = ?, pente = ? WHERE compte = ?',
+              (lat, lon, _nombre(b.get('dplus'), 0, 30000), _nombre(b.get('pente'), -40, 40), cid))
     tr = _trace(b.get('trace'))
     if tr:
         c.execute('UPDATE seances SET trace = ? WHERE compte = ?', (tr, cid))

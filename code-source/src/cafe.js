@@ -32,6 +32,8 @@ function quand(ep) {
   const hr = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   return j === 0 ? `aujourd'hui à ${hr}` : j === 1 ? `hier à ${hr}` : j < 7 ? d.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + hr : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 }
+// le Cap Corse intégré porte le nom de son fichier GPX d'origine : on l'affiche « Cap Corse »
+const nomP = (n) => n === '1-BMC_2026_start_CP1' ? 'Cap Corse' : n;
 const initiale = (p) => (p || '?').trim().charAt(0).toUpperCase();
 let toastT = 0;
 function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast' }, m); document.body.append(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), sec * 1000); }
@@ -209,7 +211,7 @@ function carteSeance(s, titre) {
   const pct = s.km_total ? Math.min(100, s.km / s.km_total * 100) : 0;
   return h('div', { class: 'card live', 'data-titre': titre, 'data-sig': JSON.stringify([s.km, s.watts, s.kmh, s.fc, s.depuis_min, s.en_cours]) },
     h('span', { class: 'badge' + (s.en_cours ? '' : ' fini') }, s.en_cours ? 'En direct · ' + titre : 'Sortie terminée · ' + titre),
-    h('div', { class: 'parcours' }, s.parcours || 'Parcours'),
+    h('div', { class: 'parcours' }, nomP(s.parcours) || 'Parcours'),
     h('div', { class: 'km' }, h('b', {}, fmt(s.km, 1)), h('span', {}, s.km_total ? `/ ${fmt(s.km_total, 0)} km` : 'km')),
     h('div', { class: 'bar' }, h('div', { style: `width:${pct}%` })),
     h('div', { class: 'tiles' },
@@ -247,10 +249,10 @@ function blocCarte(qui, s, label) {
 }
 async function carteMaj(s) {
   if (!carte || !s) return;
-  carte.update({ km: s.km, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: carte.label });
+  carte.update({ km: s.km, km_total: s.km_total, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: carte.label });
   // 11.53 : le tracé est relu aussi quand le copain change de parcours pendant la sortie (pas seulement à une nouvelle sortie)
   // et toutes les 30 s tant que la position GPS du copain est loin du tracé reçu (tracé pas encore renvoyé par son appli)
-  if (carte.horsTrace && Date.now() - (carte.relu || 0) > 30000) { carte.relu = Date.now(); carteDebut = null; }
+  if (carte.hors() && Date.now() - (carte.relu || 0) > 30000) { carte.relu = Date.now(); carteDebut = null; }
   const cle = s.debut + '|' + s.parcours + '|' + s.km_total;
   if (s.carte && carteDebut !== cle) {
     carteDebut = cle; const qui = carteQui;
@@ -308,6 +310,7 @@ function vueDirect() {
       h('p', { class: 'mute small' }, 'Sur le téléphone, ouvrez l\'appli BRIKO-RIDE ULTRA (ou cette adresse dans Chrome / Safari) et connectez-vous avec le même compte. Dès que la sortie démarre sur l\'ordinateur, le téléphone passe au café : compteurs, carte, messages.'),
       h('p', {}, h('b', { style: 'color:var(--cara);user-select:all' }, 'brikobike.github.io/SIMULATEUR-VELO/cafe.html'))));
   }
+  out.push(...vueSuivis());
   const enRoute = D.copains.filter(c => c.seance?.en_cours);
   out.push(h('div', { class: 'card' }, h('h2', {}, `🚴 Copains en route (${enRoute.length})`),
     enRoute.length ? h('div', { class: 'pals' }, enRoute.map(ligneCopain)) : h('p', { class: 'mute small' }, 'Personne ne roule en ce moment.')));
@@ -315,10 +318,136 @@ function vueDirect() {
   return out;
 }
 
+// ---------------- Suivre des copains dans la page (11.55, demande Patrick) ----------------
+// « sans fenêtre en superposition et pouvoir en suivre plusieurs à la fois » : les copains suivis restent dans l'onglet
+// En direct, sur une seule carte (une couleur chacun), avec leurs chiffres (dont D+ et pente), un mot d'encouragement
+// et « Rejoindre » si l'on a le même parcours sur cet appareil.
+const COUL = ['#ff6a1a', '#3fa7ff', '#2fc46b', '#c25cff', '#ffc61a', '#ff4f8a'];
+let suivis = (() => { try { return JSON.parse(localStorage.getItem('simvelo:cafeSuivis') || '[]').filter(x => typeof x === 'string').slice(0, 6); } catch (e) { return []; } })();
+const SV = new Map();   // pseudo -> { s: séance, msgs, cle (tracé lu), relu }
+let carteS = null, svT = 0;
+const estSuivi = (p) => suivis.includes(p);
+const couleur = (p) => COUL[Math.max(0, suivis.indexOf(p)) % COUL.length];
+function basculerSuivi(p) {
+  suivis = estSuivi(p) ? suivis.filter(x => x !== p) : [...suivis, p].slice(-6);
+  try { localStorage.setItem('simvelo:cafeSuivis', JSON.stringify(suivis)); } catch (e) {}
+  if (!estSuivi(p)) { SV.delete(p); carteS?.retirer(p); }
+  for (const q of suivis) carteS?.R.get(q) && (carteS.R.get(q).pos.couleur = couleur(q));
+  if (vue !== 'direct') montrer('direct'); else dessiner(true);
+  if (estSuivi(p)) document.querySelector('.suivis')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+const suivisActifs = () => suivis.filter(p => D?.copains.find(c => c.pseudo === p)?.seance);
+function vueSuivis() {
+  const L = suivisActifs();
+  if (!L.length) { carteS?.detruire(); carteS = null; clearTimeout(svT); return []; }
+  for (const q of [...SV.keys()]) if (!L.includes(q)) { SV.delete(q); carteS?.retirer(q); }
+  const zone = h('div');
+  if (carteS) zone.append(carteS.el); else carteS = new CafeMap(zone);
+  const out = [h('div', { class: 'card suivis' }, h('h2', {}, L.length > 1 ? `👀 Vous suivez ${L.length} copains` : `👀 Vous suivez ${L[0]}`), zone,
+    h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Les points avancent en direct. Glissez pour regarder ailleurs, 🎯 pour revenir sur eux.'))];
+  for (const p of L) {
+    const c = D.copains.find(x => x.pseudo === p), s = SV.get(p)?.s || c.seance;
+    out.push(h('div', { 'data-suivi': p }, carteSuivi(p, s), filSuivi(p)));
+  }
+  clearTimeout(svT); svT = setTimeout(lireSuivis, 0);
+  return out;
+}
+const sigSuivi = (s) => JSON.stringify([s.km, s.watts, s.kmh, s.fc, s.depuis_min, s.en_cours, s.dplus, s.pente, s.parcours]);
+function carteSuivi(p, s) {
+  const pct = s.km_total ? Math.min(100, s.km / s.km_total * 100) : 0, coul = couleur(p), lib = monParcours(p, s);
+  return h('div', { class: 'card live suivi', 'data-sig': sigSuivi(s), style: `border-color:${coul}` },
+    h('div', { class: 'shead' }, h('span', { class: 'pastille', style: `background:${coul}` }, initiale(p)), h('b', {}, p),
+      h('span', { class: 'badge' + (s.en_cours ? '' : ' fini') }, s.en_cours ? 'En direct · ' + (NOM_PLATEFORME[s.plateforme] || NOM_PLATEFORME.autre) : 'Sortie terminée'),
+      h('button', { class: 'ghost x', title: 'Ne plus suivre', onclick: () => basculerSuivi(p) }, '✕')),
+    h('div', { class: 'parcours' }, nomP(s.parcours) || 'Parcours'),
+    h('div', { class: 'km' }, h('b', {}, fmt(s.km, 1)), h('span', {}, s.km_total ? `/ ${fmt(s.km_total, 0)} km` : 'km')),
+    h('div', { class: 'bar' }, h('div', { style: `width:${pct}%` })),
+    h('div', { class: 'tiles six' },
+      h('div', { class: 'tile w' }, h('em', {}, '⚡'), h('b', {}, s.watts != null ? fmt(s.watts) : '–'), h('span', {}, 'watts')),
+      h('div', { class: 'tile v' }, h('em', {}, '💨'), h('b', {}, s.kmh != null ? fmt(s.kmh, 1) : '–'), h('span', {}, 'km/h')),
+      h('div', { class: 'tile c' }, h('em', {}, '❤️'), h('b', {}, s.fc ? String(s.fc) : '–'), h('span', {}, 'cardio')),
+      h('div', { class: 'tile t' }, h('em', {}, '⏱️'), h('b', {}, hm(s.depuis_min * 60)), h('span', {}, 'en selle')),
+      h('div', { class: 'tile d' }, h('em', {}, '⛰️'), h('b', {}, s.dplus != null ? fmt(s.dplus) + ' m' : '–'), h('span', {}, 'D+ fait')),
+      h('div', { class: 'tile p' }, h('em', {}, '📐'), h('b', {}, s.pente != null ? (s.pente > 0 ? '+' : '') + fmt(s.pente, 1) + ' %' : '–'), h('span', {}, 'pente'))),
+    s.en_cours && lib ? h('button', { class: 'main rejoindre', onclick: () => rejoindre(p, lib) }, `🚴 Rejoindre ${p}`) : null,
+    !s.en_cours ? h('p', { class: 'mute small', style: 'margin:10px 0 0' }, `Dernières nouvelles il y a ${hm(s.il_y_a_s)}.`) : null);
+}
+function filSuivi(p) {
+  const msgs = SV.get(p)?.msgs || [];
+  const inp = h('input', { maxlength: 300, placeholder: `Un mot pour ${p} (s'affiche sur son écran)`, enterkeyhint: 'send' });
+  const envoyer = async () => {
+    const t = inp.value.trim(); if (!t) return; inp.disabled = true;
+    try { await api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: t } }); inp.value = ''; toast('Envoyé à ' + p); lireSuivis(); }
+    catch (e) { toast(e.message); } finally { inp.disabled = false; }
+  };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') envoyer(); });
+  return h('div', { class: 'card sfil' },
+    h('div', { class: 'smsgs' }, msgs.slice(-3).map(m => h('div', { class: 'msg' + (m.de === D?.pseudo ? ' moi' : '') }, h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de,
+      h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte))),
+    h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+}
+async function lireSuivis() {
+  clearTimeout(svT);
+  const L = suivisActifs(); if (!L.length || vue !== 'direct' || !carteS) return;
+  await Promise.all(L.map(async (p) => {
+    try {
+      const r = await api('/fil/' + encodeURIComponent(p)), s = r.seance; if (!s || !estSuivi(p)) return;
+      const e = SV.get(p) || {}; SV.set(p, e);
+      const msgSig = JSON.stringify((r.messages || []).map(m => m.id)), neufMsg = e.msgSig !== msgSig;
+      e.s = s; e.msgs = r.messages || []; e.msgSig = msgSig;
+      carteS.update({ km: s.km, km_total: s.km_total, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: p, couleur: couleur(p) }, p);
+      // tracé : relu à une nouvelle sortie, un autre parcours, ou toutes les 30 s s'il ne colle pas à sa position (11.53)
+      const cle = s.debut + '|' + s.parcours + '|' + s.km_total;
+      if (s.carte && (e.cle !== cle || (carteS.hors(p) && Date.now() - (e.relu || 0) > 30000))) {
+        e.cle = cle; e.relu = Date.now();
+        api('/trace/' + encodeURIComponent(p)).then(t => carteS && estSuivi(p) && carteS.setTrace(t.trace, p)).catch(() => { e.cle = null; });
+      }
+      const bloc = document.querySelector(`[data-suivi="${CSS.escape(p)}"]`); if (!bloc) return;
+      const old = bloc.querySelector('.card.live');
+      if (old && old.dataset.sig !== sigSuivi(s)) old.replaceWith(carteSuivi(p, s));
+      if (neufMsg && !bloc.contains(document.activeElement)) bloc.querySelector('.sfil')?.replaceWith(filSuivi(p));
+    } catch (e) {}
+  }));
+  svT = setTimeout(lireSuivis, document.hidden ? 30000 : 5000);
+}
+// « Rejoindre » (11.55) : seulement si ce parcours est dans « Mes parcours » de cet appareil (choix Patrick, pas de prêt).
+// Reconnu par sa longueur et son point de départ (tracé envoyé par son appli), sinon par son nom.
+let BIB = null;
+function lireBiblio() {
+  try {
+    const r = indexedDB.open('simvelo', 1);
+    r.onupgradeneeded = () => { r.transaction.abort(); };
+    r.onsuccess = () => {
+      const db = r.result; if (!db.objectStoreNames.contains('packs')) { BIB = []; return; }
+      const q = db.transaction('packs').objectStore('packs').get('libindex');
+      q.onsuccess = () => { BIB = (q.result || []).filter(e => e.kind === 'pack'); if (vue === 'direct' && suivisActifs().length) dessiner(true); };
+      q.onerror = () => { BIB = []; };
+    };
+    r.onerror = () => { BIB = []; };
+  } catch (e) { BIB = []; }
+}
+lireBiblio();
+function monParcours(p, s) {
+  if (!BIB || !s?.parcours) return null;
+  const r = carteS?.R.get(p), t0 = r?.trace && !r.horsTrace ? r.trace[0] : null;
+  const proche = (a, b) => a && b && Math.abs(a[0] - b[0]) < 0.003 && Math.abs(a[1] - b[1]) < 0.004;
+  const km = (e) => !s.km_total || !e.km || Math.abs(e.km - s.km_total) < Math.max(0.5, s.km_total * 0.02);
+  const e = (t0 && BIB.find(e => e.p0 && proche(e.p0, t0) && km(e))) || BIB.find(e => e.name === s.parcours && km(e));
+  if (e) return e.id;
+  // Cap Corse intégré à l'appli (tout le monde l'a)
+  if ((/corse/i.test(s.parcours) || s.parcours === '1-BMC_2026_start_CP1') && s.km_total > 150) return 'corse';
+  return null;
+}
+function rejoindre(p, lib) {
+  try { localStorage.setItem('simvelo:rejoindre', JSON.stringify({ pseudo: p, lib, t: Date.now() })); } catch (e) {}
+  api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: `🚴 ${D?.pseudo || 'Un copain'} vous rejoint !` } }).catch(() => {});
+  allerRouler();
+}
+
 // ---------------- Copains ----------------
 function etatCopain(c) {
   const s = c.seance;
-  if (s?.en_cours) return h('span', { class: 'r' }, `● roule · ${s.parcours || ''} · km ${fmt(s.km, 1)}${s.watts != null ? ' · ' + fmt(s.watts) + ' W' : ''}`);
+  if (s?.en_cours) return h('span', { class: 'r' }, `● roule · ${nomP(s.parcours) || ''} · km ${fmt(s.km, 1)}${s.watts != null ? ' · ' + fmt(s.watts) + ' W' : ''}`);
   const d = c.derniere;
   if (d) return h('span', {}, `a roulé ${quand(d.quand)} · ${d.parcours || ''} · ${fmt(d.km, 1)} km${d.duree ? ' en ' + hm(d.duree) : ''}`);
   return h('span', {}, 'pas encore de sortie');
@@ -327,7 +456,8 @@ function ligneCopain(c) {
   const on = !!c.seance?.en_cours;
   return h('div', { class: 'pal' }, h('div', { class: 'av' + (on ? ' on' : '') }, initiale(c.pseudo)),
     h('div', { class: 'who', onclick: () => ficheCopain(c.pseudo) }, h('b', {}, c.pseudo), etatCopain(c)),
-    c.seance ? h('button', { class: on ? 'live' : '', onclick: () => ficheCopain(c.pseudo) }, on ? '📍 Suivre' : 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
+    on ? h('button', { class: estSuivi(c.pseudo) ? 'ghost' : 'live', onclick: () => basculerSuivi(c.pseudo) }, estSuivi(c.pseudo) ? '✓ Suivi' : '📍 Suivre')
+      : c.seance ? h('button', { onclick: () => ficheCopain(c.pseudo) }, 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
 }
 function vueCopains() {
   const add = h('input', { maxlength: 20, placeholder: 'Pseudo de votre copain' }), err = h('div', { class: 'err' });

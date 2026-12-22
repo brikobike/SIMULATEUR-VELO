@@ -147,6 +147,12 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
 #csosP .adr{background:rgba(255,255,255,.1);border-radius:12px;padding:10px;margin:8px 0;font-size:19px;font-weight:700}
 #csosP .go{display:block;width:100%;margin:10px 0 0;padding:18px;border-radius:12px;background:#d01818!important;color:#fff!important;font-size:24px;font-weight:800;text-decoration:none;border:0}
 #csosP [hidden]{display:none!important}#csosP .go.sms{background:#1c6fd1!important;font-size:20px}#csosP .fait{font-weight:700;margin:10px 0 0}#csosP .non{margin-top:12px}
+/* 11.55 : copains suivis dans la page (plusieurs à la fois) */
+.card.suivi{border-style:solid;border-width:2px}.shead{display:flex;align-items:center;gap:10px;margin-bottom:4px}.shead b{font-size:19px;flex:0 1 auto}
+.shead .badge{margin-left:auto;font-size:14px}.pastille{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;border:2px solid #fff;flex:none}
+.shead .x{padding:4px 10px;min-height:0;font-size:14px}.tiles.six{grid-template-columns:repeat(3,1fr)}.tile.d b{color:#c98a4b}.tile.p b{color:#9fd3a8}
+.card.live .tile.d b{color:#e0a96d}.rejoindre{width:100%;margin-top:12px;font-size:17px}.sfil{padding:10px 12px;margin-top:-6px}.smsgs{display:flex;flex-direction:column;gap:6px}
+.smsgs:empty{display:none}.sfil .write{margin-top:8px}html.grand .tiles.six{grid-template-columns:repeat(6,1fr)}
 </style>
 </head>
 <body>
@@ -166,6 +172,6 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
   <button id="csosGo" type="button" class="go">🚨 Alerter maintenant</button><p id="csosFait" class="fait" hidden></p>
   <a id="csosSms" class="go sms" href="sms:" hidden>SMS à un proche</a>
   <button id="csosNon" type="button" class="ghost non">Annuler</button></div></div>
-<script src="cafe.js?v=11.53"></script>
+<script src="cafe.js?v=11.55"></script>
 </body>
 </html>
