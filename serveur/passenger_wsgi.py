@@ -28,7 +28,7 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.13.4'
+VERSION = '1.13.5'
 
 
 def _ip(environ):
@@ -220,6 +220,10 @@ def _api_compte(environ, start, parts, meth):
         email = K.email_valide(b.get('email'))
         if not email:
             return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
+        import demo
+        if demo.concerne(email):       # compte de démonstration de Google Play : code fixe, aucun e-mail
+            err = demo.demander()
+            return _json(start, environ, '400 Bad Request', {'erreur': err}) if err else _json(start, environ, '200 OK', {'ok': True})
         code, err = K.demander_code(email, _ip(environ))
         if err:
             return _json(start, environ, '429 Too Many Requests', {'erreur': err})
@@ -241,7 +245,8 @@ def _api_compte(environ, start, parts, meth):
         email = K.email_valide(b.get('email'))
         if not email:
             return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
-        jeton, r = K.verifier_code(email, str(b.get('code') or ''))
+        import demo
+        jeton, r = demo.connecter(b.get('code'), _ip(environ)) if demo.concerne(email) else K.verifier_code(email, str(b.get('code') or ''))
         if not jeton:
             return _json(start, environ, '400 Bad Request', {'erreur': r})
         return _json(start, environ, '200 OK', {'jeton': jeton, 'compte': _vue_compte(r)})
