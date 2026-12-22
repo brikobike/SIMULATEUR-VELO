@@ -1,5 +1,5 @@
 # Paquet Google Play (.aab) de l'appli Android, NON signé, plus un essai de démarrage sur un téléphone Android simulé.
-# Ne publie rien : résultats dans l'onglet Actions. La signature se fait hors du dépôt (public) avec la clé d'envoi.
+# Résultats dans l'onglet Actions et dans la Release pré-version « google-play » (fichiers de travail). La signature se fait hors du dépôt (public) avec la clé d'envoi.
 # Lancement : modifier android-app/google-play.txt (mettre [essai] dans le message, sinon android.yml republie l'APK).
 name: Paquet Google Play
 
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   aab:
@@ -66,3 +66,11 @@ jobs:
         with:
           name: demarrage
           path: demarrage
+      - name: Déposer dans la Release de travail « google-play »
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd demarrage && for f in *; do mv "$f" "../sortie/essai-$f"; done; cd ..
+          gh release view google-play >/dev/null 2>&1 || gh release create google-play --target "$GITHUB_SHA" --prerelease --title "Paquet Google Play (fichiers de travail)" --notes "Paquet non signé, à ne pas installer. L'appli de test est dans la Release android-test."
+          gh release upload google-play sortie/* --clobber

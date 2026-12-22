@@ -14,7 +14,7 @@ def _v(x):
 
 def _page(titre, corps):
     return ('<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{titre} · Simulateur vélo</title>{STYLE}<h1>{titre}</h1>{corps}'
+            f'<title>{titre} · BRIKO-RIDE ULTRA</title>{STYLE}<h1>{titre}</h1>{corps}'
             '<p style="margin-top:3em"><a href="/mentions-legales">Mentions légales</a> · <a href="/confidentialite">Confidentialité</a> · '
             '<a href="/cgv">Conditions de vente</a></p></html>')
 
@@ -39,6 +39,7 @@ Contact : {_v(E.get("email"))}<br>Directeur de la publication : {_v(E.get("nom")
 def confidentialite():
     E = C.reglages()['editeur']
     return _page('Politique de confidentialité', f'''
+<p>Cette politique s'applique à l'application BRIKO-RIDE ULTRA (Android, iPhone, Apple TV, Windows, Mac et navigateur) et à ses services en ligne.</p>
 <p>Responsable du traitement : {_v(E.get("nom"))}, {_v(E.get("adresse"))}, {_v(E.get("email"))}.</p>
 <h2>Sans compte</h2><p>Les modes d'entraînement s'utilisent sans compte. Vos réglages, vos parcours et vos sorties restent sur votre appareil
 (stockage du navigateur) et ne nous sont pas envoyés. Aucun cookie publicitaire, aucun outil de mesure d'audience d'une autre société.</p>
@@ -63,6 +64,13 @@ Elle ne sert pas à envoyer de publicité sans votre accord.</p>
 <h2>Envoi sur Strava (facultatif)</h2><p>Si vous cliquez sur « Connecter Strava », vous autorisez l'application, sur le site de Strava, à <b>ajouter vos sorties</b> à votre compte Strava (autorisation « activity:write » seulement : elle ne lit ni vos autres activités ni vos données de santé). Les clés d'accès remises par Strava restent dans votre navigateur ; notre serveur les transmet à Strava au moment de l'envoi sans les conserver. Chaque sortie est envoyée en « Vélo virtuel ». Vous pouvez retirer cet accès à tout moment sur strava.com, Paramètres, « Mes applications ».</p>
 <h2>Paiement</h2><p>{_presta()}
 Nous ne voyons jamais votre numéro de carte.</p>
+<h2>Autorisations de l'appli Android</h2><p><b>Appareils à proximité (Bluetooth)</b> : connecter le home-trainer, la ceinture cardio, les capteurs et les manettes. Les mesures servent à l'affichage et au bilan de la sortie.<br>
+<b>Position</b> : demandée seulement pour le bouton URGENCE (et pour la recherche Bluetooth jusqu'à Android 11). Elle n'est lue que lorsque vous appuyez sur SOS, pour l'indiquer à votre proche.<br>
+<b>Téléphone</b> : lancer l'appel quand vous appuyez sur « Alerter maintenant ».<br><b>Photos et vidéos</b> : l'appli enregistre dans votre galerie les captures que vous prenez ; elle ne lit pas vos autres photos.</p>
+<h2>Bouton URGENCE (facultatif)</h2><p>Si vous indiquez l'e-mail d'un proche, « Alerter maintenant » lui envoie par notre serveur un e-mail avec l'adresse que vous avez saisie, votre position si vous l'avez autorisée, et votre nom ou votre compte. Ces informations ne sont pas conservées : seules une empreinte et l'heure de l'envoi sont gardées 24 heures, pour empêcher les abus. Le numéro de téléphone du proche reste sur votre appareil.</p>
+<h2 id="supprimer">Supprimer votre compte BRIKO-RIDE ULTRA</h2><ol><li>Dans l'application : connectez-vous à votre compte, puis touchez « Supprimer mon compte ». L'effacement est immédiat.</li>
+<li>Sans l'application : écrivez à {_v(E.get("email"))} depuis l'adresse e-mail du compte, avec l'objet « Supprimer mon compte ».</li></ol>
+<p>Sont effacés : l'adresse e-mail, les crédits, les parcours et réglages synchronisés, le pseudo, les messages et les publications du café. Seules les factures d'éventuels achats sont gardées 10 ans (obligation légale).</p>
 <h2>Vos droits</h2><p>Vous pouvez à tout moment consulter, corriger ou supprimer vos données. Le bouton « Supprimer mon compte » de l'application
 efface immédiatement votre compte. Pour toute demande : {_v(E.get("email"))}. Vous pouvez aussi saisir la CNIL (www.cnil.fr).</p>
 <p>Vos données ne sont ni vendues ni transmises à d'autres fins. Elles sont hébergées en France (o2switch).</p>''')
