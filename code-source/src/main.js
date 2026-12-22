@@ -1354,6 +1354,8 @@ async function sosMailEnvoyer() {
   if (!ok) sosMailEnvoye = false;
   return ok;
 }
+let sosSansSms = false;   // appli Google Play : le SMS s'ouvre déjà écrit au lieu de partir tout seul
+sosNative()?.sosStatus?.().then((r) => { sosSansSms = r?.smsPossible === false; }).catch(() => {});
 let sosPos = null;   // dernière position connue (lien carte dans le SMS)
 async function sosLocate() {
   sosPos = null;
@@ -1381,7 +1383,7 @@ $('sos').addEventListener('click', () => {
   const mail = sosMailVal(); sosMailEnvoye = false;
   // 11.44 : sur PC / Mac / Windows, « Alerter maintenant » aussi (WhatsApp pré-rempli + e-mail automatique), s'il y a un proche
   $('sosGo').hidden = !phone && !kin && !mail; $('sosPc').hidden = phone;
-  $('sosTxt').textContent = phone ? (kin ? t('Un appui : SMS à votre proche avec l\'adresse et la position, puis appel du {n}.', { n }) : t('Un appui : appel du {n}.', { n }))
+  $('sosTxt').textContent = phone ? (kin ? (sosSansSms ? t('Un appui : appel du {n}, puis SMS déjà écrit à envoyer à votre proche.', { n }) : t('Un appui : SMS à votre proche avec l\'adresse et la position, puis appel du {n}.', { n })) : t('Un appui : appel du {n}.', { n }))
     : (kin || mail) ? [kin ? t('Un appui : WhatsApp s\'ouvre avec le message et la position déjà écrits, appuyez sur Envoyer.') : '', mail ? t('Un e-mail part tout seul à votre proche.') : ''].filter(Boolean).join(' ') : t('Appeler le numéro d\'urgence ?');
   $('sosSms').hidden = true; $('sosWa').hidden = true; $('sosDone').hidden = true;
   $('sosKinPc').hidden = phone || !kin; $('sosKinPc').textContent = kin ? t('Proche à prévenir : {n}', { n: kin }) : '';
@@ -1399,11 +1401,12 @@ $('sosGo').addEventListener('click', async () => {
     mailFin(); return;
   }
   if (P?.sos) {
-    let r = {};
+    let r = {}, smsPossible;
     // autorisations manquantes : demandées tout de suite (une seule fois, ensuite tout part sans question)
-    try { const st = await P.sosStatus(); if (!(st.sms && st.call)) { done.textContent = t('Autorisez SMS et Téléphone, l\'alerte part juste après.'); await P.sosPrepare(); } } catch (e) {}
+    try { const st = await P.sosStatus(); smsPossible = st.smsPossible; if (!((st.sms || st.smsPossible === false) && st.call)) { done.textContent = st.smsPossible === false ? t('Autorisez Téléphone, l\'appel part juste après.') : t('Autorisez SMS et Téléphone, l\'alerte part juste après.'); await P.sosPrepare(); } } catch (e) {}
     try { r = await P.sos({ num: n, kin, text: sosMsg() }); } catch (e) { r = {}; }
-    done.textContent = (kin ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + (r.smsErr ? ' (' + r.smsErr + ')' : '') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n }));
+    const sansSms = kin && !r.sms && smsPossible === false;   // version Google Play : SMS déjà écrit, à envoyer d'un appui
+    done.textContent = (kin && !sansSms ? (r.sms ? t('✓ SMS envoyé à {k}.', { k: kin }) + ' ' : t('SMS non envoyé (autorisation manquante).') + (r.smsErr ? ' (' + r.smsErr + ')' : '') + ' ') : '') + (r.call === 'dialer' ? t('Appuyez sur le bouton vert pour appeler le {n}.', { n }) : t('Appel du {n}…', { n })) + (sansSms ? ' ' + t('Ensuite : « SMS à un proche » (message déjà écrit).') : '');
     if (kin && !r.sms) { $('sosSms').href = sosSmsHref(); $('sosSms').hidden = false; }
     mailFin(); return;
   }
@@ -1420,6 +1423,10 @@ async function sosPrepUI(ask) {
   const P = sosNative(), box = $('sosAuto'); if (!box) return;
   box.hidden = !P?.sosPrepare; if (!P?.sosPrepare) return;
   let r = {}; try { r = ask ? await P.sosPrepare() : await P.sosStatus(); } catch (e) {}
+  if (r.smsPossible === false) {   // version Google Play : pas d'envoi direct de SMS
+    $('sosAutoSt').textContent = t('En cas d\'alerte : appel, e-mail envoyé tout seul (si l\'adresse est remplie), et SMS déjà écrit à envoyer d\'un appui.');
+    $('sosAutoBtn').textContent = t('Autoriser l\'appel direct'); $('sosAutoBtn').hidden = !!r.call; return;
+  }
   const ok = r.sms && r.call;
   $('sosAutoSt').textContent = ok ? t('✓ SMS envoyé automatiquement au proche, appel direct.') : t('Pas encore autorisé : le SMS ne partira pas tout seul.') + ' ' + t('Si Android refuse (« paramètres restreints ») : Paramètres > Applications > BRIKO-RIDE ULTRA > menu ⋮ en haut à droite > « Autoriser les paramètres restreints », puis Autorisations > SMS > Autoriser.');
   $('sosAutoBtn').hidden = ok;

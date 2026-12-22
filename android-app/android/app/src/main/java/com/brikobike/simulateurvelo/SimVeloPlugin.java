@@ -192,8 +192,18 @@ public class SimVeloPlugin extends Plugin {
     }
 
     // ---------- URGENCE ----------
+    // version Google Play : SEND_SMS n'est pas dans le manifeste, on ne le demande donc jamais
+    private boolean smsDeclared() {
+        try {
+            String[] p = getContext().getPackageManager()
+                .getPackageInfo(getContext().getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return p != null && java.util.Arrays.asList(p).contains(Manifest.permission.SEND_SMS);
+        } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
     private JSObject sosState() {
         JSObject r = new JSObject();
+        r.put("smsPossible", smsDeclared());
         r.put("sms", getPermissionState("sms") == PermissionState.GRANTED);
         r.put("call", getPermissionState("call") == PermissionState.GRANTED);
         r.put("location", getPermissionState("location") == PermissionState.GRANTED);
@@ -203,9 +213,10 @@ public class SimVeloPlugin extends Plugin {
     // demandé à l'avance (onglet Urgence), jamais pendant l'urgence
     @PluginMethod
     public void sosPrepare(PluginCall call) {
-        if (getPermissionState("sms") == PermissionState.GRANTED && getPermissionState("call") == PermissionState.GRANTED
+        boolean smsPossible = smsDeclared();
+        if ((!smsPossible || getPermissionState("sms") == PermissionState.GRANTED) && getPermissionState("call") == PermissionState.GRANTED
             && getPermissionState("location") == PermissionState.GRANTED) { call.resolve(sosState()); return; }
-        requestPermissionForAliases(new String[] { "sms", "call", "location" }, call, "sosPrepared");
+        requestPermissionForAliases(smsPossible ? new String[] { "sms", "call", "location" } : new String[] { "call", "location" }, call, "sosPrepared");
     }
 
     @PermissionCallback

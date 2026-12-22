@@ -1,0 +1,68 @@
+# Paquet Google Play (.aab) de l'appli Android, NON signé, plus un essai de démarrage sur un téléphone Android simulé.
+# Ne publie rien : résultats dans l'onglet Actions. La signature se fait hors du dépôt (public) avec la clé d'envoi.
+# Lancement : modifier android-app/google-play.txt (mettre [essai] dans le message, sinon android.yml republie l'APK).
+name: Paquet Google Play
+
+on:
+  push:
+    paths:
+      - 'android-app/google-play.txt'
+      - '.github/workflows/google-play.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Préparer
+        working-directory: android-app
+        run: npm ci && npx cap sync android
+      - name: Compiler
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon -PversionCodeCi=${{ github.run_number }}
+          mkdir -p ../../sortie
+          cp app/build/outputs/bundle/release/app-release.aab ../../sortie/BRIKO-RIDE-ULTRA-non-signe.aab
+      - name: APK d'essai (clé de test) et contrôle du manifeste
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p 4 android-app/android/app/build/outputs/apk/release/app-release-unsigned.apk essai.apk
+          $BT/apksigner sign --ks android-app/android/app/test-debug.keystore --ks-pass pass:android essai.apk
+          $BT/aapt2 dump badging essai.apk | tee sortie/manifeste.txt
+          ! grep -q 'SEND_SMS' sortie/manifeste.txt
+          ! grep -q 'debuggable' sortie/manifeste.txt
+          grep -q "package: name='com.brikobike.brikoride'" sortie/manifeste.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: google-play
+          path: sortie
+      - name: Accès KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Démarrage sur un téléphone simulé
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash android-app/essai-demarrage.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demarrage
+          path: demarrage

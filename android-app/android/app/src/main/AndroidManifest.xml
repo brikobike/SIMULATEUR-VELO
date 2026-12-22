@@ -24,7 +24,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <!-- box TV Android / Android TV / Google TV : icône sur l'accueil TV -->
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="${lanceurTv}" />
             </intent-filter>
 
         </activity>

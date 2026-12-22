@@ -1,0 +1,1 @@
+Paquet Google Play : modifier ce fichier et pousser (message avec [essai]) pour compiler un nouveau .aab. Envoi 1 : 1.0.0

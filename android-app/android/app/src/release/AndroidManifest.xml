@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version Google Play : pas d'envoi direct de SMS (permission soumise à une autorisation spéciale de Google).
+     URGENCE : appel, e-mail automatique au proche, et SMS déjà écrit à envoyer d'un appui. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+</manifest>

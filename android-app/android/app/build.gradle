@@ -9,6 +9,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode = Integer.parseInt((project.findProperty("versionCodeCi") ?: "1").toString())
         versionName "1.4-test"
+        // icône sur l'accueil des box TV : APK de test seulement (Google Play demande une validation TV à part)
+        manifestPlaceholders = [lanceurTv: 'android.intent.category.LEANBACK_LAUNCHER']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -27,9 +29,22 @@ android {
     }
     buildTypes {
         release {
+            manifestPlaceholders = [lanceurTv: 'android.intent.category.DEFAULT']
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+// Version Google Play = variante « release » (./gradlew bundleRelease -PversionCodeCi=N).
+//  - identifiant com.brikobike.brikoride (le même que sur l'App Store ; DÉFINITIF après le 1er envoi à Google) ;
+//    l'APK de test garde com.brikobike.simulateurvelo : sa signature est différente, les deux s'installent côte à côte
+//  - src/release/AndroidManifest.xml retire l'envoi direct de SMS, réservé par Google à quelques usages
+//  - le .aab sort non signé : la clé d'envoi n'est jamais dans ce dépôt public
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        variant.applicationId.set('com.brikobike.brikoride')
+        variant.outputs.each { it.versionName.set('1.0.0') }
     }
 }
 
