@@ -76,7 +76,7 @@ export class Ambience {
       this.waveG.gain.setTargetAtTime(sea * 0.5 * swell, t, 0.25);
       this.waveF.frequency.setTargetAtTime(350 + 700 * swell, t, 0.3);
       // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
-      // Patrick (11.59, « on les entend constamment ») : un seul oiseau à la fois, puis un long silence de 1 min à 2 min 30 (11.61, « il faut plus espacer »)
+      // Patrick (11.59, « on les entend constamment ») : un seul oiseau à la fois, puis un long silence de 1 min à 2 min 30 (11.62, « il faut plus espacer »)
       if (!this.singers.length && (this.nextSong -= dt) < 0) { this.song(null, { night, winter, alt }); this.nextSong = (60 + Math.random() * 90) * (1 + Math.min(1, this.rain || 0)); }
       this.singers = this.singers.filter((b) => { const ok = awake(b.id, night); if (!ok) b.out?.disconnect(); return ok; });   // le jour se lève ou la nuit tombe (ou heure changée) : il se tait aussitôt
       for (const b of this.singers) if ((b.wait -= dt) < 0) this.phrase(b);
