@@ -1242,7 +1242,11 @@ function stvLabel() {
 async function sendStrava() {
   if (!rec.trainerOK) return;
   const msg = (txt) => { for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; } };
-  if (!strava.connected) { rec.save(); strava.connect(); return; }
+  if (!strava.connected) {
+    rec.save();
+    if (strava.inApp) { msg(t('Strava s\'ouvre dans votre navigateur : autorisez l\'accès, puis revenez ici.')); strava.connectApp(stvDone); return; }
+    strava.connect(); return;
+  }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
     const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
@@ -1251,11 +1255,20 @@ async function sendStrava() {
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
   stvLabel();
 }
-if (stvRet) for (const id of ['expmsg']) { $(id).textContent = stvRet === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».') : t("Accès à Strava refusé (ou nombre maximal d'utilisateurs atteint). Utilisez « Enregistrer pour Strava »."); $(id).hidden = false; }
+// résultat de la connexion à Strava (retour dans la page, ou attente dans une appli installée)
+function stvDone(r) {
+  const txt = r === 'ok' ? t('Strava connecté : cliquez sur « Envoyer sur Strava ».')
+    : r === 'delai' ? t("Strava n'a pas confirmé la connexion. Si Strava affiche « limite d'athlètes », l'envoi direct n'est pas encore ouvert à tous : utilisez « Enregistrer pour Strava » (fichier .fit).")
+    : t("Accès à Strava refusé. Utilisez « Enregistrer pour Strava » (fichier .fit).");
+  for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; }
+  stvLabel();
+}
+if (stvRet) stvDone(stvRet);
+strava.wait(stvDone);
 stvLabel();
 // envoi Strava par le serveur (qui garde le code secret de l'appli Strava) dès qu'il y est réglé
-// (pas encore dans les applis installées : le retour de Strava s'ouvrirait dans le navigateur, pas dans l'appli)
-setTimeout(() => { if (!window.SIMVELO_APP) fetch(convSrv() + '/api/sante', { cache: 'no-store' }).then(r => r.json()).then(j => { stravaServeur(j.strava ? convSrv() : ''); stvLabel(); }).catch(() => {}); }, 0);
+// (applis installées : connexion par le navigateur du système, voir strava.connectApp)
+setTimeout(() => { fetch(convSrv() + '/api/sante', { cache: 'no-store' }).then(r => r.json()).then(j => { stravaServeur(j.strava ? convSrv() : ''); stvLabel(); }).catch(() => {}); }, 0);
 $('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
 rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } });
 
@@ -3435,7 +3448,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

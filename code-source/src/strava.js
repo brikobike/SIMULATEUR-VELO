@@ -30,6 +30,35 @@ export const strava = {
     return m ? 'ok' : e ? 'refus' : null;
   },
   connect() { location.href = relayUrl() + '/auth?return=' + encodeURIComponent(location.origin + location.pathname + location.search); },
+  // ---- applis installées (Android, Windows, Mac, iPhone) : Strava s'ouvre dans le navigateur du système, qui ne sait
+  // pas revenir dans l'appli. L'appli tire un numéro, ouvre la page de départ du site (hors de l'appli), puis demande
+  // au serveur toutes les 3 s si les jetons sont arrivés pour ce numéro (5 min au plus).
+  get inApp() { return !!window.SIMVELO_APP; },
+  connectApp(done) {
+    const sid = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(K + 'Wait', JSON.stringify({ sid, t: Date.now() })); } catch (e) {}
+    location.href = 'https://briko-ride-ultra.com/strava/?connecter=' + sid;
+    this.wait(done);
+  },
+  // reprend l'attente (appli relancée pendant l'autorisation) ; done('ok' | 'refus' | 'delai', message)
+  wait(done) {
+    if (this.waiting) return;
+    let w = null; try { w = JSON.parse(localStorage.getItem(K + 'Wait')); } catch (e) {}
+    if (!w || !w.sid) return;
+    const stop = (r, m) => { this.waiting = false; try { localStorage.removeItem(K + 'Wait'); } catch (e) {} done(r, m); };
+    if (Date.now() - w.t > 5 * 60000) { stop('delai'); return; }
+    this.waiting = true;
+    const tick = async () => {
+      if (Date.now() - w.t > 5 * 60000) { stop('delai'); return; }
+      try {
+        const d = await (await fetch(relayUrl() + '/session/' + w.sid, { cache: 'no-store' })).json();
+        if (d.jetons) { save(d.jetons); stop('ok'); return; }
+        if (d.error) { stop('refus', d.error); return; }
+      } catch (e) {}
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 2000);
+  },
   disconnect() { save(null); },
   async token() {
     let t = load(); if (!t) throw new Error('non connecté');
