@@ -19,7 +19,7 @@ export class Ambience {
   constructor() {
     this.ctx = null; this.mode = 'nature'; this.natureVol = 0.6; this.musicVol = 0.6; this.muted = false;
     this.tracks = []; this.ti = -1; this.audio = null; this.url = null; this.active = false;
-    this.nextSong = 10; this.picker = new BirdPicker(); this.singers = []; this.nextGull = 25; this.wavePh = 0; this.onTracks = null;
+    this.nextSong = 25; this.picker = new BirdPicker(); this.singers = []; this.nextGull = 60; this.wavePh = 0; this.onTracks = null;
     try { const s = JSON.parse(localStorage.getItem('simvelo:snd') || '{}'); if (s.mode) this.mode = s.mode; if (s.nv != null) this.natureVol = s.nv; if (s.mv != null) this.musicVol = s.mv; if (s.mute) this.muted = true; } catch (e) {}
   }
   save() { try { localStorage.setItem('simvelo:snd', JSON.stringify({ mode: this.mode, nv: this.natureVol, mv: this.musicVol, mute: this.muted })); } catch (e) {} }
@@ -76,12 +76,12 @@ export class Ambience {
       this.waveG.gain.setTargetAtTime(sea * 0.5 * swell, t, 0.25);
       this.waveF.frequency.setTargetAtTime(350 + 700 * swell, t, 0.3);
       // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
-      // Patrick (11.59, « on les entend constamment ») : un seul oiseau à la fois, puis un vrai silence de 20 à 50 s
-      if (!this.singers.length && (this.nextSong -= dt) < 0) { this.song(null, { night, winter, alt }); this.nextSong = (20 + Math.random() * 30) * (1 + sea * 0.5) * (1 + Math.min(1, this.rain || 0)); }
-      this.singers = this.singers.filter((b) => awake(b.id, night));   // le jour se lève ou la nuit tombe : il se tait
+      // Patrick (11.59, « on les entend constamment ») : un seul oiseau à la fois, puis un long silence de 1 min à 2 min 30 (11.60, « il faut plus espacer »)
+      if (!this.singers.length && (this.nextSong -= dt) < 0) { this.song(null, { night, winter, alt }); this.nextSong = (60 + Math.random() * 90) * (1 + Math.min(1, this.rain || 0)); }
+      this.singers = this.singers.filter((b) => { const ok = awake(b.id, night); if (!ok) b.out?.disconnect(); return ok; });   // le jour se lève ou la nuit tombe (ou heure changée) : il se tait aussitôt
       for (const b of this.singers) if ((b.wait -= dt) < 0) this.phrase(b);
       this.singers = this.singers.filter((b) => b.left > 0);
-      if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 40 + Math.random() * 80; } }
+      if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 120 + Math.random() * 180; } }
     }
     // musique
     const want = music && this.musicOn && going;
@@ -104,7 +104,7 @@ export class Ambience {
     this.singers.push(b); this.phrase(b); return id;
   }
   phrase(b) {
-    const m = b.B.same && b.m ? b.m : (b.m = b.B.make()), out = this.pan(b.p);
+    const m = b.B.same && b.m ? b.m : (b.m = b.B.make()), out = b.out = this.pan(b.p);
     const len = playPhrase(this.ctx, out, m, this.ctx.currentTime + 0.05, b.B.vol, b.far, this.white);
     setTimeout(() => out.disconnect(), (len + 1) * 1000);
     b.left--; b.wait = len + b.B.gap[0] + Math.random() * (b.B.gap[1] - b.B.gap[0]);

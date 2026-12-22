@@ -99,24 +99,7 @@ export const BIRDS = {
     return { harm: [1, 0.2], n: seq(12, () => [0.016, 0.018, [3200, 2700], 0.7], endOf(n) + 0.03, n) };
   } },
   // --- voix plus graves ou plus lointaines ---
-  coucou: { w: 2, summer: true, rep: [1, 2], gap: [4, 8], vol: 0.07, make() {
-    const f = rnd(610, 690);
-    return { harm: [1, 0.08], n: seq(2 * int(3, 8), (k) => k % 2 ? [0.26, 0.72, [f * 0.81, f * 0.79], 0.9] : [0.16, 0.13, [f * 1.03, f]]) };
-  } },
-  tourterelle: { w: 2, alt: [0, 1000], rep: [1, 2], gap: [2, 5], vol: 0.075, make() {  // « hou-HOUUU-hou »
-    const f = rnd(480, 560), n = [];
-    for (let k = 0, t = 0; k < int(2, 5); k++, t += 2.0) n.push({ t, d: 0.26, f: [f * 0.92, f * 0.96], a: 0.7 }, { t: t + 0.34, d: 0.62, f: [f * 0.98, f * 1.1, f], a: 1 }, { t: t + 1.1, d: 0.28, f: [f * 0.93, f * 0.88], a: 0.65 });
-    return { harm: [1, 0.15, 0.05], n };
-  } },
-  pigeonRamier: { w: 1, rep: [1, 2], gap: [4, 8], vol: 0.075, make() {       // cinq roucoulements « rou-ROU-rou, rou-rou »
-    const f = rnd(420, 480), n = [];
-    for (let g = 0, t = 0; g < int(2, 3); g++, t += 0.35) for (const [d, q, a] of [[0.2, 0.95, 0.7], [0.48, 1.08, 1], [0.38, 1, 0.8], [0.2, 0.95, 0.7], [0.24, 0.97, 0.7]]) { n.push({ t, d, f: [f * q * 0.97, f * q], a }); t += d + 0.09; }
-    return { harm: [1, 0.3, 0.1], rasp: [24, 0.03], n };
-  } },
-  huppe: { w: 1, summer: true, alt: [0, 1300], rep: [2, 5], gap: [1.8, 4], vol: 0.07, make() {   // « houp-houp-houp »
-    const f = rnd(500, 570);
-    return { harm: [1, 0.1], n: seq(int(2, 4), () => [0.12, 0.1, [f * 1.05, f * 0.95]]) };
-  } },
+  // Patrick (11.60) a entendu « un hibou » en plein jour : tourterelle, pigeon ramier, huppe et coucou (« hou-hou » sous 1 kHz) retirés. Ne remettre le jour aucune voix sifflée sous 1 kHz.
   loriot: { w: 1, summer: true, alt: [0, 900], rep: [2, 3], gap: [3, 7], vol: 0.065, make() {   // « didelio » flûté
     const f = rnd(1450, 1750);
     return { harm: [1, 0.2, 0.05], n: [{ t: 0, d: 0.12, f: [f, f * 1.25], a: 0.8 }, { t: 0.14, d: 0.13, f: [f * 1.35, f * 0.95], a: 0.9 }, { t: 0.29, d: 0.2, f: [f * 1.05, f * 1.5], a: 1 }, { t: 0.5, d: 0.3, f: [f * 1.35, f * 0.8], a: 1 }] };
