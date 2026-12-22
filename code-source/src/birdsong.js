@@ -99,7 +99,7 @@ export const BIRDS = {
     return { harm: [1, 0.2], n: seq(12, () => [0.016, 0.018, [3200, 2700], 0.7], endOf(n) + 0.03, n) };
   } },
   // --- voix plus graves ou plus lointaines ---
-  // Patrick (11.60) a entendu « un hibou » en plein jour : tourterelle, pigeon ramier, huppe et coucou (« hou-hou » sous 1 kHz) retirés. Ne remettre le jour aucune voix sifflée sous 1 kHz.
+  // Patrick (11.61) a entendu « un hibou » en plein jour : tourterelle, pigeon ramier, huppe et coucou (« hou-hou » sous 1 kHz) retirés. Ne remettre le jour aucune voix sifflée sous 1 kHz.
   loriot: { w: 1, summer: true, alt: [0, 900], rep: [2, 3], gap: [3, 7], vol: 0.065, make() {   // « didelio » flûté
     const f = rnd(1450, 1750);
     return { harm: [1, 0.2, 0.05], n: [{ t: 0, d: 0.12, f: [f, f * 1.25], a: 0.8 }, { t: 0.14, d: 0.13, f: [f * 1.35, f * 0.95], a: 0.9 }, { t: 0.29, d: 0.2, f: [f * 1.05, f * 1.5], a: 1 }, { t: 0.5, d: 0.3, f: [f * 1.35, f * 0.8], a: 1 }] };
