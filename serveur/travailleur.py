@@ -64,6 +64,15 @@ def nettoyer():
                 pass
 
 
+def _km_pack(data, route_km):
+    """Longueur du tracé contenu dans un pack SIMVELO2."""
+    import json, struct
+    from simvelo.packcrypt import decrypt_pack
+    b = decrypt_pack(data)
+    n = struct.unpack('<I', b[8:12])[0]
+    return route_km(json.loads(b[12:12 + n])['route']['pts'])
+
+
 def convertir(job, e):
     from ConvertisseurGPX import convert
     import simvelo.builder as B
@@ -95,14 +104,23 @@ def convertir(job, e):
     for k, p in enumerate(r['files'], 1):
         nom = base + (f' - troncon {k:02d} sur {n}' if n > 1 else '') + '.simvelo'
         fichiers.append(dict(nom=nom, disque=os.path.basename(p), octets=os.path.getsize(p)))
-    import signature
-    # Signature seulement en mode payant : les anciennes versions de l'appli ne savent pas lire les packs signés.
-    if C.reglages().get('payant') and os.path.exists(C.CLE_SIGNATURE):
-        for f in fichiers:
-            signature.signer_fichier(os.path.join(d, f['disque']), e.get('compte'))
-            f['octets'] = os.path.getsize(os.path.join(d, f['disque']))
-    elif C.reglages().get('payant'):
-        raise RuntimeError('clé de signature absente sur le serveur')
+    if e.get('autorisation'):      # verrou : chaque tronçon reçoit sa licence signée (droits.py)
+        import base64, hashlib
+        import comptes as K, droits
+        from ConvertisseurGPX import route_km
+        compte = K.lire(e['compte'])
+        for k, f in enumerate(fichiers, 1):
+            p = os.path.join(d, f['disque'])
+            with open(p, 'rb') as fh:
+                data = fh.read()
+            if data[:8] != b'SIMVELO3':
+                code, rep = droits.signer(compte, e['autorisation'], k, hashlib.sha256(data).hexdigest(), _km_pack(data, route_km))
+                if 'licence' not in rep:
+                    raise RuntimeError(rep.get('erreur') or code)
+                with open(p + '.tmp', 'wb') as fh:
+                    fh.write(base64.b64decode(rep['licence']) + data)
+                os.replace(p + '.tmp', p)
+            f['octets'] = os.path.getsize(p)
 
     if e.get('synchro'):   # compte connecté : le parcours rejoint sa bibliothèque (tous ses appareils)
         try:
@@ -117,13 +135,14 @@ def convertir(job, e):
 
 
 def rendre(job, e):
-    """Conversion ratée : l'import payé est rendu au compte (une seule fois)."""
-    if e.get('compte'):
+    """Conversion ratée : les imports sont rendus au compte (une seule fois)."""
+    if e.get('autorisation'):
         try:
-            import comptes as K
-            if K.mouvement(e['compte'], int(e.get('imports') or 1), 'rendu', 'rendu:' + job):
+            import droits
+            n = droits.rendre(e['autorisation'])
+            if n:
                 e['rendu'] = True
-                log('import rendu', job, 'compte', e['compte'])
+                log('imports rendus', job, 'compte', e['compte'], n)
         except Exception:
             log('rendu impossible', job, traceback.format_exc())
 

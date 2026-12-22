@@ -32,6 +32,9 @@ export async function connexion(serveur, email, code) {
 export const lireCompte = (serveur) => jeton() ? api(serveur, '/api/compte') : Promise.resolve(null);
 export async function deconnexion(serveur) { try { await api(serveur, '/api/compte/deconnexion', { methode: 'POST' }); } catch (e) {} setJeton(''); }
 export async function supprimerCompte(serveur) { await api(serveur, '/api/compte/supprimer', { methode: 'POST' }); setJeton(''); }
+// droit de convertir (serveur ≥ 1.13) : { verrou, droit: 'admin'|'testeur'|'imports'|'epuise'|'aucun', restant, expire }
+export const lireDroit = (serveur) => api(serveur, '/api/conversion/droit');
+export const activerCodeTesteur = (serveur, code) => api(serveur, '/api/testeur', { methode: 'POST', corps: { code } });
 export const acheter = (serveur, imports, langue) => api(serveur, '/api/achat', { methode: 'POST', corps: { imports, cgv: true, langue } });
 export const verifierAchat = (serveur, session) => api(serveur, '/api/achat/' + encodeURIComponent(session));
 export const prixTexte = (cts, locale) => (cts / 100).toLocaleString(locale || 'fr-FR', { style: 'currency', currency: 'EUR' });

@@ -140,6 +140,11 @@ def deconnecter(jeton):
 
 def supprimer(cid):
     """Droit à l'effacement (RGPD). Les achats restent dans Stripe (obligation comptable), sans lien avec l'appli."""
+    try:
+        import droits
+        droits.effacer_compte(cid)
+    except Exception:
+        pass
     c = db()
     c.execute('DELETE FROM jetons WHERE compte = ?', (cid,))
     c.execute('DELETE FROM mouvements WHERE compte = ?', (cid,))

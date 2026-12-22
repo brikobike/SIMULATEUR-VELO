@@ -15,6 +15,21 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- verrou de la conversion et codes testeurs (11.51) ----
+  "mettez le serveur à jour ({v})": ["update the server ({v})", "Server aktualisieren ({v})", "aggiorna il server ({v})", "actualiza el servidor ({v})"],
+  "Codes testeurs": ["Tester codes", "Tester-Codes", "Codici tester", "Códigos de tester"],
+  "🔑 Codes testeurs": ["🔑 Tester codes", "🔑 Tester-Codes", "🔑 Codici tester", "🔑 Códigos de tester"],
+  "Code testeur": ["Tester code", "Tester-Code", "Codice tester", "Código de tester"],
+  "Valider le code testeur": ["Confirm tester code", "Tester-Code bestätigen", "Conferma il codice tester", "Validar el código de tester"],
+  "Conversion de parcours : sans limite.": ["Route conversion: unlimited.", "Streckenumwandlung: unbegrenzt.", "Conversione dei percorsi: illimitata.", "Conversión de recorridos: ilimitada."],
+  "Testeur : conversions sans limite.": ["Tester: unlimited conversions.", "Tester: unbegrenzte Umwandlungen.", "Tester: conversioni illimitate.", "Tester: conversiones ilimitadas."],
+  "Testeur : {n} imports restants.": ["Tester: {n} imports left.", "Tester: noch {n} Importe.", "Tester: {n} importazioni rimaste.", "Tester: quedan {n} importaciones."],
+  "Valable jusqu'au {d}.": ["Valid until {d}.", "Gültig bis {d}.", "Valido fino al {d}.", "Válido hasta el {d}."],
+  "{n} imports disponibles.": ["{n} imports available.", "{n} Importe verfügbar.", "{n} importazioni disponibili.", "{n} importaciones disponibles."],
+  "Votre code testeur n'a plus d'import disponible.": ["Your tester code has no imports left.", "Ihr Tester-Code hat keine Importe mehr.", "Il tuo codice tester non ha più importazioni.", "Tu código de tester no tiene más importaciones."],
+  "Pour convertir un parcours GPX, saisissez votre code testeur.": ["To convert a GPX route, enter your tester code.", "Um eine GPX-Strecke umzuwandeln, geben Sie Ihren Tester-Code ein.", "Per convertire un percorso GPX, inserisci il tuo codice tester.", "Para convertir un recorrido GPX, introduce tu código de tester."],
+  "La conversion est réservée aux testeurs : dans Réglages, « Mon compte », connectez-vous puis saisissez votre code testeur.": ["Conversion is for testers only: in Settings, “My account”, sign in and enter your tester code.", "Die Umwandlung ist Testern vorbehalten: Melden Sie sich unter Einstellungen, „Mein Konto“, an und geben Sie Ihren Tester-Code ein.", "La conversione è riservata ai tester: in Impostazioni, «Il mio account», accedi e inserisci il codice tester.", "La conversión está reservada a los testers: en Ajustes, «Mi cuenta», inicia sesión e introduce tu código de tester."],
+  "ce parcours vient d'un ancien convertisseur : installez la dernière version et refaites-le avec votre code testeur": ["this route comes from an old converter: install the latest version and convert it again with your tester code", "diese Strecke stammt von einem alten Konverter: Installieren Sie die neueste Version und wandeln Sie sie mit Ihrem Tester-Code erneut um", "questo percorso viene da un vecchio convertitore: installa l'ultima versione e rifallo con il codice tester", "este recorrido viene de un conversor antiguo: instala la última versión y vuelve a hacerlo con tu código de tester"],
   // ---- parcours d'entraînement (11.48) ----
   "Parcours d'entraînement": ["Training routes", "Trainingsstrecken", "Percorsi di allenamento", "Recorridos de entrenamiento"],
   "Montée régulière · Alpe d'Huez": ["Steady climb · Alpe d'Huez", "Gleichmäßiger Anstieg · Alpe d'Huez", "Salita regolare · Alpe d'Huez", "Subida regular · Alpe d'Huez"],

@@ -10,6 +10,7 @@
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
 #   POST /api/sos               e-mail d'alerte au proche (bouton URGENCE, voir sos.py)
+#   /api/conversion/…, /api/testeur, /testeurs   verrou de la conversion et codes testeurs (voir droits.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -27,7 +28,7 @@ import json, math, os, time
 import commun as C
 import comptes as K
 
-VERSION = '1.12.0'
+VERSION = '1.13.0'
 
 
 def _ip(environ):
@@ -71,12 +72,13 @@ def _creer(environ, start):
     ip = _ip(environ)
     maintenant = time.time()
     compte = None
-    if C.reglages().get('payant'):
+    import droits
+    if droits.exige():     # verrou : compte administrateur, testeur ou avec des imports
         compte = _compte(environ)
         if not compte:
-            return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous pour importer un GPX', 'compte_requis': True})
-        if compte['credits'] < 1:
-            return _json(start, environ, '402 Payment Required', {'erreur': 'plus d\'import disponible : achetez des imports', 'credits': 0})
+            return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous à votre compte (onglet Réglages) pour convertir un parcours', 'compte_requis': True})
+        if droits.droit(compte)['droit'] in ('aucun', 'epuise'):
+            return _json(start, environ, '402 Payment Required', {'erreur': 'conversion réservée aux testeurs et aux comptes qui ont des imports : saisissez votre code testeur (onglet Réglages, Mon compte)', 'credits': compte['credits'], 'droit_requis': True})
     travaux = C.tous_les_travaux()
     en_file = sum(1 for _, e in travaux if e['etat'] in ('attente', 'encours'))
     if en_file >= C.FILE_MAX:
@@ -116,21 +118,24 @@ def _creer(environ, start):
     km_uniques = min(km, len(cases) * 0.9)
     estimation = round(4 + 0.22 * km_uniques)
     nom_fichier = (environ.get('HTTP_X_NOM_FICHIER') or '')[:120]
-    # Facturation : un import par tranche de km_par_import km (50 par défaut, reglages.json), tranche commencée = due.
-    etapes = C.imports_pour(km)
-    if compte and not K.mouvement(compte['id'], -etapes, 'import', 'travail:' + job):
-        _effacer(d)
-        return _json(start, environ, '402 Payment Required', {
-            'erreur': f'ce parcours de {km:.0f} km compte pour {etapes} imports (un par tranche de {C.km_par_import()} km) : vous en avez {compte["credits"]}'
-            if etapes > 1 else 'plus d\'import disponible : achetez des imports', 'credits': compte['credits'], 'imports_requis': etapes})
+    # Un import par tranche de km_par_import km (50 par défaut), tranche commencée = due. Un même GPX n'est compté
+    # qu'une fois par compte (même empreinte que dans le convertisseur Windows).
+    autor = None
+    if compte:
+        import hashlib
+        code, autor = droits.ouvrir(compte, hashlib.sha1(data).hexdigest()[:12], nom or nom_fichier, km)
+        if 'autorisation' not in autor:
+            _effacer(d)
+            return _json(start, environ, code, autor)
     C.ecrire_etat(job, dict(etat='attente', cree=maintenant, ip=ip, nom=nom or nom_fichier or 'Parcours',
                             km=round(km, 1), estimation_min=estimation, avancement=0.0, texte='', essais=0, fichiers=[],
-                            compte=compte['id'] if compte else None, imports=etapes if compte else 0,
+                            compte=compte['id'] if compte else None, imports=autor['imports'] if autor else 0,
+                            autorisation=autor['autorisation'] if autor else None,
                             synchro=compte['id'] if compte else ((_compte(environ) or {}).get('id') if _jeton(environ) else None)))
     r = {'id': job, 'nom': nom, 'km': round(km, 1), 'estimation_min': estimation}
-    if compte:
-        r['credits'] = compte['credits'] - etapes
-        r['imports'] = etapes
+    if autor:
+        r['credits'] = autor['credits']
+        r['imports'] = autor['imports']
     return _json(start, environ, '202 Accepted', r)
 
 
@@ -224,12 +229,12 @@ def _api_compte(environ, start, parts, meth):
         except Exception as ex:
             import sys
             print('envoi du code impossible :', ex, file=sys.stderr)
+            return _json(start, environ, '502 Bad Gateway', {'erreur': 'envoi de l\'e-mail impossible pour le moment'})
         try:
             import stats
             stats.alerte_connexion(email, _ip(environ))   # Patrick prévenu (e-mail / téléphone), réglé sur la page Statistiques
         except Exception:
             pass
-            return _json(start, environ, '502 Bad Gateway', {'erreur': 'envoi de l\'e-mail impossible pour le moment'})
         return _json(start, environ, '200 OK', {'ok': True})
     if parts == ['api', 'compte', 'connexion'] and meth == 'POST':
         b = _corps_json(environ)
@@ -259,7 +264,7 @@ def _api_compte(environ, start, parts, meth):
         if not Q.est_admin(c):
             return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'administrateur'})
         adr = (C.reglages().get('adresse_serveur') or 'https://convertir.briko-bike.com').rstrip('/')
-        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}'})
+        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}', 'testeurs': f'{adr}/testeurs?cle={T.cle()}'})
     if parts[:2] == ['api', 'synchro']:
         return _api_synchro(environ, start, parts, meth, c)
     if parts == ['api', 'achat'] and meth == 'POST':
@@ -280,6 +285,46 @@ def _api_compte(environ, start, parts, meth):
             return _json(start, environ, '400 Bad Request', {'erreur': str(ex)})
         return _json(start, environ, '200 OK', {'paye': paye, 'credits': K.lire(c['id'])['credits']})
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _api_conversion(environ, start, parts, meth):
+    import droits as D
+    c = _compte(environ) if _jeton(environ) else None
+    if parts == ['api', 'conversion', 'droit'] and meth == 'GET':
+        if _jeton(environ) and not c:
+            return _json(start, environ, '401 Unauthorized', {'erreur': 'connexion expirée : reconnectez-vous', 'compte_requis': True})
+        return _json(start, environ, '200 OK', D.droit(c))
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous à votre compte BRIKO-RIDE', 'compte_requis': True})
+    b = _corps_json(environ) if meth == 'POST' else {}
+    if parts == ['api', 'testeur'] and meth == 'POST':
+        code, obj = D.activer_code(c, b.get('code'))
+    elif parts == ['api', 'conversion', 'ouvrir'] and meth == 'POST':
+        code, obj = D.ouvrir(c, b.get('cle'), b.get('nom'), b.get('km'))
+    elif parts == ['api', 'conversion', 'signer'] and meth == 'POST':
+        code, obj = D.signer(c, b.get('autorisation'), b.get('n'), b.get('h'), b.get('km'))
+    else:
+        code, obj = '404 Not Found', {'erreur': 'introuvable'}
+    return _json(start, environ, code, obj)
+
+
+def _page_testeurs(environ, start, meth):
+    import droits as D, stats, secrets
+    from urllib.parse import parse_qs, quote
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    k = q.get('cle') or ''
+    if not k or not secrets.compare_digest(k.encode(), stats.cle().encode()):
+        return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+    if meth == 'POST':
+        try:
+            n = int(environ.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            n = 0
+        info = D.action({a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()})
+        # redirection : actualiser la page ne recrée pas un code
+        start('303 See Other', [('Location', 'testeurs?cle=' + quote(k) + '&info=' + quote(info)), ('Content-Length', '0')])
+        return [b'']
+    return _html(start, '200 OK', D.page(k, q.get('info', '')[:300]))
 
 
 def _api_synchro(environ, start, parts, meth, c):
@@ -527,7 +572,9 @@ def application(environ, start):
     try:
         if parts == ['api', 'sante']:
             n = sum(1 for _, e in C.tous_les_travaux() if e['etat'] in ('attente', 'encours'))
+            import droits
             return _json(start, environ, '200 OK', {'ok': True, 'version': VERSION, 'en_file': n,
+                                                    'verrou': droits.exige(), 'verrou_depuis': droits.depuis(),
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
                                                     'strava': __import__('strava').actif(), 'cafe': True, 'sos': True})
@@ -565,6 +612,10 @@ def application(environ, start):
             import stats
             code, obj = stats.presence(_corps_json(environ, 1000))
             return _json(start, environ, code, obj)
+        if parts[:2] == ['api', 'conversion'] or parts == ['api', 'testeur']:
+            return _api_conversion(environ, start, parts, meth)
+        if parts == ['testeurs']:
+            return _page_testeurs(environ, start, meth)
         if parts == ['stats']:
             import stats, secrets
             from urllib.parse import parse_qs

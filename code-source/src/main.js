@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, isPret, pretList, pretAdd, pretGet, pretPurge } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
 import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -31,7 +31,7 @@ import { Banners } from './banners.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
-import { jeton, demanderCode, connexion, deconnexion } from './compte.js';
+import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
 import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
@@ -3144,15 +3144,17 @@ async function convRun(promiseFn, km) {
 $('convFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let km = 0; try { const r = buildRoute(parseGPX(await f.text())); km = r.length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
+  if (!await droitOk()) return;
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
 });
 // GPX brut (fichier déposé ou ancien parcours de « Mes parcours ») : on ne roule que sur des parcours convertis
-function gpxToConvert(txt, name) {
+async function gpxToConvert(txt, name) {
   let km = 0;
   try { km = buildRoute(parseGPX(txt)).length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
   const f = new File([txt], /\.gpx$/i.test(name || '') ? name : (name || 'parcours') + '.gpx', { type: 'application/gpx+xml' });
   $('err').textContent = t('Un fichier GPX doit d\'abord être converti en parcours 3D : conversion en ligne lancée (ou utilisez le convertisseur BRIKO-RIDE ULTRA pour PC).');
+  if (!await droitOk()) return;
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
 }
@@ -3162,9 +3164,40 @@ const convResume = () => { if (conversionEnCours()) convRun((signal, onEtat) => 
 
 // ---------- compte : parcours et réglages sur tous les appareils (serveur ≥ 1.4.0) ----------
 let acctReady = false;
+// ---------- verrou de la conversion (11.51, demande Patrick) : compte + code testeur ou imports ----------
+let verrouOn = false;
+async function droitUi() {
+  const box = $('droitBox'); if (!verrouOn || !jeton()) { box.hidden = true; return null; }
+  try {
+    const d = await lireDroit(convSrv()); verrouOn = !!d.verrou; box.hidden = !verrouOn;
+    const jour = d.expire ? new Date(d.expire * 1000).toLocaleDateString(LOCALE) : '';
+    $('droitSt').textContent = d.droit === 'admin' ? t('Conversion de parcours : sans limite.')
+      : d.droit === 'testeur' ? (d.restant == null ? t('Testeur : conversions sans limite.') : t('Testeur : {n} imports restants.', { n: d.restant })) + (jour ? ' ' + t('Valable jusqu\'au {d}.', { d: jour }) : '')
+      : d.droit === 'imports' ? t('{n} imports disponibles.', { n: d.restant })
+      : d.droit === 'epuise' ? t('Votre code testeur n\'a plus d\'import disponible.')
+      : t('Pour convertir un parcours GPX, saisissez votre code testeur.');
+    $('droitRow').hidden = d.droit === 'admin';
+    return d;
+  } catch (e) { box.hidden = true; return null; }
+}
+// avant une conversion en ligne : dit quoi faire si le compte ou le code manque (le serveur vérifie de toute façon)
+async function droitOk() {
+  if (!verrouOn) return true;
+  if (jeton()) { const d = await droitUi(); if (!d || !['aucun', 'epuise'].includes(d.droit)) return true; }
+  $('err').textContent = t('La conversion est réservée aux testeurs : dans Réglages, « Mon compte », connectez-vous puis saisissez votre code testeur.');
+  return false;
+}
+$('droitBtn').addEventListener('click', async () => {
+  const c = $('droitIn').value.trim(); if (!c) return;
+  $('droitBtn').disabled = true;
+  try { await activerCodeTesteur(convSrv(), c); $('droitIn').value = ''; await droitUi(); $('err').textContent = ''; }
+  catch (e) { $('droitSt').textContent = t('Code refusé : {m}', { m: e.message }); }
+  finally { $('droitBtn').disabled = false; }
+});
 const fmtMo = (b) => fmt(b / 1048576, b < 10485760 ? 1 : 0);
 function acctUi() {
   const on = !!jeton();
+  droitUi();
   $('acctBox').hidden = !acctReady; $('acctOff').hidden = on; $('acctOn').hidden = !on;
   try { $('acctMail').textContent = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
   const L = lastSync();
@@ -3229,20 +3262,22 @@ $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 function statsClose() { const b = $('statsView'); if (b.hidden) return; b.hidden = true; b.querySelector('iframe')?.remove(); }
 $('statsClose').addEventListener('click', () => { const st = history.state?.stats; statsClose(); if (st) history.back(); });
 addEventListener('popstate', () => statsClose());   // bouton Retour du téléphone
-$('statsBtn').addEventListener('click', async () => {
+$('statsBtn').addEventListener('click', () => adminPage('url', t('Statistiques'), '1.5.1'));
+$('testeursBtn').addEventListener('click', () => adminPage('testeurs', t('Codes testeurs'), '1.13'));
+async function adminPage(cle, titre, version) {
   $('statsMsg').textContent = t('Ouverture…');
   try {
     const r = await fetch(convSrv() + '/api/compte/stats', { headers: { Authorization: 'Bearer ' + jeton() }, cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.url) throw new Error(j.erreur || (r.status === 404 ? t('mettez le serveur à jour (1.5.1)') : 'erreur ' + r.status));
+    if (!r.ok || !j[cle]) throw new Error(j.erreur || (r.ok || r.status === 404 ? t('mettez le serveur à jour ({v})', { v: version }) : 'erreur ' + r.status));
     // cadre neuf à chaque fois (src posé avant l'insertion : pas d'entrée en plus dans l'historique)
     $('statsView').querySelector('iframe')?.remove();
-    const f = document.createElement('iframe'); f.title = t('Statistiques'); f.style.cssText = 'flex:1;width:100%;border:0;background:#fff'; f.src = j.url;
+    const f = document.createElement('iframe'); f.title = titre; f.allow = 'clipboard-write'; $('statsTitre').textContent = titre; f.style.cssText = 'flex:1;width:100%;border:0;background:#fff'; f.src = j[cle];
     $('statsView').append(f); $('statsView').hidden = false;
     try { history.pushState({ stats: 1 }, ''); } catch (e) {}
     $('statsMsg').textContent = '';
   } catch (e) { $('statsMsg').textContent = t('Impossible : {m}', { m: e.message }); }
-});
+}
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
   await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
@@ -3304,7 +3339,7 @@ $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => { location.href = 'cafe.html'; });
 async function acctInit() {
   if (tvMode || new URLSearchParams(location.search).has('test')) return;
-  try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); } catch (e) { acctReady = false; }
+  try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); noterVerrou(j); verrouOn = !!j.verrou; } catch (e) { acctReady = false; }
   acctUi(); if (!acctReady) return;
   let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
   if (jeton()) { acctSync(); cafeGuet(); setInterval(cafeGuet, 20000); }

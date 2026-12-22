@@ -1,0 +1,17 @@
+{
+  "_note": "Valeurs réelles de Partner Center. Appli : Store ID 9PMTW1HTX3VL, famille BRIKO-RIDEULTRA.BRIKO-RIDEULTRA_nrr6tn3f55t3y. Convertisseur : Store ID 9NG9CTCFND50, famille BRIKO-RIDEULTRA.BRIKO-RIDEULTRAConvertisseurGPX_nrr6tn3f55t3y (2026-12-21).",
+  "editeur": {
+    "publisher": "CN=8E4303B0-E434-4BE2-AD8C-6FADBFEF76E4",
+    "publisherDisplayName": "BRIKO-RIDE ULTRA"
+  },
+  "appli": {
+    "identityName": "BRIKO-RIDEULTRA.BRIKO-RIDEULTRA",
+    "applicationId": "BRIKORIDEULTRA",
+    "displayName": "BRIKO-RIDE ULTRA"
+  },
+  "convertisseur": {
+    "identityName": "BRIKO-RIDEULTRA.BRIKO-RIDEULTRAConvertisseurGPX",
+    "applicationId": "ConvertisseurGPX",
+    "displayName": "BRIKO-RIDE ULTRA Convertisseur GPX"
+  }
+}

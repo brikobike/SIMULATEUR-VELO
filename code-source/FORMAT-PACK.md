@@ -94,3 +94,15 @@ Sources : BD TOPO `troncon_de_route.nature` en France (Route empierrée → 1, C
 OpenStreetMap ailleurs (`surface`, `highway=track` + `tracktype`, `highway=path/bridleway`).
 Tronçons de moins de 60 m fusionnés avec leur voisin. Absent = tout en asphalte.
 Pack d'essai : `convertisseur/tests/test-gravel-corse.simvelo` (7,3 km : asphalte, chemin, sentier).
+
+## Parcours signés « SIMVELO3 » (verrou de la conversion, appli 11.51, convertisseur 1.16, serveur 1.13)
+
+| Position | Taille | Contenu |
+|---|---|---|
+| 0 | 8 | ASCII `SIMVELO3` |
+| 8 | 64 | signature ECDSA P-256 / SHA-256 (r puis s) de tout ce qui va de la position 72 à la fin de la licence |
+| 72 | 4 | uint32 LE, longueur L de la licence |
+| 76 | L | licence JSON `{v, h, km, c, d}` ; `h` = SHA-256 du pack qui suit, `km` = longueur autorisée |
+| 76+L | | pack `SIMVELO2` |
+
+Un pack `SIMVELO2` seul n'est accepté que si `created` (en-tête) est antérieur à la date d'allumage du verrou (`verrou_depuis` de `/api/sante`).

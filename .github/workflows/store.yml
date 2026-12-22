@@ -1,0 +1,145 @@
+# Fabrique le paquet Microsoft Store (MSIX non signé : le Store le signe) du convertisseur GPX
+# (l'appli de bureau a son propre workflow sur la branche claude/project-thread-7mc12m), l'installe pour essai sur la machine GitHub, et les garde en
+# « artifacts » du workflow. NE PUBLIE RIEN : aucune Release n'est créée ni modifiée. L'envoi au Store se
+# fait à la main dans Partner Center (voir store/LISEZ-MOI.md).
+name: Paquets Microsoft Store
+
+on:
+  push:
+    paths:
+      - 'store/**'
+      - '.github/workflows/store.yml'
+  workflow_dispatch:
+    inputs:
+      branche_convertisseur:
+        description: 'Branche du code du convertisseur (dossier convertisseur)'
+        default: 'claude/project-thread-5nfuuz'
+
+permissions:
+  contents: write
+
+env:
+  BRANCHE_CONV: ${{ inputs.branche_convertisseur || 'claude/project-thread-5nfuuz' }}
+
+jobs:
+  convertisseur:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code du convertisseur
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCHE_CONV }}
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dépendances
+        working-directory: src/convertisseur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+          $v = (Select-String -Path simvelo/__init__.py -Pattern "VERSION = '(.+)'").Matches[0].Groups[1].Value
+          "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Version Store sans mise à jour automatique (le Store s'en charge)
+        working-directory: src/convertisseur
+        run: |
+          $ajout = @"
+
+          # --- version Microsoft Store : les mises à jour arrivent par le Store, pas par GitHub ---
+          def derniere(version_actuelle):
+              return None
+          "@
+          Add-Content -Path simvelo\maj.py -Value $ajout -Encoding utf8
+          python -c "import simvelo.maj as m; assert m.derniere('0.0.0') is None; print('mise à jour GitHub coupée')"
+      - name: Programme (PyInstaller)
+        working-directory: src/convertisseur
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
+            --add-data "icone.ico;." --collect-all tkinterdnd2 ConvertisseurGPX.py
+      - name: Paquet MSIX
+        run: |
+          python store\icones.py src\convertisseur\icone.ico "$env:RUNNER_TEMP\assets-conv"
+          New-Item -ItemType Directory -Path sortie -Force | Out-Null
+          & store\convertisseur\fabriquer-msix.ps1 -Programme src\convertisseur\dist\ConvertisseurGPX `
+            -Version $env:APP_VERSION -Identite store\identite.json -Assets "$env:RUNNER_TEMP\assets-conv" `
+            -Sortie "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix"
+      - name: Essai d'installation
+        run: |
+          $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          & store\essai-installation.ps1 -Paquet "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix" -Publisher $id.editeur.publisher -Nom $id.convertisseur.identityName
+      - name: Essai réel du convertisseur installé (commande convertisseur-gpx --cli)
+        run: |
+          $alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\convertisseur-gpx.exe"
+          $gpx = Resolve-Path src\convertisseur\tests\test-frontiere.gpx
+          $out = "$PWD\test-store.simvelo"
+          $srv = Start-Process python -ArgumentList 'src\convertisseur\tests\serveur_essai.py' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          $env:SIMVELO_SERVEUR = 'http://127.0.0.1:8799'
+          foreach ($d in @("$env:LOCALAPPDATA\Packages\$env:FAMILLE\LocalCache\Local\SimulateurVelo", "$env:LOCALAPPDATA\SimulateurVelo")) {
+            New-Item -ItemType Directory -Path $d -Force | Out-Null
+            '{"jeton": "essai"}' | Out-File "$d\reglages.json" -Encoding ascii
+          }
+          $p = Start-Process -FilePath $alias -ArgumentList '--cli', "`"$gpx`"", "`"$out`"" -Wait -PassThru
+          foreach ($j in @("$env:LOCALAPPDATA\Packages\$env:FAMILLE\LocalCache\Local\SimulateurVelo\journal.txt", "$env:LOCALAPPDATA\SimulateurVelo\journal.txt")) {
+            if (Test-Path $j) { "--- $j"; Get-Content $j -Tail 40 }
+          }
+          if (-not (Test-Path $out)) { throw "pack non créé (code $($p.ExitCode))" }
+          $b = [System.IO.File]::ReadAllBytes($out)
+          if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -ne 'SIMVELO3') { throw 'pack sans licence' }
+          Stop-Process -Id $srv.Id
+          "Pack de test fabriqué par la version Store : $($b.Length) octets"
+      - name: Fenêtre du convertisseur installé (15 s)
+        run: |
+          "Famille du paquet : $env:FAMILLE (attendu pour le Store : BRIKO-RIDEULTRA.BRIKO-RIDEULTRAConvertisseurGPX_nrr6tn3f55t3y)"
+          $id = Get-Content store\identite.json -Raw | ConvertFrom-Json
+          Start-Process "shell:AppsFolder\$($env:FAMILLE)!$($id.convertisseur.applicationId)"
+          Start-Sleep -Seconds 15
+          $p = Get-Process -Name ConvertisseurGPX -ErrorAction SilentlyContinue
+          if (-not $p) { throw "le convertisseur installé ne s'ouvre pas" }
+          "Convertisseur ouvert"
+          $p | Stop-Process -Force
+      # Captures pour la fiche du Store (vraie fenêtre, français et anglais), seulement si le commit contient
+      # [captures-store]. Rangées dans la Release pré-version « store-convertisseur ».
+      - name: Captures d'écran pour la fiche du Store
+        if: contains(github.event.head_commit.message, '[captures-store]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "résolution inchangée : $_" }
+          Get-CimInstance Win32_VideoController | Select-Object CurrentHorizontalResolution, CurrentVerticalResolution
+          New-Item -ItemType Directory -Path C:\Parcours -Force | Out-Null
+          Copy-Item "store\convertisseur\Mont Ventoux.gpx" C:\Parcours\
+          foreach ($l in @('fr', 'en')) {
+            Remove-Item 'C:\Parcours\*.simvelo' -ErrorAction SilentlyContinue
+            python store\convertisseur\captures.py src\convertisseur "C:\Parcours\Mont Ventoux.gpx" $l captures
+            if ($LASTEXITCODE -ne 0) { throw "captures $l" }
+          }
+          Get-ChildItem captures
+          if ((Get-ChildItem captures\*.png).Count -lt 6) { throw 'captures manquantes' }
+          gh release view store-convertisseur 2>$null
+          if ($LASTEXITCODE -ne 0) { throw 'Release store-convertisseur absente' }
+          gh release upload store-convertisseur (Get-ChildItem captures\*.png).FullName --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-convertisseur-GPX
+          path: sortie/*.msix
+      # Lien public sans compte GitHub : Release pré-version « store-convertisseur », seulement si le commit contient
+      # [paquet-store]. Ne touche pas les Releases convertisseur-v* (la mise à jour auto des installeurs ne lit que celles-là).
+      - name: Lien de téléchargement (Release « store-convertisseur »)
+        if: contains(github.event.head_commit.message, '[paquet-store]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view store-convertisseur 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create store-convertisseur --prerelease --target $env:GITHUB_SHA --title "Paquet Microsoft Store du convertisseur (à envoyer dans Partner Center)" --notes "Paquet du convertisseur GPX pour le Microsoft Store, à déposer dans Partner Center. Ne s'installe pas directement : utiliser le Store ou l'installeur des Releases convertisseur-v*."
+          }
+          gh release upload store-convertisseur "sortie\ConvertisseurGPX-Store-$env:APP_VERSION.msix" --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'envoi impossible' }
+          "Lien : https://github.com/$env:GH_REPO/releases/download/store-convertisseur/ConvertisseurGPX-Store-$env:APP_VERSION.msix"

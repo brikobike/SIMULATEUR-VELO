@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // « Pack de parcours » (.simvelo) : un seul fichier qui contient le parcours et son décor réel.
 // Format (voir FORMAT-PACK.md) :
 //   8 octets  « SIMVELO1 »
@@ -22,18 +23,54 @@ export async function decryptAsset(buf) {
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(8, 20) }, key, u8.subarray(20));
 }
 export const packMagic = (buf) => new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(8, buf.byteLength)));
-export const isPack = (buf) => { const m = packMagic(buf); return m === 'SIMVELO2' || m === 'SIMVELO1'; };
+export const isPack = (buf) => /^SIMVELO[123]$/.test(packMagic(buf));
+// ---- packs signés « SIMVELO3 » (verrou de la conversion, 11.51) : licence donnée par le serveur BRIKO-RIDE ----
+// 8 octets « SIMVELO3 » | 64 octets signature ECDSA P-256 / SHA-256 (r||s) | uint32 LE L | L octets JSON (licence) | pack SIMVELO2
+// licence = { v, h: SHA-256 du pack SIMVELO2, km: longueur autorisée, c, d } ; signature sur la longueur L et la licence.
+const PUB = '3059301306072a8648ce3d020106082a8648ce3d030107034200040aaffbc6a1062dd97f6fafa1b12e6acac0065fea8b09e5b261951fe86fd3b740fe26728d9617e031164e3fafcf0f4f974b562934abdb9ec704bb2fff02ee4d6a';
+// Un parcours sans licence n'est accepté que s'il a été fabriqué avant l'allumage du verrou (date donnée par le serveur,
+// gardée ici ; '' = verrou éteint). Serveur jamais joint : date de secours.
+const CLE_VERROU = 'simvelo:verrou', VERROU_SECOURS = '2027-01-15T00:00:00';
+export function noterVerrou(sante) { if (sante?.ok) try { localStorage.setItem(CLE_VERROU, sante.verrou_depuis || ''); } catch (e) {} }
+const verrouDepuis = () => { try { return localStorage.getItem(CLE_VERROU) ?? VERROU_SECOURS; } catch (e) { return VERROU_SECOURS; } };
+const ABIME = 'Pack abîmé ou non officiel : impossible de l\'ouvrir.';
+async function ouvrirSigne(buf) {   // vérifie la licence, rend [licence, pack SIMVELO2]
+  if (!crypto?.subtle) throw new Error('Ce navigateur ne sait pas ouvrir les packs protégés (ouvrez la page en https).');
+  try {
+    const u8 = new Uint8Array(buf), fin = 76 + new DataView(buf).getUint32(72, true);
+    const key = await crypto.subtle.importKey('spki', hex(PUB), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, u8.subarray(8, 72), u8.subarray(72, fin))) throw 0;
+    const lic = JSON.parse(new TextDecoder().decode(u8.subarray(76, fin))), pack = buf.slice(fin);
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pack))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (h !== lic.h) throw 0;
+    return [lic, pack];
+  } catch (e) { throw new Error(ABIME); }
+}
+function verifierLicence(clair, lic) {
+  const { header: H, route } = parsePack(clair);
+  if (!lic) {
+    const v = verrouDepuis();
+    if (v && H.created && String(H.created) >= v) throw new Error(t('ce parcours vient d\'un ancien convertisseur : installez la dernière version et refaites-le avec votre code testeur'));
+    return;
+  }
+  let d = 0; const P = route.pts;
+  for (let i = 1; i < P.length; i++) d += Math.hypot((P[i][0] - P[i - 1][0]) * 110540, (P[i][1] - P[i - 1][1]) * 111320 * Math.cos(P[i][0] * Math.PI / 180));
+  if (d / 1000 > lic.km * 1.05 + 1) throw new Error(ABIME);
+}
 // rend le pack SIMVELO1 en clair (ou lève une erreur compréhensible)
 export async function unwrapPack(buf) {
+  let lic = null;
+  if (packMagic(buf) === 'SIMVELO3') [lic, buf] = await ouvrirSigne(buf);
   const m = packMagic(buf);
   if (m === 'SIMVELO1') { if (ACCEPT_PLAIN) return buf; throw new Error("Ce pack n'a pas été fabriqué par le convertisseur officiel : refaites-le avec la dernière version du convertisseur."); }
   if (m !== 'SIMVELO2') throw new Error("Ce fichier n'est pas un pack de parcours (.simvelo).");
   const u8 = new Uint8Array(buf);
   if (!crypto?.subtle) throw new Error('Ce navigateur ne sait pas ouvrir les packs protégés (ouvrez la page en https).');
   const key = await crypto.subtle.importKey('raw', keyBytes(), 'AES-GCM', false, ['decrypt']);
-  try {
-    return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(8, 20) }, key, u8.subarray(20));
-  } catch (e) { throw new Error('Pack abîmé ou non officiel : impossible de l\'ouvrir.'); }
+  let clair;
+  try { clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(8, 20) }, key, u8.subarray(20)); } catch (e) { throw new Error(ABIME); }
+  verifierLicence(clair, lic);
+  return clair;
 }
 
 

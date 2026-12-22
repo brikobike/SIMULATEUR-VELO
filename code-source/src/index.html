@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.50">
+<link rel="icon" href="icon-192.png?v=11.51">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -267,7 +267,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.50</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.51</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -457,9 +457,11 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <div id="acctOff"><span class="st">Retrouvez vos parcours et vos réglages sur PC, Android et iPhone. Pas de mot de passe : un code arrive par e-mail. L'appli marche aussi sans compte.</span>
           <div class="devrow"><button id="acctLogin" class="dev" type="button">Se connecter ou créer un compte</button></div></div>
         <div id="acctOn" hidden><span class="st ok">Connecté : <b id="acctMail"></b></span><span id="acctSt" class="st"></span>
-          <div class="devrow"><button id="acctSyncBtn" class="dev" type="button">Synchroniser maintenant</button><button id="acctLogout" class="dev" type="button">Se déconnecter</button></div></div>
+          <div class="devrow"><button id="acctSyncBtn" class="dev" type="button">Synchroniser maintenant</button><button id="acctLogout" class="dev" type="button">Se déconnecter</button></div>
+          <div id="droitBox" hidden><span id="droitSt" class="st"></span>
+            <div id="droitRow" class="devrow"><input id="droitIn" type="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Code testeur" aria-label="Code testeur"><button id="droitBtn" class="dev" type="button">Valider le code testeur</button></div></div></div>
       </div>
-      <div id="statsBox" class="devrow" hidden><button id="statsBtn" class="dev" type="button">📊 Cyclistes en ligne (statistiques)</button><span id="statsMsg" class="note"></span></div>
+      <div id="statsBox" class="devrow" hidden><button id="statsBtn" class="dev" type="button">📊 Cyclistes en ligne (statistiques)</button><button id="testeursBtn" class="dev" type="button">🔑 Codes testeurs</button><span id="statsMsg" class="note"></span></div>
       <details id="convSrvBox" class="more" hidden><summary>Serveur de conversion en ligne</summary>
         <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
         <span class="st">Laisser vide pour le serveur habituel.</span>
@@ -581,7 +583,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <button id="sumClose" type="button">Continuer</button>
 </div></div>
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b>📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
 <div id="kitPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Équipement</small>🎒 Sacoches</h1>
@@ -626,7 +628,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.50';
+  var V = '11.51';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -690,8 +692,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.50"></script>
-<script src="data-ortho.js?v=11.50"></script>
-<script src="app.js?v=11.50"></script>
+<script src="data.js?v=11.51"></script>
+<script src="data-ortho.js?v=11.51"></script>
+<script src="app.js?v=11.51"></script>
 </body>
 </html>
