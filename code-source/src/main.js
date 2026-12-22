@@ -23,6 +23,7 @@ import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuf
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
+import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
@@ -280,6 +281,9 @@ let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
+// matière des animaux compilée au départ, pas à la première rencontre (sinon petit à-coup en roulant)
+let animalsWarm = false;
+function warmAnimals() { if (animalsWarm) return; animalsWarm = true; animalsLoading.then(() => { if (!animalsReady()) return; const o = makeAnimal('cow'); const fin = () => o.userData.dispose(); renderer.compileAsync(o, camera, scene).then(fin, fin); }); }
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
 const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, sun, hemi, clouds, sunDir: SUN_DIR, horizon: HORIZON });
@@ -608,7 +612,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1189,7 +1193,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   botsApply(); bots.reset();
-  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();

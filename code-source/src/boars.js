@@ -1,129 +1,45 @@
-// Sangliers corses : laies, mâles et marcassins rayés, en bord de route ; ils fouillent le sol
+// Animaux du bord de route (hardes de sangliers, vaches, chèvres… selon la région) : ils broutent
 // et traversent parfois la route devant le cycliste. Aucun blocage : ils passent devant puis s'éloignent.
 import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
-import { makeAnimal, SPECIES } from './animals.js';
+import { makeAnimal, animalsReady, SPECIES } from './animals.js';
 import { regionXZ, pickAnimal } from './regions.js';
 
-function furTexture(striped) {
-  // u = tour du corps, v = longueur ; le dos est à u = 0,25 (soies sombres), les rayures des marcassins suivent le corps
-  const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), r = rng(striped ? 91 : 90);
-  g.fillStyle = striped ? '#7d5a3a' : '#5e4c3e'; g.fillRect(0, 0, W, H);
-  if (striped) for (const [u, w, col] of [[0.25, 10, '#4a321f'], [0.15, 9, '#cfa66e'], [0.35, 9, '#cfa66e'], [0.07, 8, '#5a3d26'], [0.43, 8, '#5a3d26'], [0.0, 8, '#c39a66'], [0.5, 8, '#c39a66']])
-    { g.fillStyle = col; g.fillRect(u * W - w / 2, 0, w, H); }
-  else { const gr = g.createLinearGradient(0.1 * W, 0, 0.4 * W, 0); gr.addColorStop(0, 'rgba(25,20,16,0)'); gr.addColorStop(0.5, 'rgba(25,20,16,.85)'); gr.addColorStop(1, 'rgba(25,20,16,0)'); g.fillStyle = gr; g.fillRect(0.1 * W, 0, 0.3 * W, H);
-    const gb = g.createLinearGradient(0.6 * W, 0, 0.9 * W, 0); gb.addColorStop(0, 'rgba(140,120,100,0)'); gb.addColorStop(0.5, 'rgba(140,120,100,.35)'); gb.addColorStop(1, 'rgba(140,120,100,0)'); g.fillStyle = gb; g.fillRect(0.6 * W, 0, 0.3 * W, H); }
-  for (let k = 0; k < 6000; k++) {
-    const x = r() * W, y = r() * H, v = striped ? 60 + r() * 90 : 35 + r() * 75;
-    g.strokeStyle = `rgba(${v + 15 | 0},${v | 0},${v * 0.8 | 0},.6)`; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 2, y + 3 + r() * 6); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
-
-// corps d'un seul tenant : profil tourné autour de l'axe avant-arrière, puis déformé (garrot haut, ventre, dos)
-function latheAlong(profile, seg = 18) {
-  const g = new THREE.LatheGeometry(profile.map(([z, r]) => new THREE.Vector2(r, z)), seg);
-  g.rotateX(Math.PI / 2);            // l'axe du tour devient l'axe z (avant)
-  g.rotateZ(Math.PI / 2);            // couture sous le ventre, dos en u = 0,25
-  return g;
-}
-function bodyGeo() {
-  const g = latheAlong([[-0.78, 0.0], [-0.74, 0.12], [-0.62, 0.24], [-0.4, 0.3], [-0.1, 0.32], [0.18, 0.36], [0.38, 0.35], [0.5, 0.28], [0.56, 0.0]]);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    x *= 0.72;                                                   // plus étroit que haut
-    if (y > 0) y *= 1 + 0.35 * Math.max(0, Math.min(1, (z + 0.1) / 0.5));   // garrot
-    else y *= 0.85;
-    y += 0.06 * Math.max(0, (z + 0.2)) ;                         // dos qui monte vers l'avant
-    p.setXYZ(i, x, y, z);
-  }
-  g.computeVertexNormals(); return g;
-}
-function headGeo() {
-  const g = latheAlong([[-0.05, 0.0], [0.0, 0.23], [0.12, 0.22], [0.3, 0.15], [0.5, 0.085], [0.56, 0.075], [0.565, 0.0]]);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x * 0.8, y * (y > 0 ? 1.1 : 0.8), z); }
-  g.computeVertexNormals(); return g;
-}
-const BODY = bodyGeo(), HEAD = headGeo();
-
-const FUR = furTexture(false), FUR_Y = furTexture(true);
-const M = {
-  fur: new THREE.MeshStandardMaterial({ map: FUR, roughness: 1 }),
-  furY: new THREE.MeshStandardMaterial({ map: FUR_Y, roughness: 1 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.9 }),
-  snout: new THREE.MeshStandardMaterial({ color: 0x4a3a36, roughness: 0.6 }),
-  tusk: new THREE.MeshStandardMaterial({ color: 0xeee6d2, roughness: 0.4 }),
-  eye: new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.2 }),
-};
-
-export function makeBoar(young, male) {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const fur = young ? M.furY : M.fur;
-  const trunk = new THREE.Mesh(BODY, fur); trunk.position.y = 0.55; trunk.castShadow = true; body.add(trunk);
-  // tête (pivot à la nuque, pour fouiller le sol)
-  const head = new THREE.Group(); head.position.set(0, 0.63, 0.42); body.add(head);
-  const skull = new THREE.Mesh(HEAD, fur); skull.rotation.x = 0.45; skull.castShadow = true; head.add(skull);
-  const tip = new THREE.Vector3(0, 0, 0.56).applyAxisAngle(new THREE.Vector3(1, 0, 0), 0.45);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.03, 14), M.snout); disc.rotation.x = Math.PI / 2 + 0.45; disc.position.copy(tip); head.add(disc);
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), M.dark); ear.position.set(s * 0.11, 0.2, 0.02); ear.rotation.set(-0.5, 0, s * 0.35); head.add(ear);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 4), M.eye); eye.position.set(s * 0.12, 0.08, 0.2); head.add(eye);
-    if (male) { const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.09, 5), M.tusk); tusk.position.copy(tip).add(new THREE.Vector3(s * 0.06, 0.0, -0.1)); tusk.rotation.set(-0.9, 0, s * -0.4); head.add(tusk); }
-  }
-  // queue
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.018, 0.24, 5), M.dark); tail.position.set(0, 0.57, -0.84); tail.rotation.x = 0.35; body.add(tail);
-  // pattes : pivot dans le corps, cuisse en fourrure puis canon sombre et sabot
-  const legs = [];
-  for (const [x, z, ph] of [[-0.12, 0.28, 0], [0.12, 0.28, Math.PI], [-0.11, -0.45, Math.PI], [0.11, -0.45, 0]]) {
-    const L = new THREE.Group(); L.position.set(x, 0.47, z);
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.3, 8), fur); up.position.y = -0.08; up.castShadow = true;
-    const lo = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.032, 0.24, 6), M.dark); lo.position.y = -0.32; lo.castShadow = true;
-    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.07), M.dark); hoof.position.set(0, -0.45, 0.012);
-    L.add(up, lo, hoof); body.add(L); legs.push([L, ph]);
-  }
-  const s = young ? 0.42 : male ? 1.12 : 1.0;
-  root.scale.setScalar(s);
-  let phase = Math.random() * 6, graze = Math.random() * 6;
-  root.userData.animate = (dt, speed, grazing) => {
-    phase += dt * (speed / (0.55 * s)) * 2.2;
-    graze += dt * (1.3 + Math.random() * 0.4);
-    const amp = Math.min(0.6, speed * 0.22);
-    for (const [L, ph] of legs) L.rotation.x = Math.sin(phase + ph) * amp;
-    body.position.y = Math.abs(Math.sin(phase)) * amp * 0.05;
-    head.rotation.x = grazing ? 0.55 + Math.sin(graze * 2.1) * 0.12 : 0.05 + Math.sin(phase) * amp * 0.08;
-    head.rotation.y = grazing ? Math.sin(graze * 0.7) * 0.25 : 0;
-    tail.rotation.z = Math.sin(graze * 5) * 0.4;
-  };
-  return root;
+// (Patrick, 2026-12-22 : « des vaches au milieu des immeubles ») : jamais d'animal dans une agglomération.
+// Trois contrôles : entre les panneaux d'entrée et de sortie (avec une marge), près d'un bâtiment, et bâti dense autour
+// (villes et lotissements sans nom dans le pack). Une ferme isolée reste possible.
+const TOWN_MARGIN = 120;
+export function inTown(terrain, towns, s, x, z) {
+  for (const t of towns || []) if (s > t.a - TOWN_MARGIN && s < t.b + TOWN_MARGIN) return true;
+  const real = terrain.real; if (!real?.builtAround) return false;
+  const b = real.builtAround(x, z, 180);
+  return b.near < 45 || b.n >= 7 || b.area > 3000 || real.builtAround(x, z, 350).n >= 30;
 }
 
 // Gestion des hardes le long du parcours
 export class Boars {
   constructor(scene) { this.scene = scene; this.herds = []; this.nextAt = 400; this.enabled = true; this.r = rng(4242); }
-  reset(s) { for (const h of this.herds) for (const a of h.animals) { this.scene.remove(a.obj); a.obj.traverse(o => o.geometry?.dispose()); } this.herds = []; this.nextAt = s + 200 + this.r() * 400; }
+  reset(s) { for (const h of this.herds) for (const a of h.animals) this.drop(a); this.herds = []; this.nextAt = s + 200 + this.r() * 400; }
+  drop(a) { this.scene.remove(a.obj); a.obj.userData.dispose?.(); }     // géométries et matières sont partagées entre animaux
   // renvoie false si l'endroit ne convient pas (mer, falaise) : on réessaie un peu plus loin
   spawn(route, terrain, s) {
     const r = this.r, at = s + 110 + r() * 80;
-    if (at > route.length - 50) return false;
+    if (at > route.length - 50 || !animalsReady()) return false;
     const st = sampleAt(route, at), first = r() < 0.5 ? -1 : 1;
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 3 + r() * 6;
     let side = 0, cx = 0, cz = 0;
     for (const sd of [first, -first]) {                 // côté terre, à peu près au niveau de la route (visible)
       const x = st.x + rx * sd * off, z = st.z + rz * sd * off, h = terrain.sample(x, z).h;
-      if (h > 1.5 && Math.abs(h - st.e) < 4) { side = sd; cx = x; cz = z; break; }
+      if (h > 1.5 && Math.abs(h - st.e) < 4 && !inTown(terrain, this.towns, at, x, z)) { side = sd; cx = x; cz = z; break; }
     }
     if (!side) return false;
     // espèce typique de la région (sanglier, vaches, chèvres, éléphants…) ; ?animal=xxx pour tester
     const kind = this.force || pickAnimal(regionXZ(cx, cz, st.e), r), SPc = SPECIES[kind];
     const animals = [], spread = SPc ? Math.max(6, SPc.L * 3) : 6;
     const add = (young, male) => {
-      const obj = kind === 'boar' ? makeBoar(young, male) : makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);
+      const obj = makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);
       const a = { obj, x: cx + (r() - 0.5) * spread, z: cz + (r() - 0.5) * spread, dir: r() * 6.28, speed: 0, young, wander: r() * 3 };
       animals.push(a);
     };
@@ -234,6 +150,7 @@ export class Boars {
         // sur la chaussée : posés sur l'asphalte
         a.obj.position.set(a.x, ground.d < ROAD_HALF + 1 ? ground.h + 0.48 : ground.h - 0.03, a.z);
         a.obj.rotation.y = a.dir;
+        if (rider) a.obj.userData.setLod(Math.hypot(a.x - rider.x, a.z - rider.z));
         a.obj.userData.animate(dt, a.speed, h.state === 'graze' && a.speed < 0.3);
       });
       if (arrived) { h.state = 'graze'; h.cross = false; h.side = -h.side; for (const a of h.animals) { a.goal = null; a.wander = 1 + Math.random() * 3; } }
@@ -241,7 +158,7 @@ export class Boars {
     // on retire les hardes dépassées
     this.herds = this.herds.filter(h => {
       if (h.at - s > -80) return true;
-      for (const a of h.animals) { this.scene.remove(a.obj); a.obj.traverse(o => o.geometry?.dispose()); }
+      for (const a of h.animals) this.drop(a);
       return false;
     });
   }

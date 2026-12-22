@@ -124,6 +124,23 @@ export class RealData {
     });
   }
 
+  // bâti autour d'un point (repère du parcours) : distance du bâtiment le plus proche, nombre et surface au sol dans le rayon R
+  builtAround(x, z, R) {
+    if (!this.bcell) return { near: 1e9, n: 0, area: 0 };
+    let near = 1e9, n = 0, area = 0;
+    for (let i = Math.floor((x - R) / 160); i <= Math.floor((x + R) / 160); i++) for (let j = Math.floor((z - R) / 160); j <= Math.floor((z + R) / 160); j++) {
+      for (const b of this.bcell.get(i + ',' + j) || []) {
+        const s = this.bstart[b], m = this.bn[b]; let d = 1e9, A = 0;
+        for (let k = 0; k < m; k++) {
+          const p = 2 * (s + k), q = 2 * (s + (k + 1) % m); const [px, pz] = this.fromD(this.bxy[p], this.bxy[p + 1]);
+          d = Math.min(d, Math.hypot(px - x, pz - z)); A += this.bxy[p] * this.bxy[q + 1] - this.bxy[q] * this.bxy[p + 1];
+        }
+        if (d < near) near = d; if (d < R) { n++; area += Math.abs(A) / 2; }
+      }
+    }
+    return { near, n, area };
+  }
+
   // image de fond pour la mini-carte (photo aérienne grossière), sur l'emprise donnée (repère parcours)
   mapImage(minX, minZ, span, S) {
     const cv = document.createElement('canvas'); cv.width = cv.height = S;
