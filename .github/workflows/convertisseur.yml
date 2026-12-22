@@ -31,6 +31,7 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
             --add-data "icone.ico;." --collect-all tkinterdnd2 ConvertisseurGPX.py
       - name: Essai réel (serveur d'essai qui exige un droit, tracé à la frontière franco-italienne)
+        timeout-minutes: 12
         run: |
           $srv = Start-Process python -ArgumentList 'tests\serveur_essai.py' -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 3

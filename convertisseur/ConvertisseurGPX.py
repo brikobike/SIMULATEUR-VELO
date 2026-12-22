@@ -763,6 +763,11 @@ if __name__ == '__main__':
         sys.stdout = sys.stderr = open(log_path(), 'w', encoding='utf-8', buffering=1)
     a = sys.argv[1:]
     if a and a[0] == '--cli':
-        cli(a[1:])
+        try:
+            cli(a[1:])
+        except Exception as e:       # sinon Windows affiche une fenêtre d'erreur qui bloque la commande
+            traceback.print_exc()
+            print('Erreur :', e, flush=True)
+            sys.exit(1)
     else:
         gui(a[0] if a else None)
