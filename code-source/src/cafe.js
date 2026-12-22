@@ -207,7 +207,7 @@ function dessiner(force) {
 // ---------------- En direct ----------------
 function carteSeance(s, titre) {
   const pct = s.km_total ? Math.min(100, s.km / s.km_total * 100) : 0;
-  return h('div', { class: 'card live' },
+  return h('div', { class: 'card live', 'data-titre': titre, 'data-sig': JSON.stringify([s.km, s.watts, s.kmh, s.fc, s.depuis_min, s.en_cours]) },
     h('span', { class: 'badge' + (s.en_cours ? '' : ' fini') }, s.en_cours ? 'En direct · ' + titre : 'Sortie terminée · ' + titre),
     h('div', { class: 'parcours' }, s.parcours || 'Parcours'),
     h('div', { class: 'km' }, h('b', {}, fmt(s.km, 1)), h('span', {}, s.km_total ? `/ ${fmt(s.km_total, 0)} km` : 'km')),
@@ -266,6 +266,12 @@ async function lireFil() {
     const r = await api('/fil/' + encodeURIComponent(qui));
     const box = $('fil'); if (!box || qui !== filQui) return;
     if (r.seance && carteQui === qui) carteMaj(r.seance);
+    // 11.52 (Patrick : chiffres figés en suivant un copain) : la carte des chiffres se met à jour à chaque lecture du fil
+    if (r.seance) {
+      const old = (!$('sheet').hidden ? $('sheetIn') : $('main')).querySelector('.card.live');
+      const s = r.seance, sig = JSON.stringify([s.km, s.watts, s.kmh, s.fc, s.depuis_min, s.en_cours]);
+      if (old && old.dataset.sig !== sig) old.replaceWith(carteSeance(s, old.dataset.titre));
+    }
     const msgs = r.messages || [];
     const sig = JSON.stringify(msgs.map(m => m.id)) + (r.seance?.debut || '');
     if (sig !== filSeance) {
