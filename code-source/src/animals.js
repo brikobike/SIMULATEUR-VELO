@@ -1,123 +1,234 @@
-// Animaux du bord de route (hors sanglier, dans boars.js) : vaches, zébus, buffles, bisons, chèvres,
-// moutons, ânes, chevaux, zèbres, cerfs, élans, rennes, éléphants. Un seul modèle de quadrupède,
-// réglé par espèce (taille, cou, tête, cornes, robe…), avec la même animation que le sanglier.
+// Animaux du bord de route : 14 espèces sculptées (tools/animaux : anatomie de profil → maillage d'un seul tenant,
+// squelette, ombrage de contact). Fichier assets/animaux.bin compressé, demi-corps mis en miroir au chargement.
+// Chaque animal = 1 seul maillage articulé (avant : 35 pièces), version légère au loin.
+// Le pelage (taches, zébrures, laine, poil) est calculé dans le shader à partir de la pose de repos.
 import * as THREE from 'three';
+import BIN from './assets/animaux.bin';
 
-const TAU = Math.PI * 2;
-function latheAlong(profile, seg = 16) {
-  const g = new THREE.LatheGeometry(profile.map(([z, r]) => new THREE.Vector2(r, z)), seg);
-  g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); return g;
-}
-// robe : canvas (u = tour du corps, dos en u = 0,25 ; v = longueur)
-function coat(base, pattern, seed, spot = '#f4f1ea') {
-  const W = 256, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  let s = seed; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
-  g.fillStyle = base; g.fillRect(0, 0, W, H);
-  // ventre plus clair
-  const gb = g.createLinearGradient(0.55 * W, 0, 0.95 * W, 0); gb.addColorStop(0, 'rgba(255,245,230,0)'); gb.addColorStop(0.5, 'rgba(255,245,230,.25)'); gb.addColorStop(1, 'rgba(255,245,230,0)'); g.fillStyle = gb; g.fillRect(0, 0, W, H);
-  if (pattern === 'pie') { g.fillStyle = spot; for (let k = 0; k < 9; k++) { g.beginPath(); g.ellipse(r() * W, r() * H, 18 + r() * 40, 14 + r() * 34, r() * 3, 0, TAU); g.fill(); } }
-  if (pattern === 'stripes') { g.fillStyle = '#151515'; for (let v = 0; v < H; v += 16) { g.beginPath(); g.moveTo(0, v); for (let u = 0; u <= W; u += 16) g.lineTo(u, v + Math.sin(u / 30 + v) * 4); g.lineTo(W, v + 8); for (let u = W; u >= 0; u -= 16) g.lineTo(u, v + 8 + Math.sin(u / 25 + v) * 3); g.fill(); } }
-  if (pattern === 'wool') { for (let k = 0; k < 2200; k++) { const v = 200 + r() * 50; g.fillStyle = `rgba(${v | 0},${v * 0.97 | 0},${v * 0.9 | 0},.6)`; g.beginPath(); g.arc(r() * W, r() * H, 2 + r() * 4, 0, TAU); g.fill(); } }
-  if (pattern === 'rump') { g.fillStyle = 'rgba(240,230,210,.9)'; g.fillRect(0, 0, W, 30); }
-  for (let k = 0; k < 3500; k++) { const v = r(); g.fillStyle = `rgba(${v > 0.5 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect(r() * W, r() * H, 1, 3 + r() * 4); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
-const M = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough });
-const HORN = M(0xe8dcc0, 0.5), DARK = M(0x1c1814), HOOF = M(0x2a2420), PINK = M(0x9a6a62, 0.6), IVORY = M(0xf0e8d6, 0.4);
-
-// espèces : L longueur du corps, R rayon, leg hauteur des pattes, neck [longueur, angle], head [longueur, rayon], ears, horns, tail, robe
+const NB = 24;
+// l'étalonnage de l'image renforce les bruns (ils viraient à l'orange) : robes un peu plus sombres et moins vives à la source
+const hex = (h) => { const c = new THREE.Color(h), q = c.getHSL({}); return c.setHSL(q.h, q.s * .86, q.l * (1 - .55 * q.s)); };
+// speed : m/s en traversée ; herd : taille du troupeau ; L : longueur ; pat : 0 uni, 1 taches, 2 zébrures, 3 marcassin, 4 laine, 5 peau ridée
+// robes : [couleur, 2e couleur, motif, part de taches]
 const SP = {
-  cow:      { L: 2.1, R: 0.4, leg: 0.78, neck: [0.35, 0.35], head: [0.45, 0.18], ears: [0.16, 0.07, 1.4], horns: 'cow', tail: 0.75, coats: [['#7a4a2a', 'solid'], ['#1a1a1a', 'pie'], ['#c49a6a', 'solid'], ['#f0ece4', 'pie', '#6a3a22'], ['#8a5a3a', 'pie']], speed: 1.3, herd: [2, 5] },
-  zebu:     { L: 2.0, R: 0.38, leg: 0.85, neck: [0.35, 0.3], head: [0.55, 0.14], ears: [0.2, 0.08, 2.2], horns: 'cow', hump: 0.22, tail: 0.75, coats: [['#cfc8bc', 'solid'], ['#e8e2d8', 'solid'], ['#8a7a6a', 'solid']], speed: 1.2, herd: [1, 4] },
-  buffalo:  { L: 2.2, R: 0.44, leg: 0.72, neck: [0.3, 0.15], head: [0.55, 0.16], ears: [0.15, 0.07, 1.6], horns: 'buffalo', tail: 0.6, coats: [['#3a3a3c', 'solid'], ['#2c2a2a', 'solid']], speed: 1.1, herd: [1, 3] },
-  bison:    { L: 2.4, R: 0.5, leg: 0.75, neck: [0.25, -0.1], head: [0.55, 0.2], ears: [0.1, 0.06, 1.6], horns: 'bison', hump: 0.4, tail: 0.5, coats: [['#3e2a1c', 'solid']], speed: 1.4, herd: [2, 5] },
-  goat:     { L: 1.0, R: 0.21, leg: 0.5, neck: [0.25, 0.7], head: [0.3, 0.08], ears: [0.12, 0.04, 1.2], horns: 'goat', beard: true, tail: 0.12, coats: [['#efeae0', 'solid'], ['#6a4a2e', 'solid'], ['#262220', 'solid'], ['#b08a5a', 'pie', '#ffffff']], speed: 2.4, herd: [3, 8] },
-  sheep:    { L: 1.1, R: 0.32, leg: 0.42, neck: [0.18, 0.5], head: [0.3, 0.09], ears: [0.1, 0.04, 1.5], tail: 0.15, legCol: 0x2a2420, headCol: 0x2a2420, coats: [['#e6e0d2', 'wool'], ['#d8d0c0', 'wool']], speed: 1.8, herd: [5, 12] },
-  donkey:   { L: 1.35, R: 0.3, leg: 0.72, neck: [0.45, 0.75], head: [0.5, 0.11], ears: [0.3, 0.07, 0.4], mane: true, tail: 0.5, coats: [['#7f7870', 'solid'], ['#5a4a3e', 'solid']], speed: 1.5, herd: [1, 2] },
-  horse:    { L: 1.8, R: 0.36, leg: 0.95, neck: [0.7, 0.85], head: [0.6, 0.12], ears: [0.14, 0.05, 0.4], mane: true, tail: 0.85, coats: [['#6a3a1e', 'solid'], ['#8a5228', 'solid'], ['#b8b4ae', 'solid'], ['#1c1816', 'solid']], speed: 2.8, herd: [2, 4] },
-  zebra:    { L: 1.5, R: 0.33, leg: 0.85, neck: [0.6, 0.8], head: [0.55, 0.11], ears: [0.16, 0.06, 0.4], mane: true, tail: 0.5, coats: [['#f2f0ea', 'stripes']], speed: 3.2, herd: [3, 8] },
-  deer:     { L: 1.3, R: 0.25, leg: 0.88, neck: [0.5, 0.95], head: [0.38, 0.08], ears: [0.16, 0.06, 0.6], horns: 'antler', tail: 0.12, coats: [['#8a5a34', 'rump']], speed: 4, herd: [1, 3] },
-  elk:      { L: 2.2, R: 0.42, leg: 1.25, neck: [0.45, 0.45], head: [0.65, 0.15], ears: [0.2, 0.08, 0.8], horns: 'palm', hump: 0.15, tail: 0.1, coats: [['#3a2a1e', 'solid']], speed: 2.2, herd: [1, 1] },
-  reindeer: { L: 1.5, R: 0.33, leg: 0.8, neck: [0.45, 0.6], head: [0.42, 0.1], ears: [0.12, 0.05, 0.8], horns: 'antler', both: true, tail: 0.12, coats: [['#7a6a5a', 'rump']], speed: 2.5, herd: [3, 7] },
-  elephant: { L: 3.0, R: 0.95, leg: 1.35, legR: 0.24, neck: [0.25, 0.1], head: [0.9, 0.48], ears: [0.85, 0.7, 2.6], trunk: true, tusks: true, tail: 0.9, coats: [['#7c7672', 'solid'], ['#8a807a', 'solid']], speed: 1.6, herd: [2, 5] },
+  cow:      { L: 2.1, speed: 1.3, herd: [2, 5], coats: [['#a5673a'], ['#b98a56'], ['#1d1a19', '#ece7dd', 1, .5], ['#7d4326', '#ebe4d6', 1, .5], ['#d9cbb2'], ['#7a5236']] },
+  zebu:     { L: 2.0, speed: 1.2, herd: [1, 4], coats: [['#c9c2b6'], ['#ddd5c8'], ['#96897a']] },
+  buffalo:  { L: 2.2, speed: 1.1, herd: [1, 3], coats: [['#3a3838'], ['#2f2b2a']] },
+  bison:    { L: 2.4, speed: 1.4, herd: [2, 5], coats: [['#5d3f28']] },
+  goat:     { L: 1.0, speed: 2.4, herd: [3, 8], coats: [['#ded6c7'], ['#7c5534'], ['#2b2522'], ['#96653c', '#eee7da', 1, .5], ['#6d655e']] },
+  sheep:    { L: 1.1, speed: 1.8, herd: [5, 12], coats: [['#d9cfbb', 0, 4], ['#cdc2ac', 0, 4]] },
+  donkey:   { L: 1.35, speed: 1.5, herd: [1, 2], coats: [['#8a8178'], ['#5f4b3b']] },
+  horse:    { L: 1.8, speed: 2.8, herd: [2, 4], coats: [['#7c421f'], ['#9a5c2c'], ['#b9b3aa'], ['#2b221d']] },
+  zebra:    { L: 1.5, speed: 3.2, herd: [3, 8], coats: [['#eeeae0', '#1b1716', 2]] },
+  deer:     { L: 1.3, speed: 4, herd: [1, 3], coats: [['#8f6240'], ['#7f573a']] },
+  elk:      { L: 2.2, speed: 2.2, herd: [1, 1], coats: [['#463223']] },
+  reindeer: { L: 1.5, speed: 2.5, herd: [3, 7], coats: [['#7d6a58'], ['#8f7f6d']] },
+  elephant: { L: 3.0, speed: 1.6, herd: [2, 5], coats: [['#85807a', 0, 5], ['#8d8175', 0, 5]] },
+  boar:     { L: 1.3, speed: 4.2, herd: [1, 3], coats: [['#54453a'], ['#625144']] },
 };
 export const SPECIES = SP;
 
-export function makeAnimal(kind, young = false, male = false, seed = 1) {
-  const P = SP[kind] || SP.cow;
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const [base, pat, spot] = P.coats[seed % P.coats.length];
-  const fur = new THREE.MeshStandardMaterial({ map: coat(base, pat, seed * 7 + 3, spot), roughness: 0.95 });
-  const L = P.L, R = P.R, leg = P.leg, by = leg + R * 0.85;
-  // corps
-  const prof = [[-L / 2, 0], [-L / 2 + 0.06, R * 0.55], [-L * 0.36, R * 0.92], [-L * 0.1, R], [L * 0.2, R * 0.98], [L * 0.38, R * 0.9], [L / 2, R * 0.55], [L / 2 + 0.04, 0]];
-  const bg = latheAlong(prof, 18);
-  { const p = bg.attributes.position; for (let i = 0; i < p.count; i++) { let y = p.getY(i); const z = p.getZ(i); if (P.hump && y > 0) y *= 1 + P.hump * Math.exp(-((z - L * 0.28) ** 2) / (L * L * 0.02)) / R; p.setY(i, y * (y < 0 ? 0.9 : 1)); p.setX(i, p.getX(i) * 0.85); } bg.computeVertexNormals(); }
-  const trunk = new THREE.Mesh(bg, fur); trunk.position.y = by; trunk.castShadow = true; body.add(trunk);
-  if (pat === 'wool') { const legM = M(P.legCol || 0x2a2420); fur.userData.legM = legM; }
-  // cou + tête (pivot au garrot)
-  const neck = new THREE.Group(); neck.position.set(0, by + R * 0.5, L * 0.42); body.add(neck);
-  const [nl, na] = P.neck, nk = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.45, R * 0.62, nl + R * 0.4, 10), fur);
-  nk.position.set(0, Math.sin(na) * nl / 2, Math.cos(na) * nl / 2); nk.rotation.x = Math.PI / 2 - na; nk.castShadow = true; neck.add(nk);
-  if (P.mane) { const mn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, nl + 0.1), M(kind === 'zebra' ? 0x1a1a1a : 0x2a1e16)); mn.position.copy(nk.position).add(new THREE.Vector3(0, R * 0.38 * Math.cos(na) + 0.03, -R * 0.38 * Math.sin(na))); mn.rotation.x = -na; neck.add(mn); }
-  const head = new THREE.Group(); head.position.set(0, Math.sin(na) * nl, Math.cos(na) * nl); neck.add(head);
-  const [hl, hr] = P.head, hm = P.headCol ? M(P.headCol) : fur;
-  const hg = latheAlong([[-hr * 0.6, 0], [-hr * 0.4, hr], [hl * 0.35, hr * 0.85], [hl * 0.85, hr * 0.62], [hl, hr * 0.45], [hl + 0.01, 0]], 12);
-  const skull = new THREE.Mesh(hg, hm); skull.rotation.x = 0.9 - na * 0.6; skull.castShadow = true; head.add(skull);
-  const tip = new THREE.Vector3(0, 0, hl).applyAxisAngle(new THREE.Vector3(1, 0, 0), skull.rotation.x);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(hr * 0.5, 10, 8), kind === 'elephant' ? fur : PINK); nose.position.copy(tip); nose.scale.set(1, 0.8, 0.5); head.add(nose);
-  for (const s of [-1, 1]) {
-    const [el, ew, ea] = P.ears;
-    if (P.trunk) { const ear = new THREE.Mesh(new THREE.CircleGeometry(el * 0.55, 16), new THREE.MeshStandardMaterial({ color: 0x77706c, roughness: 0.95, side: THREE.DoubleSide })); ear.scale.set(0.8, 1, 1); ear.position.set(s * hr * 0.95, hr * 0.1, -hr * 0.2); ear.rotation.y = s * 1.2; head.add(ear); }
-    else { const ear = new THREE.Mesh(new THREE.ConeGeometry(ew, el, 6), hm); ear.position.set(s * hr * 0.75, hr * 0.55, -hr * 0.1); ear.rotation.set(-0.3, 0, s * ea); head.add(ear); }
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.014, hr * 0.12), 6, 4), DARK); eye.position.set(s * hr * 0.78, hr * 0.3, hr * 0.5); head.add(eye);
-    const hornCol = P.horns === 'antler' || P.horns === 'palm' ? M(0x8a7458, 0.7) : HORN;
-    if (P.horns === 'cow' && !young) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.26, 6), hornCol); h.position.set(s * hr * 0.9, hr * 0.85, -hr * 0.3); h.rotation.set(0.2, 0, -s * 1.1); head.add(h); }
-    if (P.horns === 'buffalo' && !young) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 6, 12, 2.2), hornCol); c.position.set(s * hr * 0.5, hr * 0.7, -hr * 0.6); c.rotation.set(Math.PI / 2, s * 0.3, s > 0 ? 0.2 : Math.PI - 0.2); head.add(c); }
-    if (P.horns === 'bison' && !young) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.18, 6), hornCol); h.position.set(s * hr * 1.0, hr * 0.7, 0); h.rotation.set(0, 0, -s * 0.6); head.add(h); }
-    if (P.horns === 'goat' && !young) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 5, 10, 2.4), hornCol); c.position.set(s * hr * 0.45, hr * 0.8, -hr * 0.6); c.rotation.set(0, Math.PI / 2, 0.3); head.add(c); }
-    if ((P.horns === 'antler' && (male || P.both) && !young) || (P.horns === 'palm' && male)) {
-      const ag = new THREE.Group(); ag.position.set(s * hr * 0.5, hr * 0.9, -hr * 0.3); ag.rotation.set(-0.4, 0, -s * 0.5); head.add(ag);
-      const sc = P.horns === 'palm' ? 1.2 : kind === 'reindeer' ? 0.9 : 0.75;
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.55 * sc, 5), hornCol); beam.position.y = 0.27 * sc; ag.add(beam);
-      if (P.horns === 'palm') { const pl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.25), hornCol); pl.position.set(s * 0.15, 0.5, 0); pl.rotation.z = s * 0.4; ag.add(pl); }
-      else for (let k = 1; k <= 3; k++) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.2 * sc, 4), hornCol); t.position.set(0, k * 0.15 * sc, 0.06); t.rotation.x = 0.8; ag.add(t); }
+// ---------- lecture ----------
+let DATA = null;
+export const animalsReady = () => !!DATA;
+export const animalsLoading = (async () => {
+  const ds = new Blob([BIN]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const b = await new Response(ds).arrayBuffer(), n = new DataView(b).getUint32(0, true);
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  DATA = { b, o: 4 + n, meta };
+})().catch(e => console.warn('animaux indisponibles', e));
+
+// demi-corps + pièces centrales → géométrie complète ; les bois des mâles sont en fin d'index
+const FLIP = Array.from({ length: NB }, (_, i) => i < 6 ? i : i < 9 ? i + 3 : i < 12 ? i - 3 : i < 15 ? i + 3 : i < 18 ? i - 3 : i === 18 ? 19 : i === 19 ? 18 : i);
+function buildGeo(m, lod) {
+  const { b, o } = DATA, [half, mid] = m.l[lod], P = [[half, 1], [half, -1]]; if (mid) P.push([mid, 1]);
+  let nv = 0, nt = 0; for (const [p] of P) { nv += p[0]; nt += p[1]; }
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 4), si = new Uint8Array(nv * 4), sw = new Uint8Array(nv * 4), ex = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(nt * 3) : new Uint16Array(nt * 3);
+  let v0 = 0, w0 = 0, w1 = 0; for (const [p] of P) w1 += p[2] * 3;       // corps d'abord, bois ensuite
+  const body = w1;
+  for (const [p, s] of P) {
+    const [n, t, tb, op, on, oc, ob, ow, oa, oi] = p;
+    const pp = new Int16Array(b, o + op, n * 4), nn = new Int8Array(b, o + on, n * 3), cc = new Uint8Array(b, o + oc, n * 4), bb = new Uint8Array(b, o + ob, n * 4), ww = new Uint8Array(b, o + ow, n * 4), aa = new Uint8Array(b, o + oa, n), ii = new Int16Array(b, o + oi, t * 3);
+    let x = 0, y = 0, z = 0, h = 0;
+    for (let i = 0; i < n; i++) {
+      const v = v0 + i; x = (x + pp[i]) << 16 >> 16; y = (y + pp[n + i]) << 16 >> 16; z = (z + pp[2 * n + i]) << 16 >> 16; h = (h + pp[3 * n + i]) << 16 >> 16;
+      pos[v * 3] = s * x * m.q; pos[v * 3 + 1] = y * m.q; pos[v * 3 + 2] = z * m.q;
+      nor[v * 4] = s * nn[i]; nor[v * 4 + 1] = nn[n + i]; nor[v * 4 + 2] = nn[2 * n + i];
+      for (let k = 0; k < 4; k++) { col[v * 4 + k] = cc[k * n + i]; si[v * 4 + k] = s < 0 ? FLIP[bb[k * n + i]] : bb[k * n + i]; sw[v * 4 + k] = ww[k * n + i]; }
+      ex[v * 2] = aa[i] / 255; ex[v * 2 + 1] = h / 400;
     }
-    if (P.tusks) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.7, 8), IVORY); t.position.set(s * 0.22, -0.3, hl * 0.55); t.rotation.set(-1.9, 0, 0); head.add(t); }
+    let q = 0; const tri = new Array(3);
+    for (let i = 0; i < t; i++) {
+      for (let k = 0; k < 3; k++) { q = (q + ii[i * 3 + k]) & 65535; tri[k] = v0 + q; }
+      const w = i < tb ? w0 : w1; idx[w] = tri[0]; idx[w + 1] = tri[s < 0 ? 2 : 1]; idx[w + 2] = tri[s < 0 ? 1 : 2];
+      if (i < tb) w0 += 3; else w1 += 3;
+    }
+    v0 += n;
   }
-  if (P.beard) { const bd = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 5), hm); bd.position.copy(tip).add(new THREE.Vector3(0, -0.08, -0.1)); bd.rotation.x = Math.PI; head.add(bd); }
-  let trunkG = null;
-  if (P.trunk) {     // trompe : segments qui pendent devant
-    trunkG = new THREE.Group(); trunkG.position.copy(tip); head.add(trunkG);
-    let par = trunkG; for (let k = 0; k < 6; k++) { const sgm = new THREE.Group(); sgm.position.y = k ? -0.22 : 0; par.add(sgm); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.11 - k * 0.012, 0.12 - k * 0.012, 0.24, 8), fur); m.position.y = -0.11; m.castShadow = true; sgm.add(m); sgm.rotation.x = 0.1; par = sgm; }
+  const mk = (n) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', A.position); g.setAttribute('normal', A.normal); g.setAttribute('aCol', A.aCol); g.setAttribute('aEx', A.aEx); g.setAttribute('skinIndex', A.skinIndex); g.setAttribute('skinWeight', A.skinWeight);
+    g.setIndex(n === idx.length ? A.index : new THREE.BufferAttribute(idx.slice(0, n), 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, m.h * 0.5, 0), m.h * 1.6); return g;
+  };
+  const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), aCol: new THREE.BufferAttribute(col, 4, true), aEx: new THREE.BufferAttribute(ex, 2), skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4, true), index: new THREE.BufferAttribute(idx, 1) };
+  const female = mk(body); return { female, male: body < idx.length ? mk(idx.length) : female };
+}
+const GEO = new Map();
+function geos(kind, lod) { const k = kind + lod; let g = GEO.get(k); if (!g) GEO.set(k, g = buildGeo(DATA.meta[kind], lod)); return g; }
+
+// ---------- pelage ----------
+let NOISE = null;
+function furNoise() {      // r : poils (stries le long de v), g : mèches, b : nuages doux
+  if (NOISE) return NOISE;
+  const S = 256, d = new Uint8Array(S * S * 4); let s = 7; const r = () => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
+  const lat = (nx, ny) => { const g = new Float32Array(nx * ny); for (let i = 0; i < g.length; i++) g[i] = r(); return (x, y) => { const u = x * nx, v = y * ny, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, f = a * a * (3 - 2 * a), h = b * b * (3 - 2 * b), q = (i, j) => g[(j % ny) * nx + (i % nx)]; return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - h) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * h; }; };
+  const a1 = lat(128, 20), a2 = lat(90, 12), b1 = lat(36, 10), b2 = lat(18, 7), c1 = lat(5, 5), c2 = lat(11, 11), c3 = lat(24, 24);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / S, o = (y * S + x) * 4; d[o] = 255 * (a1(u, v) * .55 + a2(u, v) * .45); d[o + 1] = 255 * (b1(u, v) * .6 + b2(u, v) * .4); d[o + 2] = 255 * (c1(u, v) * .55 + c2(u, v) * .3 + c3(u, v) * .15); d[o + 3] = 255; }
+  const t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return NOISE = t;
+}
+const VERT = `
+attribute vec4 aCol; attribute vec2 aEx; varying vec4 vACol; varying vec2 vAEx; varying vec3 vRest; varying vec3 vRestN;`;
+const FRAG = `
+varying vec4 vACol; varying vec2 vAEx; varying vec3 vRest; varying vec3 vRestN;
+uniform sampler2D uFur; uniform vec3 uBase; uniform vec3 uTwo; uniform vec4 uPat; uniform vec3 uGeo;
+float gHair; float gCoat; float gEye;
+vec3 tri(vec3 p, float s, float st) {        // stries : vers l'arrière sur le corps, vers le bas sur les pattes
+  vec3 w = pow(abs(vRestN), vec3(3.)); w /= w.x + w.y + w.z; float low = smoothstep(uGeo.x * .55, uGeo.x * .40, p.y);
+  vec2 side = mix(vec2(p.y + p.z * .25, p.z), vec2(p.z, p.y), low);
+  vec2 k = vec2(s, s * st);
+  return texture2D(uFur, side * k).rgb * w.x + texture2D(uFur, p.xz * k).rgb * w.y + texture2D(uFur, vec2(p.x, p.y) * k).rgb * w.z;
+}`;
+const COLOR = `
+{
+  vec3 P = vRest; float sz = 1. / uGeo.y;
+  vec3 hair = tri(P, 2.6 * sz, .55), big = tri(P + 3.7, .9 * sz, .9), cloud = tri(P + uPat.z, .42 * sz, 1.);
+  float pat = uPat.x; vec3 c = uBase; float d = 0.;
+  if (pat > .5 && pat < 1.5) {               // grandes taches à bord net, ventre et bas des pattes clairs
+    vec2 q = vec2(P.z * .55, P.y * .5 + P.x * .35) * sz + uPat.z;
+    float n = texture2D(uFur, q * .33 + vec2(0., .13)).b * .75 + texture2D(uFur, q * 1.1).b * .25 + (hair.r - .5) * .05;
+    n += smoothstep(.62, .40, P.y / uGeo.x) * .16 - .06;
+    c = mix(uBase, uTwo, smoothstep(-.012, .012, n - uPat.y));
+  } else if (pat > 1.5 && pat < 2.5) {        // zébrures
+    float a = sin(vAEx.y * 3.1416 + (cloud.b - .5) * 2.2), w = fwidth(a) + .10;
+    c = mix(uBase, uTwo, smoothstep(-w, w, a - .02 + smoothstep(.0, -.75, vRestN.y) * .9));
+  } else if (pat > 2.5 && pat < 3.5) {        // marcassin : rayures claires en long
+    float a = atan(P.y - uGeo.x * .60, abs(P.x) + .02) + (cloud.b - .5) * .25;
+    float s = smoothstep(.10, .45, sin(a * 7.5 + .6)) * smoothstep(-.35, .1, a) * smoothstep(1.55, 1.25, a) * smoothstep(.62, .45, P.z);
+    c = mix(uBase * 1.25, uTwo, s * .8);
   }
-  // queue
-  const tail = new THREE.Group(); tail.position.set(0, by + R * 0.6, -L / 2); body.add(tail);
-  const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, P.tail, 5), P.mane || kind === 'cow' ? M(0x2a1e16) : fur); tl.position.y = -P.tail / 2; tail.add(tl); tail.rotation.x = 0.25;
-  // pattes
-  const legs = [], legM = fur.userData.legM || (kind === 'elephant' ? fur : null), lr = P.legR || R * 0.26;
-  for (const [x, z, ph] of [[-R * 0.5, L * 0.36, 0], [R * 0.5, L * 0.36, Math.PI], [-R * 0.5, -L * 0.36, Math.PI], [R * 0.5, -L * 0.36, 0]]) {
-    const G = new THREE.Group(); G.position.set(x, leg + 0.06, z);
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(lr, lr * 0.7, leg * 0.55, 8), legM || fur); up.position.y = -leg * 0.25; up.castShadow = true;
-    const lo = new THREE.Mesh(new THREE.CylinderGeometry(lr * 0.62, lr * (kind === 'elephant' ? 0.95 : 0.5), leg * 0.55, 6), legM || (pat === 'stripes' ? fur : fur)); lo.position.y = -leg * 0.7; lo.castShadow = true;
-    const hf = new THREE.Mesh(new THREE.CylinderGeometry(lr * (kind === 'elephant' ? 1 : 0.5), lr * (kind === 'elephant' ? 1 : 0.55), 0.05, 8), kind === 'elephant' ? M(0x5a5450) : HOOF); hf.position.y = -leg - 0.03;
-    G.add(up, lo, hf); body.add(G); legs.push([G, ph]);
+  c *= 1. + (cloud.b - .5) * .45;
+  float furK = pat > 3.5 ? .45 : 1.;
+  c *= 1. + ((hair.r - .5) * .55 + (big.g - .5) * .38) * furK;
+  c *= mix(.86, 1.05, smoothstep(-.6, .7, vRestN.y));
+  if (pat > 4.5) { float wr = abs(tri(P, 2.4, 1.6).g - .5) * 2.; c *= .86 + .18 * smoothstep(.0, .25, wr); }
+  if (pat > 3.5 && pat < 4.5) { float w = tri(P * 1.7, 5.5, 1.).b; c *= .86 + .26 * smoothstep(.25, .7, w); }
+  gCoat = vACol.a; gEye = step(vACol.a, .01) * step(vACol.r + vACol.g + vACol.b, .055);
+  vec3 own = pow(vACol.rgb, vec3(2.2)) * mix(1. + (hair.r - .5) * .4 + (big.g - .5) * .2, 1., gEye);
+  c = mix(own, c, vACol.a);
+  float ao = vAEx.x; c *= mix(vec3(ao * .82, ao * .80, ao * .80), vec3(1.), smoothstep(.0, 1., ao));
+  gHair = mix(hair.r + big.g * .8, big.g * 2.4, step(3.5, pat));
+  diffuseColor.rgb = c;
+}`;
+const MATS = new Map();
+function material(kind, coat, young) {
+  const key = kind + coat + (kind === 'boar' && young); let m = MATS.get(key); if (m) return m;
+  let [c0, c1, pat = 0, cut = .5] = SP[kind].coats[coat]; if (kind === 'boar' && young) { c0 = '#6d4c30'; c1 = '#c79a60'; pat = 3; }
+  const H = DATA.meta[kind].h, U = { uFur: { value: furNoise() }, uBase: { value: hex(c0) }, uTwo: { value: hex(c1 || c0) }, uPat: { value: new THREE.Vector4(pat, cut, 0, 0) }, uGeo: { value: new THREE.Vector3(H, Math.sqrt(H / 1.5), pat > 3.5 && pat < 4.5 ? .9 : pat > 4.5 ? .8 : .28) } };
+  m = new THREE.MeshStandardMaterial({ roughness: 0.86, side: THREE.DoubleSide, shadowSide: THREE.FrontSide }); m.userData.U = U;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\n vACol = aCol; vAEx = aEx; vRest = position; vRestN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + FRAG).replace('#include <color_fragment>', COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .12, gEye);')
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))      // mèches et oreilles : même éclairage des deux côtés
+      .replace('#include <normal_fragment_maps>', `{ // relief du poil
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); float far = smoothstep(26., 8., length(vViewPosition));
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); float hh = gHair * .0045 * uGeo.y * uGeo.z * far * (1. - gEye);
+        vec3 g = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2); normal = normalize(max(abs(det), 1e-9) * normal - g); }`)
+      .replace('#include <opaque_fragment>', `{ // poil éclairé à contre-jour sur le contour
+        float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); outgoingLight *= 1. + rim * .55 * gCoat; }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'animal1';
+  MATS.set(key, m); return m;
+}
+
+// ---------- squelette et allures ----------
+const PARENT = [-1, 0, 1, 2, 0, 4, 0, 6, 7, 0, 9, 10, 0, 12, 13, 0, 15, 16, 3, 3, 3, 20, 21, 22];
+const LODFAR = 32;          // m : au-delà, version légère
+const GRAZE = new Map();    // angles d'encolure pour poser le museau au sol, par espèce
+function grazePose(kind, J) {
+  let g = GRAZE.get(kind); if (g) return g;
+  // l'encolure s'abaisse en deux fois, la tête garde environ 65° vers le bas ; on cherche l'angle qui amène le museau à 4 cm du sol
+  const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78 }[kind] || .93;
+  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, deer: .38, reindeer: .4, goat: .275, sheep: .275 }[kind] || .5;
+  const rot = (p, c, a) => { const y = p[1] - c[1], z = p[2] - c[2], cs = Math.cos(a), sn = Math.sin(a); return [0, c[1] + y * cs - z * sn, c[2] + y * sn + z * cs]; };
+  const want = kind === 'boar' ? .75 : 1.15;
+  let best = 1e9;
+  for (let a = 0; a < 2.3; a += .01) {
+    const a1 = a * .55, a2 = a * .45, j2 = rot(J[2], J[1], a1), j3 = rot(rot(J[3], J[2], a2), J[2], 0), q = rot([0, J[2][1] + (j3[1] - J[2][1]), J[2][2] + (j3[2] - J[2][2])], J[1], a1);
+    const y = q[1] - Math.sin(want) * len, e = Math.abs(y - .03); if (e < best) { best = e; g = [a1, a2, want - ang - a]; }
   }
-  const s = young ? 0.5 : 1;
-  root.scale.setScalar(s * (male && (kind === 'cow' || kind === 'goat') ? 1.08 : 1));
-  let phase = Math.random() * 6, graze = Math.random() * 6;
-  const stride = leg * 0.9 * s;
-  root.userData.groundOff = 0;
+  GRAZE.set(kind, g); return g;
+}
+// male : bois / défenses ; seed : robe
+export function makeAnimal(kind, young = false, male = false, seed = 1) {
+  if (!SP[kind]) kind = 'cow';
+  const meta = DATA.meta[kind], J = meta.J, root = new THREE.Group(), coat = seed % SP[kind].coats.length;
+  const always = ['reindeer', 'goat', 'cow', 'zebu', 'buffalo', 'bison'].includes(kind), horned = (male || always) && !young;
+  const pick = (l) => geos(kind, l)[horned ? 'male' : 'female'];
+  const mat = material(kind, coat, young);
+  const bones = J.map(() => new THREE.Bone());
+  bones.forEach((b, i) => { const p = PARENT[i], j = J[i]; if (p < 0) b.position.set(0, 0, 0); else { b.position.set(j[0] - J[p][0], j[1] - J[p][1], j[2] - J[p][2]); bones[p].add(b); } });
+  const inv = J.map((j, i) => new THREE.Matrix4().makeTranslation(i ? -j[0] : 0, i ? -j[1] : 0, i ? -j[2] : 0));
+  const sk = new THREE.Skeleton(bones, inv), mesh = new THREE.SkinnedMesh(pick(0), mat);
+  root.add(bones[0], mesh); mesh.bind(sk, new THREE.Matrix4()); mesh.castShadow = true; mesh.receiveShadow = false;
+  mesh.boundingSphere = mesh.geometry.boundingSphere; mesh.name = 'animal';
+  // taches différentes pour chaque animal
+  const off = (seed * 0.37) % 7; mesh.onBeforeRender = () => { const u = mat.userData.U.uPat.value; if (u.z !== off) { u.z = off; mat.uniformsNeedUpdate = true; } };
+  let s = 1;
+  if (young) { s = kind === 'boar' ? .40 : .56; const k = kind === 'elephant' ? 1.05 : 1.16; bones[3].scale.setScalar(k); }
+  else s = (male && kind !== 'horse' ? 1.06 : 1) * (.95 + (seed * .618 % 1) * .1);
+  root.scale.setScalar(s);
+  const legs = [6, 9, 12, 15], leg = J[6][1], [g1, g2, g3] = grazePose(kind, J);
+  const el = kind === 'elephant', boar = kind === 'boar';
+  let phase = Math.random(), t = Math.random() * 60, down = 0, look = 0, nextLook = 2 + Math.random() * 6, lookT = 0, v = 0, lod = 0;
+  root.userData.setLod = (d) => { const l = d > LODFAR * (lod ? .9 : 1) ? 1 : 0; if (l !== lod) { lod = l; mesh.geometry = pick(l); } };
+  root.userData.dispose = () => sk.dispose();
+  root.userData.mesh = mesh;
   root.userData.animate = (dt, speed, grazing) => {
-    phase += dt * (speed / stride) * 2.0;
-    graze += dt * (0.9 + Math.random() * 0.3);
-    const amp = Math.min(0.5, speed * 0.25);
-    for (const [G, ph] of legs) G.rotation.x = Math.sin(phase + ph) * amp;
-    body.position.y = Math.abs(Math.sin(phase)) * amp * 0.04;
-    neck.rotation.x = grazing ? (P.trunk ? 0.12 : 0.9) + Math.sin(graze * 1.3) * 0.06 : Math.sin(phase) * amp * 0.06;
-    head.rotation.y = grazing ? Math.sin(graze * 0.5) * 0.2 : 0;
-    tail.rotation.z = Math.sin(graze * 3) * 0.35;
-    if (trunkG) trunkG.rotation.x = 0.1 + Math.sin(graze * 0.8) * 0.15;
+    t += dt; v += (speed / s - v) * Math.min(1, dt * 6);
+    const move = Math.min(1, v / (leg * .5)), trot = Math.max(0, Math.min(1, (v - leg * 1.7) / (leg * .9))), duty = .64 - trot * .16;
+    const amp = move * Math.min(.52, .22 + v / leg * .13), stride = 2 * leg * Math.sin(Math.max(amp, .05)) / duty;
+    phase = (phase + dt * v / stride) % 1;
+    for (let k = 0; k < 4; k++) {
+      const hindL = k > 1, walk = [.25, .75, 0, .5][k], tr = [.5, 0, 0, .5][k];
+      let ph = phase + walk + (tr + (k === 1 ? 1 : 0) - walk) * trot; ph -= Math.floor(ph);
+      let a, lift = 0;
+      if (ph < duty) a = 1 - 2 * ph / duty;                                     // appui : le sabot recule avec le sol
+      else { const u = (ph - duty) / (1 - duty); a = -1 + 2 * (u * u * (3 - 2 * u)); lift = Math.sin(Math.PI * Math.min(1, u * 1.08)); }
+      const A = bones[legs[k]], B = bones[legs[k] + 1], C = bones[legs[k] + 2], ang = Math.asin(Math.sin(amp) * a), f = lift * move * (el ? .55 : 1);
+      A.rotation.x = -ang - f * (hindL ? .32 : .22);
+      if (hindL) { B.rotation.x = f * .75; C.rotation.x = f * .35; }             // le jarret plie, le canon part vers l'arrière
+      else { B.rotation.x = f * (.95 + trot * .35); C.rotation.x = f * .75; }    // le genou plie
+    }
+    const bob = Math.sin(phase * Math.PI * 4) * move;
+    bones[0].position.y = -leg * (1 - Math.cos(amp * .6)) * .6 + bob * leg * (.008 + trot * .02);
+    bones[0].rotation.z = Math.sin(phase * Math.PI * 2) * move * .018 * (1 - trot);
+    // tête : broute, relève la tête de temps en temps
+    nextLook -= dt; if (nextLook < 0) { look = look ? 0 : 1; nextLook = look ? 2 + Math.random() * 4 : 6 + Math.random() * 12; lookT = (Math.random() - .5) * 1.1; }
+    const goal = el ? 0 : grazing && !look ? 1 : 0; down += (goal - down) * Math.min(1, dt * 1.6);
+    const chew = down * Math.sin(t * 2.3) * .03, sway = Math.sin(phase * Math.PI * 4 + .6) * move * .035, d = down * down * (3 - 2 * down);
+    bones[1].rotation.x = g1 * d + sway + (boar ? 0 : .03 * Math.sin(t * .7)); bones[2].rotation.x = g2 * d - sway * .5;
+    bones[3].rotation.x = g3 * d + chew;
+    const yaw = (look && grazing ? lookT : Math.sin(t * .4) * .12) * (1 - d) + Math.sin(t * .5) * .16 * d;
+    bones[1].rotation.y += (yaw * .45 - bones[1].rotation.y) * Math.min(1, dt * 2.5); bones[2].rotation.y = bones[1].rotation.y * .8; bones[3].rotation.y = bones[1].rotation.y * .6;
+    // queue, oreilles, trompe
+    const sw = Math.sin(t * 1.9) * (.5 + .5 * Math.sin(t * .37)); bones[4].rotation.z = sw * .28; bones[5].rotation.z = Math.sin(t * 1.9 - .8) * .3 * (.5 + .5 * Math.sin(t * .37)); bones[4].rotation.x = move * trot * .5;
+    if (el) { const fl = Math.sin(t * 1.3) * .16 + .1; bones[18].rotation.y = -fl; bones[19].rotation.y = fl; for (let k = 0; k < 4; k++) { bones[20 + k].rotation.x = Math.sin(t * .8 - k * .6) * .09 + (k - 1.5) * .02; bones[20 + k].rotation.z = Math.sin(t * .55 - k * .5) * .06; } }
+    else { const fk = Math.pow(Math.max(0, Math.sin(t * .9)), 18), f2 = Math.pow(Math.max(0, Math.sin(t * 1.17 + 2)), 18); bones[18].rotation.z = fk * .35 * Math.sin(t * 22); bones[19].rotation.z = f2 * .35 * Math.sin(t * 22); }
   };
   return root;
 }

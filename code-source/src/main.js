@@ -9,6 +9,7 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
+import { motSympa, dire } from './salut.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
@@ -23,6 +24,7 @@ import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuf
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
+import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
@@ -33,7 +35,7 @@ import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
-import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
+import { pushNoms, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
@@ -280,6 +282,9 @@ let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
 const boars = new Boars(scene);
+// matière des animaux compilée au départ, pas à la première rencontre (sinon petit à-coup en roulant)
+let animalsWarm = false;
+function warmAnimals() { if (animalsWarm) return; animalsWarm = true; animalsLoading.then(() => { if (!animalsReady()) return; const o = makeAnimal('cow'); const fin = () => o.userData.dispose(); renderer.compileAsync(o, camera, scene).then(fin, fin); }); }
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
 const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, sun, hemi, clouds, sunDir: SUN_DIR, horizon: HORIZON });
@@ -608,7 +613,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1055,7 +1060,7 @@ function showSessBox() {
   if (!sessLogged && route && !running && raw) { sessLogged = true; const w = sessWhyNot(raw, !!raw.cur); jlog('REPRISE', w ? 'pas proposée : ' + w : `proposée (km ${fmt(raw.s / 1000, 1)}, « ${raw.rn} »${sessSameRoute(raw) ? '' : ', parcours à recharger'})`); }
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
-    + (sessSameRoute(o) ? '' : ' · ' + o.rn)
+    + (sessSameRoute(o) ? '' : ' · ' + (nomChoisi(sessLib(o)) || o.rn))
     + (trainer.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
 }
 function bgTick() {
@@ -1124,7 +1129,7 @@ function frame(now) {
     boats.enabled = birds.enabled = $('lifeOn').checked;
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
-    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going) c === 'gull' ? amb.gull() : amb.hawk();
+    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
   }
   { const st1 = sampleAt(route, bike.s);
@@ -1136,7 +1141,7 @@ function frame(now) {
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
-  amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
+  amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
   if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
@@ -1189,7 +1194,7 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   botsApply(); bots.reset();
-  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  boars.enabled = $('boarsOn').checked; boars.reset(bike.s); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
@@ -1249,7 +1254,7 @@ async function sendStrava() {
   }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
-    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
+    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: nomChoisi(curLib) || route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
@@ -1389,8 +1394,7 @@ function sosRelache() {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
 }
-$('sos').addEventListener('click', () => {
-  sosRelache();
+$('sos').addEventListener('click', () => {   // 11.57 (Patrick) : la sortie continue ; pause et résistance relâchée seulement si l'alerte part vraiment
   const n = sosNum(), kin = sosKinNum(), addr = ($('sosAddr').value || '').trim();
   $('sosShow').textContent = n;
   $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
@@ -1405,6 +1409,7 @@ $('sos').addEventListener('click', () => {
   sosLocate();
 });
 $('sosGo').addEventListener('click', async () => {
+  sosRelache();
   const n = sosNum(), kin = sosKinNum(), P = sosNative(), done = $('sosDone');
   done.hidden = false; done.textContent = t('Alerte en cours…');
   const mailP = sosMailEnvoyer();   // e-mail au proche en même temps (si renseigné), sans attendre
@@ -1857,6 +1862,8 @@ function botInView(obj) {
   botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
 }
 bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+// celui qui nous double lève la main et dit un petit mot (à voix haute seulement, selon le réglage du son)
+bots.onGreet = (b, me) => { if (amb.natureOn && !document.hidden) dire(motSympa(me.grade), { id: b.id, f: b.f, vol: amb.natureVol }); };
 bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
 window.__bots = bots;
@@ -2917,6 +2924,8 @@ async function openLib(id, auto = false) {
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
 }
 let drawGen = 0;
+// nom donné par le cycliste avec ✏️ (null s'il n'a pas renommé ce parcours)
+const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?.nomT ? (e.serie ? e.serie.nom : e.name) : null; };
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
@@ -2968,7 +2977,7 @@ async function drawLib() {
         const old = e.serie ? (e.serie.nom || e.name.split(' · ')[0]) : e.name;
         const n = (prompt(t('Nouveau nom du parcours :'), old) || '').trim().slice(0, 80);
         if (!n || n === old) return;
-        await libRename(e.ids || [e.id], n); drawLib();
+        await libRename(e.ids || [e.id], n); drawLib(); if (acctReady) pushNoms(convSrv());
       };
       row.append(ren);
       if (e.kind === 'pack' && !e.pretFin) {   // 🎁 partager avec des amis (10.89)
@@ -3087,7 +3096,7 @@ async function amiReceive(raw) {
     let first = null, firstN = 1e9;
     const keep = async (buf, nomDef, extra) => {
       const p = parsePack(await unwrapPack(buf)), name = p.header.name || p.route.name || nomDef, n = p.header.serie?.n || 1;
-      const mine = (await libList()).find(x => x.name === name && x.kind === 'pack' && !x.pretFin);
+      const mine = (await libList()).find(x => (x.nom0 || x.name) === name && x.kind === 'pack' && !x.pretFin);
       const id = mine && extra ? mine.id : await libAdd(name, 'pack', buf, packKm(p), { ...packMeta(p), ...(extra || {}) });   // déjà à moi : le prêt ne l'écrase pas
       if (n < firstN) { first = id; firstN = n; }
     };
@@ -3293,7 +3302,7 @@ async function acctSync(manual = false) {
   try {
     const r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; } });
     if (!r) { if (manual) acctUi(); return; }
-    acctUi(); if (r.down || r.gone) drawLib();
+    acctUi(); if (r.down || r.gone || r.noms) drawLib();
     if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
     // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
     // 11.28 : sortie commencée sur un autre appareil (PC → téléphone) : son parcours se charge tout seul ici

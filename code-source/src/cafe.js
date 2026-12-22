@@ -432,7 +432,7 @@ function monParcours(p, s) {
   const r = carteS?.R.get(p), t0 = r?.trace && !r.horsTrace ? r.trace[0] : null;
   const proche = (a, b) => a && b && Math.abs(a[0] - b[0]) < 0.003 && Math.abs(a[1] - b[1]) < 0.004;
   const km = (e) => !s.km_total || !e.km || Math.abs(e.km - s.km_total) < Math.max(0.5, s.km_total * 0.02);
-  const e = (t0 && BIB.find(e => e.p0 && proche(e.p0, t0) && km(e))) || BIB.find(e => e.name === s.parcours && km(e));
+  const e = (t0 && BIB.find(e => e.p0 && proche(e.p0, t0) && km(e))) || BIB.find(e => (e.nom0 || e.name) === s.parcours && km(e));
   if (e) return e.id;
   // Cap Corse intégré à l'appli (tout le monde l'a)
   if ((/corse/i.test(s.parcours) || s.parcours === '1-BMC_2026_start_CP1') && s.km_total > 150) return 'corse';
@@ -527,13 +527,22 @@ function vueParcours() {
 // mémoire, le remplissage passait avant l'affichage de la vue (rien trouvé) et « Chargement… » restait
 // (Patrick : « les parcours apparaissent puis disparaissent », à chaque rafraîchissement du café).
 let parcoursEnCours = null;
+// nom choisi avec ✏️ dans Mes parcours (11.63) : gardé sur le compte, ou lu sur l'appareil pour un parcours en tronçons
+function nomParcours(p) {
+  const n = parcoursCache?.donnees?.['nom:' + p.h]?.v; if (n) return n;
+  try {
+    const m = JSON.parse(localStorage.getItem('simvelo:libh') || '{}'), e = (BIB || []).find(x => x.serie && x.nomT && m[x.id]?.h === p.h);
+    if (e) return `${e.serie.nom} · ${e.serie.n}/${e.serie.total}`;
+  } catch (e) {}
+  return (p.nom || 'parcours').replace(/\.simvelo$/i, '');
+}
 async function chargerParcours(l) {
   try {
     if (!parcoursCache) parcoursCache = await (parcoursEnCours ??= new Synchro(serveur(), jeton()).etat().finally(() => { parcoursEnCours = null; }));
   } catch (e) { l.replaceChildren(h('div', { class: 'err' }, 'Liste indisponible : ' + e.message)); return; }
   const P = parcoursCache.parcours || [];
   l.replaceChildren(...(P.length ? P.map(p => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🏔️'),
-    h('div', {}, h('b', {}, (p.nom || 'parcours').replace(/\.simvelo$/i, '')), h('span', { class: 'small mute' }, `ajouté ${quand(p.ajoute || 0)} · ${fmt((p.octets || 0) / 1048576, 1)} Mo`))))
+    h('div', {}, h('b', {}, nomParcours(p)), h('span', { class: 'small mute' }, `ajouté ${quand(p.ajoute || 0)} · ${fmt((p.octets || 0) / 1048576, 1)} Mo`))))
     : [h('div', { class: 'mute small' }, 'Aucun parcours sur le compte pour l\'instant.')]),
     h('p', { class: 'small mute', style: 'margin:10px 0 0' }, `Place utilisée : ${fmt((parcoursCache.place?.utilise || 0) / 1048576, 0)} Mo sur ${fmt((parcoursCache.place?.maxi || 0) / 1048576, 0)} Mo. Pour rouler : ouvrez l'appli sur la TV ou le PC, le parcours y est (Mes parcours).`));
 }
@@ -591,12 +600,13 @@ $('csos').addEventListener('click', async () => {
   const n = sosNumero(), kin = sosProche(), adr = sosAdresse();
   $('csosNum').textContent = n; $('csosAdr').hidden = !adr; $('csosAdr').textContent = adr;
   $('csosTxt').textContent = kin ? `Un appui : SMS à votre proche avec l'adresse et la position, puis appel du ${n}.` : `Un appui : appel du ${n}. (Ajoutez un proche dans l'onglet Urgence du menu.)`;
+  if (kin) window.Capacitor?.Plugins?.SimVelo?.sosStatus?.().then((st) => { if (st?.smsPossible === false) $('csosTxt').textContent = `Un appui : appel du ${n}, puis SMS déjà écrit à envoyer à votre proche.`; }).catch(() => {});
   $('csosFait').hidden = true; $('csosSms').hidden = true; sosMailOk = false; $('csosP').hidden = false;
-  api('/fil/moi', { methode: 'POST', corps: { texte: '🚨 URGENCE lancée depuis le téléphone' } }).catch(() => {});
   sosPos = await sosPosition();
 });
 $('csosNon').addEventListener('click', () => { $('csosP').hidden = true; });
 $('csosGo').addEventListener('click', async () => {
+  api('/fil/moi', { methode: 'POST', corps: { texte: '🚨 URGENCE lancée depuis le téléphone' } }).catch(() => {});   // 11.57 : seulement quand l'alerte part (met la sortie en pause sur le PC), plus à l'ouverture
   const n = sosNumero(), kin = sosProche(), mail = sosEmail(), fait = $('csosFait'), P = window.Capacitor?.Plugins?.SimVelo;
   const texte = sosTexte(ID, sosAdresse(), sosPos);
   fait.hidden = false; fait.textContent = 'Alerte en cours…';
