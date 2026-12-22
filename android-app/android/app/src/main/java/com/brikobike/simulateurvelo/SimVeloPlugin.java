@@ -27,6 +27,9 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -314,5 +317,39 @@ public class SimVeloPlugin extends Plugin {
         }
         r.put("ok", false);
         call.resolve(r);
+    }
+
+    // petit mot d'un cycliste virtuel qui nous double, dit par la synthèse vocale du téléphone
+    // (la WebView d'Android n'a pas la synthèse vocale du navigateur)
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+
+    @PluginMethod
+    public void say(PluginCall call) {
+        final String text = call.getString("text", "");
+        final String lang = call.getString("lang", "fr-FR");
+        final float pitch = call.getFloat("pitch", 1f), rate = call.getFloat("rate", 1f), volume = call.getFloat("volume", 0.8f);
+        final Runnable speak = () -> {
+            try {
+                tts.setLanguage(Locale.forLanguageTag(lang));
+                tts.setPitch(pitch); tts.setSpeechRate(rate);
+                Bundle p = new Bundle(); p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "simvelo");
+            } catch (Exception ignored) {}
+        };
+        if (tts != null && ttsReady) { speak.run(); call.resolve(); return; }
+        if (tts == null) {
+            tts = new TextToSpeech(getContext(), status -> {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                if (ttsReady) speak.run();
+            });
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) {} tts = null; }
+        super.handleOnDestroy();
     }
 }

@@ -25,9 +25,10 @@ function steadySpeed(P, m, cda, crr, grade) {
 // deps : { scene, makeRider, nJerseys, route(), sampleAt, laneInfo(s) -> {base, half, track}, seat(obj, st, s, lane, dir) }
 export function createBots(deps) {
   const bots = [];            // pool réutilisé : un cycliste 3D ne se construit qu'une fois
-  let poolMax = 0, built = 0, buildT = 0, seq = 0;
+  let poolMax = 0, built = 0, buildT = 0, seq = 0, greetT = 3;
   const api = {
     enabled: true, density: 1, mobile: false,
+    greet: true, onGreet: null,   // salut des cyclistes qui nous doublent (voix : main.js)
     peloton: 0,   // essais de fluidité (?peloton=N) : N cyclistes groupés autour de nous, qui roulent à notre vitesse
     get list() { return bots; },
   };
@@ -71,7 +72,7 @@ export function createBots(deps) {
     obj.visible = false;
     deps.warm?.(obj);
     deps.scene.add(obj);
-    bots.push({ obj, active: false, wait: rnd(0, 6), id: ++seq, skip: 0 });
+    bots.push({ obj, active: false, wait: rnd(0, 6), id: ++seq, skip: 0, f: sex === 'f' });
   }
 
   // tirage d'un nouveau cycliste autour de nous
@@ -98,7 +99,7 @@ export function createBots(deps) {
     if (s < 5 || s > L - 5) return false;
     // pas collé à un autre cycliste virtuel du même sens
     for (const o of bots) if (o !== b && o.active && o.dir === b.dir && Math.abs(o.s - s) < 25) return false;
-    b.s = s; b.v = vNat; b.lane = null; b.shift = 0; b.active = true; b.t = 0;
+    b.s = s; b.pd = null; b.v = vNat; b.lane = null; b.shift = 0; b.active = true; b.t = 0;
     return true;
   }
 
@@ -120,6 +121,7 @@ export function createBots(deps) {
     let act = 0;
     for (const b of bots) if (b.active) act++;
     const go = me.running && !me.paused ? Math.min(1, me.rdt ?? dt) : 0;
+    greetT -= go;
     dt = Math.min(0.1, dt);
     const order = bots.map((b, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [order[i], order[k]] = [order[k], order[i]]; }   // cyclistes libres pris au hasard
@@ -149,6 +151,13 @@ export function createBots(deps) {
         b.pw = P; b.coast = g < -0.05 && b.v > 9;
       }
       const d = b.s - me.s;
+      // salut : celui qui nous double lève la main et dit un petit mot ; en face, parfois un signe de la main
+      if (go && b.pd != null && me.running && !me.paused && api.greet) {
+        if (b.dir > 0 && b.pd < -3 && d >= -3 && b.v > me.v + 0.3 && Math.abs(b.lane - me.lane) < 2.2 && greetT <= 0 && Math.random() < 0.85) {
+          greetT = 9; b.obj.userData.wave?.(2.8); api.onGreet?.(b, me);
+        } else if (b.dir < 0 && b.pd > 35 && d <= 35 && Math.random() < 0.3) b.obj.userData.wave?.(2);
+      }
+      b.pd = d;
       if (b.s < 2 || b.s > r.length - 2 || d < (b.dir > 0 ? -450 : -160) || d > 2200) { b.active = false; b.obj.visible = false; b.wait = rnd(2, 14) / Math.max(0.5, api.density); act--; continue; }
     }
     // place sur la chaussée : sens inverse = côté opposé ; même sens = voie de droite, se décale à gauche pour doubler
