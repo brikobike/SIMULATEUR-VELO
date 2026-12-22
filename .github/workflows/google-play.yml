@@ -67,7 +67,7 @@ jobs:
           name: demarrage
           path: demarrage
       - name: Déposer dans la Release de travail « google-play »
-        if: always()
+        if: always() && github.ref == 'refs/heads/main'   # une branche d'essai ne remplace jamais le paquet : voir ses artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
