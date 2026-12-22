@@ -604,9 +604,10 @@ $('csosGo').addEventListener('click', async () => {
   const finMail = (ok) => { if (ok != null) fait.textContent += ok ? ' ✓ E-mail envoyé au proche.' : ' E-mail non envoyé.'; };
   if (P?.sos) {
     let r = {};
-    try { const st = await P.sosStatus(); if (!(st.sms && st.call)) { fait.textContent = 'Autorisez SMS et Téléphone, l\'alerte part juste après.'; await P.sosPrepare(); } } catch (e) {}
+    let sansSms = false;   // version Google Play : SMS déjà écrit, à envoyer d'un appui
+    try { const st = await P.sosStatus(); sansSms = !!kin && st.smsPossible === false; if (!((st.sms || st.smsPossible === false) && st.call)) { fait.textContent = st.smsPossible === false ? 'Autorisez Téléphone, l\'appel part juste après.' : 'Autorisez SMS et Téléphone, l\'alerte part juste après.'; await P.sosPrepare(); } } catch (e) {}
     try { r = await P.sos({ num: n, kin, text: texte }); } catch (e) { r = {}; }
-    fait.textContent = (kin ? (r.sms ? `✓ SMS envoyé à ${kin}. ` : 'SMS non envoyé (autorisation manquante). ') : '') + (r.call === 'dialer' ? `Appuyez sur le bouton vert pour appeler le ${n}.` : `Appel du ${n}…`);
+    fait.textContent = (kin && !sansSms ? (r.sms ? `✓ SMS envoyé à ${kin}. ` : 'SMS non envoyé (autorisation manquante). ') : '') + (r.call === 'dialer' ? `Appuyez sur le bouton vert pour appeler le ${n}.` : `Appel du ${n}…`) + (sansSms ? ' Ensuite : « SMS à un proche » (message déjà écrit).' : '');
     if (kin && !r.sms) { $('csosSms').href = lienSms(kin, texte); $('csosSms').hidden = false; }
     finMail(await mailP); return;
   }
