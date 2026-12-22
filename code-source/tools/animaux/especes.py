@@ -72,7 +72,9 @@ def hind(z, x, hip, st_, ho, fe, t, tx=None, back=.10, mus=1.0):
     return dict(st=s, b=[0, 0, 0, 1, 1, 1, 2, 2], piv=[(z+back*.9, (hip+st_)/2+.05), (z-back*.3, ho), (z, fe)])
 
 DARK, CREAM = (.09, .07, .06), (.86, .8, .7)
-def curve_horn(a, pts, r, col, col2, bone=3, ridge=.0, seg=8, sub=4): a.ex.tube([a.H(*p) for p in pts], r, col, bone, seg, sub, col2, ridge=ridge)
+def curve_horn(a, pts, r, col, col2, bone=3, ridge=.0, seg=8, sub=4):
+    a.antler = len(a.ex.v); a.antlerEnd = a.antler+1      # cornes : adultes seulement
+    a.ex.tube([a.H(*p) for p in pts], r, col, bone, seg, sub, col2, ridge=ridge)
 
 def bovid(name, hump=0, big=1, horns='cow'):
     if name == 'bison':

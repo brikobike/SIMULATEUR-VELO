@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import BIN from './assets/animaux.bin';
 
 const NB = 24;
-// l'étalonnage de l'image renforce les bruns (ils viraient à l'orange) : robes un peu désaturées à la source
-const hex = (h) => { const c = new THREE.Color(h), q = c.getHSL({}); return c.setHSL(q.h, q.s * .66, q.l); };
+// l'étalonnage de l'image renforce les bruns (ils viraient à l'orange) : robes un peu plus sombres et moins vives à la source
+const hex = (h) => { const c = new THREE.Color(h), q = c.getHSL({}); return c.setHSL(q.h, q.s * .86, q.l * (1 - .55 * q.s)); };
 // speed : m/s en traversée ; herd : taille du troupeau ; L : longueur ; pat : 0 uni, 1 taches, 2 zébrures, 3 marcassin, 4 laine, 5 peau ridée
 // robes : [couleur, 2e couleur, motif, part de taches]
 const SP = {
@@ -177,7 +177,7 @@ function grazePose(kind, J) {
 export function makeAnimal(kind, young = false, male = false, seed = 1) {
   if (!SP[kind]) kind = 'cow';
   const meta = DATA.meta[kind], J = meta.J, root = new THREE.Group(), coat = seed % SP[kind].coats.length;
-  const always = kind === 'reindeer', horned = (male || always) && !young;
+  const always = ['reindeer', 'goat', 'cow', 'zebu', 'buffalo', 'bison'].includes(kind), horned = (male || always) && !young;
   const pick = (l) => geos(kind, l)[horned ? 'male' : 'female'];
   const mat = material(kind, coat, young);
   const bones = J.map(() => new THREE.Bone());
