@@ -70,11 +70,19 @@ export class CafeMap {
   // 11.53 (Patrick : copain sur les 7 Majeurs montré sur le Cap Corse) : si la vraie position GPS du cycliste est à plus
   // de 3 km de tout le tracé reçu, ce tracé n'est pas celui qu'il roule : on ne le dessine pas et le point suit la position GPS.
   verifier() {
-    const T = this.trace, p = this.pos; this.horsTrace = false;
-    if (!T || !p || p.lat == null || p.lon == null) return;
-    const kx = Math.cos(p.lat * Math.PI / 180) * 111.32; let d2 = Infinity;
-    for (const q of T) { const dx = (q[1] - p.lon) * kx, dy = (q[0] - p.lat) * 110.54; d2 = Math.min(d2, dx * dx + dy * dy); }
-    this.horsTrace = d2 > 9;
+    const T = this.trace, p = this.pos; this.horsTrace = false; this.douteux = false;
+    if (!T || !p) return;
+    // 11.54 : un tracé dont la longueur n'est pas celle du parcours annoncé (ex. 190 km du Cap Corse pour un tronçon
+    // de 46 km) n'est pas le bon. Si la position GPS reçue est collée à ce mauvais tracé, elle est fausse aussi : pas de point.
+    const fin = T[T.length - 1][2], kt = p.km_total;
+    const longueurFausse = kt > 0 && Math.abs(fin - kt) > Math.max(2, kt * 0.1);
+    let d2 = Infinity;
+    if (p.lat != null && p.lon != null) {
+      const kx = Math.cos(p.lat * Math.PI / 180) * 111.32;
+      for (const q of T) { const dx = (q[1] - p.lon) * kx, dy = (q[0] - p.lat) * 110.54; d2 = Math.min(d2, dx * dx + dy * dy); }
+    }
+    this.horsTrace = longueurFausse || (d2 !== Infinity && d2 > 9);
+    this.douteux = longueurFausse && d2 <= 9;
   }
   cadrer() {
     const T = this.trace; if (!T || !this.W) return;
@@ -85,7 +93,7 @@ export class CafeMap {
   // {km, kmh, lat, lon, age (s depuis la mesure), label, en_cours}
   update(p) { this.pos = { ...p, t0: Date.now() - (p.age || 0) * 1000 }; this.verifier(); if (this.suivi && !this.vu && this.W) this.vu = true; this.dessiner(); }
   ou() {   // position estimée maintenant : avance à la vitesse connue (au plus 40 s), le long du tracé
-    const p = this.pos; if (!p) return null;
+    const p = this.pos; if (!p || this.douteux) return null;
     const T = this.horsTrace ? null : this.trace;
     if (T && p.km != null) {
       const dt = p.en_cours === false ? 0 : Math.min(40, (Date.now() - p.t0) / 1000), km = Math.min(T[T.length - 1][2], p.km + (p.kmh || 0) * dt / 3600);
@@ -122,6 +130,13 @@ export class CafeMap {
       if (o?.i) ligne(0, o.i - 1, '#ff6a1a', 5);
       const drap = (p, txt) => { const X = px(p[3]), Y = py(p[4]); c.font = '700 13px system-ui'; c.fillStyle = 'rgba(23,17,13,.85)'; c.beginPath(); c.arc(X, Y, 10, 0, 7); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, X, Y + 1); };
       drap(T[0], 'D'); drap(T[T.length - 1], '🏁');
+    }
+    if (this.douteux) {   // 11.54 : position reçue incohérente avec le parcours annoncé
+      const l1 = 'Position indisponible', l2 = 'son appli envoie un autre parcours';
+      c.font = '700 14px system-ui'; const w = Math.max(c.measureText(l1).width, c.measureText(l2).width) + 28;
+      c.fillStyle = 'rgba(23,17,13,.88)'; c.beginPath(); c.roundRect(W / 2 - w / 2, H / 2 - 30, w, 60, 14); c.fill();
+      c.fillStyle = '#f3e7d3'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l1, W / 2, H / 2 - 10);
+      c.font = '500 13px system-ui'; c.fillText(l2, W / 2, H / 2 + 11);
     }
     if (o) {
       const X = px(o.x), Y = py(o.y), ph = (Date.now() % 1600) / 1600, live = this.pos.en_cours !== false;
