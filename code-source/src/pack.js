@@ -97,12 +97,26 @@ const idbGet = async (k) => { const db = await open(); return new Promise((res) 
 const idbPut = async (k, v) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
 const idbDel = async (k) => { const db = await open(); return new Promise((res) => { const t = db.transaction(ST, 'readwrite'); t.objectStore(ST).delete(k); t.oncomplete = res; t.onerror = res; }); };
 export async function libList() { try { return (await idbGet('libindex')) || []; } catch (e) { return []; } }
+async function memeContenu(e, data) {
+  const n = data?.byteLength; if (!n || e.size !== n) return false;
+  const b = await idbGet('lib:' + e.id); if (!b || b.byteLength !== n) return false;
+  const x = new Uint8Array(b), y = new Uint8Array(data);
+  for (let i = 0; i < n; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
 async function _libAdd(name, kind, data, km, extra = null) {
   const list = await libList();
-  const old = list.find(e => e.name === name && e.kind === kind);
+  // 11.63 : un parcours renommé puis ajouté à nouveau (même fichier) garde le nom choisi ; un AUTRE parcours qui porte
+  // par hasard ce nom choisi ne l'écrase plus
+  let old = null;
+  if (!extra?.trainId && !extra?.offId && !extra?.pretFin) for (const e of list) if (e.nomT && !e.serie && !e.pretFin && e.kind === kind && await memeContenu(e, data)) { old = e; name = e.name; break; }
+  const garde = old ? { nomT: old.nomT, nom0: old.nom0 } : {};
+  old ||= list.find(e => e.name === name && e.kind === kind && (!e.nomT || e.serie));
+  // tronçon ajouté (ou refait) d'un parcours déjà renommé : il prend le nom choisi, sinon toute la série reprenait l'ancien
+  if (extra?.serie) { const f = list.find(e => e.nomT && e.serie?.id === extra.serie.id); if (f) { extra = { ...extra, serie: { ...extra.serie, nom: f.serie.nom } }; garde.nomT = f.nomT; } }
   const id = old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await idbPut('lib:' + id, data);
-  const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now(), ...(extra || {}) };
+  const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now(), nomVu: 1, ...garde, ...(extra || {}) };
   await idbPut('libindex', [meta, ...list.filter(e => e.id !== id)]);
   return id;
 }
@@ -111,8 +125,24 @@ async function _libDel(id) { try { await idbDel('lib:' + id); await idbPut('libi
 // renommer (Patrick, 10.79) : pour un parcours en tronçons, le nom de la série change sur tous les tronçons
 async function _libRename(ids, name) {
   const list = await libList();
-  for (const e of list) if (ids.includes(e.id)) { if (e.serie) e.serie = { ...e.serie, nom: name }; else e.name = name; }
+  // nomT = moment du renommage : c'est lui qui départage deux appareils (11.63)
+  const t = Math.max(Date.now(), ...list.filter(e => ids.includes(e.id)).map(e => (e.nomT || 0) + 1));
+  for (const e of list) if (ids.includes(e.id)) nommer(e, name, t);
   await idbPut('libindex', list);
+}
+function nommer(e, name, t) {
+  if (e.serie) e.serie = { ...e.serie, nom: name }; else { e.nom0 ??= e.name; e.name = name; }
+  e.nomT = t;
+}
+// noms choisis sur un autre appareil du compte : [{ ids, v, t }], appliqués seulement s'ils sont plus récents que le nôtre
+async function _libNoms(noms) {
+  const list = await libList(); let n = 0;
+  for (const x of noms) for (const e of list) if (x.ids.includes(e.id) && (e.nomT || 0) < x.t) {
+    if ((e.serie ? e.serie.nom : e.name) !== x.v) n++;
+    nommer(e, x.v, x.t);
+  }
+  if (noms.length) await idbPut('libindex', list);
+  return n;
 }
 // parcours prêtés par un ami (10.89) : dans « Mes parcours » avec pretFin (secondes), effacés après cette date
 async function _libPurgeAmi(keep = null) {
@@ -148,4 +178,4 @@ export async function pretPurge(keep = null) {   // efface les prêts expirés (
 let libQ = Promise.resolve();
 const serial = (fn) => (...a) => { const r = libQ.then(() => fn(...a)); libQ = r.catch(() => {}); return r; };
 export const libAdd = serial(_libAdd), libDel = serial(_libDel), libRename = serial(_libRename),
-  libPurgeAmi = serial(_libPurgeAmi), libPatch = serial(_libPatch), libTouch = serial(_libTouch);
+  libPurgeAmi = serial(_libPurgeAmi), libPatch = serial(_libPatch), libNoms = serial(_libNoms), libTouch = serial(_libTouch);

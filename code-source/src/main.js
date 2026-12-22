@@ -35,7 +35,7 @@ import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
-import { syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
+import { pushNoms, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
@@ -1060,7 +1060,7 @@ function showSessBox() {
   if (!sessLogged && route && !running && raw) { sessLogged = true; const w = sessWhyNot(raw, !!raw.cur); jlog('REPRISE', w ? 'pas proposée : ' + w : `proposée (km ${fmt(raw.s / 1000, 1)}, « ${raw.rn} »${sessSameRoute(raw) ? '' : ', parcours à recharger'})`); }
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
-    + (sessSameRoute(o) ? '' : ' · ' + o.rn)
+    + (sessSameRoute(o) ? '' : ' · ' + (nomChoisi(sessLib(o)) || o.rn))
     + (trainer.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
 }
 function bgTick() {
@@ -1250,7 +1250,7 @@ async function sendStrava() {
   if (!strava.connected) { rec.save(); strava.connect(); return; }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
-    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
+    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: nomChoisi(curLib) || route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
@@ -2911,6 +2911,8 @@ async function openLib(id, auto = false) {
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
 }
 let drawGen = 0;
+// nom donné par le cycliste avec ✏️ (null s'il n'a pas renommé ce parcours)
+const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?.nomT ? (e.serie ? e.serie.nom : e.name) : null; };
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
@@ -2962,7 +2964,7 @@ async function drawLib() {
         const old = e.serie ? (e.serie.nom || e.name.split(' · ')[0]) : e.name;
         const n = (prompt(t('Nouveau nom du parcours :'), old) || '').trim().slice(0, 80);
         if (!n || n === old) return;
-        await libRename(e.ids || [e.id], n); drawLib();
+        await libRename(e.ids || [e.id], n); drawLib(); if (acctReady) pushNoms(convSrv());
       };
       row.append(ren);
       if (e.kind === 'pack' && !e.pretFin) {   // 🎁 partager avec des amis (10.89)
@@ -3081,7 +3083,7 @@ async function amiReceive(raw) {
     let first = null, firstN = 1e9;
     const keep = async (buf, nomDef, extra) => {
       const p = parsePack(await unwrapPack(buf)), name = p.header.name || p.route.name || nomDef, n = p.header.serie?.n || 1;
-      const mine = (await libList()).find(x => x.name === name && x.kind === 'pack' && !x.pretFin);
+      const mine = (await libList()).find(x => (x.nom0 || x.name) === name && x.kind === 'pack' && !x.pretFin);
       const id = mine && extra ? mine.id : await libAdd(name, 'pack', buf, packKm(p), { ...packMeta(p), ...(extra || {}) });   // déjà à moi : le prêt ne l'écrase pas
       if (n < firstN) { first = id; firstN = n; }
     };
@@ -3287,7 +3289,7 @@ async function acctSync(manual = false) {
   try {
     const r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; } });
     if (!r) { if (manual) acctUi(); return; }
-    acctUi(); if (r.down || r.gone) drawLib();
+    acctUi(); if (r.down || r.gone || r.noms) drawLib();
     if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
     // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
     // 11.28 : sortie commencée sur un autre appareil (PC → téléphone) : son parcours se charge tout seul ici
