@@ -10,7 +10,7 @@ function seq(n, fn, t = 0, out = []) {
 }
 const endOf = (n) => { const l = n[n.length - 1]; return l ? l.t + l.d : 0; };
 
-// w : poids au tirage ; when : jour (défaut), 'night' ou 'both' ; summer : migrateur absent l'hiver ; alt : [min, max] en mètres
+// w : poids au tirage ; when : 'day' (défaut) ou 'night', jamais les deux (Patrick : respecter diurnes et nocturnes) ; summer : migrateur absent l'hiver ; alt : [min, max] en mètres
 // rep : nombre de reprises du même oiseau, gap : silence entre deux reprises ; vol : force ; make() rend { n, harm, rasp, noise }
 export const BIRDS = {
   // --- petits chanteurs ---
@@ -34,7 +34,7 @@ export const BIRDS = {
     n.push({ t, d: 0.09, f: [2600, 3300], a: 1 }, { t: t + 0.11, d: 0.17, f: [3400, 5200, 2700], a: 1 });
     return { n };
   } },
-  rougegorge: { w: 3, when: 'both', rep: [2, 4], gap: [2.5, 5], vol: 0.045, make() {       // filets cristallins, imprévisibles
+  rougegorge: { w: 3, rep: [2, 4], gap: [2.5, 5], vol: 0.045, make() {       // filets cristallins, imprévisibles
     const n = [];
     for (let g = 0, t = 0; g < int(3, 5); g++) {
       const f = rnd(3000, 7000), slow = R() < 0.4;
@@ -179,14 +179,18 @@ export const BIRDS = {
   } },
 };
 
+// jour / nuit d'après la lumière du décor (NIGHT : 0 plein jour, 1 nuit noire). Entre les deux, au crépuscule, plus personne ne commence à chanter.
+export const awake = (id, night) => BIRDS[id].when === 'night' ? night >= 0.6 : night <= 0.4;
+
 // choix de l'espèce : seulement celles qui conviennent (jour/nuit, saison, altitude), et jamais une des dernières entendues
 export class BirdPicker {
   constructor() { this.last = []; }
   list({ night = 0, winter = 0, alt = 200 } = {}) {
-    return Object.keys(BIRDS).filter((k) => { const b = BIRDS[k]; return (b.when === 'both' || (b.when === 'night') === night > 0.6) && !(b.summer && winter > 0.4) && (!b.alt || (alt >= b.alt[0] && alt <= b.alt[1])); });
+    return Object.keys(BIRDS).filter((k) => { const b = BIRDS[k]; return awake(k, night) && !(b.summer && winter > 0.4) && (!b.alt || (alt >= b.alt[0] && alt <= b.alt[1])); });
   }
   next(env) {
-    const all = this.list(env), keep = Math.min(6, Math.floor(all.length / 2));
+    const all = this.list(env); if (!all.length) return null;
+    const keep = Math.min(6, Math.floor(all.length / 2));
     const recent = keep ? this.last.slice(-keep) : [], ok = all.filter((k) => !recent.includes(k));
     let x = R() * ok.reduce((s, k) => s + BIRDS[k].w, 0), id = ok[ok.length - 1];
     for (const k of ok) if ((x -= BIRDS[k].w) < 0) { id = k; break; }

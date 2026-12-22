@@ -1,7 +1,7 @@
 // Ambiance sonore : bruits de nature fabriqués sur place (vent, vagues, chants d'oiseaux, mouettes,
 // grognement de sanglier), et musique de fond choisie par l'utilisateur (fichiers du téléphone / PC,
 // gardés dans le navigateur pour les prochaines sorties).
-import { BIRDS, BirdPicker, playPhrase } from './birdsong.js';
+import { BIRDS, BirdPicker, awake, playPhrase } from './birdsong.js';
 const DB = 'simvelo-music', STORE = 'tracks';
 
 function idb() {
@@ -78,9 +78,10 @@ export class Ambience {
       // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
       this.nextSong -= dt;
       if (this.nextSong < 0) { if (this.singers.length < 3) this.song(null, { night, winter, alt }); this.nextSong = (2.5 + Math.random() * 6) * (1 + sea * 2) * (night > 0.6 ? 2 : 1) * (1 + Math.min(1.5, this.rain || 0)); }
+      this.singers = this.singers.filter((b) => awake(b.id, night));   // le jour se lève ou la nuit tombe : il se tait
       for (const b of this.singers) if ((b.wait -= dt) < 0) this.phrase(b);
       this.singers = this.singers.filter((b) => b.left > 0);
-      if (sea > 0.3) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 8 + Math.random() * 25; } }
+      if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 8 + Math.random() * 25; } }
     }
     // musique
     const want = music && this.musicOn && going;

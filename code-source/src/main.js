@@ -1124,7 +1124,7 @@ function frame(now) {
     boats.enabled = birds.enabled = $('lifeOn').checked;
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
-    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going) c === 'gull' ? amb.gull() : amb.hawk();
+    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
   }
   { const st1 = sampleAt(route, bike.s);
