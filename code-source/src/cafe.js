@@ -248,8 +248,12 @@ function blocCarte(qui, s, label) {
 async function carteMaj(s) {
   if (!carte || !s) return;
   carte.update({ km: s.km, kmh: s.kmh, lat: s.lat, lon: s.lon, age: s.il_y_a_s, en_cours: s.en_cours, label: carte.label });
-  if (s.carte && carteDebut !== s.debut) {
-    carteDebut = s.debut; const qui = carteQui;
+  // 11.53 : le tracé est relu aussi quand le copain change de parcours pendant la sortie (pas seulement à une nouvelle sortie)
+  // et toutes les 30 s tant que la position GPS du copain est loin du tracé reçu (tracé pas encore renvoyé par son appli)
+  if (carte.horsTrace && Date.now() - (carte.relu || 0) > 30000) { carte.relu = Date.now(); carteDebut = null; }
+  const cle = s.debut + '|' + s.parcours + '|' + s.km_total;
+  if (s.carte && carteDebut !== cle) {
+    carteDebut = cle; const qui = carteQui;
     try { const r = await api('/trace/' + encodeURIComponent(qui)); if (carte && carteQui === qui) carte.setTrace(r.trace); } catch (e) { carteDebut = null; }
   }
 }

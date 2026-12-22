@@ -63,8 +63,18 @@ export class CafeMap {
   }
   setTrace(tr) {
     this.trace = tr && tr.length > 1 ? tr.map(p => [p[0], p[1], p[2], mx(p[1]), my(p[0])]) : null;
+    this.verifier();
     if (this.trace && (!this.pos || !this.suivi)) this.cadrer();
     this.dessiner();
+  }
+  // 11.53 (Patrick : copain sur les 7 Majeurs montré sur le Cap Corse) : si la vraie position GPS du cycliste est à plus
+  // de 3 km de tout le tracé reçu, ce tracé n'est pas celui qu'il roule : on ne le dessine pas et le point suit la position GPS.
+  verifier() {
+    const T = this.trace, p = this.pos; this.horsTrace = false;
+    if (!T || !p || p.lat == null || p.lon == null) return;
+    const kx = Math.cos(p.lat * Math.PI / 180) * 111.32; let d2 = Infinity;
+    for (const q of T) { const dx = (q[1] - p.lon) * kx, dy = (q[0] - p.lat) * 110.54; d2 = Math.min(d2, dx * dx + dy * dy); }
+    this.horsTrace = d2 > 9;
   }
   cadrer() {
     const T = this.trace; if (!T || !this.W) return;
@@ -73,10 +83,10 @@ export class CafeMap {
     this.z = Math.max(3, Math.min(16, Math.log2(Math.min((this.W - 40) / Math.max(1e-9, x1 - x0), (this.H - 40) / Math.max(1e-9, y1 - y0)))));
   }
   // {km, kmh, lat, lon, age (s depuis la mesure), label, en_cours}
-  update(p) { this.pos = { ...p, t0: Date.now() - (p.age || 0) * 1000 }; if (this.suivi && !this.vu && this.W) this.vu = true; this.dessiner(); }
+  update(p) { this.pos = { ...p, t0: Date.now() - (p.age || 0) * 1000 }; this.verifier(); if (this.suivi && !this.vu && this.W) this.vu = true; this.dessiner(); }
   ou() {   // position estimée maintenant : avance à la vitesse connue (au plus 40 s), le long du tracé
     const p = this.pos; if (!p) return null;
-    const T = this.trace;
+    const T = this.horsTrace ? null : this.trace;
     if (T && p.km != null) {
       const dt = p.en_cours === false ? 0 : Math.min(40, (Date.now() - p.t0) / 1000), km = Math.min(T[T.length - 1][2], p.km + (p.kmh || 0) * dt / 3600);
       let i = 1; while (i < T.length - 1 && T[i][2] < km) i++;
@@ -91,7 +101,7 @@ export class CafeMap {
     const c = this.ctx, k = this.k, W = this.W, H = this.H, o = this.ou();
     if (this.suivi && o) { this.cx = o.x; this.cy = o.y; }
     c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = '#2a3a33'; c.fillRect(0, 0, W, H);
-    const ref = this.trace?.[0] || (this.pos?.lat != null ? [this.pos.lat, this.pos.lon] : null);
+    const ref = (!this.horsTrace && this.trace?.[0]) || (this.pos?.lat != null ? [this.pos.lat, this.pos.lon] : null);
     const src = SRC[ref && enFrance(ref[0], ref[1]) ? this.layer : 'osm'];
     this.el.querySelector('.att').textContent = src.att;
     const zt = Math.max(0, Math.min(src.max, Math.round(this.z))), sc = 2 ** (this.z - zt), n = 2 ** zt, ts = 256 * sc;
@@ -105,7 +115,7 @@ export class CafeMap {
       if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => this.dessiner(); im.src = key; this.tiles.set(key, im); if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value); }
       if (im.complete && im.naturalWidth) c.drawImage(im, px(tx * 256 / 2 ** zt), py(ty * 256 / 2 ** zt), ts + 0.5, ts + 0.5);
     }
-    const T = this.trace;
+    const T = this.horsTrace ? null : this.trace;
     if (T) {
       const ligne = (a, b, coul, l) => { c.beginPath(); for (let i = a; i <= b; i++) { const X = px(T[i][3]), Y = py(T[i][4]); i === a ? c.moveTo(X, Y) : c.lineTo(X, Y); } if (o?.i != null && b === o.i - 1) c.lineTo(px(o.x), py(o.y)); c.strokeStyle = coul; c.lineWidth = l; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
       ligne(0, T.length - 1, 'rgba(0,0,0,.45)', 7); ligne(0, T.length - 1, '#fff7e8', 4);

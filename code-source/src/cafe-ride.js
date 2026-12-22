@@ -5,7 +5,7 @@ import { jeton } from './compte.js';
 import { api, appareil, plateforme } from './cafe-api.js';
 
 export class CafeRide {
-  constructor({ etat, trace, onMessages }) { this.etat = etat; this.trace = trace; this.traceOk = false; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; this.off = false; }
+  constructor({ etat, trace, cleTrace, onMessages }) { this.etat = etat; this.trace = trace; this.cleTrace = cleTrace; this.cle = undefined; this.traceOk = false; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; this.off = false; }
   get actif() { return !!this.t; }
   debut() {
     if (this.t || !jeton() || this.off) return;
@@ -18,6 +18,10 @@ export class CafeRide {
     try {
       const e = this.etat();
       // tracé du parcours (pour la carte des copains) : envoyé seulement si le serveur ne l'a pas encore pour cette sortie
+      // 11.53 (Patrick : copain sur les 7 Majeurs montré sur le tracé du Cap Corse) : si le parcours chargé a changé
+      // depuis l'envoi du tracé (parcours remplacé après le départ, reprise, tronçon suivant…), on renvoie le bon tracé
+      const cle = this.cleTrace ? this.cleTrace() : null;
+      if (cle !== this.cle) { this.cle = cle; this.traceOk = false; }
       if (!this.traceOk && this.trace) { const tr = this.trace(); if (tr) e.trace = tr; }
       const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...e } });
       this.traceOk = r.trace_ok !== false;

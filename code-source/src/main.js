@@ -3301,6 +3301,7 @@ const cafeRide = new CafeRide({
     let tol = 6, k = garde(tol); while (k.reduce((x, y) => x + y, 0) > 800) k = garde(tol *= 1.6);
     const out = []; for (let i = 0; i < P.length; i++) if (k[i]) { const [lat, lon] = routeLatLon(P[i][0], P[i][1]); out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Math.round(P[i][2]) / 1000]); }
     return out; },
+  cleTrace: () => route,   // l'objet parcours change à chaque chargement : le tracé envoyé suit
   onMessages: (list) => { for (const m of list) {
     // 11.44 : URGENCE lancée depuis le café du téléphone (même compte) → pause et plus de résistance ici aussi
     if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
