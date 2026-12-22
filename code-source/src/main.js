@@ -1125,7 +1125,7 @@ function frame(now) {
     boats.enabled = birds.enabled = $('lifeOn').checked;
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
-    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going) c === 'gull' ? amb.gull() : amb.hawk();
+    for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
   }
   { const st1 = sampleAt(route, bike.s);
@@ -1137,7 +1137,7 @@ function frame(now) {
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
-  amb.update(dt, { v: bike.v, sea: seaNear, going, nature: !dash });
+  amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
   if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
@@ -1377,8 +1377,7 @@ function sosRelache() {
   if (running && !paused) ACT.pause();
   if (src === trainer && trainer.connected) { trainer.setTarget(0); trainer.setRoadFeel(0, 0); }   // plus aucune résistance
 }
-$('sos').addEventListener('click', () => {
-  sosRelache();
+$('sos').addEventListener('click', () => {   // 11.57 (Patrick) : la sortie continue ; pause et résistance relâchée seulement si l'alerte part vraiment
   const n = sosNum(), kin = sosKinNum(), addr = ($('sosAddr').value || '').trim();
   $('sosShow').textContent = n;
   $('sosAddrBox').hidden = !addr; $('sosAddrShow').textContent = addr;
@@ -1393,6 +1392,7 @@ $('sos').addEventListener('click', () => {
   sosLocate();
 });
 $('sosGo').addEventListener('click', async () => {
+  sosRelache();
   const n = sosNum(), kin = sosKinNum(), P = sosNative(), done = $('sosDone');
   done.hidden = false; done.textContent = t('Alerte en cours…');
   const mailP = sosMailEnvoyer();   // e-mail au proche en même temps (si renseigné), sans attendre

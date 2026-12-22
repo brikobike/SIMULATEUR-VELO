@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.56">
+<link rel="icon" href="icon-192.png?v=11.60">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -267,7 +267,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.56</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.60</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -526,7 +526,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
       <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
-      <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
+      <div class="lab" style="grid-column:1/-1"><span id="cad" hidden>0</span><span id="hrbox" hidden><svg viewBox="0 0 24 22" aria-hidden="true" style="width:1.35em;height:1.25em;vertical-align:-.22em;margin-right:.3em"><path fill="#ff2d3a" d="M12 21.5 2.6 12.3C-.9 8.7 .4 2.2 5.6 .9 8.4 .2 10.7 1.5 12 3.6 13.3 1.5 15.6 .2 18.4 .9 23.6 2.2 24.9 8.7 21.4 12.3Z"/></svg><b id="hr" class="hrv">0</b> bpm · </span><span id="src"></span></div>
     </div>
     <div class="side">
       <div class="glass stats">
@@ -628,7 +628,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.56';
+  var V = '11.60';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -662,6 +662,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.52 (Patrick) : Briko-ride café, les chiffres d'un copain suivi en direct (watts, vitesse, cardio, temps) se mettent à jour toutes les 5 s au lieu de rester figés
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
+// 11.59 (Patrick) : oiseaux plus discrets, un seul à la fois puis 20 à 50 s de silence (audio.js)
+// 11.60 (Patrick) : un cycliste virtuel qui nous double lève la main et dit un petit mot sympa à voix haute (pas de bulle), selon le réglage du son ; en face, parfois un signe de la main (bots.js, salut.js, rider.js ; APK : SimVelo.say)
+// 11.58 (Patrick, « toujours les mêmes chants ») : 33 oiseaux différents tirés au hasard (birdsong.js), selon jour/nuit, saison et altitude, jamais un des derniers entendus
+// 11.57 (Patrick) : ouvrir URGENCE ne met plus la sortie en pause, « Annuler » ramène à la sortie qui continue ; pause et résistance relâchée seulement quand on appuie sur « Alerter maintenant » ; cœur rouge à côté de la fréquence cardiaque
 // 11.56 (Patrick) : textes URGENCE pour la version Google Play de l'appli Android (pas d'envoi direct de SMS : appel, e-mail automatique, SMS déjà écrit) ; rien ne change ailleurs
 // 11.55 (Patrick) : Briko-ride café, un tracé qui n'a pas la longueur du parcours annoncé (ex. Cap Corse 190 km pour un tronçon de 46 km) est ignoré ; si la position du copain est dessus aussi : « Position indisponible » ; suivi des copains dans la page (plusieurs à la fois, une carte commune), D+ fait et pente de chacun (serveur 1.13.2), bouton « Rejoindre » si on a le même parcours (départ juste derrière lui, on le voit rouler d'après sa position au café)
 // 11.35 (Patrick, dernière épingle avant le sommet du Ventoux, toujours en 11.33) : ligne blanche en escalier et bas-côté sur la route = bord intérieur qui montait sur place (lames verticales) + retour décalé dessiné par-dessus l'aller. road.js : hauteur du bord lissée le long du bord, passage répété masqué tant que le premier est affiché ; route.js : coupe du rond-point adoucie (?oldoverlap / ?oldturns = avant) ; carte d'un parcours en tronçons (BikingMan Corsica en lignes droites sur le web) : ordre d'après le pack, double ignoré, recouvrement coupé, ligne CARTE au journal (?oldmaplegs)
@@ -697,8 +701,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.56"></script>
-<script src="data-ortho.js?v=11.56"></script>
-<script src="app.js?v=11.56"></script>
+<script src="data.js?v=11.60"></script>
+<script src="data-ortho.js?v=11.60"></script>
+<script src="app.js?v=11.60"></script>
 </body>
 </html>
