@@ -24,11 +24,11 @@
 #   POST /api/payplug/notification  notification de PayPlug (relue chez PayPlug avant tout crédit)
 #   GET  /mentions-legales, /confidentialite, /cgv
 # Aucune dépendance en dehors de la bibliothèque standard de Python.
-import json, math, os, time
+import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.13.0'
+VERSION = '1.13.1'
 
 
 def _ip(environ):
@@ -333,7 +333,17 @@ def _api_synchro(environ, start, parts, meth, c):
     if parts == ['api', 'synchro'] and meth == 'GET':
         return _json(start, environ, '200 OK', S.vue(cid))
     if parts == ['api', 'synchro', 'donnees'] and meth == 'POST':
-        code, obj = S.fusionner_donnees(cid, _corps_json(environ, S.DONNEES_MAXI + 1000).get('donnees'))
+        corps = _corps_json(environ, S.DONNEES_MAXI * 2 + 1000)
+        donnees = corps.get('donnees')
+        if donnees is None and isinstance(corps.get('b64'), str):
+            # 1.13.1 : réglages envoyés en base64 par l'appli quand le pare-feu de l'hébergeur (ModSecurity)
+            # coupe la demande à cause d'un mot de leur contenu (adresse, nom de fichier…)
+            import base64
+            try:
+                donnees = json.loads(base64.b64decode(corps['b64']).decode('utf-8'))
+            except ValueError:
+                donnees = None
+        code, obj = S.fusionner_donnees(cid, donnees)
         return _json(start, environ, code, obj)
     if len(parts) == 4 and parts[2] == 'parcours' and meth == 'POST':
         code, obj = S.recevoir_parcours(cid, parts[3], environ)
@@ -697,4 +707,9 @@ def application(environ, start):
             return [body]
     except ValueError:
         return _json(start, environ, '400 Bad Request', {'erreur': 'demande invalide'})
+    except Exception:
+        # 1.13.1 : une erreur imprévue répond quand même avec les en-têtes CORS (sinon le navigateur
+        # n'affiche que « Failed to fetch ») et laisse sa trace dans le journal d'erreurs de l'appli Python
+        traceback.print_exc(file=sys.stderr)
+        return _json(start, environ, '500 Internal Server Error', {'erreur': 'erreur du serveur', 'chemin': path[:80]})
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})

@@ -87,10 +87,13 @@ export function syncNow(serveur, hooks) {
   busy = (async () => {
     const s = new Synchro(serveur, jeton());
     const etape = async (nom, f) => { hooks.onProgress?.('· ' + nom); try { return await f(); } catch (e) { e.etape = e.etape || nom; throw e; } };
-    const changed = await etape('réglages', () => syncData(s));
+    // 11.54 : si les réglages ne passent pas, les parcours se synchronisent quand même (un ami ne recevait pas un parcours donné)
+    let changed = false, errReg = null;
+    try { changed = await etape('réglages', () => syncData(s)); } catch (e) { if (!jeton()) throw e; errReg = e; }
     const st = await etape('liste des parcours', () => s.etat());
     const lib = await syncLib(s, st, hooks);
     const res = { changed, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
+    if (errReg) { res.fail = (res.fail || 0); res.err = ('réglages : ' + String(errReg.status || errReg.message || errReg)).slice(0, 120) + (res.err ? ' · ' + res.err : ''); res.regFail = true; }
     setJ(LAST, res);
     return res;
   })().finally(() => { if (busyAt === t0) busy = null; });

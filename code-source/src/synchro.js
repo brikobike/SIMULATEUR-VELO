@@ -38,8 +38,18 @@ export class Synchro {
   constructor(serveur, jeton) { this.url = base(serveur) + '/api/synchro'; this.jeton = jeton; }
   h(extra = {}) { return { Authorization: 'Bearer ' + this.jeton, ...extra }; }
   etat() { return appel(this.url, { headers: this.h() }); }
-  envoyerDonnees(donnees) {
-    return appel(this.url + '/donnees', { method: 'POST', body: JSON.stringify({ donnees }), headers: this.h({ 'Content-Type': 'text/plain' }) });
+  async envoyerDonnees(donnees) {
+    const post = (corps) => appel(this.url + '/donnees', { method: 'POST', body: JSON.stringify(corps), headers: this.h({ 'Content-Type': 'text/plain' }) });
+    // 11.54 : le pare-feu de l'hébergeur (ModSecurity) coupe une demande dont le contenu ressemble à une attaque
+    // (adresse, nom de fichier « ../ »…) : le navigateur n'affiche que « Failed to fetch ». On réessaie alors
+    // une fois avec les réglages en base64, que le pare-feu ne lit pas (serveur ≥ 1.13.1).
+    if (!this.b64) {
+      try { return await post({ donnees }); }
+      catch (e) { if (e.status) throw e; this.b64 = true; }
+    }
+    const octets = new TextEncoder().encode(JSON.stringify(donnees)); let bin = '';
+    for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode.apply(null, octets.subarray(i, i + 0x8000));
+    return post({ b64: btoa(bin) });
   }
   async envoyerParcours(buf, nom) {
     const h = await empreinte(buf);

@@ -38,7 +38,7 @@ REGLAGES_DEFAUT = {
         {'imports': 1, 'prix_cts': 500}, {'imports': 5, 'prix_cts': 2250}, {'imports': 10, 'prix_cts': 4000},
         {'imports': 15, 'prix_cts': 5500}, {'imports': 20, 'prix_cts': 7000}],
     # ---- courses en ligne (courses.py) ----
-    'synchro_place_mo': 500,              # place par compte pour « Mes parcours » (Mo)
+    'synchro_place_mo': 1000,             # place par compte pour « Mes parcours » (Mo) ; 1 Go choisi par Patrick le 2026-12-22
     'synchro_place_admin_mo': 5000,       # place des comptes listés dans « admins » (Mo) ; 2600 km ≈ 330 Mo
     'admins': [],                         # adresses e-mail des comptes qui peuvent créer et annoncer des courses
     'points_par_import': 100,             # points de course échangés contre 1 import GPX

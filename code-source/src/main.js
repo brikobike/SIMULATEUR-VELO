@@ -3194,15 +3194,16 @@ $('droitBtn').addEventListener('click', async () => {
   catch (e) { $('droitSt').textContent = t('Code refusé : {m}', { m: e.message }); }
   finally { $('droitBtn').disabled = false; }
 });
-const fmtMo = (b) => fmt(b / 1048576, b < 10485760 ? 1 : 0);
+const fmtMo = (b) => fmt(b / 1e6, b < 1e7 ? 1 : 0);   // 11.54 : Mo du serveur (1 Mo = 10⁶ octets), 1 Go s'affiche 1000 Mo
 function acctUi() {
   const on = !!jeton();
   droitUi();
   $('acctBox').hidden = !acctReady; $('acctOff').hidden = on; $('acctOn').hidden = !on;
   try { $('acctMail').textContent = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
   const L = lastSync();
-  if (on && L) $('acctSt').textContent = t('Synchronisé à {h} · {n} parcours sur le compte · {u} Mo sur {m} Mo', { h: new Date(L.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), n: L.n, u: fmtMo(L.place?.utilise || 0), m: fmtMo(L.place?.maxi || 524288000) });
-  if (on && L && L.fail) $('acctSt').textContent += ' · ' + t('{n} parcours pas encore envoyés ({e}) : nouvel essai à la prochaine synchro', { n: L.fail, e: L.err || '?' });
+  if (on && L) $('acctSt').textContent = t('Synchronisé à {h} · {n} parcours sur le compte · {u} Mo sur {m} Mo', { h: new Date(L.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), n: L.n, u: fmtMo(L.place?.utilise || 0), m: fmtMo(L.place?.maxi || 500000000) });
+  if (on && L && L.regFail) $('acctSt').textContent += ' · ' + t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (L.err || '?') + ')';
+  else if (on && L && L.fail) $('acctSt').textContent += ' · ' + t('{n} parcours pas encore envoyés ({e}) : nouvel essai à la prochaine synchro', { n: L.fail, e: L.err || '?' });
 }
 async function addFromSync(buf, nom) {
   try { const p = parsePack(await unwrapPack(buf)); return await libAdd(p.header.name || p.route.name || nom, 'pack', buf, packKm(p), packMeta(p)); }
@@ -3230,7 +3231,7 @@ async function acctSync(manual = false) {
     if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
-    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte (500 Mo) : retirez des parcours de Mes parcours.') : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
+    $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) }) : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
   }
 }
 function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }
