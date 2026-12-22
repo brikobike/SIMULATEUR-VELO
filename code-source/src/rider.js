@@ -504,6 +504,9 @@ export function makeRider(jersey = 0, look = {}) {
   };
 
   let ang = 0, stand = 0, climbT = 0, effort = 0;
+  // salut : la main droite quitte le cintre quelques secondes (cycliste virtuel qui nous double)
+  let waveT = 0, waveW = 0, waveA = 0;
+  root.userData.wave = (sec = 2.6) => { waveT = sec; };
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
   // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
   {
@@ -625,6 +628,8 @@ export function makeRider(jersey = 0, look = {}) {
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02, -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    waveT = Math.max(0, waveT - dt); waveA += dt;
+    waveW += ((waveT > 0 ? 1 : 0) - waveW) * Math.min(1, dt * 5);
     const ankles = [], toes = [], wrists = [], handsT = [];
     for (const [i, s] of [[0, -1], [1, 1]]) {
       const a = ang + (s < 0 ? 0 : Math.PI);
@@ -636,6 +641,11 @@ export function makeRider(jersey = 0, look = {}) {
       const hd = hoods[i].clone().applyAxisAngle(zAxis, roll);
       const wr = hd.clone().add(V(s * 0.012, B.glb ? 0.012 : 0.035, -0.07)), hn = hd.clone().add(V(-s * 0.005, 0.0, 0.08));
       if (aw > 0) { wr.lerp(V(s * 0.05, stemEnd.y + 0.08, stemEnd.z + 0.1 - AERO_DZ).applyAxisAngle(zAxis, roll), aw); hn.lerp(V(s * 0.045, stemEnd.y + 0.075, stemEnd.z + 0.19 - AERO_DZ).applyAxisAngle(zAxis, roll), aw); }
+      if (s < 0 && waveW > 0.01) {   // main droite levée sur le côté, à hauteur d'épaule, petit signe
+        const ww = waveW * waveW * (3 - 2 * waveW), wob = 0.03 * Math.sin(waveA * 8) * ww;
+        const wrU = V(s * (0.34 + wob), shC.y + 0.06, shC.z + 0.1), hnU = wrU.clone().add(V(s * 0.02, 0.11, 0.03));
+        wr.lerp(wrU, ww); hn.lerp(hnU, ww);
+      }
       wrists.push(wr); handsT.push(hn);
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
