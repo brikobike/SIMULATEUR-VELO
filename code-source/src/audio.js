@@ -19,7 +19,7 @@ export class Ambience {
   constructor() {
     this.ctx = null; this.mode = 'nature'; this.natureVol = 0.6; this.musicVol = 0.6; this.muted = false;
     this.tracks = []; this.ti = -1; this.audio = null; this.url = null; this.active = false;
-    this.nextSong = 3; this.picker = new BirdPicker(); this.singers = []; this.nextGull = 6; this.wavePh = 0; this.onTracks = null;
+    this.nextSong = 10; this.picker = new BirdPicker(); this.singers = []; this.nextGull = 25; this.wavePh = 0; this.onTracks = null;
     try { const s = JSON.parse(localStorage.getItem('simvelo:snd') || '{}'); if (s.mode) this.mode = s.mode; if (s.nv != null) this.natureVol = s.nv; if (s.mv != null) this.musicVol = s.mv; if (s.mute) this.muted = true; } catch (e) {}
   }
   save() { try { localStorage.setItem('simvelo:snd', JSON.stringify({ mode: this.mode, nv: this.natureVol, mv: this.musicVol, mute: this.muted })); } catch (e) {} }
@@ -76,12 +76,12 @@ export class Ambience {
       this.waveG.gain.setTargetAtTime(sea * 0.5 * swell, t, 0.25);
       this.waveF.frequency.setTargetAtTime(350 + 700 * swell, t, 0.3);
       // chants d'oiseaux (moins au bord de la mer), cris de mouettes près de l'eau
-      this.nextSong -= dt;
-      if (this.nextSong < 0) { if (this.singers.length < 3) this.song(null, { night, winter, alt }); this.nextSong = (2.5 + Math.random() * 6) * (1 + sea * 2) * (night > 0.6 ? 2 : 1) * (1 + Math.min(1.5, this.rain || 0)); }
+      // Patrick (11.59, « on les entend constamment ») : un seul oiseau à la fois, puis un vrai silence de 20 à 50 s
+      if (!this.singers.length && (this.nextSong -= dt) < 0) { this.song(null, { night, winter, alt }); this.nextSong = (20 + Math.random() * 30) * (1 + sea * 0.5) * (1 + Math.min(1, this.rain || 0)); }
       this.singers = this.singers.filter((b) => awake(b.id, night));   // le jour se lève ou la nuit tombe : il se tait
       for (const b of this.singers) if ((b.wait -= dt) < 0) this.phrase(b);
       this.singers = this.singers.filter((b) => b.left > 0);
-      if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 8 + Math.random() * 25; } }
+      if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 40 + Math.random() * 80; } }
     }
     // musique
     const want = music && this.musicOn && going;
@@ -99,7 +99,7 @@ export class Ambience {
   // un oiseau se met à chanter : espèce tirée au sort (birdsong.js), à une place et une distance à lui, puis il reprend son chant quelques fois
   song(id, env) {
     id = id || this.picker.next(env); const B = BIRDS[id]; if (!B) return;
-    const b = { id, B, far: Math.random(), left: B.rep[0] + Math.floor(Math.random() * (B.rep[1] - B.rep[0] + 1)), wait: 0 };
+    const b = { id, B, far: Math.random(), left: Math.min(B.same ? 4 : 2, B.rep[0] + Math.floor(Math.random() * (B.rep[1] - B.rep[0] + 1))), wait: 0 };
     b.p = Math.random() * 1.6 - 0.8;
     this.singers.push(b); this.phrase(b); return id;
   }
