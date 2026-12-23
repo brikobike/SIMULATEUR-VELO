@@ -3566,13 +3566,13 @@ function voixNavigateur(SR) {
 function voixConfirme(texte) {
   let n = 5;
   const go = () => voixEnvoie(texte);
-  voixMontre(`<q>${voixEsc(texte)}</q><small id="voixN">${t('Envoi dans {n} s', { n })}</small>`, [[t('Envoyer'), go, 'ok'], [t('🎤 Recommencer'), cafeVoix], [t('Annuler'), voixFerme]]);
-  voixT = setInterval(() => { n--; const el = $('voixN'); if (el) el.textContent = t('Envoi dans {n} s', { n }); if (n <= 0) go(); }, 1000);
+  voixMontre(`<q>${voixEsc(texte)}</q><small class="vn">${t('Envoi dans {n} s', { n })}</small>`, [[t('Envoyer'), go, 'ok'], [t('🎤 Recommencer'), cafeVoix], [t('Annuler'), voixFerme]]);
+  voixT = setInterval(() => { n--; const el = $('voixBox').querySelector('.vn'); if (el) el.textContent = t('Envoi dans {n} s', { n }); if (n <= 0) go(); }, 1000);
 }
 function voixClavier() {
-  voixMontre(`${t('Votre réponse aux copains')}<small>${t('Touchez le micro du clavier pour dicter.')}</small><input id="voixIn" maxlength="300" enterkeyhint="send">`,
-    [[t('Envoyer'), () => { const v = $('voixIn').value.trim(); if (v) voixEnvoie(v); }, 'ok'], [t('Annuler'), voixFerme]]);
-  const i = $('voixIn'); i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && i.value.trim()) voixEnvoie(i.value.trim()); }); i.focus();
+  voixMontre(`${t('Votre réponse aux copains')}<small>${t('Touchez le micro du clavier pour dicter.')}</small><input maxlength="300" enterkeyhint="send">`,
+    [[t('Envoyer'), () => { const v = $('voixBox').querySelector('input').value.trim(); if (v) voixEnvoie(v); }, 'ok'], [t('Annuler'), voixFerme]]);
+  const i = $('voixBox').querySelector('input'); i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && i.value.trim()) voixEnvoie(i.value.trim()); }); i.focus();
 }
 async function voixEnvoie(texte) {
   clearInterval(voixT);
