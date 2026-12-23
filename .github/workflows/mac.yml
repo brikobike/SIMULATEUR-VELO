@@ -1,0 +1,126 @@
+# Appli Mac de test BRIKO-RIDE ULTRA (même programme Electron que l'appli Windows, dossier windows-app/).
+# Compile un .dmg « universel » (Mac Intel et Apple M1/M2/M3/M4), signé ad hoc (sans compte développeur Apple :
+# au premier lancement, macOS demande de confirmer l'ouverture, voir windows-app/LISEZ-MOI.md).
+# Lien fixe une fois publié :
+#   https://github.com/brikobike/SIMULATEUR-VELO/releases/download/mac-test/BRIKO-RIDE-ULTRA-Mac.dmg
+# Publication seulement à la demande : Run workflow avec « Publier » coché, ou un commit dont le message contient [publier-mac].
+name: Appli Mac (test)
+
+on:
+  push:
+    paths:
+      - 'windows-app/**'
+      - '.github/workflows/mac.yml'
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier l'appli dans la Release « mac-test » (sinon : compilation seule)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    # macos-15-intel : les machines Mac Apple Silicon de GitHub sont souvent saturées (travail jamais pris).
+    # Le .dmg reste universel (Intel + Apple Silicon) ; l’essai de démarrage teste la partie Intel.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Page du simulateur (branche main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dépendances
+        working-directory: windows-app
+        run: npm ci
+      - name: Copier la page dans l'appli
+        working-directory: windows-app
+        run: node preparer-web.js ../site "$(git -C ../site rev-parse HEAD)" "$(git -C ../site log -1 --format=%cI)"
+      # Signature Apple « Developer ID » + notarisation, si le certificat a été créé (mac-certificat.yml) et que
+      # les secrets App Store Connect sont là. Sinon : signature ad hoc gratuite comme avant.
+      - name: Signature Apple (si le certificat existe)
+        working-directory: windows-app
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ ! -f build/developer-id.cer ] || [ ! -f build/developer-id-cle.pem.enc ] || [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "Pas de certificat Developer ID : signature ad hoc."; exit 0
+          fi
+          umask 077
+          P=$(node outils/mot-de-passe.js); echo "::add-mask::$P"; export P
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in build/developer-id-cle.pem.enc -out "$RUNNER_TEMP/cle.pem" -pass env:P
+          # certificat téléchargé chez Apple : binaire (DER) ou texte (PEM)
+          openssl x509 -inform DER -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem" 2>/dev/null || openssl x509 -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -subject -enddate
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/cle.pem" -in "$RUNNER_TEMP/cert.pem" -name "BRIKO-RIDE ULTRA Developer ID" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -passout env:P -out "$RUNNER_TEMP/id.p12"
+          rm -f "$RUNNER_TEMP/cle.pem"
+          node -e "const k=process.env.ASC_KEY_P8.replace(/\\\\n/g,'\\n').trim();require('fs').writeFileSync(process.argv[1],k.includes('BEGIN')?k+'\\n':'-----BEGIN PRIVATE KEY-----\\n'+k.replace(/\\s+/g,'').match(/.{1,64}/g).join('\\n')+'\\n-----END PRIVATE KEY-----\\n')" "$RUNNER_TEMP/AuthKey.p8"
+          {
+            echo "CSC_LINK=$RUNNER_TEMP/id.p12"
+            echo "CSC_KEY_PASSWORD=$P"
+            echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY_ID=$ASC_KEY_ID"
+            echo "APPLE_API_ISSUER=$ASC_ISSUER_ID"
+            echo "SIGNE_APPLE=1"
+          } >> "$GITHUB_ENV"
+          node -e "
+            const f='package.json', p=JSON.parse(require('fs').readFileSync(f,'utf8')), m=p.build.mac;
+            delete m.identity; m.hardenedRuntime=true; m.notarize=true;
+            m.entitlements=m.entitlementsInherit='build/entitlements.mac.plist';
+            require('fs').writeFileSync(f, JSON.stringify(p,null,2));"
+          echo "Signature Developer ID + notarisation activées."
+      - name: Appli + .dmg (electron-builder, universel)
+        working-directory: windows-app
+        run: |
+          npx electron-builder --mac --universal --publish never
+          ls -la dist
+      - name: Vérifier la signature et le Bluetooth
+        working-directory: windows-app
+        run: |
+          APP="dist/mac-universal/BRIKO-RIDE ULTRA.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E "Signature|Identifier|flags|Authority|TeamIdentifier"
+          if [ "$SIGNE_APPLE" = "1" ]; then
+            spctl --assess --type execute --verbose=4 "$APP"
+            xcrun stapler validate "$APP"
+          fi
+          lipo -archs "$APP/Contents/MacOS/BRIKO-RIDE ULTRA"
+          /usr/libexec/PlistBuddy -c "Print :NSBluetoothAlwaysUsageDescription" "$APP/Contents/Info.plist"
+      - name: Essai de démarrage (20 s)
+        working-directory: windows-app
+        run: |
+          "dist/mac-universal/BRIKO-RIDE ULTRA.app/Contents/MacOS/BRIKO-RIDE ULTRA" &
+          PID=$!
+          sleep 20
+          if ! kill -0 $PID 2>/dev/null; then echo "l'appli s'est arrêtée"; wait $PID; exit 1; fi
+          kill $PID || true
+          cat "$HOME/Library/Application Support/BRIKO-RIDE ULTRA/journal.txt" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briko-ride-mac
+          path: |
+            windows-app/dist/BRIKO-RIDE-ULTRA-Mac.dmg
+            windows-app/dist/BRIKO-RIDE-ULTRA-Mac.zip
+      - name: Publier dans la Release « mac-test »
+        if: (github.event_name == 'workflow_dispatch' && inputs.publier) || contains(github.event.head_commit.message, '[publier-mac]')
+        working-directory: windows-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          NOTE="BRIKO-RIDE ULTRA pour Mac $V (test, Mac Intel et Apple M1 à M4, macOS 12 ou plus récent), compilé le $(date -u '+%d/%m/%Y %H:%M') UTC. Premier lancement : clic droit > Ouvrir, ou Réglages système > Confidentialité et sécurité > Ouvrir quand même. La page du simulateur se met à jour toute seule au démarrage."
+          if gh release view mac-test >/dev/null 2>&1; then
+            gh release edit mac-test --notes "$NOTE" --prerelease
+          else
+            gh release create mac-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour Mac (test)" --notes "$NOTE"
+          fi
+          gh release upload mac-test dist/BRIKO-RIDE-ULTRA-Mac.dmg dist/BRIKO-RIDE-ULTRA-Mac.zip --clobber

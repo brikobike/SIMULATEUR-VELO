@@ -1,0 +1,54 @@
+# Prépare, une seule fois, la demande de certificat Apple « Developer ID Application » de l'appli Mac, sans Mac.
+# Apple ne laisse créer ce certificat qu'au titulaire du compte (refus « Account Holder » par l'API), donc :
+#  1. ce workflow fait la clé privée et la demande (CSR) avec openssl, range la clé CHIFFRÉE (AES-256, mot de passe
+#     tiré du secret ASC_KEY_P8, outils/mot-de-passe.js) dans windows-app/build/developer-id-cle.pem.enc et la
+#     demande (publique) dans windows-app/build/developer-id.csr ;
+#  2. Patrick envoie la demande sur developer.apple.com (Certificates > + > Developer ID Application) et renvoie
+#     le certificat téléchargé, rangé ensuite dans windows-app/build/developer-id.cer (public) ;
+#  3. mac.yml assemble clé + certificat, signe et fait notariser l'appli.
+# Ne se lance que sur un commit dont le message contient [csr-mac] (ou à la main).
+name: Certificat Apple de l'appli Mac
+
+on:
+  push:
+    paths:
+      - '.github/workflows/mac-certificat.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  demande:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[csr-mac]')
+    runs-on: ubuntu-latest
+    env:
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      MSG: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vérifier
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error::secret ASC_KEY_P8 absent"; exit 1; fi
+          if [ -f windows-app/build/developer-id-cle.pem.enc ] && ! grep -q '\[remplacer\]' <<< "$MSG"; then
+            echo "::error::une clé est déjà rangée ; ajouter [remplacer] au message pour en refaire une"; exit 1
+          fi
+      - name: Clé privée chiffrée + demande de certificat
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/cert" && cd "$RUNNER_TEMP/cert"
+          openssl genrsa -out cle.pem 2048
+          openssl req -new -key cle.pem -subj "/emailAddress=brikobike@users.noreply.github.com/CN=BRIKO-RIDE ULTRA/C=FR" -out "$GITHUB_WORKSPACE/windows-app/build/developer-id.csr"
+          P=$(node "$GITHUB_WORKSPACE/windows-app/outils/mot-de-passe.js"); echo "::add-mask::$P"; export P
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in cle.pem -out "$GITHUB_WORKSPACE/windows-app/build/developer-id-cle.pem.enc" -pass env:P
+          rm -f cle.pem
+          cd "$GITHUB_WORKSPACE"
+          rm -f windows-app/build/developer-id.cer
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A windows-app/build
+          git commit -m "Demande de certificat Developer ID de l'appli Mac (clé chiffrée + CSR)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
