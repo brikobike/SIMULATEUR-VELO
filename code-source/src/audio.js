@@ -1,6 +1,7 @@
 // Ambiance sonore : bruits de nature fabriqués sur place (vent, vagues, chants d'oiseaux, mouettes,
 // grognement de sanglier), et musique de fond choisie par l'utilisateur (fichiers du téléphone / PC,
 // gardés dans le navigateur pour les prochaines sorties).
+import { Crickets, cricketLevel } from './crickets.js';
 import { BIRDS, BirdPicker, awake, playPhrase } from './birdsong.js';
 const DB = 'simvelo-music', STORE = 'tracks';
 
@@ -50,6 +51,7 @@ export class Ambience {
       this.waveG = c.createGain(); this.waveG.gain.value = 0;
       this.wave.connect(this.waveF).connect(this.waveG).connect(this.nat); this.wave.start();
       this.white = white; this.brown = brown;
+      this.crickets = new Crickets(c, this.nat);
       // pluie : bruit blanc filtré (crépitement) + couche grave
       this.rainS = c.createBufferSource(); this.rainS.buffer = white; this.rainS.loop = true;
       const rh = c.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 700;
@@ -61,7 +63,7 @@ export class Ambience {
   }
 
   // à chaque image : v = vitesse (m/s), sea = part d'eau autour (0..1), going = sortie en cours (pas en pause)
-  update(dt, { v = 0, sea = 0, night = 0, winter = 0, alt = 200, going = false, nature = true, music = true }) {
+  update(dt, { v = 0, sea = 0, night = 0, winter = 0, alt = 200, forest = 0, going = false, nature = true, music = true }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, natOn = nature && this.natureOn && going;
     this.nat.gain.setTargetAtTime(natOn ? this.natureVol : 0, t, 0.6);
@@ -82,6 +84,8 @@ export class Ambience {
       for (const b of this.singers) if ((b.wait -= dt) < 0) this.phrase(b);
       this.singers = this.singers.filter((b) => b.left > 0);
       if (sea > 0.3 && night <= 0.4) { this.nextGull -= dt; if (this.nextGull < 0) { this.gull(); this.nextGull = 120 + Math.random() * 180; } }
+      // grillons : la nuit en forêt, en bruit de fond de temps en temps (crickets.js)
+      this.crickets.update(dt, cricketLevel({ night, forest, winter, rain: this.rain || 0, alt }));
     }
     // musique
     const want = music && this.musicOn && going;
