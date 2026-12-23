@@ -171,12 +171,13 @@ function drawNow() {
   }
   // lieux connus (11.72) : les plus importants d'abord, le nom seulement s'il ne recouvre rien
   c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'left';
+  const dots = s.sights.map(q => [(q.x - s.cx) * k + W / 2, (q.y - s.cy) * k + H / 2]), over = (l, u, w, x, y) => dots.some(([a, b]) => (a !== x || b !== y) && a > l - 4 && a < l + w + 4 && b > u - 4 && b < u + 22);
   for (const q of s.sights) {
     const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
     const w = c.measureText(q.n).width + 22;
-    // à droite du point, sinon à gauche, au-dessus ou au-dessous (le Moulin Mattei tombe sur la borne du km 40)
-    const at = [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x - w / 2, y - 27, 0], [x - w / 2, y + 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
-      .find(([l, u]) => l > 0 && l + w < W && !taken.some(r => l < r[2] && l + w > r[0] && u < r[3] && u + 18 > r[1]));
+    // à droite du point, sinon à gauche ou en biais, sans couvrir les autres points (le Moulin Mattei tombe sur la borne du km 40)
+    const at = [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
+      .find(([l, u]) => l > 0 && l + w < W && !over(l, u, w, x, y) && !taken.some(r => l < r[2] && l + w > r[0] && u < r[3] && u + 18 > r[1]));
     if (at) {
       const [l, u] = at; taken.push([l, u, l + w, u + 18]);
       c.fillStyle = 'rgba(107,63,29,.92)'; c.beginPath(); c.roundRect ? c.roundRect(l, u, w, 18, 9) : c.rect(l, u, w, 18); c.fill();
