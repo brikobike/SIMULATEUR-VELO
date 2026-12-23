@@ -103,31 +103,42 @@ jobs:
         with:
           name: convertisseur-mac
           path: convertisseur/dist/Convertisseur-GPX-Mac.dmg
-  essayer:
+  essayer-intel:
     needs: fabriquer
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [macos-15-intel, macos-15]
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: convertisseur-mac
           path: telecharge
-      - name: Installer comme un utilisateur (fichier marqué « téléchargé d'Internet »)
-        run: |
-          DMG=telecharge/Convertisseur-GPX-Mac.dmg
-          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" "$DMG"
-          hdiutil attach "$DMG" -nobrowse -mountpoint /tmp/dmg
-          ditto "/tmp/dmg/Convertisseur GPX.app" "/Applications/Convertisseur GPX.app"
-          hdiutil detach /tmp/dmg
-          spctl --assess --type execute --verbose=4 "/Applications/Convertisseur GPX.app"
-          xcrun stapler validate "/Applications/Convertisseur GPX.app"
-      - name: Essai réel (verrou, conversion signée, fenêtre)
-        run: bash convertisseur/mac/essai.sh "/Applications/Convertisseur GPX.app" "$PWD/captures"
+      - name: Essai réel (installation, verrou, conversion signée, fenêtre)
+        run: bash convertisseur/mac/essai.sh "$PWD/telecharge/Convertisseur-GPX-Mac.dmg" "$PWD/captures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-macos-15-intel
+          path: captures
+          if-no-files-found: ignore
+  # Les Mac Apple Silicon gratuits de GitHub sont souvent indisponibles (travail jamais pris) : essai non bloquant
+  essayer-apple-silicon:
+    needs: fabriquer
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: telecharge
+      - name: Essai réel (installation, verrou, conversion signée, fenêtre)
+        run: bash convertisseur/mac/essai.sh "$PWD/telecharge/Convertisseur-GPX-Mac.dmg" "$PWD/captures"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -135,7 +146,7 @@ jobs:
           path: captures
           if-no-files-found: ignore
   publier:
-    needs: [fabriquer, essayer]
+    needs: [fabriquer, essayer-intel]
     if: (github.event_name == 'workflow_dispatch' && inputs.publier) || contains(github.event.head_commit.message, '[publier-convertisseur-mac]')
     runs-on: ubuntu-latest
     steps:
