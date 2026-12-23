@@ -1,6 +1,7 @@
 // Décor généré : relief autour de la route + arbres.
 // Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
+import { inChurch } from './churches.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
 
@@ -45,8 +46,8 @@ export class RouteIndex {
 }
 
 export class Terrain {
-  constructor(route, real) {
-    this.r = route; this.real = real || null;
+  constructor(route, real, coast) {
+    this.r = route; this.real = real || null; this.coast = coast || null; this.shore = null;   // coast : vrai trait de côte (coast.js)
     this.fine = new RouteIndex(route, 40, 1);    // près de la route : tous les 5 m
     this.coarse = new RouteIndex(route, 500, 20); // loin : tous les 100 m
     this.meanE = (route.minE + route.maxE) / 2;
@@ -78,10 +79,13 @@ export class Terrain {
       // relief réel IGN ; près de la route, raccord en douceur sur l'altitude de la chaussée
       let far = this.real.sample(x, z, this.wantCol);
       this.veg = this.real.lastVeg;
-      if (far > 1.5) far += fbm(x / 45, z / 45, 2) * 0.7 * smooth(15, 60, dfar);
+      const sh = this.shore = this.coast ? this.coast.shape(x, z, far) : null;   // près de l'eau : { h, d (m, < 0 en mer), k, w (plage) }
+      if (sh) far = sh.h;
+      if (far > 1.5 && !(sh && sh.w > 0)) far += fbm(x / 45, z / 45, 2) * 0.7 * smooth(15, 60, dfar);
       if (sw === 0) return { h: far, d: dfar };
       const d = Math.sqrt(dmin2), nearE = se / sw - 0.45;
-      const t = smooth(4.5, 24, d);
+      // route en bord de mer : le raccord finit au rivage, sinon la mer reculait sous un talus inventé
+      const t = smooth(4.5, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
       return { h: nearE + (far - nearE) * t, d };
     }
     const base = fe / fw;
@@ -107,12 +111,13 @@ export function dehaze(c) {
 const COL = {
   sand: new THREE.Color(0xd8c9a0), grass: new THREE.Color(0x6f8f3e), maquis: new THREE.Color(0x4f6b2c),
   dry: new THREE.Color(0x9a9a5a), rock: new THREE.Color(0x8d8a82), verge: new THREE.Color(0x7b8a4a), verge2: new THREE.Color(0x8a8068), cut: new THREE.Color(0x7a6f5e),
+  beach: new THREE.Color(0xdcc798), pebble: new THREE.Color(0x9d978b), shore: new THREE.Color(0x6e675c),
 };
 
 export function buildTile(terrain, ox, oz, size, seg, ortho) {
   const N = seg + 1, st = size / seg, B = N + 2;
   const H = new Float32Array(B * B), D = new Float32Array(B * B);
-  const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null;
+  const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null, SH = real && terrain.coast ? new Array(B * B) : null;
   const tc = new THREE.Color();
   terrain.wantCol = real ? tc : null;
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
@@ -120,7 +125,8 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     H[q] = s.h; D[q] = s.d;
     // fond marin : le relief au ras de l'eau (0 à 0,6 m) est enfoncé sous la mer, sinon au loin la mer et le sol
     // se disputent la même profondeur à l'écran et l'arrière-plan clignote (packs dont la mer est à 0 m)
-    if (s.h < 0.6 && !(s.d < 12)) { const k = Math.min(1, (0.6 - s.h) / 1.2); H[q] = s.h - 7 * k * k * (3 - 2 * k); }
+    if (SH) SH[q] = terrain.shore;
+    if (s.h < 0.6 && !(s.d < 12) && !(SH && SH[q])) { const k = Math.min(1, (0.6 - s.h) / 1.2); H[q] = s.h - 7 * k * k * (3 - 2 * k); }
     if (real) { RC[q * 3] = tc.r; RC[q * 3 + 1] = tc.g; RC[q * 3 + 2] = tc.b; V[q] = terrain.veg; }
   }
   terrain.wantCol = null;
@@ -129,6 +135,14 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
   const uvs = ortho ? new Float32Array(vcount * 2) : null, ow = ortho ? new Float32Array(vcount) : null;
   const c = new THREE.Color();
   let v = 0;
+  // couleur du rivage : sable ou galets sur les vraies plages (mouillés au bord de l'eau), roche sombre ailleurs
+  const shoreColor = (v, s, dr, x, z) => {
+    const w = Math.max(smooth(0.25, 0.75, s.w), (1 - smooth(1.5, 6, s.d + fbm(x / 9, z / 9, 2) * 2.5)) * 0.85) * smooth(4, 7, dr); if (w <= 0) return 0;
+    const wet = 1 - smooth(0.3, 3.2, s.d), g = 0.94 + 0.12 * hash2(Math.round(x * 2), Math.round(z * 2));
+    c.copy(COL.shore).lerp(s.k === 2 ? COL.pebble : COL.beach, smooth(0.25, 0.75, s.w)).multiplyScalar((1 - 0.4 * wet) * g);
+    col[v * 3] += (c.r - col[v * 3]) * w; col[v * 3 + 1] += (c.g - col[v * 3 + 1]) * w; col[v * 3 + 2] += (c.b - col[v * 3 + 2]) * w;
+    return w;
+  };
   const put = (i, j, drop) => {
     const h = H[(j + 1) * B + (i + 1)], d = D[(j + 1) * B + (i + 1)];
     const x = ox + i * st, z = oz + j * st;
@@ -148,6 +162,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
       const k = 0.9 + 0.2 * hash2(Math.round(x * 3), Math.round(z * 3));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope));
+      if (SH && SH[q]) ow[v] *= 1 - shoreColor(v, SH[q], d, x, z);
       v++; return;
     }
     if (real) {
@@ -155,6 +170,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
       if (d < 9) c.lerp(COL.verge, 0.35);
       const k = 0.92 + 0.16 * hash2(Math.round(x), Math.round(z));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
+      if (SH && SH[q]) shoreColor(v, SH[q], d, x, z);
       v++; return;
     }
     const m = fbm(x / 120, z / 120, 3);
@@ -187,7 +203,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
   if (uvs) { g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); g.setAttribute('ow', new THREE.BufferAttribute(ow, 1)); }
   g.setIndex(idx);
   g.computeBoundingSphere();
-  return { geo: g, H, D, B, st, RC, V };
+  return { geo: g, H, D, B, st, RC, V, SH };
 }
 
 // ---------- arbres (pins, chênes verts, maquis) ----------
@@ -274,6 +290,7 @@ const VEGD = {
 };
 
 // hauteur exacte de la surface affichée (mêmes triangles que le maillage : diagonale b-c)
+const onBeach = (SH, q) => !!(SH && SH[q] && SH[q].w > 0.2);
 export function heightOnMesh(tile, u, w) {
   const { H, B, st } = tile, n = B - 3;
   const gu = Math.min(n - 1e-4, Math.max(0, u / st)), gw = Math.min(n - 1e-4, Math.max(0, w / st));
@@ -283,7 +300,7 @@ export function heightOnMesh(tile, u, w) {
 }
 
 export function scatterTrees(tile, ox, oz, size, density) {
-  const { H, D, B, st, RC, V } = tile, out = [[], [], []];
+  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
   const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
   let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
@@ -292,7 +309,7 @@ export function scatterTrees(tile, ox, oz, size, density) {
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
     const q = j * B + i, d = D[q], h = H[q];
-    if (d < 9 || h < 2 || sideRoadClear(x, z) < 1.5) continue;
+    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inChurch(x, z)) continue;
     const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
     if (slope > 1.1) continue;
     let kind;
@@ -327,14 +344,14 @@ export function bareRock(r, g, b) {
 
 // bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
 export function scatterClumps(tile, ox, oz, size, step) {
-  const { H, D, B, st, RC, V } = tile, out = [[], [], []];
+  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
   if (!RC) return out;
   let seed = Math.floor(ox * 3.17 + oz * 5.29) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
-    if (D[q] < 12 || H[q] < 2 || sideRoadClear(ox + u, oz + w) < 3) continue;
+    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w)) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (rnd() > p) continue;

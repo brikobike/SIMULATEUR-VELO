@@ -53,7 +53,7 @@ export class GroundCover {
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
       const s = terrain.sample(x, z); terrain.wantCol = null;
-      if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || sideRoadClear(x, z) < 0.6) continue;
+      if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }
       const veg = terrain.veg || 0;

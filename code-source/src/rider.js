@@ -210,6 +210,28 @@ function mergeStatic(group) {
 // matière à l'image mais leur ombre est dessinée d'un coup. Ce maillage n'est visible que pendant le calcul des ombres
 // (voir shadowOnly dans main.js, autour de renderer.shadowMap.render). ?noproxy = ancien comportement (mesures).
 export const SHADOW_ONLY = new Set();
+// 11.68 (Patrick : « roue arrière qui ne colle pas à la route ») : les roues touchent la chaussée, mais un pneu de 25 mm
+// est trop fin pour l'ombre du soleil et le vélo semblait flotter. Une petite ombre douce sous chaque pneu l'y pose.
+let contactG = null, contactM = null, tyreG = null, tyreM = null;
+function contactShadow(rear, front, R) {
+  if (!contactG) {
+    const N = 64, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = (x + 0.5) / N * 2 - 1, v = (y + 0.5) / N * 2 - 1, d = Math.max(0, 1 - Math.hypot(u, v)); im.data[(y * N + x) * 4 + 3] = 255 * d * d * (3 - 2 * d); }
+    g.putImageData(im, 0, 0);
+    contactM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    const pos = [], uv = [], idx = [];
+    [rear, front].forEach((z, k) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(a * 0.085, 0.006, z + b * 0.26); uv.push((a + 1) / 2, (b + 1) / 2); } const q = k * 4; idx.push(q, q + 2, q + 1, q, q + 3, q + 2); });
+    contactG = new THREE.BufferGeometry(); contactG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); contactG.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); contactG.setIndex(idx);
+  }
+  // pneus épaissis, invisibles à l'image : ils servent seulement à dessiner l'ombre des deux roues
+  if (!tyreG) {
+    const ts = [rear, front].map(z => new THREE.TorusGeometry(R - 0.03, 0.03, 6, 36).rotateY(Math.PI / 2).translate(0, R, z)), n = ts[0].attributes.position.count;
+    tyreG = new THREE.BufferGeometry(); tyreG.setAttribute('position', new THREE.Float32BufferAttribute(ts.flatMap(t => [...t.attributes.position.array]), 3));
+    tyreG.setIndex(ts.flatMap((t, k) => [...t.index.array].map(i => i + k * n)));
+    tyreM = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  }
+  const m = new THREE.Mesh(contactG, contactM), o = new THREE.Mesh(tyreG, tyreM); m.name = 'contactRoues'; o.name = 'ombreRoues'; o.castShadow = true; m.add(o); return m;
+}
 const NOPROXY = typeof location !== 'undefined' && new URLSearchParams(location.search).has('noproxy');
 function shadowProxy(group) {
   if (NOMERGE || NOPROXY) return;
@@ -540,6 +562,9 @@ export function makeRider(jersey = 0, look = {}) {
     for (const x of [-0.08, 0.08]) { const st = mesh(new THREE.TorusGeometry(0.077, 0.006, 4, 20), strapM); st.rotation.y = Math.PI / 2; st.position.x = x; hb.add(st); }
     // petite sacoche de tube horizontal
     const tb = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.17), bagM); tb.position.copy(headTop).add(V(0, 0.02, -0.12)); tb.rotation.x = 0.1; bags.add(tb);
+    // feu arrière : sur la tige de selle, ou au bout de la sacoche de selle quand elle est là
+    { const k = 0.09 / (seatPost.y - seatTop.y + 0.03), on = V(0, seatPost.y - 0.09, seatPost.z + (seatTop.z + 0.008 - seatPost.z) * k - 0.031), bag = seatPost.clone().add(V(0, -0.064, -0.402));
+      root.userData.rearLight = () => bags.visible ? bag : on; }
     root.userData.setBags = (kg) => {
       bags.visible = kg > 0;
       const f = Math.max(0.7, Math.min(1.25, 0.65 + kg / 16));
@@ -653,6 +678,7 @@ export function makeRider(jersey = 0, look = {}) {
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   // fusion des pièces fixes (vélo, roues, cassette, plateaux, casque, lunettes) : mêmes matières, mêmes positions
+  root.add(contactShadow(rearHub.z, frontHub.z, R));
   for (const g of [bike, ...wheels, cas, ringsG, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) mergeStatic(g);
   if (look.shadowProxy && !NOMERGE && !NOPROXY) {
     for (const g of [bike, ...wheels, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) shadowProxy(g);

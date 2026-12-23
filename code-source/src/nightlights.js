@@ -52,6 +52,7 @@ export function bikeLights(rider, withLights) {
     const on = night > 0.3 ? 1 : night / 0.3, fo = frontOn ? on : 0;   // frontOn : feu avant pris dans les sacoches 🎒
     front.emissiveIntensity = 3 * fo; rear.emissiveIntensity = 2 * on;
     f.visible = frontOn;
+    const at = rider.userData.rearLight?.(); if (at) { b.position.copy(at); if (red) red.position.set(0, at.y, at.z - 0.08); }   // 11.67 : le feu flottait derrière la selle
     if (spot) { spot.intensity = 900 * fo; red.intensity = 1.5 * on; }
     const h = frontal ? on : 0;
     if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }

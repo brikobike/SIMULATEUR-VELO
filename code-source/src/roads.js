@@ -31,6 +31,7 @@ export class SideRoads {
   constructor(scene, radius) {
     this.scene = scene; this.R = radius; this.lines = []; this.grid = new Map(); this.events = []; this.islands = [];
     this.group = null; this.cx = 1e9; this.cz = 1e9;
+    this.cell = 4; this.nodes = new Map();   // maille du sol dessiné près du cycliste (m) et altitudes déjà calculées
     const marks = asphalt(), plain = asphalt(false);
     const po = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 };
     this.mats = {
@@ -48,7 +49,7 @@ export class SideRoads {
   }
   // list : données ci-dessus ; route : parcours ; terrain : pour l'altitude
   setRoute(list, route, terrain) {
-    this.clear(); this.route = route; this.terrain = terrain; this.lines = []; this.grid = new Map(); this.events = []; this.islands = [];
+    this.clear(); this.route = route; this.terrain = terrain; this.lines = []; this.grid = new Map(); this.events = []; this.islands = []; this.nodes.clear();
     route.junctions = [];
     ACTIVE = list && list.length ? this : null;
     if (!ACTIVE) return;
@@ -210,17 +211,28 @@ export class SideRoads {
   }
   // prochain changement de direction devant le cycliste (dans maxD mètres)
   nextEvent(s, maxD) { for (const e of this.events) if (e.s > s - 5 && e.s < s + maxD) return e; return null; }
+  // maille du sol affiché (dépend de la qualité d'image) : les routes voisines sont posées dessus
+  setCell(c) { if (c !== this.cell) { this.cell = c; this.nodes.clear(); this.cx = this.cz = 1e9; } }
+  // altitude du sol tel qu'il est DESSINÉ (triangles de buildTile), et non du relief calculé entre deux points
+  ground(x, z) {
+    const c = this.cell, i = Math.floor(x / c), j = Math.floor(z / c), u = x / c - i, v = z / c - j;
+    const N = (a, b) => { const k = a * 1000003 + b; let h = this.nodes.get(k); if (h === undefined) this.nodes.set(k, h = this.terrain.sample(a * c, b * c).h); return h; };
+    const hb = N(i + 1, j), hc = N(i, j + 1);
+    if (u + v < 1) { const ha = N(i, j); return ha + (hb - ha) * u + (hc - ha) * v; }
+    const hd = N(i + 1, j + 1); return hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+  }
   update(x, z) {
     if (!ACTIVE || ACTIVE !== this) return;
     if (Math.hypot(x - this.cx, z - this.cz) < this.R * 0.25) return;
     this.clear(); this.cx = x; this.cz = z;
+    if (this.nodes.size > 150000) this.nodes.clear();
     const T = this.terrain, R = this.R, R2 = (R + 60) ** 2;
     const buf = { big: [], small: [], gravel: [], dirt: [], grass: [], curb: [] };
-    const y = (px, pz) => T.sample(px, pz).h + 0.16;
+    const y = OLD_SIDE ? (px, pz) => T.sample(px, pz).h + 0.16 : (px, pz) => this.ground(px, pz) + 0.16;
     for (const l of this.lines) {
       // partie du tronçon dans la fenêtre
       let seg = [];
-      const emit = () => { if (seg.length >= 2) this.ribbon(densify(seg, 4), l, buf, y); seg = []; };
+      const emit = () => { if (seg.length >= 2) this.ribbon(densify(seg, OLD_SIDE ? 4 : 2), l, buf, y); seg = []; };
       for (const p of l.pts) { if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < R2) seg.push(p); else emit(); }
       emit();
     }
@@ -241,7 +253,10 @@ export class SideRoads {
     // 11.26 (Patrick, Toulon : « route non raccordée et dans le vide ») : la chaussée voisine est posée sur le relief
     // calculé, un peu plus fin que le maillage du sol dessiné ; là où le maillage passe dessous, elle flottait comme une
     // plaque. Un talus de chaque côté (bord qui plonge de 0,7 m dans le sol) ferme ce vide.
-    const across = soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : OLD_SIDE ? [[1, 1], [-1, 1]] : [[1.14, 1, -0.7], [1, 1], [-1, 1], [-1.14, 1, -0.7]];
+    // 11.68 (Patrick, Alpe d'Huez : route en morceaux derrière le virage) : dans une pente, le sol dessiné traversait la
+    // chaussée entre ses deux bords. Elle suit maintenant les triangles du sol, avec des points tous les 2 m et en travers.
+    const across = OLD_SIDE ? (soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : [[1, 1], [-1, 1]])
+      : soft ? [[1.25, 0], [0.7, 1], [0, 1], [-0.7, 1], [-1.25, 0]] : [[1.14, 1, -0.7], [1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1], [-1.14, 1, -0.7]];
     const m = across.length;
     let s = 0;
     for (let i = 0; i < n; i++) {
@@ -257,14 +272,25 @@ export class SideRoads {
         const fe = drop ? Math.sign(f) : f, x = cx + px * hw * fe, z = cz + pz * hw * fe;
         // chaque bord suit le relief (pente en travers comprise)
         let yy = y(x, z) + bias;
-        if (wR > 0) yy = yy * (1 - wR) + yR * wR;
+        if (wR > 0) { const g = yy; yy = yy * (1 - wR) + yR * wR; if (!OLD_SIDE) yy = Math.max(yy, g); }   // jamais sous le sol
         if (drop) {   // pied du talus : un peu plus loin que le bord, enfoncé dans le sol
           const xo = cx + px * hw * f + px * Math.sign(f) * 0.25, zo = cz + pz * hw * f + pz * Math.sign(f) * 0.25;
-          pos.push(xo, yy + drop, zo); uv.push(f > 0 ? 0 : 1, v); col.push(1, 1, 1, al); edge++; continue;
+          pos.push(xo, yy + drop, zo); uv.push(Math.min(1, Math.max(0, (1 - f) / 2)), v); col.push(1, 1, 1, al); edge++; continue;
         }
-        pos.push(x, yy, z); uv.push(f > 0 ? 0 : 1, v); col.push(1, 1, 1, al);
+        pos.push(x, yy, z); uv.push(Math.min(1, Math.max(0, (1 - f) / 2)), v); col.push(1, 1, 1, al);
       }
       if (i < n - 1) for (let c = 0; c < m - 1; c++) { const q = i * m + c; idx.push(q, q + m, q + 1, q + 1, q + m, q + m + 1); }
+    }
+    // bouts arrondis : deux tronçons qui se suivent en tournant laissaient un coin d'herbe dans la chaussée
+    if (!soft && !OLD_SIDE) for (const [e, q] of [[0, 1], [n - 1, n - 2]]) {
+      const P = pts[e], Q = pts[q]; if (P[2] !== undefined && P[2] < 5) continue;   // raccord au parcours : déjà posé contre la route
+      const w = P[2] === undefined ? 0 : 1 - Math.min(1, (P[2] - 5) / 9);   // même hauteur que le bout du ruban (raccord au niveau du parcours)
+      const a0 = Math.atan2(P[1] - Q[1], P[0] - Q[0]), base = pos.length / 3, K = 10;
+      const put = (x, z, u, v) => { const g = y(x, z) + bias; pos.push(x, (w > 0 ? Math.max(g, g * (1 - w) + (P[3] + 0.03) * w) : g) - 0.012, z); uv.push(u, v); col.push(1, 1, 1, 1); };
+      put(P[0], P[1], 0.3, 0);
+      for (const r of [0.5, 1]) for (let k = 0; k <= K; k++) { const a = a0 - Math.PI / 2 + Math.PI * k / K; put(P[0] + Math.cos(a) * hw * r, P[1] + Math.sin(a) * hw * r, 0.3 + 0.1 * r * Math.sin(a), r * 0.15 * Math.cos(a)); }
+      const A = base + 1, B = A + K + 1;
+      for (let k = 0; k < K; k++) idx.push(base, A + k + 1, A + k, A + k, A + k + 1, B + k, B + k, A + k + 1, B + k + 1);
     }
     const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : (l.k === 0 || l.k === 6 || l.w >= 5.5) ? 'big' : 'small';
     buf[key].push({ pos, uv, idx, col });
