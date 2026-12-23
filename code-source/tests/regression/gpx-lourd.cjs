@@ -35,7 +35,7 @@ const km = (P) => { let d = 0; for (let i = 1; i < P.length; i++) d += Math.hypo
   await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(4000);
   for (const [nom, txt, pareil] of cas) {
     recu = rep = null; fs.writeFileSync(fic, txt);
-    await p.setInputFiles('#convFile', fic, { timeout: 60000 });
+    await p.setInputFiles('#gpxfile', fic, { timeout: 60000 });
     if (nom.includes('2500')) {   // trop long pour le serveur : rien n'est envoyé, le convertisseur est proposé
       await p.waitForFunction(() => !document.getElementById('convPc').hidden, null, { timeout: 60000 }).catch(() => {});
       const r = await p.evaluate(() => [document.getElementById('convTxt').textContent, [...document.querySelectorAll('#convPc button')].map(b => b.textContent).join(' | ')]);

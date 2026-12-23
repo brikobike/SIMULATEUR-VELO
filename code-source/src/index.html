@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.67">
+<link rel="icon" href="icon-192.png?v=11.69">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -157,7 +157,7 @@ body.kb #menu .mbody{padding-bottom:var(--kbpad,55vh)}body.kb #menu .mfoot{displ
 #menu .mfoot{flex:0 0 auto;padding-top:10px;border-top:1px solid var(--line)}#menu .mfoot #go{margin-top:6px}
 .tabs{gap:0!important;overflow:hidden!important}.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px!important;flex:1 1 0!important;min-width:0;font-size:13px!important}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-style:normal;font-size:19px;line-height:1}
 details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}details.keysbox .keys{margin-top:8px}
-.addfile{display:block;text-align:center;margin:8px 0 12px;cursor:pointer}.addfile.conv{margin-top:-4px}#convBox .bar{margin:6px 0}#convBox .st{display:block;margin-bottom:6px}#convBar{height:100%;width:0;background:var(--acc);transition:width .5s}
+.addfile{display:block;text-align:center;margin:8px 0 12px;padding:10px 14px;cursor:pointer;background:#1d2e35;color:var(--ink);border:1px solid #34474f;border-radius:10px}.addfile .lab{display:block;margin-top:3px}#convBox .bar{margin:6px 0}#convBox .st{display:block;margin-bottom:6px}#convBar{height:100%;width:0;background:var(--acc);transition:width .5s}
 @media(max-width:560px),(max-height:500px){
  #menu{padding:0;place-items:stretch}#menu .card{width:100%;max-height:none;height:100%;border-radius:0;padding:12px 14px calc(10px + env(safe-area-inset-bottom))}
  #menu h1{font-size:17px;margin:0}#menu h1 small{font-size:12px;margin-bottom:2px}#menu .route{margin:8px 0;padding:8px 10px}#menu .route b{font-size:16px}#menu .route span{font-size:13px}
@@ -281,7 +281,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.67</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.69</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -311,10 +311,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <div id="offList"><p class="st">Chargement…</p></div>
         <div id="offAdmin" class="devrow" hidden><button id="offPub" class="dev" type="button">Publier le parcours chargé comme parcours officiel</button></div>
         <span id="offSt" class="st"></span></details>
-      <label class="dev addfile" for="gpxfile">＋ Ajouter un parcours (pack .simvelo, ou .gpx à convertir)</label>
+      <label class="dev addfile" for="gpxfile"><b>＋ Ajouter un parcours (.gpx ou .simvelo)</b><span class="lab">Un GPX est toujours converti avant de rouler : la conversion démarre toute seule.</span></label>
       <input id="gpxfile" type="file" multiple accept=".gpx,.simvelo,application/gpx+xml,application/octet-stream" hidden>
-      <label class="dev addfile conv" for="convFile">☁️ Convertir un GPX en ligne (décor réel, sans PC)</label>
-      <input id="convFile" type="file" accept=".gpx,application/gpx+xml" hidden>
       <div id="convBox" class="devs" hidden><b class="mptitle">Conversion en ligne</b>
         <div class="bar" id="convBarBox"><div id="convBar"></div></div>
         <span id="convTxt" class="st"></span>
@@ -643,7 +641,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.67';
+  var V = '11.69';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -677,6 +675,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.52 (Patrick) : Briko-ride café, les chiffres d'un copain suivi en direct (watts, vitesse, cardio, temps) se mettent à jour toutes les 5 s au lieu de rester figés
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
+// 11.69 (Patrick, « une seule ligne suffirait à faire les deux ») : une seule entrée « Ajouter un parcours » pour les .simvelo et les .gpx (un GPX part tout seul en conversion) ; choisir un GPX ne touche plus au parcours chargé
 // 11.67 (Patrick, « fichier trop gros ») : un GPX de plus de 5 Mo est allégé tout seul avant la conversion en ligne (tracé et altitude seulement) ; au-delà de 600 km, l'appli propose de télécharger le convertisseur pour ordinateur (convert.js, convertisseur-pc.js)
 // 11.66 (Patrick, « la carte ne colle pas au parcours ») : fond de la mini-carte rayé, gris et décalé sur les écrans à densité non entière (Samsung) ; tailles d'image arrondies (main.js, realdata.js)
 // 11.65 (Patrick, « une superposition des menus du bas ») : téléphone en portrait, graphique tout en bas et boutons rangés juste au-dessus ; ils ne peuvent plus se recouvrir (floating.js)
@@ -722,8 +721,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.67"></script>
-<script src="data-ortho.js?v=11.67"></script>
-<script src="app.js?v=11.67"></script>
+<script src="data.js?v=11.69"></script>
+<script src="data-ortho.js?v=11.69"></script>
+<script src="app.js?v=11.69"></script>
 </body>
 </html>
