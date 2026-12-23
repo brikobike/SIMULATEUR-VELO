@@ -12,7 +12,9 @@ const { chromium } = require('playwright');
   const mesure = (tod, sea) => p.evaluate(async ([tod, sea]) => {
     for (const [i, v] of [['tod', tod], ['sea', sea]]) { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }
     const a = __dbg.amb, pro = Object.getPrototypeOf(a); let env;
-    __dbg.bike.s = 200; a.update = (d, e) => { env = e; }; await new Promise(r => setTimeout(r, 3000));
+    __dbg.bike.s = 200; a.update = (d, e) => { env = e; }; 
+    // attend que l'appli ait recalculé la lumière et la forêt (0,5 s de jeu, plus long sur une machine chargée)
+    for (let k = 0; k < 60; k++) { await new Promise(r => setTimeout(r, 500)); if (k > 5 && env && (tod === 'night' ? env.night > 0.9 && env.forest > 0 : env.night < 0.1) && (sea === 'winter') === env.winter > 0.4) break; }
     // 10 heures de sortie simulées, avec l'heure, la saison et la forêt réellement calculées par l'appli
     const T = 36000, ids = new Set(); let phrases = 0, gri = 0; const ph = pro.phrase;
     a.singers = []; a.phrase = (x) => { ids.add(x.id); phrases++; ph.call(a, x); };
