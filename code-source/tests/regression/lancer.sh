@@ -12,6 +12,7 @@ echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
+echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
 kill $SRV; rm -rf "$D"

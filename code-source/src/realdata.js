@@ -143,6 +143,7 @@ export class RealData {
 
   // image de fond pour la mini-carte (photo aérienne grossière), sur l'emprise donnée (repère parcours)
   mapImage(minX, minZ, span, S) {
+    S = Math.max(1, Math.round(S));   // une taille à virgule décalait chaque ligne de l'image
     const cv = document.createElement('canvas'); cv.width = cv.height = S;
     const g = cv.getContext('2d'), img = g.createImageData(S, S), c = this.c;
     for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {

@@ -660,7 +660,7 @@ function placesOnRoute(list) {
 const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : '') + p.name;
 let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
 function drawProfile(rebuild) {
-  const W = prof.clientWidth * devicePixelRatio, H = prof.clientHeight * devicePixelRatio;
+  const W = Math.round(prof.clientWidth * devicePixelRatio), H = Math.round(prof.clientHeight * devicePixelRatio);
   if (!W || !route) return;
   // (le cache garde le parcours dessiné : changé pendant que le profil était caché, il faut le refaire)
   if (rebuild || !profCache || profCache.width !== W || profCache.route !== route) {
@@ -839,7 +839,9 @@ function restorePos() {
   queueMicrotask(showSessBox);
 }
 function drawMap(rebuild) {
-  const S = mapc.clientWidth * devicePixelRatio;
+  // nombre entier de pixels : avec un écran à 2,81 px par point (Samsung), le fond de la mini-carte sortait rayé, gris et
+  // décalé du tracé, et il était recalculé à chaque passage
+  const S = Math.round(mapc.clientWidth * devicePixelRatio);
   if (!S || !route) return;
   const b = route.bounds, span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1, pad = 10 * devicePixelRatio;
   const P = (x, z) => [pad + (x - b.minX) / span * (S - 2 * pad), pad + (z - b.minZ) / span * (S - 2 * pad)];
