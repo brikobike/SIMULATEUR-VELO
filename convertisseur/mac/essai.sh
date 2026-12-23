@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 CFG="$HOME/Library/Application Support/SimulateurVelo"; mkdir -p "$CFG"; rm -f "$CFG/reglages.json"
 python3 tests/serveur_essai.py & SRV=$!
 trap 'kill $SRV 2>/dev/null || true' EXIT
-sleep 3
+# sur Mac, le serveur d'essai peut mettre plus de 30 s à écouter (recherche du nom de la machine)
+for i in $(seq 60); do curl -fs -m 2 http://127.0.0.1:8799/ >/dev/null && break; sleep 2; done
+curl -fsS -m 5 http://127.0.0.1:8799/ >/dev/null
 export SIMVELO_SERVEUR=http://127.0.0.1:8799
 W=$(mktemp -d)
 if "$EXE" --cli tests/test-frontiere.gpx "$W/sans.simvelo"; then echo "conversion acceptée sans compte"; exit 1; fi
