@@ -13,6 +13,8 @@ echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs |
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
+echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
+echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
 echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
