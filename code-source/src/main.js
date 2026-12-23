@@ -1879,6 +1879,8 @@ function updateProg() {
 }
 $('prog').addEventListener('change', () => { try { localStorage.setItem('simvelo:prog', $('prog').value); } catch (e) {} updateProg(); });
 $('ftp').addEventListener('change', () => { ftpKnown = null; $('ftp').value = getFtp(); try { localStorage.setItem('simvelo:ftp', $('ftp').value); } catch (e) {} updateProg(); });
+// graphique de la séance : dessiné quand il a une taille (onglet Entraînement caché au chargement, fenêtre agrandie…)
+if (window.ResizeObserver) new ResizeObserver(() => { const w = WORKOUTS.find(x => x.id === $('prog').value); if (w && $('progChart').clientWidth) drawWorkout($('progChart'), w, getFtp()); }).observe($('progChart'));
 updateProg(); showFtpHist();
 function startWorkout() {
   const w = WORKOUTS.find(x => x.id === $('prog').value);
