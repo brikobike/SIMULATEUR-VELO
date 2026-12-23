@@ -9,6 +9,7 @@ const PANELS = () => [
   ['meter', document.querySelector('#hud .meter')],
   ['stats', document.querySelector('#hud .stats')],
   ['map', document.querySelector('#hud .mapbox')],
+  ['zones', $('zbar')],
   ['group', $('mplist')],
   ['wk', $('wk')],
   ['profile', document.querySelector('#hud .bottom')],
@@ -58,6 +59,28 @@ function measure() {
   const el = document.querySelector('#hud .bottom');
   if (el && shown(el)) document.documentElement.style.setProperty('--proh', el.offsetHeight + 'px');
 }
+// 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
+function placeZones() {
+  const z = $('zbar'), hud = $('hud'); if (!z) return;
+  const free = shown(z) && !z.classList.contains('fl');
+  hud.classList.remove('zbtop', 'zbas');
+  if (!free) return;
+  const small = innerWidth <= 520 || innerHeight <= 500, R = TOP.map(k => PANELS().find(p => p[0] === k)?.[1]).filter(e => e && shown(e)).map(e => e.getBoundingClientRect());
+  const H = z.offsetHeight, top = Math.max(small ? 6 : 14, parseFloat(getComputedStyle(document.querySelector('#hud .top')).marginTop) + (small ? 6 : 14));
+  let a = GAP, b = innerWidth - GAP;
+  for (const r of R) if (r.top < top + H) { if (r.left + r.width / 2 < innerWidth / 2) a = Math.max(a, r.right + 12); else b = Math.min(b, r.left - 12); }
+  let w = Math.min(small ? 260 : 380, b - a), x = Math.max(a, Math.min(b - w, (innerWidth - w) / 2)), y = top;
+  const mid = w >= 170;
+  if (!mid) {
+    const m = document.querySelector('#hud .meter').getBoundingClientRect(); x = m.left; y = m.bottom + GAP; b = innerWidth - GAP;
+    for (const r of R) if (r.left > m.right && r.top < y + H && r.bottom > y) b = Math.min(b, r.left - GAP);
+    w = Math.min(260, Math.max(m.width, b - x));
+  }
+  y = Math.max(0, Math.min(innerHeight - H, y));
+  const S = hud.style; S.setProperty('--zl', x + 'px'); S.setProperty('--zt', y + 'px'); S.setProperty('--zw', w + 'px');
+  S.setProperty('--zd', H + GAP + 'px'); S.setProperty('--zb', y + H + GAP + 'px');
+  hud.classList.toggle('zbtop', mid); hud.classList.toggle('zbas', !mid);
+}
 // les boutons ne passent jamais sous le graphique : s'ils se touchent, ils se placent au-dessus (ou dessous, faute de place)
 function separate() {
   const a = $('ctrls'), b = document.querySelector('#hud .bottom');
@@ -78,7 +101,7 @@ export function applyPanels() {
     put(el, p.x * innerWidth, p.y * innerHeight, w);
     if (p.b != null && shown(el)) put(el, p.x * innerWidth, innerHeight - p.b - el.offsetHeight, w);
   }
-  measure(); separate();
+  measure(); separate(); placeZones();
   dispatchEvent(new Event('flpanels'));
 }
 // au premier déplacement, la fenêtre prise est figée là où elle est ; un compteur du haut fige aussi ses voisins (ils ne bougent pas)
@@ -121,7 +144,7 @@ export function initPanels() {
       e.preventDefault();
       put(el, e.clientX - st.dx, e.clientY - st.dy, parseFloat(el.style.width) || 0);
     }, true);
-    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); separate(); remember(); dispatchEvent(new Event('flpanels')); } };
+    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); separate(); placeZones(); remember(); dispatchEvent(new Event('flpanels')); } };
     el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
     // un glissé n'est pas un clic : le bouton ou la carte sous le doigt ne réagit pas
     el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
@@ -130,7 +153,7 @@ export function initPanels() {
   if (window.ResizeObserver) {
     const ro = new ResizeObserver((list) => {
       for (const { target: el } of list) if (el.classList.contains('fl') && !el.classList.contains('fldrag') && el._fx != null) put(el, el._fx, el._fy, el._fw);
-      measure();
+      measure(); placeZones();
       if (!document.querySelector('#hud .fldrag')) separate();
     });
     for (const [, el] of PANELS()) ro.observe(el);

@@ -65,6 +65,7 @@ import { proposerConvertisseur } from './convertisseur-pc.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
+import { zoneBar } from './zonebar.js';
 import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -279,7 +280,7 @@ function addFade(mt, key) {
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
 treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
-// 11.82 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
+// 11.84 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
 // L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
 if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
   const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = [3.5, 2.75, 1.5][i], H = [14, 11, 3][i];
@@ -960,6 +961,7 @@ function powerBtns() {
   dn.hidden = up.hidden = !show;
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
+const setZoneBar = zoneBar($('zbar'));
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
@@ -970,6 +972,7 @@ function updateHUD(st) {
     $('pwr').textContent = fmt(pAvg);
     // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
     const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
+    setZoneBar(hasFtp && $('zoneBar').checked ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
     if (!hasFtp || pAvg < 1) pz.hidden = true;
     else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
       const zn = t(z.name), sp = zn.indexOf(' ');
@@ -1030,7 +1033,18 @@ function placeCamera(dt, snap) {
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
   camera.position.copy(camPos).add(ref); camera.lookAt(tmpLook.copy(camLook).add(ref));
-  rider.visible = camMode !== 1;
+  hideRider(camMode === 1);
+}
+// 11.82 (Patrick : « l'image se fige quelques secondes » en passant en vue cycliste) : rider.visible = false retirait aussi
+// de la scène les 3 lumières du vélo (phare, feu arrière, frontale) ; le nombre de lumières changeait et three.js
+// recompilait d'un coup tous les matériaux du décor. On cache les pièces par calque, les lumières restent en place.
+const RIDER_HIDDEN = 1;   // calque que la caméra (et les ombres, qui suivent la caméra) ne regarde pas
+let riderHid = null;      // cycliste actuellement caché (il est recréé quand on change de tenue)
+function hideRider(hide) {
+  if (!hide && riderHid !== rider) { riderHid = null; return; }
+  // à chaque image tant qu'il est caché : sacoches, veste… peuvent être ajoutées en route
+  rider.traverse(o => { if (!o.isLight) o.layers.set(hide ? RIDER_HIDDEN : 0); });
+  riderHid = hide ? rider : null;
 }
 
 // 11.10 (Patrick, « j'ai crevé de la roue avant ») : le vélo était incliné selon la pente moyenne sur 80 m de l'axe
@@ -3534,7 +3548,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
