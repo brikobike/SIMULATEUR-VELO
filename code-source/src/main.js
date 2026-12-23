@@ -194,7 +194,12 @@ const waterWaves = (cam) => {   // décalage des motifs sous la caméra, ramené
   for (const [L, a, , vx, vz] of WAVES) { const c = Math.cos(a), s = Math.sin(a), x = e[12] + vx * t, z = e[14] + vz * t; for (const v of [(c * x + s * z) / L, (c * z - s * x) / L]) o.push(v - Math.floor(v)); }
   waterU.uWo.value.fromArray(o); waterU.uWp.value.fromArray(o, 4);
 };
-const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), waterMat);
+// 11.72 (Patrick : « le bord de mer tremble ») : deux triangles de 30 km n'étaient pas calculés assez finement, la limite de l'eau
+// sautait d'un mètre ou deux d'une image à l'autre. Mailles serrées autour du cycliste (4 m), de plus en plus larges au loin.
+const seaGeo = new THREE.PlaneGeometry(2, 2, 32, 32);
+if (new URLSearchParams(location.search).has('oldsea')) seaGeo.copy(new THREE.PlaneGeometry(30000, 30000));   // essais : ancienne nappe
+else { const P = seaGeo.attributes.position, f = (u) => Math.sign(u) * 15000 * Math.abs(u) ** 3; for (let i = 0; i < P.count; i++) P.setXY(i, f(P.getX(i)), f(P.getY(i))); seaGeo.computeBoundingSphere(); }
+const water = new THREE.Mesh(seaGeo, waterMat);
 water.onBeforeRender = (r, s, cam) => waterWaves(cam);
 water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = true; scene.add(water);
 
