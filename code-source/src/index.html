@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.88">
+<link rel="icon" href="icon-192.png?v=11.89">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -331,7 +331,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.88</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.89</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -733,7 +733,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.88';
+  var V = '11.89';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -770,6 +770,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
 // 11.86 (Patrick) : première connexion guidée : page compte e-mail la première fois, puis page des appareils à grosses icônes (vertes une fois connectées) avec bouton Suivant, avant le menu (bienvenue.js)
+// 11.89 (Patrick, « le déplacement sur la piste commandé par la voix ») : vélodrome, « monte / descends / corde / rouge / bleue / milieu / balustrade » (piste-voix.js), toujours réservé à l'administrateur
 // 11.84 (Patrick, « corrige tout ») : plus de triangle sombre dans le feuillage (les plans croisés d'un arbre se faisaient de l'ombre entre eux)
 // 11.83 (Patrick, « un curseur de couleur en haut de l'écran avec les zones », fin et amovible) : encart des zones de puissance en haut au centre (zonebar.js ; la ligne fine tout en haut n'était pas assez visible), Réglages > Affichage pour la masquer ; il faut une FTP enregistrée
 // 11.87 (Patrick, « répondre aux bulles en vocal » quand l'écran est recopié sur la TV) : bouton 🎤 dans la barre de sortie (compte connecté), dictée Google dans l'appli Android (APK 1.5), dictée du navigateur dans Chrome, sinon case de texte ; le texte part dans le fil de la sortie après 5 s
@@ -825,8 +826,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.88"></script>
-<script src="data-ortho.js?v=11.88"></script>
-<script src="app.js?v=11.88"></script>
+<script src="data.js?v=11.89"></script>
+<script src="data-ortho.js?v=11.89"></script>
+<script src="app.js?v=11.89"></script>
 </body>
 </html>

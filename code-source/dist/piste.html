@@ -19,6 +19,7 @@ button,select{font:inherit;color:var(--ink);background:#1d2e35;border:1px solid 
 button{font-weight:600;cursor:pointer}button:hover{background:#28404a}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .go{background:var(--acc);border-color:var(--acc);color:#1b1a10;font-size:19px;min-height:54px}.go:hover{background:#ffe27a}
 .lab{font-size:13px;color:var(--mute)}
+#mic[aria-pressed=true]{background:#33412a;border-color:var(--acc)}#voixBox .c{flex:1 1 100%;font-size:16px;color:var(--ink)}#voixBox .note{flex:1 1 100%;margin:0}
 /* menu */
 #menu,#fin{position:fixed;inset:0;overflow:auto;padding:var(--t) var(--r) var(--b) var(--l);display:flex;align-items:center}
 #menu .card{width:min(560px,100%);padding:22px 24px;margin:auto auto auto 0}
@@ -72,6 +73,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
   <div class="rang" id="btRow"><button id="btTrainer" type="button">Connecter le home-trainer</button><button id="btHr" type="button">Connecter la ceinture cardio</button></div>
   <div class="st" id="btNon" hidden>Le Bluetooth n'est pas disponible dans cette page : la puissance se règle au clavier ou avec les boutons + et −.</div>
   <div class="st" id="stTrainer"></div><div class="st" id="stHr"></div>
+  <div class="rang" id="voixBox"><label class="c"><input id="voix" type="checkbox"> Se placer sur la piste à la voix</label><span id="stVoix" class="st" role="status"></span>
+    <p class="note">« Monte », « descends », « corde », « rouge », « bleue », « milieu » ou « balustrade ». Pendant que le micro est ouvert, le navigateur peut envoyer le son à son service de reconnaissance vocale.</p></div>
+  <p class="note" id="voixNon" hidden>La commande vocale marche dans Chrome, pas dans cette version.</p>
   <div class="bas"><button id="go" class="go" type="button">Entrer en piste</button></div>
   <details><summary>Braquet, public et image</summary>
     <div class="rang"><label>Plateau<select id="plateau"><option>48</option><option>50</option><option>52</option><option>54</option><option>56</option><option>58</option><option>60</option><option>62</option><option>64</option></select></label>
@@ -98,12 +102,12 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
     <p><span>Dernier tour</span><b id="dern">–</b></p><p><span>Meilleur</span><b id="meil">–</b></p><p><span>Moy. km/h</span><b id="moy">–</b></p><p><span>Distance</span><b id="distK">0</b></p><ol id="tours"></ol></div>
   <div class="haut g"><button id="haut" type="button" aria-label="Monter dans la piste">▲</button><div class="rail" aria-hidden="true"><i style="bottom:2.5%;background:#15171a"></i><i style="bottom:11%;background:#c81f2d"></i><i style="bottom:33%;background:#1c55b8"></i><div id="jauge"></div></div><button id="bas" type="button" aria-label="Descendre dans la piste">▼</button></div>
   <div class="barre"><div id="simu" class="g"><span class="lab">Puissance simulée</span><button id="moins" type="button" aria-label="Moins 25 watts">−</button><span id="simuW">0 W</span><button id="plus" type="button" aria-label="Plus 25 watts">+</button></div>
-    <button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
+    <button id="mic" type="button" aria-pressed="false">Micro</button><button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
   <div id="msg" role="status" hidden></div>
 </div>
 
 <div id="fin" hidden><div class="card g"><div id="finT"></div><div id="finS"></div><dl id="finL"></dl>
   <div class="bas"><button id="refaire" class="go" type="button">Recommencer</button><button id="fit" type="button">Télécharger le fichier pour Strava (.fit)</button><button id="retour" type="button">Choisir une autre épreuve</button></div></div></div>
-<script src="piste.js?v=11.88"></script>
+<script src="piste.js?v=11.89"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@ import { FtmsSource, HeartRate, btAvailable, btKnown, knownDevices, seen, canAut
 import { zoneOf } from './workouts.js';
 import { Recorder } from './recorder.js';
 import { SERVEUR_PAR_DEFAUT } from './convert.js';
+import { Voix, voixPossible } from './piste-voix.js';
 
 const $ = (id) => document.getElementById(id);
 const lire = (k, d = null) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
@@ -21,7 +22,7 @@ const Q = new URLSearchParams(location.search), APERCU = !!window.PISTE_APERCU;
 
 function demarrer() {
   const an = new Anneau(PISTES[0]), piste = PISTES[0], phys = new CyclistePiste(an), mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || navigator.maxTouchPoints > 2 && innerWidth < 1100;
-  const reg = Object.assign({ public: 0.6, qualite: mobile ? 'moyenne' : 'haute', plateau: 52, pignon: 14, son: true, adv: 300, ep: 'libre' }, (() => { try { return JSON.parse(lire('simvelo:piste', '{}')); } catch (e) { return {}; } })());
+  const reg = Object.assign({ public: 0.6, qualite: mobile ? 'moyenne' : 'haute', plateau: 52, pignon: 14, son: true, voix: false, adv: 300, ep: 'libre' }, (() => { try { return JSON.parse(lire('simvelo:piste', '{}')); } catch (e) { return {}; } })());
   const garder = () => ecrire('simvelo:piste', JSON.stringify(reg));
   if (Q.get('q')) reg.qualite = Q.get('q');
   const leger = reg.qualite !== 'haute';
@@ -107,6 +108,7 @@ function demarrer() {
     $('menu').hidden = $('fin').hidden = true; $('hud').hidden = false; $('tours').replaceChildren(); $('meil').textContent = $('dern').textContent = '–'; $('epnom').textContent = ep.nom;
     $('advLig').hidden = !advF; $('record').textContent = '';
     if (ep.arrete) { etat = 'depart'; compte = 10; bip = 11; } else { etat = 'roule'; message(ep.elan ? '3 tours : lance-toi, le chrono part aux 200 derniers mètres' : 'Bonne séance !', 4); }
+    if (reg.voix && !$('mic').hidden) voix.demarrer();
     navigator.wakeLock?.request('screen').then(w => { wake = w; }).catch(() => {});
   }
   function terminer(arret) {
@@ -123,17 +125,28 @@ function demarrer() {
     $('fit').hidden = APERCU || rec.pts.length < 30; setTimeout(() => { if (etat === 'fin') $('fin').hidden = false; }, f && !arret ? 3500 : 0);
     if (f) { message(ep.duree ? 'Terminé !' : tps(t, 3), 4); cloche(); }
   }
-  const auMenu = () => { etat = 'menu'; $('hud').hidden = $('fin').hidden = true; $('menu').hidden = false; adv.visible = false; menuEpreuves(); };
+  const auMenu = () => { etat = 'menu'; voix.arreter(); $('hud').hidden = $('fin').hidden = true; $('menu').hidden = false; adv.visible = false; menuEpreuves(); };
   $('go').onclick = lancer; $('stop').onclick = () => terminer(true); $('refaire').onclick = lancer; $('retour').onclick = auMenu; $('fit').onclick = () => rec.download();
   // hauteur sur la piste
   const COULOIRS = [0.35, 1.2, 2.9, 4.8, 7.0], NOMS = ['Ligne noire', 'Au-dessus de la rouge', 'Ligne bleue', 'Milieu de piste', 'En haut, à la balustrade'];
   const couloir = () => { let b = 0; COULOIRS.forEach((c, i) => { if (Math.abs(c - phys.cible) < Math.abs(COULOIRS[b] - phys.cible)) b = i; }); return b; };
-  const monter = (k) => { if (etat !== 'roule') return; const i = Math.max(0, Math.min(4, couloir() + k)); if (k > 0 && i > 1 && phys.vr < 7.5) { message('Il faut plus de 27 km/h pour tenir en haut du virage'); return; } phys.cible = COULOIRS[i]; message(NOMS[i], 1.4); };
+  const aller = (i) => { if (etat !== 'roule') return; i = Math.max(0, Math.min(4, i)); if (i > couloir() && i > 1 && phys.vr < 7.5) { message('Il faut plus de 27 km/h pour tenir en haut du virage'); return; } phys.cible = COULOIRS[i]; message(NOMS[i], 1.4); };
+  const monter = (k) => aller(couloir() + k);
   $('haut').onclick = () => monter(1); $('bas').onclick = () => monter(-1);
   const VUES = ['Derrière', 'Yeux du cycliste', 'Bord de piste', 'Tribune', 'De face'], changerVue = () => { vue = (vue + 1) % VUES.length; ecrire('simvelo:pisteVue', vue); message('Vue : ' + VUES[vue], 1.2); camInit = false; };
   $('cam').onclick = changerVue; const watts = (k) => { clavier.power = Math.max(0, Math.min(1500, clavier.power + k)); };
   $('plus').onclick = () => watts(25); $('moins').onclick = () => watts(-25);
   addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(e.target.tagName)) return; const k = e.key; if (k === 'ArrowUp') watts(e.shiftKey ? 100 : 10); else if (k === 'ArrowDown') watts(e.shiftKey ? -100 : -10); else if (k === 'ArrowRight') monter(1); else if (k === 'ArrowLeft') monter(-1); else if (k === 'c' || k === 'C') changerVue(); else if (k === 'Escape') { if (etat === 'roule' || etat === 'depart') terminer(true); } else return; e.preventDefault(); });
+
+  // ---------- commande vocale ----------
+  const voix = new Voix({
+    ordre: (o) => { if (typeof o === 'number') monter(o); else aller(o.ligne); },
+    entendu: (t, ok) => { if (etat === 'menu') dire('stVoix', `Entendu : « ${t} »` + (ok ? ', compris' : ''), ok ? 'ok' : ''); },
+    etat: (on, raison) => { $('mic').setAttribute('aria-pressed', String(on)); if (raison) { reg.voix = $('voix').checked = false; garder(); dire('stVoix', raison, 'err'); if (etat !== 'menu') message(raison, 4); } else dire('stVoix', on ? 'Micro ouvert, essaie : « monte », « descends », « corde », « bleue »' : ''); },
+  });
+  const voixRegler = (on) => { reg.voix = $('voix').checked = on; garder(); if (on) voix.demarrer(); else voix.arreter(); };
+  $('voixBox').hidden = $('mic').hidden = APERCU || !voixPossible(); $('voixNon').hidden = APERCU || voixPossible(); $('voix').checked = !!reg.voix;
+  $('voix').onchange = () => voixRegler($('voix').checked); $('mic').onclick = () => { voixRegler(!voix.actif); if (voix.actif) message('Micro ouvert', 1.4); else message('Micro fermé', 1.4); };
 
   // ---------- caméras ----------
   let camInit = false; const cible = new THREE.Vector3(), cp = new THREE.Vector3(), cl = new THREE.Vector3(), cu = new THREE.Vector3(), q1 = {}, q2 = {};

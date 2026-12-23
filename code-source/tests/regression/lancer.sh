@@ -25,7 +25,7 @@ echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs ||
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
-echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1
+echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"
 exit $ok
