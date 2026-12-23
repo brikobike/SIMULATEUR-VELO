@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.81">
+<link rel="icon" href="icon-192.png?v=11.83">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -32,7 +32,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
 .pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
-/* 11.81 : encart des zones de puissance, en haut au centre (place calculée par floating.js : --zl, --zt, --zw, --zd) */
+/* 11.83 : encart des zones de puissance, en haut au centre (place calculée par floating.js : --zl, --zt, --zw, --zd) */
 #zbar{position:fixed;left:var(--zl,calc(50% - 190px));top:var(--zt,14px);width:var(--zw,380px);padding:15px 12px 9px;z-index:4}
 #zbar .zs{position:relative;display:flex;gap:3px}
 #zbar i{flex:1;height:22px;border-radius:5px;opacity:.6;color:#111;font-size:13px;font-weight:700;line-height:22px;font-style:normal;text-align:center;transition:opacity .25s,box-shadow .25s}
@@ -293,7 +293,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.81</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.83</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -658,7 +658,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.81';
+  var V = '11.83';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -681,6 +681,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
+// 11.82 (Patrick, « l'image se fige pendant quelques secondes » en passant en vue cycliste) : les feux du vélo restent dans la scène quand on cache le cycliste (sinon tous les matériaux étaient recompilés) ; la nuit, le phare éclaire aussi la route en vue cycliste
 // 11.29 (Patrick) : reprise sur le téléphone d'une sortie commencée sur PC (parcours chargé tout seul) ; maisons sans fenêtres enterrées ; routes voisines en talus ; café : liste des parcours réparée ; lieux annoncés à chaque passage (Chalet Reynard) ; panneaux de ville à taille réelle
 // 11.30 (Patrick) : épingle très serrée plus prise pour un demi-tour (dernier virage du Ventoux) ; sommet annoncé ; bords de route lissés ; cabane du km 16 sur un niveau
 // 11.31 (Patrick) : cabane du km 16 du Ventoux en pierres sèches et lauzes ; grand parking du Chalet Reynard
@@ -692,7 +693,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.52 (Patrick) : Briko-ride café, les chiffres d'un copain suivi en direct (watts, vitesse, cardio, temps) se mettent à jour toutes les 5 s au lieu de rester figés
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
-// 11.81 (Patrick, « un curseur de couleur en haut de l'écran avec les zones », fin et amovible) : encart des zones de puissance en haut au centre (zonebar.js ; la ligne fine tout en haut n'était pas assez visible), Réglages > Affichage pour la masquer ; il faut une FTP enregistrée
+// 11.83 (Patrick, « un curseur de couleur en haut de l'écran avec les zones », fin et amovible) : encart des zones de puissance en haut au centre (zonebar.js ; la ligne fine tout en haut n'était pas assez visible), Réglages > Affichage pour la masquer ; il faut une FTP enregistrée
 // 11.80 (Patrick, « le bord de mer tremble ») : la limite de l'eau sautait d'un mètre ou deux d'une image à l'autre, vue de haut ; nappe de mer à mailles fines
 // 11.79 (Patrick, « je ne trouve pas l'Alpe d'Huez ») : bloc « Parcours d'entraînement » remis (perdu à une fusion), graphique de la séance dessiné quand l'onglet Entraînement s'ouvre après le chargement
 // 11.73 (Patrick, retour de tous les testeurs sur les maisons) : bâti refait (buildings.js, batistyle.js, batitex.js, batiroof.js) : style de chaque région, hauteur IGN, couleur du toit d'après la photo, toits à pans avec débord, fenêtres jamais dans le sol ni dans un angle
@@ -745,8 +746,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.81"></script>
-<script src="data-ortho.js?v=11.81"></script>
-<script src="app.js?v=11.81"></script>
+<script src="data.js?v=11.83"></script>
+<script src="data-ortho.js?v=11.83"></script>
+<script src="app.js?v=11.83"></script>
 </body>
 </html>

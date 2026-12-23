@@ -1,4 +1,4 @@
-// 11.81 (Patrick) : encart des zones de puissance en haut au centre, sans recouvrir les compteurs, le virage ni la séance, masquable dans Réglages > Affichage, seulement avec une FTP enregistrée.
+// 11.83 (Patrick) : encart des zones de puissance en haut au centre, sans recouvrir les compteurs, le virage ni la séance, masquable dans Réglages > Affichage, seulement avec une FTP enregistrée.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');
 (async () => {

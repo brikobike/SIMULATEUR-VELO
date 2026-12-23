@@ -23,6 +23,7 @@ echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
+echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"
 exit $ok

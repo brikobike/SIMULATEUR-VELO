@@ -1019,7 +1019,18 @@ function placeCamera(dt, snap) {
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
   camera.position.copy(camPos).add(ref); camera.lookAt(tmpLook.copy(camLook).add(ref));
-  rider.visible = camMode !== 1;
+  hideRider(camMode === 1);
+}
+// 11.82 (Patrick : « l'image se fige quelques secondes » en passant en vue cycliste) : rider.visible = false retirait aussi
+// de la scène les 3 lumières du vélo (phare, feu arrière, frontale) ; le nombre de lumières changeait et three.js
+// recompilait d'un coup tous les matériaux du décor. On cache les pièces par calque, les lumières restent en place.
+const RIDER_HIDDEN = 1;   // calque que la caméra (et les ombres, qui suivent la caméra) ne regarde pas
+let riderHid = null;      // cycliste actuellement caché (il est recréé quand on change de tenue)
+function hideRider(hide) {
+  if (!hide && riderHid !== rider) { riderHid = null; return; }
+  // à chaque image tant qu'il est caché : sacoches, veste… peuvent être ajoutées en route
+  rider.traverse(o => { if (!o.isLight) o.layers.set(hide ? RIDER_HIDDEN : 0); });
+  riderHid = hide ? rider : null;
 }
 
 // 11.10 (Patrick, « j'ai crevé de la roue avant ») : le vélo était incliné selon la pente moyenne sur 80 m de l'axe

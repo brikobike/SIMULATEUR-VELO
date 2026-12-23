@@ -1,4 +1,4 @@
-// 11.81 (Patrick) : encart des zones de puissance en haut au centre, avec un curseur à la puissance actuelle.
+// 11.83 (Patrick) : encart des zones de puissance en haut au centre, avec un curseur à la puissance actuelle.
 // Les six zones ont la même largeur (Z1 prendrait sinon la moitié de l'écran) ; le curseur avance à l'intérieur de sa zone.
 import { ZONES } from './workouts.js';
 const Z6_MAX = 1.8;   // bout de la barre : 180 % de la FTP

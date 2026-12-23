@@ -59,7 +59,7 @@ function measure() {
   const el = document.querySelector('#hud .bottom');
   if (el && shown(el)) document.documentElement.style.setProperty('--proh', el.offsetHeight + 'px');
 }
-// 11.81 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
+// 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
 function placeZones() {
   const z = $('zbar'), hud = $('hud'); if (!z) return;
   const free = shown(z) && !z.classList.contains('fl');
