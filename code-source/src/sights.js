@@ -83,6 +83,18 @@ export const roundDist = (d) => d < 1000 ? Math.max(50, Math.round(d / 50) * 50)
 let CLEAR = [];
 export function inSight(x, z) { for (const c of CLEAR) if (Math.abs(x - c[0]) < c[2] && Math.abs(z - c[1]) < c[2] && Math.hypot(x - c[0], z - c[1]) < c[2]) return true; return false; }
 
+// couloir de vue entre la route et un lieu connu proche : des buissons au lieu de grands arbres, sinon on passerait devant sans le voir
+let VIEW = [];
+export function inView(x, z) {
+  for (const v of VIEW) {
+    if (x < v.x0 || x > v.x1 || z < v.z0 || z > v.z1) continue; let a = 0, b = 0;
+    for (let i = 0; i < 3; i++) { const p = v.p[i], q = v.p[(i + 1) % 3], c = (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]); if (c > 0) a++; else b++; }
+    if (!a || !b) return true;
+  }
+  return false;
+}
+const SEEN = { mill: 1, light: 1, tower: 1, fort: 1, church: 1, castle: 1, abbey: 1, megalith: 1 };
+
 export class Sights {
   constructor(scene) { this.scene = scene; this.models = new THREE.Group(); this.signs = new THREE.Group(); scene.add(this.models, this.signs); this.list = []; this.pass = []; this.built = -1e9; this.tex = new Map(); this.plane = new THREE.PlaneGeometry(1, 1);
     this.post = new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.45, metalness: 0.6 }); this.postGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 8); this.postGeo.translate(0, 0.5, 0); }
@@ -109,6 +121,7 @@ export class Sights {
     this.route = route; this.terrain = terrain; this.list = this.local(list, route); this.pass = this.passages(this.list, route); this.built = -1e9; this.told = null; this.signs.clear();
     for (const m of this.tex.values()) { m.map.dispose(); m.dispose(); } this.tex.clear();
     for (const m of this.models.children.slice()) { this.models.remove(m); m.geometry.dispose(); }
+    VIEW = this.pass.filter(p => SEEN[p.k] && p.d > 15 && p.d < 450).map(p => { const a = sampleAt(route, Math.max(0, p.s - 240)), b = sampleAt(route, Math.min(route.length - 1, p.s + 40)), T = [[a.x, a.z], [b.x, b.z], [p.x, p.z]], X = T.map(q => q[0]), Z = T.map(q => q[1]); return { p: T, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
     this.mats ||= { map: new THREE.MeshStandardMaterial({ map: stoneTex(), vertexColors: true, roughness: 0.95 }), flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }) };
     let n = 0;
     for (const s of this.list) {

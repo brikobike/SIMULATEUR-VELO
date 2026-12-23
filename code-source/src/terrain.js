@@ -2,7 +2,7 @@
 // Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
 import { inChurch } from './churches.js';
-import { inSight } from './sights.js';
+import { inSight, inView } from './sights.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
 
@@ -332,6 +332,7 @@ export function scatterTrees(tile, ox, oz, size, density) {
       if (forest < -0.05 + rnd() * 0.25) continue;
       kind = rnd() < 0.6 ? 0 : 1;
     }
+    if (kind !== 2 && inView(x, z)) kind = 2;
     out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, 0.7 + rnd() * 0.7, rnd() * 6.28);
   }
   return out;
@@ -356,7 +357,7 @@ export function scatterClumps(tile, ox, oz, size, step) {
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (rnd() > p) continue;
-    const kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1;
+    let kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1; if (kind !== 2 && inView(ox + u, oz + w)) kind = 2;
     out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rnd() * 6.28);
   }
   return out;
