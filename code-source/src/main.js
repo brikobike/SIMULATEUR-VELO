@@ -1288,7 +1288,7 @@ async function prepareAndStart(resume = null) {
   }
   botsApply(); bots.reset();
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); $('voixbtn').hidden = !cafeRide.actif; if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
@@ -1664,6 +1664,7 @@ async function capShow() {
 const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
+  voix() { cafeVoix(); },
   kit() { kitUI(); $('kitPanel').hidden = false; },
   photo() { capPhoto(); },
   video() { capVideo(); },
@@ -3504,8 +3505,82 @@ function cafeBulle(m) {
   const b = document.createElement('b'); b.textContent = (m.moi ? t('Vous') : m.de) + ' ';
   const s = document.createElement('span'); s.textContent = m.texte;
   d.append('☕ ', b, s); box.append(d); box.hidden = false;
+  if (!m.moi && !$('voixbtn').hidden) { const v = $('voixbtn'); v.classList.add('bip'); clearTimeout(v.bipT); v.bipT = setTimeout(() => v.classList.remove('bip'), 15000); voixAstuce(); }
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.children.length) box.hidden = true; }, 600); }, 14000);
+}
+// ---------- 🎤 répondre aux copains du café en parlant (11.84, demande Patrick) ----------
+// Écran recopié sur la TV : impossible d'ouvrir le café pour répondre aux bulles. Le bouton 🎤 de la barre de sortie
+// écoute (dictée Google dans l'appli Android, dictée du navigateur dans Chrome), montre le texte reconnu et l'envoie
+// dans le fil de la sortie après 5 s (ou tout de suite) : les copains le lisent au café. Sans dictée : case de texte
+// (le micro du clavier du téléphone fait la dictée).
+let voixT = 0, voixRec = null;
+function voixMontre(html, btns) {
+  clearInterval(voixT); $('voixTxt').innerHTML = html; const B = $('voixBtns'); B.textContent = '';
+  for (const [txt, fn, cl] of btns) { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (cl) b.className = cl; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); B.append(b); }
+  $('voixBox').hidden = false;
+}
+// Patrick : « une petite bulle avec une flèche vers le micro, au moins la première fois » (3 premières bulles reçues)
+function voixAstuce() {
+  let n = 0; try { n = +localStorage.getItem('simvelo:voixAstuce') || 0; } catch (e) {}
+  const v = $('voixbtn'), r = v.getBoundingClientRect(); if (n >= 3 || !r.width || $('voixTip')) return;
+  try { localStorage.setItem('simvelo:voixAstuce', n + 1); } catch (e) {}
+  const d = document.createElement('div'); d.id = 'voixTip'; d.className = 'glass';
+  d.textContent = t('🎤 Touchez le micro pour répondre en parlant');
+  d.style.left = Math.max(8, Math.min(innerWidth - 268, r.left + r.width / 2 - 130)) + 'px'; d.style.bottom = (innerHeight - r.top + 12) + 'px';
+  d.style.setProperty('--fx', (r.left + r.width / 2 - Math.max(8, Math.min(innerWidth - 268, r.left + r.width / 2 - 130))) + 'px');
+  d.addEventListener('click', () => d.remove()); document.body.append(d);
+  setTimeout(() => d.remove(), 9000);
+}
+function voixFerme() { clearInterval(voixT); try { voixRec?.abort(); } catch (e) {} voixRec = null; $('voixBox').hidden = true; }
+const voixEsc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function cafeVoix() {
+  if (!cafeRide.actif) return;
+  $('voixTip')?.remove();
+  $('voixbtn').classList.remove('bip');
+  const P = window.Capacitor?.Plugins?.SimVelo, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let texte = '';
+  try {
+    if (P?.ecouter) { voixMontre(t('🎤 Parlez…'), [[t('Annuler'), voixFerme]]); texte = (await P.ecouter({ lang: LOCALE, invite: t('Votre réponse aux copains') }))?.texte || ''; }
+    else if (SR && !window.SIMVELO_APP) texte = await voixNavigateur(SR);
+    else return voixClavier();
+  } catch (e) { jlog('CAFÉ', 'dictée impossible : ' + (e?.message || e?.error || e)); return voixClavier(); }
+  if ($('voixBox').hidden && !texte) return;   // annulé
+  texte = (texte || '').trim();
+  if (!texte) { voixMontre(t('Je n\'ai rien entendu.'), [[t('🎤 Réessayer'), cafeVoix, 'ok'], [t('Fermer'), voixFerme]]); return; }
+  voixConfirme(texte);
+}
+function voixNavigateur(SR) {
+  return new Promise((ok, ko) => {
+    const R = voixRec = new SR(); let fin = '', bout = '';
+    R.lang = LOCALE; R.interimResults = true; R.maxAlternatives = 1; R.continuous = false;
+    voixMontre(t('🎤 Parlez…'), [[t('Annuler'), voixFerme]]);
+    R.onresult = (e) => { fin = ''; bout = ''; for (const r of e.results) (r.isFinal ? (fin += r[0].transcript) : (bout += r[0].transcript));
+      $('voixTxt').innerHTML = t('🎤 Parlez…') + '<small>' + voixEsc(fin + bout) + '</small>'; };
+    R.onerror = (e) => { voixRec = null; if (e.error === 'no-speech' || e.error === 'aborted') ok(''); else ko(e); };
+    R.onend = () => { voixRec = null; ok((fin || bout).trim()); };
+    try { R.start(); } catch (e) { ko(e); }
+    setTimeout(() => { try { R.stop(); } catch (e) {} }, 15000);
+  });
+}
+function voixConfirme(texte) {
+  let n = 5;
+  const go = () => voixEnvoie(texte);
+  voixMontre(`<q>${voixEsc(texte)}</q><small id="voixN">${t('Envoi dans {n} s', { n })}</small>`, [[t('Envoyer'), go, 'ok'], [t('🎤 Recommencer'), cafeVoix], [t('Annuler'), voixFerme]]);
+  voixT = setInterval(() => { n--; const el = $('voixN'); if (el) el.textContent = t('Envoi dans {n} s', { n }); if (n <= 0) go(); }, 1000);
+}
+function voixClavier() {
+  voixMontre(`${t('Votre réponse aux copains')}<small>${t('Touchez le micro du clavier pour dicter.')}</small><input id="voixIn" maxlength="300" enterkeyhint="send">`,
+    [[t('Envoyer'), () => { const v = $('voixIn').value.trim(); if (v) voixEnvoie(v); }, 'ok'], [t('Annuler'), voixFerme]]);
+  const i = $('voixIn'); i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && i.value.trim()) voixEnvoie(i.value.trim()); }); i.focus();
+}
+async function voixEnvoie(texte) {
+  clearInterval(voixT);
+  voixMontre(t('Envoi…'), []);
+  try {
+    await cafeApi('/fil/moi', { methode: 'POST', corps: { texte: texte.slice(0, 300) } });
+    jlog('CAFÉ', 'réponse dictée envoyée'); voixFerme(); toast(t('✓ Envoyé aux copains'), 3);
+  } catch (e) { voixMontre(t('Envoi impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Réessayer'), () => voixEnvoie(texte), 'ok'], [t('Fermer'), voixFerme]]); }
 }
 // Téléphone : si une sortie roule sur la TV ou le PC du même compte, on passe dans l'interface du café.
 let cafeOff = false;

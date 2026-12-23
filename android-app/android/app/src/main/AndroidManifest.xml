@@ -71,6 +71,10 @@
         <package android:name="deezer.android.app" />
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.apple.android.music" />
+        <!-- 🎤 répondre aux copains du café en parlant : dictée Google du téléphone -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
         <!-- bouton TV : Smart View (Samsung) -->
         <package android:name="com.samsung.android.smartmirroring" />
         <intent>
