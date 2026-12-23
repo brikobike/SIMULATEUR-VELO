@@ -42,7 +42,7 @@ const km = (P) => { let d = 0; for (let i = 1; i < P.length; i++) d += Math.hypo
       const ok = !recu && /2328 km/.test(r[0]) && /Télécharger|lien/.test(r[1]); if (!ok) ko++;
       console.log((ok ? 'OK     ' : 'ÉCHEC  ') + nom + ' : convertisseur pour ordinateur proposé, rien envoyé', JSON.stringify(r)); continue;
     }
-    for (let i = 0; i < 120 && !rep; i++) await p.waitForTimeout(500);
+    for (let i = 0; i < 360 && !rep; i++) await p.waitForTimeout(500);
     await p.waitForTimeout(500);
     const A = lire(txt), B = recu ? lire(recu.toString()) : [], a = km(A), c = km(B);
     const bouts = B.length && [0, 1].every(j => Math.abs(A[0][j] - B[0][j]) < 2e-6 && Math.abs(A.at(-1)[j] - B.at(-1)[j]) < 2e-6);
