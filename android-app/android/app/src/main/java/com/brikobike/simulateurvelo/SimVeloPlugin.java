@@ -29,6 +29,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.speech.RecognizerIntent;
+import android.app.Activity;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import java.util.Locale;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -45,7 +49,8 @@ import com.getcapacitor.annotation.PermissionCallback;
  *  - ouvre les liens « intent: » (boutons Spotify / Deezer / YouTube Music) ;
  *  - quand la musique démarre dans l'autre appli, remet le simulateur au premier plan ;
  *  - photos et vidéos de la sortie enregistrées dans la galerie (album BRIKO-RIDE ULTRA), sans passer par le partage ;
- *  - bouton URGENCE : SMS au proche envoyé directement (sans ouvrir Messages) puis appel.
+ *  - bouton URGENCE : SMS au proche envoyé directement (sans ouvrir Messages) puis appel ;
+ *  - 🎤 répondre aux copains du café en parlant (dictée Google du téléphone).
  */
 @CapacitorPlugin(name = "SimVelo", permissions = {
     @Permission(alias = "sms", strings = { Manifest.permission.SEND_SMS }),
@@ -345,6 +350,34 @@ public class SimVeloPlugin extends Plugin {
             });
         }
         call.resolve();
+    }
+
+    // 🎤 (demande Patrick) : répondre aux bulles du café en parlant pendant la sortie, écran recopié sur la TV.
+    // La WebView d'Android n'a pas la dictée du navigateur : on ouvre la dictée Google du téléphone (« Parlez maintenant »),
+    // qui ne demande aucune autorisation à l'appli, et on rend le texte reconnu à la page.
+    @PluginMethod
+    public void ecouter(PluginCall call) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, call.getString("lang", "fr-FR"));
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, call.getString("invite", "Parlez…"));
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try { startActivityForResult(call, i, "ecouterFin"); }
+        catch (ActivityNotFoundException e) { call.reject("dictée indisponible sur ce téléphone"); }
+        catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    @ActivityCallback
+    private void ecouterFin(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject r = new JSObject();
+        String texte = "";
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> l = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (l != null && !l.isEmpty() && l.get(0) != null) texte = l.get(0);
+        }
+        r.put("texte", texte);
+        call.resolve(r);
     }
 
     @Override
