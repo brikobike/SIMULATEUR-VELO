@@ -99,51 +99,6 @@ export function foliage() {
   return [mk(p), mk(o), mk(m)];
 }
 
-// ---------- façades (enduit + fenêtre à volets), une texture par teinte ----------
-export function facades() {
-  const list = [['#e9dcc3', '#4f6f5a'], ['#d8c29b', '#6a4a32'], ['#cfb38a', '#3f5f7a'], ['#e3d4bd', '#7b7f80'], ['#bfa98e', '#5d6e4a'], ['#ddd3c4', '#8a5a3c']];
-  return list.map(([wall, shut], n) => {
-    const S = 256, c = cv(S, S), g = c.getContext('2d'), r = rng(100 + n);
-    g.fillStyle = wall; g.fillRect(0, 0, S, S);
-    const img = g.getImageData(0, 0, S, S);
-    for (let i = 0; i < img.data.length; i += 4) { const k = (r() - 0.5) * 18; img.data[i] += k; img.data[i + 1] += k; img.data[i + 2] += k; }
-    g.putImageData(img, 0, 0);
-    // salissures en bas
-    const gr = g.createLinearGradient(0, S * 0.75, 0, S); gr.addColorStop(0, 'rgba(60,50,40,0)'); gr.addColorStop(1, 'rgba(60,50,40,.25)');
-    g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    // fenêtre + volets ouverts
-    const wx = 98, wy = 70, ww = 60, wh = 100;
-    g.fillStyle = '#2a2f33'; g.fillRect(wx, wy, ww, wh);
-    g.fillStyle = 'rgba(150,170,185,.35)'; g.fillRect(wx + 4, wy + 4, ww - 8, wh * 0.45);
-    g.strokeStyle = '#d9d4c9'; g.lineWidth = 3; g.strokeRect(wx, wy, ww, wh); g.beginPath(); g.moveTo(wx + ww / 2, wy); g.lineTo(wx + ww / 2, wy + wh); g.stroke();
-    g.fillStyle = shut;
-    for (const sx of [wx - 32, wx + ww + 2]) {
-      g.fillRect(sx, wy, 30, wh);
-      g.fillStyle = 'rgba(0,0,0,.2)'; for (let y = wy + 6; y < wy + wh; y += 8) g.fillRect(sx + 3, y, 24, 2); g.fillStyle = shut;
-    }
-    g.fillStyle = '#c9c2b4'; g.fillRect(wx - 6, wy + wh, ww + 12, 6); // appui
-    return tex(c);
-  });
-}
-export function roofTiles() {
-  const W = 256, c = cv(W, W), g = c.getContext('2d'), r = rng(5);
-  g.fillStyle = '#7d3b26'; g.fillRect(0, 0, W, W);
-  for (let y = 0; y < W; y += 16) for (let x = (y / 16) % 2 ? 0 : 10; x < W + 20; x += 20) {
-    const k = 0.8 + r() * 0.45;
-    g.fillStyle = `rgb(${172 * k | 0},${86 * k | 0},${56 * k | 0})`;
-    g.beginPath(); g.ellipse(x, y + 8, 9, 10, 0, 0, 6.283); g.fill();
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x - 9, y + 14, 18, 2);
-  }
-  // mousse / patine
-  for (let k = 0; k < 400; k++) { g.fillStyle = `rgba(${60 + r() * 40},${55 + r() * 30},40,${r() * 0.15})`; g.fillRect(r() * W, r() * W, 6, 6); }
-  return tex(c);
-}
-export function flatRoof() {
-  const W = 128, c = cv(W, W), g = c.getContext('2d'), img = g.createImageData(W, W), r = rng(9);
-  for (let i = 0; i < W * W; i++) { const v = 140 + (r() - 0.5) * 50; img.data[i * 4] = v; img.data[i * 4 + 1] = v * 0.98; img.data[i * 4 + 2] = v * 0.93; img.data[i * 4 + 3] = 255; }
-  g.putImageData(img, 0, 0);
-  return tex(c);
-}
 
 // ---------- asphalte ----------
 // variant : 0 = quelques raccords, 1 = sans raccord, 2 = raccords fins et pâles, 3 = enrobé neuf plus sombre (alternés le long de la route)
