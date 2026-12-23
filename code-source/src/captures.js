@@ -37,7 +37,7 @@ export const captures = {
   get filming() { return !!this.rec; },
   // vidéo : flux du canvas 3D (sans les compteurs), 30 s au plus
   // son : piste audio de l'appli (nature, musique), facultative
-  startVideo(canvas, info, onStop, son = null) {
+  startVideo(canvas, info, onStop, son = null, { max = VIDEO_MAX, debit = 5_000_000 } = {}) {
     if (this.rec || !canvas.captureStream || !window.MediaRecorder) return false;
     const types = son ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
       : ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
@@ -47,7 +47,7 @@ export const captures = {
     if (!cv.captureStream) return false;
     const stream = cv.captureStream(30), parts = [];
     if (son) stream.addTrack(son);
-    const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 });
+    const mr = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: debit, audioBitsPerSecond: 128_000 });
     mr.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
     mr.onstop = () => {
       stream.getTracks().forEach((t) => t.stop()); clearTimeout(this.rec?.tm); this.rec = null;
@@ -55,7 +55,7 @@ export const captures = {
       (blob.size ? this.add('video', blob, info) : Promise.resolve(null)).then(onStop, () => onStop(null));
     };
     mr.start(1000);
-    this.rec = { mr, cv, last: 0, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), VIDEO_MAX * 1000) };
+    this.rec = { mr, cv, last: 0, t0: Date.now(), tm: setTimeout(() => this.stopVideo(), max * 1000) };
     return true;
   },
   stopVideo() { if (this.rec && this.rec.mr.state !== 'inactive') this.rec.mr.stop(); },
@@ -86,6 +86,12 @@ export const captures = {
   // appli Android 1.4 et plus : enregistrement direct dans la galerie (album BRIKO-RIDE ULTRA)
   get gallery() { const P = window.Capacitor?.Plugins; return !!(P && P.Filesystem && P.SimVelo && P.SimVelo.saveMedia); },
   async toCache(c) {
+    if (c.blob.size > 12e6) {   // longue vidéo (vélodrome) : écrite par morceaux, un seul bloc ferait manquer de mémoire
+      const F = window.Capacitor.Plugins.Filesystem, path = this.fileName(c), PAS = 3 * 1024 * 1024; let uri;
+      for (let i = 0; i < c.blob.size; i += PAS) { const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(c.blob.slice(i, i + PAS)); });
+        if (!i) uri = (await F.writeFile({ path, data, directory: 'CACHE' })).uri; else await F.appendFile({ path, data, directory: 'CACHE' }); }
+      return uri;
+    }
     const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(c.blob); });
     return (await window.Capacitor.Plugins.Filesystem.writeFile({ path: this.fileName(c), data: b64, directory: 'CACHE' })).uri;
   },

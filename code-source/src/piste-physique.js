@@ -50,7 +50,7 @@ export class Anneau {
 // les roues et descend un peu, d'où le léger coup d'accélérateur que les pistards sentent à chaque entrée de virage.
 export const H_CG = 1.05;
 export class CyclistePiste {
-  constructor(an) { this.an = an; this.masse = 83.5; this.crr = 0.0025; this.cda = 0.24; this.rho = 1.15; this.eff = 0.98; this.raz(0); }
+  constructor(an) { this.an = an; this.masse = 83.5; this.crr = 0.0025; this.cda = 0.24; this.rho = 1.15; this.eff = 0.98; this.abri = 1; this.raz(0); }
   raz(s) { this.s = s; this.D = 0; this.roule = 0; this.v = 0; this.vr = 0; this.d = this.cible = 0.35; this.vd = 0; this.phi = 0; this.z = null; this.glisse = false; }
   penche(v) { const k = this.an.courbure(this.s), kk = k / (1 + k * Math.max(0, this.d - NOIRE) * Math.cos(this.an.inclinaison(this.s))); return [Math.atan(v * v * kk / G), kk, k]; }
   pas(dt, puissance) {
@@ -67,7 +67,7 @@ export class CyclistePiste {
     let [phi, kk, k] = this.penche(this.v);
     const gn = Math.hypot(G, this.v * this.v * kk);
     // au démarrage la force sur la pédale est limitée (gros braquet)
-    const F = Math.min(puissance * this.eff / Math.max(this.v, 0.4), 0.35 * m * G) - (this.v > 0.01 ? this.crr * m * gn : 0) - 0.5 * this.rho * this.cda * this.v * this.v;
+    const F = Math.min(puissance * this.eff / Math.max(this.v, 0.4), 0.35 * m * G) - (this.v > 0.01 ? this.crr * m * gn : 0) - 0.5 * this.rho * this.cda * this.abri * this.v * this.v;
     let v2 = Math.max(0, this.v + F / (m * 1.02) * dt);
     this.vr = v2 / (1 - H_CG * Math.sin(phi) * kk);
     const ds = this.vr * dt / (1 + k * (this.d - NOIRE) * Math.cos(this.an.inclinaison(this.s)));
@@ -87,6 +87,7 @@ export const EPREUVES = [
   { id: '200', nom: '200 m lancé', aide: "Trois tours : tu prends ton élan, et le chrono ne compte que les 200 derniers mètres. Monte en haut de la piste puis plonge.", elan: 550, dist: 200, ligne: 'arrivee' },
   { id: 'km', nom: 'Kilomètre départ arrêté', aide: '4 tours à fond, départ arrêté.', dist: 1000, arrete: true },
   { id: 'poursuite', nom: 'Poursuite 4 km', aide: "16 tours, départ arrêté. Ton adversaire part en même temps de l'autre côté de la piste.", dist: 4000, arrete: true },
+  { id: 'keirin', nom: 'Keirin', aide: "6 tours contre 5 adversaires. Reste à l'abri derrière le derny, il s'écarte à 3 tours de l'arrivée, puis c'est le sprint.", dist: 1500, arrete: true, ligne: 'arrivee' },
   { id: 'heure', nom: "L'heure", aide: 'La plus grande distance possible en 60 minutes.', duree: 3600, arrete: true },
 ];
 

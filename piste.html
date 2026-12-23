@@ -49,6 +49,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
 .rail i{position:absolute;left:0;right:0;height:2px}#jauge{position:absolute;left:-5px;right:-5px;height:8px;margin-bottom:-4px;border-radius:4px;background:var(--acc);border:2px solid #0c1418;transition:bottom .15s linear}
 .barre{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}.barre>button{padding:4px 11px;font-size:14px}#hud #mic[aria-pressed=true]{background:rgba(74,99,38,.75);border-color:var(--acc)}
 #ouie{position:absolute;left:var(--l);bottom:calc(var(--b) + 52px);font-size:15px;color:#d3dbdc;background:var(--glass);border-radius:8px;padding:2px 9px}#ouie.ok{color:#9be8a5;font-weight:600}#hud #mic.compris{background:var(--acc);color:#1b1a10;text-shadow:none}#advBox{align-items:start}#advInfo{flex:1 1 100%;margin:0}
+#hud #film[aria-pressed=true]{background:rgba(176,28,40,.85);border-color:#ff9a9a}#capG{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}#capG>*{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}#caps{margin-bottom:14px}#kerBox .note{flex:1 1 100%;margin:0}#filmerBox .c{font-size:16px;color:var(--ink)}
 #simu{pointer-events:auto;display:flex;gap:6px;align-items:center;margin-right:auto;font-size:14px}#simu .lab{margin-left:10px}#simuW{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 #msg{position:absolute;left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);font-size:30px;line-height:1.15;font-weight:700;text-align:center;text-shadow:0 2px 12px #000,0 0 3px #000;width:min(60vw,700px);text-wrap:balance}
 @media(max-width:1200px){.hg{gap:10px;padding-inline:9px}.hg b,.hc b{font-size:17px}.hg .v b,#chr{font-size:23px}.hc{gap:10px;padding-inline:9px}.hd{width:106px}#carte{width:88px;height:56px}#det b{font-size:14px}#msg{font-size:22px}}
@@ -56,6 +57,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
 @media(max-width:760px){h1{font-size:25px}#menu .card{padding:18px 16px;margin:auto}.dim b{font-size:18px}
 .hg{right:var(--r);justify-content:space-between}.hc{top:calc(var(--t) + 41px);left:var(--l);transform:none}.hc{gap:8px;padding-inline:8px}.hd{top:calc(var(--t) + 82px)}#msg{top:calc(var(--t) + 176px);width:88vw}}
 @media(max-width:520px){#simu .lab{display:none}#simu #simuW{min-width:48px}}
+@media(max-width:760px),(max-height:520px){#hud .barre>button{padding:2px 8px;font-size:13px;min-height:40px}}
 @media(max-width:400px){.haut{bottom:calc(var(--b) + 100px)}}
 @media(max-height:520px){.rail,#tours{display:none}.haut{grid-auto-flow:column}}
 @media(max-height:520px) and (max-width:760px){.hg{right:auto}.hd{top:var(--t)}#msg{top:calc(var(--t) + 84px);width:60vw}}
@@ -75,8 +77,10 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
   <div class="rang" id="btRow"><button id="btTrainer" type="button">Connecter le home-trainer</button><button id="btHr" type="button">Connecter la ceinture cardio</button></div>
   <div class="st" id="btNon" hidden>Le Bluetooth n'est pas disponible dans cette page : la puissance se règle au clavier ou avec les boutons + et −.</div>
   <div class="st" id="stTrainer"></div><div class="st" id="stHr"></div>
+  <div class="rang" id="kerBox" hidden><label>Niveau<select id="niv"></select></label><label>Peloton<select id="champ"><option value="h">Hommes</option><option value="f">Femmes</option></select></label><p class="note">De vrais coureurs, à une vitesse réglée sur le niveau choisi. À « Champions », ils sprintent presque à leur vitesse de 200 m lancé. Derrière une roue, tu es à l'abri du vent.</p></div>
+  <div class="rang" id="filmerBox"><label class="c"><input id="filmer" type="checkbox"> Filmer toute la séance</label></div>
   <div class="rang" id="voixBox"><label class="c"><input id="voix" type="checkbox"> Se placer sur la piste à la voix</label><span id="stVoix" class="st" role="status"></span>
-    <p class="note">« Monte », « descends », « corde », « rouge », « bleue », « milieu » ou « balustrade ». Pendant que le micro est ouvert, le navigateur peut envoyer le son à son service de reconnaissance vocale.</p></div>
+    <p class="note">« Monte », « descends », « corde », « rouge », « bleue », « milieu » ou « balustrade ». Et aussi « photo », « filme » et « arrête la vidéo ». Pendant que le micro est ouvert, le navigateur peut envoyer le son à son service de reconnaissance vocale.</p></div>
   <p class="note" id="voixNon" hidden>La commande vocale marche dans Chrome, pas dans cette version.</p>
   <div class="bas"><button id="go" class="go" type="button">Entrer en piste</button></div>
   <details><summary>Braquet, public et image</summary>
@@ -100,13 +104,14 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
     <div id="plusInfo" hidden><p><span>En cours</span><b id="tourT">–</b></p><p><span>Meilleur</span><b id="meil">–</b></p><p><span>Moy.</span><b id="moy">–</b></p><p><span>Km</span><b id="distK">0</b></p><p><span>Piste tr/min</span><b id="cadP">0</b></p><ol id="tours"></ol></div></div>
   <div class="haut g"><button id="haut" type="button" aria-label="Monter dans la piste">▲</button><div class="rail" aria-hidden="true"><i style="bottom:2.5%;background:#15171a"></i><i style="bottom:11%;background:#c81f2d"></i><i style="bottom:33%;background:#1c55b8"></i><div id="jauge"></div></div><button id="bas" type="button" aria-label="Descendre dans la piste">▼</button></div>
   <div class="barre"><div id="simu" class="g"><span class="lab">Puissance simulée</span><button id="moins" type="button" aria-label="Moins 25 watts">−</button><span id="simuW">0 W</span><button id="plus" type="button" aria-label="Plus 25 watts">+</button></div>
-    <button id="mic" type="button" aria-pressed="false">Micro</button><button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
+    <button id="photo" type="button">Photo</button><button id="film" type="button" aria-pressed="false">Filmer</button><button id="mic" type="button" aria-pressed="false">Micro</button><button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
   <div id="ouie" hidden></div>
   <div id="msg" role="status" hidden></div>
 </div>
 
 <div id="fin" hidden><div class="card g"><div id="finT"></div><div id="finS"></div><dl id="finL"></dl>
+  <div id="caps" hidden><div id="capG"></div><div class="rang"><button id="capEnr" type="button">Enregistrer les photos et vidéos</button><button id="capPart" type="button">Partager</button></div><p id="capSt" class="st" role="status"></p></div>
   <div class="bas"><button id="refaire" class="go" type="button">Recommencer</button><button id="fit" type="button">Télécharger le fichier pour Strava (.fit)</button><button id="retour" type="button">Choisir une autre épreuve</button></div></div></div>
-<script src="piste.js?v=11.91"></script>
+<script src="piste.js?v=11.92"></script>
 </body>
 </html>

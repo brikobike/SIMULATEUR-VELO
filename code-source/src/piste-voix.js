@@ -4,6 +4,7 @@
 // Ordres reconnus dans une phrase, dans l'ordre où ils sont dits : +1 / -1 = d'un couloir, { ligne } = va directement au couloir (0 à 4).
 // Les mots proches que la dictée entend souvent à la place (« montre », « d'accord ») sont acceptés : on n'attend ici que ces ordres-là.
 const ORDRES = [
+  [/arrete[rsz]? (?:de filmer|la video|le film|la camera)|stop (?:video|camera)/, { action: 'coupe' }], [/filme[rsz]?|enregistre[rsz]?/, { action: 'film' }], [/photos?/, { action: 'photo' }],   // caméra
   [/tout en haut|balustrade|barriere|sommet/, { ligne: 4 }],
   [/tout en bas/, { ligne: 0 }],
   [/(?:mont(?:e|es|er|ez|ee|ent|re|res)|remont(?:e|es|er|ez)) (?:(?:un peu|encore|plus|en|vers le) )*haut/, 1],

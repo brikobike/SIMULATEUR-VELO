@@ -3,6 +3,7 @@
 // entouré de verre, deux écrans suspendus. Les hauteurs de la salle et le nombre de rangs sont estimés d'après cette photo.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { construirePublic } from './velodrome-public.js';
 import { NOIRE, ROUGE } from './piste-physique.js';
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -72,7 +73,7 @@ export function construireVelodrome(scene, renderer, an, { public: taux = 0.6, l
   const FOND = -3, pan = panneauxTex(aniso), panM = new THREE.MeshStandardMaterial({ map: pan, roughness: 0.6 });
   { const sh = new THREE.Shape(); for (let i = 0; i <= 200; i++) { const p = xyz(i / 200 * L, -6.4); i ? sh.lineTo(p[0], -p[2]) : sh.moveTo(p[0], -p[2]); }
     const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.translate(0, FOND, 0); { const q = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < q.count; i++) u.setXY(i, q.getX(i) / 14, q.getZ(i) / 14); }
-    const bt = salle(512, 512, (c, W, H) => { c.fillStyle = '#55595d'; c.fillRect(0, 0, W, H); for (let k = 0; k < 260; k++) { const x0 = rnd() * W, y0 = rnd() * H, r = 20 + rnd() * 70, v = rnd() < 0.5 ? '20,22,25' : '150,155,160'; for (const x of [x0 - W, x0, x0 + W]) for (const y of [y0 - H, y0, y0 + H]) { const f = c.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(${v},.10)`); f.addColorStop(1, `rgba(${v},0)`); c.fillStyle = f; c.fillRect(x - r, y - r, r * 2, r * 2); } } }, aniso);
+    const bt = salle(512, 512, (c, W, H) => { c.fillStyle = '#5b6064'; c.fillRect(0, 0, W, H); for (let k = 0; k < 160; k++) { const x0 = rnd() * W, y0 = rnd() * H, r = 20 + rnd() * 70, v = rnd() < 0.5 ? '20,22,25' : '150,155,160'; for (const x of [x0 - W, x0, x0 + W]) for (const y of [y0 - H, y0, y0 + H]) { const f = c.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(${v},.035)`); f.addColorStop(1, `rgba(${v},0)`); c.fillStyle = f; c.fillRect(x - r, y - r, r * 2, r * 2); } } c.fillStyle = 'rgba(20,22,25,.5)'; for (let k = 0; k < 4; k++) { c.fillRect(k * W / 4, 0, 1.5, H); c.fillRect(0, k * H / 4, W, 1.5); } }, aniso);
     ajoute(g, std(0xffffff, 0.32, { map: bt })); }
   { // sous la dalle : locaux vitrés et sombres
     const t = salle(512, 128, (c, W, H) => { c.fillStyle = '#17191c'; c.fillRect(0, 0, W, H); for (let k = 0; k < 8; k++) { c.fillStyle = k % 4 === 1 ? '#c9c2a8' : k % 4 === 3 ? '#2d3a42' : '#24282c'; c.fillRect(k * 64 + 5, 26, 54, 102); } }, aniso);
@@ -114,17 +115,28 @@ export function construireVelodrome(scene, renderer, an, { public: taux = 0.6, l
   const o3 = new THREE.Object3D(), coul = new THREE.Color();
   const instances = (geo, mat, liste, f) => { if (!liste.length) return null; const m = new THREE.InstancedMesh(geo, mat, liste.length); liste.forEach((e, k) => { o3.rotation.set(0, e[3], 0); o3.position.set(e[0], e[1], e[2]); o3.scale.setScalar(1); f?.(e, k); o3.updateMatrix(); m.setMatrixAt(k, o3.matrix); m.setColorAt(k, coul); }); m.frustumCulled = false; racine.add(m); return m; };
   const fusion = (gs) => { const pos = [], nor = []; for (const g0 of gs) { const g = g0.index ? g0.toNonIndexed() : g0; for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g; };
-  instances(fusion([new THREE.BoxGeometry(0.46, 0.05, 0.4).translate(0, 0.42, 0), new THREE.BoxGeometry(0.46, 0.4, 0.05).translate(0, 0.64, -0.2)]), std(0xffffff, 0.55), sieges, () => coul.set(0xb81426).multiplyScalar(0.88 + rnd() * 0.2));
-  // public : corps et tête, vêtements plutôt sombres
-  const TONS = [0x1f2a44, 0x2c2f33, 0x17191c, 0x3b4048, 0x7a8794, 0xe8e6e0, 0x24466e, 0x9c2430, 0x56606a, 0x3a7ca5, 0xc9a14a, 0x4a5a44];
-  const PEAU = [0xe0ac84, 0xc68e63, 0x8d5a3a, 0xf0c7a4, 0x5d3b28], habit = () => coul.set(TONS[Math.floor(rnd() * TONS.length)]).multiplyScalar(0.8 + rnd() * 0.35), teint = () => coul.set(PEAU[Math.floor(rnd() * PEAU.length)]);
-  const gens = sieges.filter(() => rnd() < taux);
-  const corps = instances(fusion([new THREE.CylinderGeometry(0.16, 0.2, 0.55, 6).translate(0, 0.72, 0), new THREE.BoxGeometry(0.34, 0.14, 0.45).translate(0, 0.5, 0.2)]), std(0xffffff, 0.9), gens, () => { o3.rotation.y += (rnd() - 0.5) * 0.5; o3.scale.setScalar(0.92 + rnd() * 0.16); habit(); });
-  const tetes = instances(new THREE.IcosahedronGeometry(0.115, 1).translate(0, 1.12, 0.02), std(0xffffff, 0.8), gens, teint);
+  const gens = sieges.filter(() => rnd() < taux), debout = [];   // le public est construit plus bas, avec les gens debout au centre
+
+  // ---- escaliers : nez de marche clairs et rampes ; panneaux de sortie ; drapeaux ----
+  { const nez = [], rampes = [], barreG = (a, b, e) => { const A = new THREE.Vector3(...a), v = new THREE.Vector3(...b).sub(A), l = v.length(); return new THREE.BoxGeometry(e, l, e).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); };
+    for (let q = 0; q < Math.floor(L / 10.42); q++) { const s = q * 10.42 + 0.52; let bas = null;
+      for (let i = 0; i < RANGS; i++) { const y = Y0 + i * H; if (y < hautPiste(s) + 0.2) continue; const o = recul(s, y), p = dehors(s, o + 0.03, y + 0.006); nez.push(new THREE.BoxGeometry(0.95, 0.012, 0.06).rotateY(Math.atan2(P.nx, P.nz)).translate(...p)); bas ||= dehors(s, o + 0.5, y + 0.9); }
+      if (bas) { const h = dehors(s, recul(s, HAUT) + 0.5, HAUT + 0.9), n = Math.max(1, Math.round(Math.hypot(h[0] - bas[0], h[2] - bas[2]) / 2)); rampes.push(barreG(bas, h, 0.045)); for (let k = 0; k <= n; k++) { const x = bas.map((v, j) => v + (h[j] - v) * k / n); rampes.push(barreG([x[0], x[1] - 0.9, x[2]], x, 0.035)); } } }
+    ajoute(fusion(nez), std(0xf2d46a, 0.6)); ajoute(fusion(rampes), std(0xc4cace, 0.3, { metalness: 0.7 })); }
+  { const t = salle(256, 96, (c, w, h) => { c.fillStyle = '#0c7a3e'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '700 54px "Segoe UI",Arial,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SORTIE', w / 2, h / 2 + 3); }, 1), m = new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide }), g = new THREE.PlaneGeometry(0.9, 0.34);
+    const pan2 = new THREE.InstancedMesh(g, m, 26), o = new THREE.Object3D(); for (let i = 0; i < 26; i++) { const s = (i + 0.5) * L / 26; o.position.set(...dehors(s, oFond(s) - 0.06, HAUT + 2.45)); o.rotation.y = Math.atan2(-P.nx, -P.nz); o.updateMatrix(); pan2.setMatrixAt(i, o.matrix); } racine.add(pan2); }
+  // bandeau lumineux du balcon
+  { const c = toile(2048, 64, (g, w, h) => { g.fillStyle = '#071019'; g.fillRect(0, 0, w, h); g.textBaseline = 'middle'; g.font = '700 44px "Segoe UI",Arial,sans-serif'; [['BRIKO-RIDE ULTRA', '#f4d35e'], ['250 m · 43,8°', '#7fc8ff'], ['www.briko-bike.com', '#ffffff'], ['SAINT-QUENTIN-EN-YVELINES', '#7fc8ff']].forEach(([t, k], i) => { g.fillStyle = k; g.textAlign = 'center'; g.fillText(t, (i + 0.5) * w / 4, h / 2 + 2, w / 4 - 40); }); });
+    const t = texture(c, aniso), m = ajoute(ruban(B0, B1, PG, 1, (s, j) => dehors(s, oBal(s) - 0.03, BAL + (j ? 0.1 : -0.5)), (s, j) => [-s / 88, j]), new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide, color: 0xd8d8d8 })); m.name = 'bandeauLumineux'; P.defile = t; }
+  // drapeaux des nations sous la charpente
+  { const N = [['v', '#1f3f94', '#fff', '#d5252f'], ['h', '#ae1c28', '#fff', '#21468b'], ['v', '#118a45', '#fff', '#ce2b37'], ['v', '#111', '#f7d13d', '#ed2939'], ['h', '#111', '#d00', '#ffce00'], ['v', '#169b62', '#fff', '#ff883e'], ['h', '#fff', '#dc143c', '#dc143c'], ['h', '#aa151b', '#f1bf00', '#aa151b']];
+    const c = toile(1024, 96, (g, w, h) => N.forEach(([k, ...l], i) => l.forEach((q, j) => { g.fillStyle = q; if (k === 'v') g.fillRect(i * 128 + j * 42.67, 0, 43, h); else g.fillRect(i * 128, j * 32, 128, 32); }))), geos = [], uvs = [];
+    for (let k = 0; k < 32; k++) { const z = -46.5 + Math.floor(k / 2) * 6.2, x = k % 2 ? 27.5 : -27.5, g = new THREE.PlaneGeometry(2.1, 1.4, 6, 1), q = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < q.count; i++) { q.setZ(i, Math.sin(q.getX(i) * 3 + k) * 0.09); uv.setX(i, (k % 8 + 0.01 + uv.getX(i) * 0.98) / 8); } g.rotateY(Math.PI / 2).translate(x, 11.55, z); g.computeVertexNormals(); const n = g.toNonIndexed(); geos.push(n); uvs.push(...n.attributes.uv.array); }
+    const f = fusion(geos); f.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); ajoute(f, std(0xffffff, 0.85, { map: texture(c, aniso, false), side: THREE.DoubleSide })); }
 
   // ---- charpente métallique apparente sous un toit plat, passerelles et projecteurs ----
   const BAS = 12.7, acier = std(0x7d858c, 0.55, { metalness: 0.35 });
-  { const g = new THREE.CircleGeometry(1, 96); g.rotateX(Math.PI / 2); g.scale(EX, 1, EZ); g.translate(0, TOIT, 0); ajoute(g, std(0x7b8186, 0.95)); }
+  { const g = new THREE.CircleGeometry(1, 96); g.rotateX(Math.PI / 2); g.scale(EX, 1, EZ); g.translate(0, TOIT, 0); ajoute(g, std(0x4d545b, 0.95)); }
   { const bar = (a, b, r) => { const v = new THREE.Vector3().subVectors(b, a), l = v.length(), g2 = new THREE.BoxGeometry(r, l, r); g2.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); return g2.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
     const barres = [], fines = [], spots = [], v3 = (x, y, z) => new THREE.Vector3(x, y, z), h = TOIT - 0.35;
     const ferme = (n, pt, r) => { for (let k = -n; k < n; k++) { barres.push(bar(pt(k, h), pt(k + 1, h), r), bar(pt(k, BAS), pt(k + 1, BAS), r), bar(pt(k, BAS), pt(k, h), r * 0.6), bar(pt(k, k < 0 ? h : BAS), pt(k + 1, k < 0 ? BAS : h), r * 0.6)); } };
@@ -135,6 +147,8 @@ export function construireVelodrome(scene, renderer, an, { public: taux = 0.6, l
     ajoute(fusion(barres), acier); ajoute(fusion(fines), std(0x9aa1a6, 0.6, { metalness: 0.3 }));
     for (let z = -49.5; z <= 49.5; z += 9) for (const x of [-34, -29, -21, -19, -9, 9, 19, 21, 29, 34]) if ((x / (EX - 6)) ** 2 + (z / (EZ - 6)) ** 2 < 1) spots.push([x + (rnd() - 0.5), BAS - 0.45, z + (rnd() - 0.5), 0]);
     const lum = instances(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), spots, () => coul.set(0xffffff)); if (lum) lum.name = 'projecteurs';
+    { const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(e => [e[0], e[1] - 0.12, e[2]]), 3)); const t = texture(toile(64, 64, (g) => { const d = g.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, 'rgba(255,250,235,.9)'); d.addColorStop(0.18, 'rgba(255,246,225,.35)'); d.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = d; g.fillRect(0, 0, 64, 64); }), 1, false);
+      const pts = new THREE.Points(h, new THREE.PointsMaterial({ map: t, size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.75 })); pts.renderOrder = 3; racine.add(pts); }
     instances(new THREE.CylinderGeometry(0.2, 0.3, 0.36, 10).translate(0, 0.22, 0), std(0x202326, 0.6), spots, () => coul.set(0xffffff)); }
 
   // ---- vie du centre : escaliers vers la piste, quartiers des équipes, vélos d'échauffement, public debout, juges ----
@@ -145,9 +159,11 @@ export function construireVelodrome(scene, renderer, an, { public: taux = 0.6, l
     for (const [cx, sx] of [[-11, 1], [11, -1]]) for (let k = -4; k <= 4; k++) { const z = k * 4.4; barr.push(new THREE.BoxGeometry(5, 1, 0.05).translate(cx, FOND + 0.5, z - 2.2)); if (k < 4) barr.push(new THREE.BoxGeometry(0.05, 1, 3).translate(cx + sx * 2.5, FOND + 0.5, z + 0.7)); noirs.push(new THREE.BoxGeometry(1.8, 0.06, 0.6).translate(cx - sx, FOND + 0.75, z), new THREE.BoxGeometry(1.6, 0.45, 0.4).translate(cx, FOND + 0.22, z + 1.3)); }
     for (let k = 0; k < 14; k++) { const x = -5 + (k % 7) * 1.6, z = 24 + Math.floor(k / 7) * 2; noirs.push(new THREE.BoxGeometry(0.12, 0.12, 1).translate(x, FOND + 0.55, z), new THREE.BoxGeometry(0.08, 0.95, 0.08).translate(x, FOND + 0.5, z - 0.35), new THREE.BoxGeometry(0.42, 0.06, 0.08).translate(x, FOND + 1.05, z + 0.45), new THREE.CylinderGeometry(0.24, 0.24, 0.05, 14).rotateZ(Math.PI / 2).translate(x, FOND + 0.4, z + 0.45)); }
     ajoute(fusion(noirs), std(0x1b1d20, 0.6)); ajoute(fusion(rouges), std(0xc01c28, 0.5)); ajoute(fusion(barr), std(0xe6e8e9, 0.6));
-    const debout = []; for (let k = 0; k < (taux > 0 ? 110 : 12); k++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()); debout.push([Math.cos(a) * r * 13.5, FOND, Math.sin(a) * r * 34, rnd() * 6.28]); }
+    for (let k = 0; k < (taux > 0 ? 110 : 12); k++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()); debout.push([Math.cos(a) * r * 13.5, FOND, Math.sin(a) * r * 34, rnd() * 6.28]); }
     for (let k = 0; k < 3; k++) { const p = an.point(an.arrivee - 1 + k, -3.2); debout.push([p.x, 0, p.z, Math.atan2(p.nx, p.nz)]); }   // juges à l'arrivée
-    instances(fusion([new THREE.CylinderGeometry(0.17, 0.21, 0.62, 7).translate(0, 1.15, 0), new THREE.CylinderGeometry(0.15, 0.11, 0.86, 6).translate(0, 0.43, 0)]), std(0xffffff, 0.9), debout, () => habit()); instances(new THREE.IcosahedronGeometry(0.12, 1).translate(0, 1.62, 0), std(0xffffff, 0.8), debout, teint); }
+    // tapis d'échauffement et zones des équipes au sol
+    const tapis = []; for (const [x, z, w, l, c] of [[-0.2, 25, 12.5, 4.6, 0x1c55b8], [-11, 0, 6.4, 40, 0x2b3036], [11, 0, 6.4, 40, 0x2b3036], [0, 0, 9, 18, 0x24618c]]) { const m = ajoute(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2).translate(x, FOND + 0.012, z), std(c, 0.9, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); tapis.push(m); } }
+  const foule = construirePublic(racine, rnd, { sieges, gens, debout, simple: leger });
 
   // ---- deux grands écrans suspendus au-dessus du centre ----
   const cv = toile(1024, 576, () => {}), tab = texture(cv, aniso, false), tabM = new THREE.MeshBasicMaterial({ map: tab, toneMapped: false });
@@ -167,5 +183,6 @@ export function construireVelodrome(scene, renderer, an, { public: taux = 0.6, l
   racine.add(sol, sol.target);
   const suivre = (x, y, z) => { sol.target.position.set(x, y, z); sol.position.set(x + 2.5, y + 14, z + 2); };
   suivre(0, 0, 0);
-  return { racine, afficher, suivre, corps, tetes, places: sieges.length, spectateurs: gens.length, xyz };
+  const animer = (dt, p, joie) => { foule.animer(dt, p, joie); P.defile.offset.x = (P.defile.offset.x + dt * 0.012) % 1; };
+  return { racine, afficher, suivre, animer, places: sieges.length, spectateurs: gens.length, xyz };
 }
