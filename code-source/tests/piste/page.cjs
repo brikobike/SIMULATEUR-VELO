@@ -24,12 +24,15 @@ const { chromium } = require('playwright');
   const c = await b.newContext(), q = await c.newPage(); await q.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
   await q.goto(url); await q.waitForTimeout(800); dit('fermée si on n\'est pas administrateur', await q.evaluate(() => !window.__piste && document.getElementById('chargement').textContent.includes('essai')));
   // téléphone : rien ne dépasse ni ne se chevauche
-  for (const [n, w, h] of [['portrait', 390, 844], ['paysage', 844, 390]]) {
+  for (const [n, w, h] of [['portrait', 390, 844], ['petit portrait', 360, 740], ['paysage', 844, 390], ['petit paysage', 667, 375], ['ordinateur', 1366, 768], ['petit ordinateur', 1024, 700]]) {
     const m = await b.newPage({ viewport: { width: w, height: h }, locale: 'fr-FR', hasTouch: true }); await m.goto(url); await m.waitForFunction(() => window.__piste, null, { timeout: 60000 });
     const r = await m.evaluate(() => { const P = __piste; P.arret(); P.reg.ep = 'poursuite'; P.lancer(); for (let i = 0; i < 1300; i++) { P.clavier.power = 300; P.pas(0.05); } P.hud(); P.pas(0.02); P.rendre();
-      const R = ['.hg', '.hc', '.hd', '.haut', '#simu', '#cam', '#stop'].map(s => [s, document.querySelector(s).getBoundingClientRect()]), pb = [];
-      R.forEach(([a, x], i) => { if (x.left < 0 || x.top < 0 || x.right > innerWidth + 1 || x.bottom > innerHeight + 1) pb.push(a + ' sort'); R.slice(i + 1).forEach(([c, y]) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) pb.push(a + ' sur ' + c); }); }); return pb; });
-    dit('téléphone en ' + n, !r.length, r.join(', ')); if (S) await m.screenshot({ path: `${S}/tel-${n}.png` }); await m.close();
+      // tous les capteurs reliés, valeurs longues, détails ouverts
+      const $ = (i) => document.getElementById(i); for (const [i, t] of [['hr', '188'], ['cad', '112'], ['pui', '1250'], ['chr', '12:41,6'], ['tourN', '16 / 16'], ['ecart', '−229,4 m']]) $(i).textContent = t; $('hrB').hidden = $('cadB').hidden = false; $('zone').hidden = false; $('zone').textContent = 'Z6';
+      const ecran = innerWidth * innerHeight, L = ['.hg', '.hc', '.hd', '.haut', '#mic', '#cam', '#stop'], aire = L.reduce((a, s) => { const x = document.querySelector(s).getBoundingClientRect(); return a + x.width * x.height; }, 0) / ecran; $('det').click();
+      const R = ['.hg', '.hc', '.hd', '.haut', '#simu', '#mic', '#cam', '#stop'].map(s => [s, document.querySelector(s).getBoundingClientRect()]), pb = [];
+      R.forEach(([a, x], i) => { if (x.left < 0 || x.top < 0 || x.right > innerWidth + 1 || x.bottom > innerHeight + 1) pb.push(a + ' sort'); R.slice(i + 1).forEach(([c, y]) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) pb.push(a + ' sur ' + c); }); }); if (aire > 0.2) pb.push('compteurs trop gros : ' + Math.round(aire * 100) + ' %'); return pb; });
+    dit('écran ' + n, !r.length, r.join(', ')); if (S) await m.screenshot({ path: `${S}/tel-${n}.png` }); await m.close();
   }
   await b.close(); process.exit(ko ? 1 : 0);
 })();

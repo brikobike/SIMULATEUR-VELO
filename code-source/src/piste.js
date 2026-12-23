@@ -105,8 +105,8 @@ function demarrer() {
     cumul = { t: 0, w: 0, max: 0, hr: 0, hrT: 0, v: 0 }; advD = 0; advF = ep.adversaire && +reg.adv ? allure(ep.dist, +reg.adv) : null; adv.visible = !!advF; tourVu = -1;
     if (src === clavier) clavier.power = ep.arrete ? 0 : 200; trainer.sentGrade = null; trainer.crr = 0.0025; trainer.wind = 0;
     rec.start({ name: 'Vélodrome · ' + ep.nom, lat0: piste.lat, lon0: piste.lon });
-    $('menu').hidden = $('fin').hidden = true; $('hud').hidden = false; $('tours').replaceChildren(); $('meil').textContent = $('dern').textContent = '–'; $('epnom').textContent = ep.nom;
-    $('advLig').hidden = !advF; $('record').textContent = '';
+    $('menu').hidden = $('fin').hidden = true; $('hud').hidden = false; $('tours').replaceChildren(); $('meil').textContent = $('dern').textContent = '–'; 
+    $('advLig').hidden = !advF;
     if (ep.arrete) { etat = 'depart'; compte = 10; bip = 11; } else { etat = 'roule'; message(ep.elan ? '3 tours : lance-toi, le chrono part aux 200 derniers mètres' : 'Bonne séance !', 4); }
     if (reg.voix && !$('mic').hidden) voix.demarrer();
     navigator.wakeLock?.request('screen').then(w => { wake = w; }).catch(() => {});
@@ -132,6 +132,7 @@ function demarrer() {
   const couloir = () => { let b = 0; COULOIRS.forEach((c, i) => { if (Math.abs(c - phys.cible) < Math.abs(COULOIRS[b] - phys.cible)) b = i; }); return b; };
   const aller = (i) => { if (etat !== 'roule') return; i = Math.max(0, Math.min(4, i)); if (i > couloir() && i > 1 && phys.vr < 7.5) { message('Il faut plus de 27 km/h pour tenir en haut du virage'); return; } phys.cible = COULOIRS[i]; message(NOMS[i], 1.4); };
   const monter = (k) => aller(couloir() + k);
+  const details = () => { $('plusInfo').hidden = !reg.details; $('det').setAttribute('aria-expanded', String(!!reg.details)); }; details(); $('det').onclick = () => { reg.details = !reg.details; garder(); details(); };
   $('haut').onclick = () => monter(1); $('bas').onclick = () => monter(-1);
   const VUES = ['Derrière', 'Yeux du cycliste', 'Bord de piste', 'Tribune', 'De face'], changerVue = () => { vue = (vue + 1) % VUES.length; ecrire('simvelo:pisteVue', vue); message('Vue : ' + VUES[vue], 1.2); camInit = false; };
   $('cam').onclick = changerVue; const watts = (k) => { clavier.power = Math.max(0, Math.min(1500, clavier.power + k)); };
@@ -177,13 +178,13 @@ function demarrer() {
     if (advF) pt(an.poursuite[1] + advD, 0.4, '#e74c3c'); pt(phys.s, phys.d, '#f4d35e');
   }
   function compteurs(w, cad, hr) {
-    const v = phys.vr * 3.6, t = chrono.temps; $('vit').textContent = nb(v, 1); $('pui').textContent = nb(w); $('hr').textContent = hr ? nb(hr) : '–'; $('cad').textContent = cad == null ? '–' : nb(cad); $('cadP').textContent = nb(phys.vr / DEV() * 60);
-    const z = $('zone'); if (ftp && w > 0) { const Z = zoneOf(w / ftp); z.hidden = false; z.textContent = Z.name.slice(0, 2) + ' · ' + nb(w / ftp * 100) + ' %'; z.style.background = Z.color; } else z.hidden = true;
+    const v = phys.vr * 3.6, t = chrono.temps; $('vit').textContent = nb(v, 1); $('pui').textContent = nb(w); $('hr').textContent = hr ? nb(hr) : '–'; $('cad').textContent = cad == null ? '–' : nb(cad); $('hrB').hidden = !hr; $('cadB').hidden = cad == null; $('cadP').textContent = nb(phys.vr / DEV() * 60);
+    const z = $('zone'); if (ftp && w > 0) { const Z = zoneOf(w / ftp); z.hidden = false; z.textContent = Z.name.slice(0, 2); z.style.background = Z.color; } else z.hidden = true;
     const el = chrono.t0 == null, n = chrono.tours.length;
     $('chr').textContent = etat === 'depart' ? '0,0' : el ? 'élan' : tps(ep.duree ? Math.max(0, ep.duree - t) : t, chrono.fini ? 3 : 1);
-    $('chrL').textContent = el ? `encore ${nb(Math.max(0, chrono.D0 - phys.D))} m d'élan` : ep.duree ? 'temps restant' : 'temps';
+    $('chrL').textContent = el ? `encore ${nb(Math.max(0, chrono.D0 - phys.D))} m` : ep.duree ? 'restant' : ''; $('chrL').hidden = !$('chrL').textContent;
     const tot = ep.dist && !ep.elan ? ep.dist / an.L : 0; $('tourN').textContent = ep.elan ? `${Math.min(3, Math.floor(phys.D / an.L) + 1)} / 3` : tot ? `${Math.min(tot, n + 1)} / ${tot}` : String(n + 1);
-    $('distK').textContent = nb(Math.max(0, phys.D) / 1000, 2) + ' km'; $('tourT').textContent = el || etat === 'depart' ? '–' : tps(chrono.fini ? 0 : chrono.tour, 1);
+    $('distK').textContent = nb(Math.max(0, phys.D) / 1000, 2); $('tourT').textContent = el || etat === 'depart' ? '–' : tps(chrono.fini ? 0 : chrono.tour, 1);
     const m = t > 5 && !el ? vitesseMoyenne(phys.D - chrono.D0, t) : 0; $('moy').textContent = m ? nb(m, 1) : '–';
     if (n !== tourVu) { tourVu = n; $('dern').textContent = n ? tps(chrono.tours[n - 1]) : '–'; $('meil').textContent = n ? tps(chrono.meilleur) : '–';
       $('tours').replaceChildren(...chrono.tours.slice(-5).reverse().map((x, i) => { const l = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), k = n - i; a.textContent = 'Tour ' + k; b.textContent = tps(x); if (x === chrono.meilleur) l.className = 'best'; l.append(a, b); return l; })); }
