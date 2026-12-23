@@ -279,6 +279,20 @@ function addFade(mt, key) {
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
 treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
+// 11.82 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
+// L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
+if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
+  const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = [3.5, 2.75, 1.5][i], H = [14, 11, 3][i];
+  mt.onBeforeCompile = (sh, r) => {
+    prev.call(mt, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    { mat4 M = directionalShadowMatrix[0]; vec3 L = -normalize(vec3(M[0].z, M[1].z, M[2].z)); float k = length(instanceMatrix[0].xyz);
+      worldPosition.xyz += L * min(${(R * 2).toFixed(2)} * k / max(length(L.xz), 0.05), (${H.toFixed(2)} - position.y) * length(instanceMatrix[1].xyz) / max(L.y, 0.05) + 0.4); }
+    #endif
+    #include <shadowmap_vertex>`);
+  };
+  mt.customProgramCacheKey = () => pk() + 'soi';
+});
 addFade(bldMat, 'b');
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
