@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
 
-const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xb4573a, slate: 0x565c66, dark: 0x1d1a17, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f };
+const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xc08262, slate: 0x565c66, dark: 0x1d1a17, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f };
 const MAT = { slate: 'tile', ochre: 'plaster', cream: 'plaster', rose: 'plaster', stone: 'stone', tile: 'tile' };
 const WALLS = ['ochre', 'cream', 'rose', 'stone', 'cream', 'ochre'];
 function plaster(kind) {   // enduit patiné, ou moellons

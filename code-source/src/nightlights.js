@@ -1,5 +1,5 @@
 // Éclairage de nuit : phare et feu arrière du vélo, lampadaires dans les villages traversés,
-// fenêtres allumées des maisons. Les lumières existent toujours (pas de recompilation des
+// (fenêtres allumées des maisons : batitex.js). Les lumières existent toujours (pas de recompilation des
 // matériaux) ; seule leur intensité suit la nuit.
 import * as THREE from 'three';
 import { sampleAt } from './route.js';
@@ -7,26 +7,6 @@ import { ROAD_HALF } from './road.js';
 import { NIGHT } from './daylight.js';
 
 const LAMP_COL = 0xffc27a;
-
-// fenêtres allumées au hasard (une sur trois environ) sur les façades des bâtiments
-export function litWindows(mat, key) {
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    prev?.call(mat, sh, r);
-    sh.uniforms.uNight = NIGHT;
-    sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      if (uNight > 0.02) {
-        vec2 cell = floor(vMapUv), fu = fract(vMapUv);
-        float h = fract(sin(dot(cell + floor(vWpN.xz * 0.07), vec2(12.9898, 78.233))) * 43758.5453);
-        float inWin = step(0.39, fu.x) * step(fu.x, 0.61) * step(0.35, fu.y) * step(fu.y, 0.71);
-        totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * 2.2 * uNight * inWin * step(0.62, h) * (0.7 + 0.3 * fract(h * 7.0));
-      }`);
-    sh.vertexShader = 'varying vec3 vWpN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWpN = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vWpN;\n' + sh.fragmentShader;
-  };
-  const pk = mat.customProgramCacheKey?.bind(mat);
-  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'win' + key;
-}
 
 // feux du vélo (sur le groupe du cycliste : avant = +z)
 export function bikeLights(rider, withLights) {

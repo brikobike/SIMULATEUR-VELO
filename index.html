@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.71">
+<link rel="icon" href="icon-192.png?v=11.75">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -281,7 +281,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.71</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.75</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -565,6 +565,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <ul class="credl">
     <li>Relief, photos aériennes, forêts, bâtiments, routes et lieux en France : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), licence ouverte Etalab 2.0.</li>
     <li>Hors de France : © les contributeurs d'OpenStreetMap (ODbL) ; Copernicus DEM (© DLR, Airbus, ESA) ; Sentinel-2 cloudless (s2maps.eu, EOX IT Services GmbH, données Copernicus Sentinel modifiées), CC BY 4.0 ; selon le pays : swisstopo, PNOA (scne.es, CC BY 4.0), PDOK, Vlaanderen, Wallonie, Bayerische Vermessungsverwaltung, Geobasis NRW, basemap.at, USGS 3DEP et NAIP.</li>
+    <li>Lieux connus : Wikidata (CC0), IGN BD TOPO, © les contributeurs d'OpenStreetMap (ODbL).</li>
     <li>Météo du jour : Open-Meteo.com (CC BY 4.0).</li>
     <li>Corps du cycliste : MakeHuman (CC0). Moteur 3D : three.js (MIT).</li>
   </ul>
@@ -641,7 +642,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.71';
+  var V = '11.75';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -675,6 +676,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.52 (Patrick) : Briko-ride café, les chiffres d'un copain suivi en direct (watts, vitesse, cardio, temps) se mettent à jour toutes les 5 s au lieu de rester figés
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
+// 11.73 (Patrick, retour de tous les testeurs sur les maisons) : bâti refait (buildings.js, batistyle.js, batitex.js, batiroof.js) : style de chaque région, hauteur IGN, couleur du toit d'après la photo, toits à pans avec débord, fenêtres jamais dans le sol ni dans un angle
 // 11.71 (Patrick, « une seule ligne suffirait à faire les deux ») : une seule entrée « Ajouter un parcours » pour les .simvelo et les .gpx (un GPX part tout seul en conversion) ; choisir un GPX ne touche plus au parcours chargé
 // 11.70 (Patrick, « des grillons la nuit en forêt, en bruit de fond de temps en temps ») : crickets.js, 20 à 40 s puis 1 min à 2 min 30 de silence, pas l'hiver ni sous la pluie
 // 11.68 (Patrick, défauts vus dans la vidéo de présentation) : route voisine en morceaux dans une pente, ventre creux du cycliste de profil, vagues qui glissaient avec le cycliste, feu arrière dans le vide, roues sans ombre au sol, bord de mer arrondi suivant le vrai trait de côte IGN avec les vraies plages, vraies églises et chapelles du Cap Corse
@@ -723,8 +725,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.71"></script>
-<script src="data-ortho.js?v=11.71"></script>
-<script src="app.js?v=11.71"></script>
+<script src="data.js?v=11.75"></script>
+<script src="data-ortho.js?v=11.75"></script>
+<script src="app.js?v=11.75"></script>
 </body>
 </html>
