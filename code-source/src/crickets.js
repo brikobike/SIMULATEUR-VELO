@@ -24,19 +24,13 @@ export function cricketLevel({ night = 0, forest = 0, winter = 0, rain = 0, alt 
   return Math.min(1, 0.5 + forest * 0.7) * (alt > 1200 ? (1600 - alt) / 400 : 1);
 }
 
-// un grillon = une boucle de quelques secondes. « gri-gri-gri » (grillon des bois/champêtre) ou trille doux et long (grillon d'Italie)
-function loop(ctx, sec, f, trill) {
+// un grillon = une boucle de quelques secondes. « gri-gri-gri » (choix de Patrick à l'écoute ; le trille doux du grillon d'Italie a été refusé)
+function loop(ctx, sec, f) {
   const SR = 22050, n = Math.floor(SR * sec), b = ctx.createBuffer(1, n, SR), d = b.getChannelData(0);
   const pulse = (t, len, a, fq) => { const i0 = Math.floor(t * SR), m = Math.floor(len * SR); for (let i = 0; i < m && i0 + i < n; i++) { const e = Math.sin(Math.PI * i / m); d[i0 + i] += a * e * e * Math.sin(2 * Math.PI * fq * i / SR); } };
-  for (let t = 0.1; t < sec - (trill ? 1.6 : 0.4);) {
-    if (trill) {
-      const m = 28 + Math.floor(Math.random() * 25);
-      for (let k = 0; k < m; k++) pulse(t + k * 0.024, 0.021, Math.min(1, (k + 2) / 10, (m - k) / 6), f);
-      t += m * 0.024 + 0.4 + Math.random() * 0.5;
-    } else {
-      for (let k = 0; k < 4; k++) pulse(t + k * 0.03, 0.02, 0.55 + 0.15 * k, f * (1 - 0.006 * k));
-      t += 0.3 + Math.random() * 0.06 + (Math.random() < 0.08 ? 0.7 : 0);
-    }
+  for (let t = 0.1; t < sec - 0.4;) {
+    for (let k = 0; k < 4; k++) pulse(t + k * 0.03, 0.02, 0.55 + 0.15 * k, f * (1 - 0.006 * k));
+    t += 0.3 + Math.random() * 0.06 + (Math.random() < 0.08 ? 0.7 : 0);
   }
   return b;
 }
@@ -55,10 +49,10 @@ export class Crickets {
   start() {
     if (this.src) return;
     const c = this.ctx; this.g = c.createGain(); this.g.gain.value = 0; this.g.connect(this.out);
-    this.bufs ||= [loop(c, 7.3, 4350, false), loop(c, 5.9, 4700, false), loop(c, 11.1, 2750, true)];
+    this.bufs ||= [loop(c, 7.3, 4350), loop(c, 5.9, 4700)];
     this.src = this.bufs.map((b, i) => {
       const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
-      s.buffer = b; s.loop = true; s.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = [0.7, 0.35, 0.8][i];
+      s.buffer = b; s.loop = true; s.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = [0.7, 0.35][i];
       if (p.pan) p.pan.value = (Math.random() * 0.6 + 0.2) * (i % 2 ? 1 : -1);
       s.connect(g).connect(p).connect(this.g); s.start(0, Math.random() * b.duration); return s;
     });
