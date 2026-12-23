@@ -365,6 +365,7 @@ function glbMesh(J, G, club) {
     for (const [start, count, mi] of meta.groups) if (mi === ci) for (let k = start; k < start + count; k++) cloth[idx[k]] = 1;
     const QH = new URLSearchParams(location.search), Y0 = hipY + +(QH.get('hy0') ?? 0.04), Y1 = hipY + +(QH.get('hy1') ?? 0.13), ROOT = QH.get('hem') === 'root';
     const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const BELLY = +(QH.get('belly') ?? 1), BZ0 = +(QH.get('bz0') ?? -0.05), BZ1 = +(QH.get('bz1') ?? 0.05), hipZ = bh[3 * BN.indexOf('upperleg01.L') + 2];
     const pairs = [['upperleg01.L', 'upperleg01.R'], ['upperleg02.L', 'upperleg02.R']].map(([l, r]) => [BN.indexOf(l), BN.indexOf(r)]);
     // coupe droite : à une même hauteur (au repos), tout le tour de taille prend la même part de cuisses que la moyenne
     // de cette hauteur → au lieu d'un chevron (côtés tirés vers le bas), l'ourlet reste une ligne horizontale
@@ -393,6 +394,10 @@ function glbMesh(J, G, club) {
         if (ot > 1e-4) { for (const [bn, v] of w) if (!pairs.some(p => p.includes(bn))) w.set(bn, v * (1 - want) / ot); }
         else w.set(0, 1 - want);
       }
+      // 11.67 (Patrick : « de profil, presque pas de ventre, les jambes séparées du tronc ») : devant, le bas du maillot suivait
+      // les cuisses qui montent et le ventre se creusait. Il tient maintenant au bassin ; derrière, rien ne change (ourlet, fesses).
+      const front = BELLY * cut * ss(BZ0, BZ1, pos[3 * i + 2] - hipZ);
+      if (front > 0) { let mv = 0; for (const [bn, v] of w) if (pairs.some(p => p.includes(bn))) { mv += v * front; w.set(bn, v * (1 - front)); } if (mv) w.set(0, (w.get(0) || 0) + mv); }
       const top = [...w].filter(e => e[1] > 1e-4).sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((t, e) => t + e[1], 0);
       for (let k = 0; k < 4; k++) { SI[4 * i + k] = top[k] ? top[k][0] : 0; SW[4 * i + k] = top[k] ? top[k][1] / tot : 0; }
     } }

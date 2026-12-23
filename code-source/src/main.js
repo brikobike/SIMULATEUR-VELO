@@ -46,6 +46,10 @@ import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
 import { analyse, renderSummary } from './summary.js';
+import { Coast } from './coast.js';
+import { CORSE_COAST } from './coastCorse.js';
+import { Churches } from './churches.js';
+import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
@@ -163,10 +167,34 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 // mer : surface réfléchissante animée
-const waterNorm = waterNormals(); waterNorm.repeat.set(900, 900);
-const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), new THREE.MeshStandardMaterial({
-  color: 0x0f3d57, roughness: 0.06, metalness: 0.0, normalMap: waterNorm, normalScale: new THREE.Vector2(0.18, 0.18), envMapIntensity: 1.0,
-  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));   // au loin, l'eau passe devant un sol au même niveau (sinon elle clignote)
+// 11.67 (Patrick : « le bord de mer tremble ») : les vagues étaient accrochées au cycliste et glissaient avec lui sur l'eau.
+// Elles sont maintenant fixées au monde (positions relatives à la caméra, précises même loin du départ), avec deux
+// tailles de vagues croisées : le quadrillage répété ne se voit plus.
+const WAVES = [[33.3, 0.35, 0.13, 0.22, 0.14], [20.7, 1.25, 0.12, -0.2, 0.17], [173, 0.8, 0, 0.3, 0.2]];   // longueur du motif (m), angle, force, dérive (m/s)
+const waterU = { uWn: { value: waterNormals() }, uWo: { value: new THREE.Vector4() }, uWp: { value: new THREE.Vector2() } };
+const waterMat = new THREE.MeshStandardMaterial({
+  color: 0x0f3d57, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.0,
+  polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });   // au loin, l'eau passe devant un sol au même niveau (sinon elle clignote)
+waterMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, waterU);
+  sh.vertexShader = 'varying vec3 vWr;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWr = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;');
+  const layer = ([L, a, k], c) => { const C = Math.cos(a).toFixed(5), S = Math.sin(a).toFixed(5), K = k.toFixed(3);
+    return `{ vec2 n = texture2D(uWn, vec2(${C} * p.x + ${S} * p.y, ${C} * p.y - ${S} * p.x) / ${L.toFixed(3)} + uWo.${c}).xy * 2.0 - 1.0; w += ${K} * vec2(${C} * n.x - ${S} * n.y, ${S} * n.x + ${C} * n.y); }`; };
+  sh.fragmentShader = 'varying vec3 vWr; uniform sampler2D uWn; uniform vec4 uWo; uniform vec2 uWp;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `
+    { vec2 p = vWr.xz, w = vec2(0.0);
+      p += 9.0 * (texture2D(uWn, vec2(${Math.cos(0.8).toFixed(5)} * p.x + ${Math.sin(0.8).toFixed(5)} * p.y, ${Math.cos(0.8).toFixed(5)} * p.y - ${Math.sin(0.8).toFixed(5)} * p.x) / 173.0 + uWp).xy * 2.0 - 1.0);   // grandes ondulations : casse l'alignement des vagues
+      ${layer(WAVES[0], 'xy')} ${layer(WAVES[1], 'zw')}
+      w *= 1.0 - 0.8 * smoothstep(80.0, 900.0, length(vWr));   // au loin, eau plus lisse : pas de scintillement
+      normal = normalize((viewMatrix * vec4(normalize(vec3(w.x, 1.0, w.y)), 0.0)).xyz); }`);
+};
+waterMat.customProgramCacheKey = () => 'water2';
+const waterWaves = (cam) => {   // décalage des motifs sous la caméra, ramené à un seul motif (calcul en double précision)
+  const e = cam.matrixWorld.elements, t = performance.now() / 1000, o = [];
+  for (const [L, a, , vx, vz] of WAVES) { const c = Math.cos(a), s = Math.sin(a), x = e[12] + vx * t, z = e[14] + vz * t; for (const v of [(c * x + s * z) / L, (c * z - s * x) / L]) o.push(v - Math.floor(v)); }
+  waterU.uWo.value.fromArray(o); waterU.uWp.value.fromArray(o, 4);
+};
+const water = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), waterMat);
+water.onBeforeRender = (r, s, cam) => waterWaves(cam);
 water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = true; scene.add(water);
 
 // sol : couleurs de sommet (loin) ou photo aérienne fine (près), + grain de détail en coordonnées monde
@@ -391,6 +419,7 @@ function applyDayWeather(st, dt) {
 boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
 const landmarks = new Landmarks(scene);
+const churches = new Churches(scene);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
@@ -446,8 +475,9 @@ const dynRes = {
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows;
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
+  sideRoads.setCell(TILE / (q.nearSeg || 40));
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
@@ -594,11 +624,12 @@ function updateTiles(x, z, budgetMs) {
 }
 
 // ---------- chargement d'un parcours ----------
+const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // essais : rivage d'avant la 11.67
 function loadRoute(gpx) {
   route = buildRoute(gpx); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
-  terrain = new Terrain(route, realOn ? real : null);
+  terrain = new Terrain(route, realOn ? real : null, realOn && real === defaultReal && !OLD_COAST ? new Coast(CORSE_COAST, route) : null);
   $('realnote').textContent = realOn
     ? t(real.coverage > 0.9 ? 'Décor réel : relief IGN, photo aérienne, forêts et bâtiments autour du parcours.' : 'Décor réel partiel : ce parcours sort en partie de la zone téléchargée ; le relief y est moins précis.')
     : t(real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
@@ -608,10 +639,10 @@ function loadRoute(gpx) {
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
-    setBuildingMask(landmarks.maskFor(lm, route)); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
+    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(realOn && real === defaultReal ? CORSE_CHURCHES : null, route, terrain)]); churches.build(terrain, q.shadows); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
-    lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
+    lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
   lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
@@ -988,7 +1019,6 @@ function placeRider(st) {
   sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
   sun.target.position.copy(rider.position);
   sky.position.copy(camera.position);
-  waterNorm.offset.set(performance.now() * 2e-6, performance.now() * 1.3e-6);
   water.position.x = rider.position.x; water.position.z = rider.position.z;
 }
 
@@ -1129,7 +1159,7 @@ function frame(now) {
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); }
     boats.enabled = birds.enabled = $('lifeOn').checked;
-    boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
+    churches.update(camera.position.x, camera.position.z); boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
     for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
@@ -3459,7 +3489,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water.material); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
