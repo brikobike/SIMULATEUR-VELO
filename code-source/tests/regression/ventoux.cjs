@@ -11,7 +11,9 @@ const { chromium } = require('playwright');
   const r = await p.evaluate(() => ({ turns: __dbg.route().turns.length, places: (__dbg.route().places || []).map(q => q.name) }));
   await p.click('#go'); await p.waitForTimeout(3000);
   const ann = {};
-  for (const s of [300, 6800]) { await p.evaluate(s => { __dbg.bike.s = s; }, s); await p.waitForTimeout(3000); ann[s] = await p.evaluate(() => document.body.innerText.match(/Prochain km[^\n]*/)?.[0] || ''); }
+  for (const s of [300, 6800]) { await p.evaluate(s => { __dbg.bike.s = s; }, s); await p.waitForTimeout(3000);
+    // l'affichage peut tarder sur une machine chargée : attend l'annonce voulue 20 s au plus (sinon ÉCHEC plus bas)
+    await p.waitForFunction(re => new RegExp(re).test(document.body.innerText), s === 300 ? 'Chalet Reynard dans 0,9 km' : 'Sommet \\(1890 m\\)', { timeout: 20000 }).catch(() => {}); ann[s] = await p.evaluate(() => document.body.innerText.match(/Prochain km[^\n]*/)?.[0] || ''); }
   const chk = [
     ['un seul demi-tour (sommet)', r.turns === 1],
     ['Chalet Reynard annoncé à la montée', /Chalet Reynard dans 0,9 km/.test(ann[300])],
