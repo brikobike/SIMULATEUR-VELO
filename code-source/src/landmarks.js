@@ -10,7 +10,7 @@ import { setBuildingPlain } from './buildings.js';
 const TAU = Math.PI * 2;
 
 // pierre sèche ocre-gris en assises irrégulières
-function stoneTex() {
+export function stoneTex() {
   const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d'), r = rng(77);
   g.fillStyle = '#9a8f7c'; g.fillRect(0, 0, S, S);

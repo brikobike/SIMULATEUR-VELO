@@ -15,7 +15,7 @@
 - `build.sh` encode terrain.bin en base64 dans `dist/data.js` (fonctionne en double-clic, file://).
 - `realdata.js` : décodage (DecompressionStream), échantillonnage hauteur/couleur/végétation, bâtiments par case de 160 m.
 - `terrain.js` : `Terrain.sample()` utilise le relief réel, raccord à la route sur 4,5–24 m ; arbres : pin / feuillu / maquis.
-- `buildings.js` : extrusion des emprises, toits à quatre pans pour les maisons.
+- `buildings.js` : bâti (murs, étages, portes, choix du genre) à partir des emprises et hauteurs ; `batistyle.js` : aspect par région (`?bati=alsace` force un style) ; `batitex.js` : pile de textures et matériau unique (une image = un dessin par tuile) ; `batiroof.js` : toits à pans, débords, emprises en L.
 - `rider.js` : cycliste + vélo détaillés, IK jambes/bras, danseuse.
 - OpenStreetMap (overpass-api.de) : connexion refusée côté serveur depuis le conteneur le 2026-12-11 ; la BD TOPO couvre le besoin.
 

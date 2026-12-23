@@ -179,3 +179,12 @@ let libQ = Promise.resolve();
 const serial = (fn) => (...a) => { const r = libQ.then(() => fn(...a)); libQ = r.catch(() => {}); return r; };
 export const libAdd = serial(_libAdd), libDel = serial(_libDel), libRename = serial(_libRename),
   libPurgeAmi = serial(_libPurgeAmi), libPatch = serial(_libPatch), libNoms = serial(_libNoms), libTouch = serial(_libTouch);
+
+// décor de la région (lieux connus, églises, rivage) gardé par parcours ; les plus anciens sont oubliés au-delà de 160
+export async function regionGet(k) { try { return await idbGet('region:' + k); } catch (e) { return null; } }
+export async function regionPut(k, v) {
+  try {
+    await idbPut('region:' + k, v); const l = ((await idbGet('regionidx')) || []).filter(x => x !== k); l.push(k);
+    while (l.length > 160) await idbDel('region:' + l.shift()); await idbPut('regionidx', l);
+  } catch (e) { /* stockage plein : on redemandera */ }
+}
