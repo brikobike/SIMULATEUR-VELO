@@ -46,12 +46,12 @@ export function waterNear(terrain, lakes, x, z) {
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; n += wt; if (waterAt(terrain, lakes, x + Math.cos(a) * r, z + Math.sin(a) * r, 0.5)) w += wt; }
   return Math.min(1, 2.2 * w / n);
 }
-export function lakeMeshes(lakes, material) {
+export function lakeMeshes(lakes, water) {
   const g = new THREE.Group();
   for (const L of lakes) {
     const sh = new THREE.Shape(L.pts.map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, material); m.position.y = L.h + 0.15; m.receiveShadow = true; g.add(m);
+    const m = new THREE.Mesh(geo, water.material); m.onBeforeRender = water.onBeforeRender; m.position.y = L.h + 0.15; m.receiveShadow = true; g.add(m);
   }
   return g;
 }

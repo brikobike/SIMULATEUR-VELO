@@ -75,7 +75,7 @@ export function buildBuildings(terrain, list) {
     if (area < 0) pts = pts.slice().reverse();   // même sens pour tous : murs tournés vers l'extérieur
     area = Math.abs(area) / 2;
     if (area < 6) continue;
-    if (MASK.length) { let mx = 0, mz = 0; for (const [x, z] of pts) { mx += x; mz += z; } mx /= pts.length; mz /= pts.length; if (MASK.some(([x, z, r]) => Math.hypot(x - mx, z - mz) < r)) continue; }
+    if (MASK.length) { let mx = 0, mz = 0; for (const [x, z] of pts) { mx += x; mz += z; } mx /= pts.length; mz /= pts.length; if (MASK.some(([x, z, r, a, L, W]) => { const u = mx - x, v = mz - z; return Math.hypot(u, v) < r || (L && Math.abs(u * Math.cos(a) + v * Math.sin(a)) < L * 0.45 && Math.abs(v * Math.cos(a) - u * Math.sin(a)) < W * 0.45); })) continue; }
     let ymin = Infinity, ymax = -Infinity, tooClose = false, cx = 0, cz = 0;
     for (const [x, z] of pts) {
       const s = terrain.sample(x, z);
