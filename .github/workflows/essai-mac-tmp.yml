@@ -1,0 +1,27 @@
+# Temporaire : photos de la fenêtre du convertisseur Mac, à partir du .dmg déjà fabriqué. À supprimer après lecture.
+name: Essai fenêtre Mac (temporaire)
+on:
+  push:
+    paths: ['.github/workflows/essai-mac-tmp.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  photo:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: telecharge
+          run-id: 51346044307
+          github-token: ${{ github.token }}
+      - run: bash convertisseur/mac/essai.sh "$PWD/telecharge/Convertisseur-GPX-Mac.dmg" "$PWD/captures"
+      - if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out /tmp/x.jpg >/dev/null
+            echo "IMG $(basename "$f" .png)"; base64 -b 4000 -i /tmp/x.jpg | sed 's/^/B64 /'; echo "FIN"
+          done
