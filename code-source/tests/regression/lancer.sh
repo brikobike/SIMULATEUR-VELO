@@ -14,6 +14,7 @@ echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
+echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"
 exit $ok
