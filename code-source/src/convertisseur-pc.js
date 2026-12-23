@@ -3,7 +3,7 @@
 export const KM_MAX_EN_LIGNE = 600;   // KM_MAX du serveur (serveur/commun.py)
 export const CONVERTISSEUR = {
   win: 'https://apps.microsoft.com/detail/9NG9CTCFND50',   // Microsoft Store : pas d'avertissement SmartScreen, mises à jour automatiques
-  mac: null,                                               // À REMPLIR quand la version Mac sera publiée : le bouton Mac apparaît alors tout seul
+  mac: 'https://github.com/brikobike/SIMULATEUR-VELO/releases/download/convertisseur-mac/Convertisseur-GPX-Mac.dmg',   // un seul fichier, Intel et Apple Silicon, macOS 11 ou plus récent
 };
 export class ConversionSurPC extends Error {
   constructor(km) { super('parcours trop long pour la conversion en ligne'); this.surPC = true; this.km = km; }
