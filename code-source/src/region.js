@@ -13,6 +13,7 @@ const FRANCE = [[41.2, -5.3, 51.2, 9.7], [15.7, -61.9, 18.2, -60.9], [14.3, -61.
 const inFrance = (la, lo) => FRANCE.some(b => la > b[0] && la < b[2] && lo > b[1] && lo < b[3]);
 
 // catégories : [intérêt de base, distance maximale à la route (m), importance Wikidata pleinement comptée]
+const cut = (n) => n.length <= 60 ? n : n.slice(0, 59).replace(/[\s,]+\S*$/, '') + '…';   // nom trop long : coupé entre deux mots
 export const KINDS = {
   mill: [42, 1500], castle: [36, 2500], fort: [38, 2500], abbey: [40, 2500], church: [14, 1500], antique: [46, 1500], megalith: [34, 700],
   monument: [22, 700], light: [44, 3000], tower: [24, 1500], view: [30, 500], museum: [22, 600], bridge: [26, 700], fall: [42, 900], cave: [38, 900],
@@ -292,7 +293,7 @@ export async function fetchRegion(pts, { lang = 'fr', log = () => {}, part = nul
 }
 function assemble(T, A, B, W, ok) {
   const all = choose([...(W || []), ...(A?.S || []), ...(B?.S || [])], T), out = [], dup = (list, more, d) => { const r = list.slice(); for (const m of more) if (!r.some(o => Math.hypot((o[0] - m[0]) * KZ, (o[1] - m[1]) * kxAt(m[0])) < d)) r.push(m); return r; };
-  for (const m of all) out.push({ la: R(m.la, 6), lo: R(m.lo, 6), k: m.k, n: cap((m.n || '').trim()).slice(0, 60), sc: Math.round(m.sc), ...(m.h ? { h: R(m.h, 1) } : {}), ...(m.r ? { r: R(m.r, 1) } : {}), ...(m.b ? { b: 1 } : {}), ...(m.ring && m.k === 'fort' ? { ring: m.ring.map(p => [R(p[0], 6), R(p[1], 6)]) } : {}) });
+  for (const m of all) out.push({ la: R(m.la, 6), lo: R(m.lo, 6), k: m.k, n: cut(cap((m.n || '').trim())), sc: Math.round(m.sc), ...(m.h ? { h: R(m.h, 1) } : {}), ...(m.r ? { r: R(m.r, 1) } : {}), ...(m.b ? { b: 1 } : {}), ...(m.ring && m.k === 'fort' ? { ring: m.ring.map(p => [R(p[0], 6), R(p[1], 6)]) } : {}) });
   // gardés : les lieux assez connus, plus ceux que l'appli sait dessiner (moulins, forts, mégalithes…)
   const drawn = { mill: 1, fort: 1, megalith: 1 };
   return { v: REGION_V, ok, sights: out.filter(s => (s.n && s.sc >= SHOW) || (drawn[s.k] && s.b) || (s.n && s.k === 'megalith')).slice(0, 400), ch: dup(A?.ch || [], B?.ch || [], 30), tw: dup(A?.tw || [], B?.tw || [], 60), co: A?.co || B?.co || null };

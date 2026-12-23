@@ -173,8 +173,15 @@ function drawNow() {
   c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'left';
   for (const q of s.sights) {
     const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
-    const w = c.measureText(q.n).width, bx = [x - 7, y - 9, x + w + 16, y + 9], free = !taken.some(r => bx[0] < r[2] && bx[2] > r[0] && bx[1] < r[3] && bx[3] > r[1]);
-    if (free) { taken.push(bx); c.fillStyle = 'rgba(107,63,29,.92)'; c.beginPath(); c.roundRect ? c.roundRect(x - 7, y - 9, w + 22, 18, 9) : c.rect(x - 7, y - 9, w + 22, 18); c.fill(); c.fillStyle = '#fff'; c.fillText(q.n, x + 9, y + 0.5); }
+    const w = c.measureText(q.n).width + 22;
+    // à droite du point, sinon à gauche, au-dessus ou au-dessous (le Moulin Mattei tombe sur la borne du km 40)
+    const at = [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x - w / 2, y - 27, 0], [x - w / 2, y + 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
+      .find(([l, u]) => l > 0 && l + w < W && !taken.some(r => l < r[2] && l + w > r[0] && u < r[3] && u + 18 > r[1]));
+    if (at) {
+      const [l, u] = at; taken.push([l, u, l + w, u + 18]);
+      c.fillStyle = 'rgba(107,63,29,.92)'; c.beginPath(); c.roundRect ? c.roundRect(l, u, w, 18, 9) : c.rect(l, u, w, 18); c.fill();
+      c.fillStyle = '#fff'; c.fillText(q.n, l + (at[2] ? 16 : u === y - 9 ? 7 : 11), u + 9.5);
+    }
     c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
   }
   c.textAlign = 'center';
