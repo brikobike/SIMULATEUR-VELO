@@ -86,7 +86,7 @@ export const EPREUVES = [
   { id: 'libre', nom: 'Entraînement libre', aide: 'Tu tournes autant que tu veux, chaque tour est chronométré.' },
   { id: '200', nom: '200 m lancé', aide: "Trois tours : tu prends ton élan, et le chrono ne compte que les 200 derniers mètres. Monte en haut de la piste puis plonge.", elan: 550, dist: 200, ligne: 'arrivee' },
   { id: 'km', nom: 'Kilomètre départ arrêté', aide: '4 tours à fond, départ arrêté.', dist: 1000, arrete: true },
-  { id: 'poursuite', nom: 'Poursuite 4 km', aide: "16 tours, départ arrêté. Un adversaire part en même temps de l'autre côté de la piste.", dist: 4000, arrete: true, adversaire: true },
+  { id: 'poursuite', nom: 'Poursuite 4 km', aide: "16 tours, départ arrêté. Ton adversaire part en même temps de l'autre côté de la piste.", dist: 4000, arrete: true },
   { id: 'heure', nom: "L'heure", aide: 'La plus grande distance possible en 60 minutes.', duree: 3600, arrete: true },
 ];
 

@@ -27,16 +27,23 @@ export class Voix {
   demarrer() { if (this.actif) return; this.actif = true; this.rates = 0; this.ecouter(); }
   arreter(raison = '') { this.actif = false; clearTimeout(this.relance); const r = this.rec; this.rec = null; try { r?.abort(); } catch (e) {} this.etat(false, raison); }
   ecouter() {
-    const R = window.SpeechRecognition || window.webkitSpeechRecognition, r = this.rec = new R(), debut = Date.now(); let faits = [], utile = false;
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition, r = this.rec = new R(), debut = Date.now(); let faits = [], attente = 0, utile = false;
     r.lang = 'fr-FR'; r.interimResults = true; r.maxAlternatives = 1;
     r.continuous = !/Android/i.test(UA);   // Chrome Android répète les phrases en écoute continue : une phrase à la fois, puis on relance
     r.onstart = () => { if (this.rec === r) this.etat(true, ''); };
     r.onresult = (e) => {
       if (this.rec !== r) return; utile = true;
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        // on agit dès le texte provisoire (sans attendre la fin de la phrase), et chaque ordre une seule fois
-        const texte = e.results[i][0].transcript, l = comprendre(texte), n = faits[i] || 0; for (const o of l.slice(n)) this.ordre(o); faits[i] = Math.max(n, l.length); this.entendu(texte.trim(), l.length > 0);
+      // on agit dès le texte provisoire (sans attendre la fin de la phrase), et chaque ordre une seule fois. Chrome coupe souvent le provisoire
+      // en deux résultats, et un mot passe de l'un à l'autre : on compte donc sur tout le provisoire réuni (attente = ordres déjà exécutés dedans).
+      let prov = '', vu = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const texte = e.results[i][0].transcript; if (i >= e.resultIndex) vu += ' ' + texte;
+        if (!e.results[i].isFinal) { prov += ' ' + texte; continue; }
+        const l = comprendre(texte), n = faits[i] ?? attente; if (faits[i] == null) attente = Math.max(0, attente - l.length);
+        for (const o of l.slice(n)) this.ordre(o); faits[i] = Math.max(faits[i] || 0, l.length);
       }
+      const l = comprendre(prov); for (const o of l.slice(attente)) this.ordre(o); attente = prov ? Math.max(attente, l.length) : 0;
+      vu = vu.trim(); if (vu) this.entendu(vu, comprendre(vu).length > 0);
     };
     r.onerror = (e) => {
       if (this.rec !== r) return;
@@ -47,7 +54,7 @@ export class Voix {
       if (this.rec !== r || !this.actif) return;
       this.rates = utile || Date.now() - debut > 2500 ? 0 : this.rates + 1;
       if (this.rates >= 6) return this.arreter(this.reseau ? 'Commande vocale coupée : pas de liaison Internet' : 'Commande vocale coupée par le navigateur');
-      this.reseau = false; this.relance = setTimeout(() => this.ecouter(), 150 + 400 * this.rates);
+      this.reseau = false; this.relance = setTimeout(() => this.ecouter(), (utile ? 0 : 150) + 400 * this.rates);
     };
     try { r.start(); } catch (e) { this.arreter('La commande vocale ne démarre pas : ' + (e?.message || e)); }
   }

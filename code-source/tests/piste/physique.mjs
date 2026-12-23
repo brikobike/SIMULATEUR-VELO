@@ -1,5 +1,6 @@
 // Forme de la piste, chrono et physique : node tests/piste/physique.mjs
 import { Anneau, CyclistePiste, Chrono, EPREUVES, PISTES, allure } from '../../src/piste-physique.js';
+import { CHAMPIONS } from '../../src/piste-champions.js';
 let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + n, d); };
 const an = new Anneau(PISTES[0]), P = (s, d) => an.point(s, d);
 dit('anneau fermé', an.fermeture < 0.02, an.fermeture.toFixed(4) + ' m');
@@ -21,5 +22,6 @@ for (const id of ['200', 'km', 'poursuite', 'heure']) {
   for (const dt of [0.016, 0.05]) { const ch = new Chrono(ep, 250), c = new CyclistePiste(an); c.raz(0); let n = 0; while (!ch.fini && n++ < 400000) { c.pas(dt, 350); ch.avance(dt, c.D); } a.push(ch); }
   const [x, y] = a; dit(`${ep.nom}`, !!x.fini && (ep.duree ? Math.abs(x.fini.distance - y.fini.distance) < 40 : Math.abs(x.fini.temps - y.fini.temps) < 0.15) && (!ep.dist || ep.elan || (x.tours.length === ep.dist / 250 && Math.abs(x.tours.reduce((p, q) => p + q, 0) - x.fini.temps) < 1e-6)), `${x.fini.temps.toFixed(2)} s, ${x.fini.distance.toFixed(0)} m, ${x.tours.length} tours`);
 }
+{ let n = 0, k = 0; for (const [e, l] of Object.entries(CHAMPIONS)) for (const c of l) { n++; if (e === '200' ? c.t > 8.8 && c.t < 10.3 : e === 'heure' ? Math.abs(allure(c.t, 3600)(3600) - c.t) < 0.01 : Math.abs(allure(e === 'km' ? 1000 : 4000, c.t)(c.t) - (e === 'km' ? 1000 : 4000)) < 0.01) k++; } dit('chaque champion finit exactement dans son temps', n === k, `${k} / ${n}`); }
 { const f = allure(4000, 300); dit("l'adversaire finit à l'heure", Math.abs(f(300) - 4000) < 0.01 && f(1) < 2); }
 process.exit(ko ? 1 : 0);

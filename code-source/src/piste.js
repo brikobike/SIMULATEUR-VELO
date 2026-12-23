@@ -11,6 +11,7 @@ import { FtmsSource, HeartRate, btAvailable, btKnown, knownDevices, seen, canAut
 import { zoneOf } from './workouts.js';
 import { Recorder } from './recorder.js';
 import { SERVEUR_PAR_DEFAUT } from './convert.js';
+import { CHAMPIONS, ALLURES, RELEVE, adversaire } from './piste-champions.js';
 import { Voix, voixPossible } from './piste-voix.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +23,7 @@ const Q = new URLSearchParams(location.search), APERCU = !!window.PISTE_APERCU;
 
 function demarrer() {
   const an = new Anneau(PISTES[0]), piste = PISTES[0], phys = new CyclistePiste(an), mobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || navigator.maxTouchPoints > 2 && innerWidth < 1100;
-  const reg = Object.assign({ public: 0.6, qualite: mobile ? 'moyenne' : 'haute', plateau: 52, pignon: 14, son: true, voix: false, adv: 300, ep: 'libre' }, (() => { try { return JSON.parse(lire('simvelo:piste', '{}')); } catch (e) { return {}; } })());
+  const reg = Object.assign({ public: 0.6, qualite: mobile ? 'moyenne' : 'haute', plateau: 52, pignon: 14, son: true, voix: false, advs: { poursuite: '300' }, ep: 'libre' }, (() => { try { return JSON.parse(lire('simvelo:piste', '{}')); } catch (e) { return {}; } })());
   const garder = () => ecrire('simvelo:piste', JSON.stringify(reg));
   if (Q.get('q')) reg.qualite = Q.get('q');
   const leger = reg.qualite !== 'haute';
@@ -38,7 +39,7 @@ function demarrer() {
   const ui = (() => { try { return JSON.parse(lire('simvelo:ui', '{}')) || {}; } catch (e) { return {}; } })();
   const poids = Math.max(30, Math.min(170, parseFloat(ui.mass) || 75)); phys.masse = poids + 7;   // vélo de piste ≈ 7 kg
   const ftp = parseInt(lire('simvelo:ftp', ''), 10) || 0;
-  let moi = null, adv = null;
+  let moi = null, adv = null, advQui = null, advF = null;
   function look(sexe, perso) {
     const t = perso ? TN.charger() : null, j = perso ? parseInt(lire('simvelo:jersey', '0'), 10) || 0 : 1;
     const J = t?.perso ? TN.versJersey(t) : JERSEYS[j % JERSEYS.length];
@@ -46,7 +47,7 @@ function demarrer() {
   }
   function habiller() {
     if (moi) scene.remove(moi); if (adv) scene.remove(adv);
-    moi = look(lire('simvelo:sex', 'm') === 'f' ? 'f' : 'm', true); adv = look('m', false); adv.visible = false;
+    moi = look(lire('simvelo:sex', 'm') === 'f' ? 'f' : 'm', true); adv = look(advQui?.f ? 'f' : 'm', false); adv.userData.f = !!advQui?.f; adv.visible = !!advF;
     for (const r of [moi, adv]) { r.userData.setAero(true); r.userData.ftp = ftp || 200; scene.add(r); }
   }
   habiller(); TN.surLogoPret(habiller);
@@ -81,7 +82,7 @@ function demarrer() {
   const cloche = () => { for (let k = 0; k < 5; k++) for (const [f, v] of [[1180, 0.1], [2370, 0.06], [3560, 0.03]]) note(f, 0.7, v, 'sine', k * 0.22); };
 
   // ---------- déroulement ----------
-  let etat = 'menu', ep = EPREUVES[0], chrono = null, compte = 0, bip = 0, advD = 0, advF = null, vue = parseInt(lire('simvelo:pisteVue', '0'), 10) || 0, msgT = 0, pMoy = 0, cumul = { t: 0, w: 0, max: 0, hr: 0, hrT: 0, v: 0 }, wake = null;
+  let etat = 'menu', ep = EPREUVES[0], chrono = null, compte = 0, bip = 0, advD = 0, advd = 0.35, advFini = false, vue = parseInt(lire('simvelo:pisteVue', '0'), 10) || 0, msgT = 0, pMoy = 0, cumul = { t: 0, w: 0, max: 0, hr: 0, hrT: 0, v: 0 }, wake = null;
   const rec = new Recorder(); rec.save = () => null;   // ne touche pas à la dernière sortie sur route gardée par l'appli
   const DEV = () => reg.plateau / reg.pignon * 2.096;
   const message = (t, s = 2.5) => { $('msg').textContent = t; $('msg').hidden = false; msgT = s; };
@@ -92,22 +93,38 @@ function demarrer() {
     $('eps').replaceChildren(...EPREUVES.map(e => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ep'; b.setAttribute('aria-pressed', String(e.id === reg.ep)); const n = document.createElement('b'), a = document.createElement('span'); n.textContent = e.nom; a.textContent = e.aide; b.append(n, a);
       const r = REC()[piste.id + ':' + e.id]; if (r) { const x = document.createElement('em'); x.textContent = 'Ton record : ' + (e.duree ? nb(r / 1000, 3) + ' km' : tps(r) + (e.dist ? ' s'.repeat(r < 60) : '')); b.append(x); }
       b.onclick = () => { reg.ep = e.id; garder(); menuEpreuves(); }; return b; }));
-    $('advBox').hidden = reg.ep !== 'poursuite';
+    menuAdversaires();
   }
+  const marque = (c, e = reg.ep) => e === 'heure' ? nb(c.t / 1000, c.nom ? 3 : 0) + ' km' : tps(c.t, c.nom ? 3 : c.t % 1 ? 1 : 0) + (c.t < 60 ? ' s' : '');
+  const detail = (c) => `${c.nom} (${c.pays}), ${c.quoi}, ${c.date}, ${c.ici ? 'dans ce vélodrome' : c.lieu}.`;
+  function menuAdversaires() {
+    const e = reg.ep, L = CHAMPIONS[e]; $('advBox').hidden = !L; if (!L) return;
+    const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }, groupe = (t, l) => { const g = document.createElement('optgroup'); g.label = t; g.append(...l); return g; }, ligne = (c) => opt(c.id, `${c.nom} · ${marque(c)}` + (c.ici ? ' · ici' : ''));
+    $('advT').replaceChildren(opt('0', 'Aucun'), groupe('Champions', L.filter(c => !c.f).map(ligne)), groupe('Championnes', L.filter(c => c.f).map(ligne)), groupe(e === 'heure' ? 'Distance au choix' : 'Temps au choix', ALLURES[e].map(t => opt(String(t), marque({ t })))));
+    $('advT').value = reg.advs[e] || '0'; if ($('advT').selectedIndex < 0) $('advT').selectedIndex = 0; const c = adversaire(e, $('advT').value);
+    $('advInfo').textContent = c?.nom ? detail(c) + ` Temps relevé le ${RELEVE}.` : '';
+  }
+  $('advT').onchange = () => { reg.advs = { ...reg.advs, [reg.ep]: $('advT').value }; garder(); menuAdversaires(); };
+  // nom au-dessus de l'adversaire
+  const etiq = document.createElement('canvas'); etiq.width = 512; etiq.height = 96; const etiqT = new THREE.CanvasTexture(etiq); etiqT.colorSpace = THREE.SRGBColorSpace;
+  const nomAdv = new THREE.Sprite(new THREE.SpriteMaterial({ map: etiqT, transparent: true, depthWrite: false, toneMapped: false })); nomAdv.scale.set(1.9, 0.356, 1); nomAdv.visible = false; scene.add(nomAdv);
+  function etiqueter(t) { const g = etiq.getContext('2d'); g.clearRect(0, 0, 512, 96); g.font = '700 46px "Segoe UI",Arial,sans-serif'; const w = Math.min(500, g.measureText(t).width + 44); g.fillStyle = 'rgba(10,18,22,.72)'; g.beginPath(); g.roundRect(256 - w / 2, 12, w, 72, 18); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, 50, 470); etiqT.needsUpdate = true; }
   const lierSelect = (id, k, f) => { $(id).value = String(reg[k]); if ($(id).selectedIndex < 0) $(id).selectedIndex = 0; $(id).onchange = () => { reg[k] = isNaN($(id).value) ? $(id).value : +$(id).value; garder(); f?.(); }; };
   const devUi = () => { $('dev').textContent = `${nb(DEV(), 2)} m par tour de pédale, soit ${nb(50 / 3.6 / DEV() * 60)} tr/min à 50 km/h`; };
-  lierSelect('plateau', 'plateau', devUi); lierSelect('pignon', 'pignon', devUi); lierSelect('advT', 'adv'); lierSelect('publ', 'public', () => location.reload()); lierSelect('qual', 'qualite', () => location.reload());
+  lierSelect('plateau', 'plateau', devUi); lierSelect('pignon', 'pignon', devUi); lierSelect('publ', 'public', () => location.reload()); lierSelect('qual', 'qualite', () => location.reload());
   $('son').checked = !!reg.son; $('son').onchange = () => { reg.son = $('son').checked; garder(); if (!reg.son && roulG) roulG.gain.value = 0; }; devUi(); menuEpreuves();
 
   function lancer() {
     audio(); ep = EPREUVES.find(e => e.id === reg.ep) || EPREUVES[0]; chrono = new Chrono(ep, an.L);
     phys.raz(ep.ligne === 'arrivee' || ep.id === 'libre' ? an.arrivee : an.poursuite[0]); phys.cible = phys.d;
-    cumul = { t: 0, w: 0, max: 0, hr: 0, hrT: 0, v: 0 }; advD = 0; advF = ep.adversaire && +reg.adv ? allure(ep.dist, +reg.adv) : null; adv.visible = !!advF; tourVu = -1;
+    cumul = { t: 0, w: 0, max: 0, hr: 0, hrT: 0, v: 0 }; advQui = adversaire(ep.id, reg.advs[ep.id]); advD = 0; advd = 1.35; advFini = false;
+    advF = !advQui ? null : ep.elan ? (t) => ep.elan + ep.dist / advQui.t * t : ep.duree ? allure(advQui.t, ep.duree) : allure(ep.dist, advQui.t); if (!ep.elan) { advD = 0; advd = 0.35; }
+    if (advF && !!adv.userData.f !== !!advQui.f) habiller(); adv.visible = nomAdv.visible = !!advF; adv.userData.D = advD; if (advF) etiqueter(advQui.nom || marque(advQui, ep.id)); tourVu = -1;
     if (src === clavier) clavier.power = ep.arrete ? 0 : 200; trainer.sentGrade = null; trainer.crr = 0.0025; trainer.wind = 0;
     rec.start({ name: 'Vélodrome · ' + ep.nom, lat0: piste.lat, lon0: piste.lon });
     $('menu').hidden = $('fin').hidden = true; $('hud').hidden = false; $('tours').replaceChildren(); $('meil').textContent = $('dern').textContent = '–'; 
-    $('advLig').hidden = !advF;
-    if (ep.arrete) { etat = 'depart'; compte = 10; bip = 11; } else { etat = 'roule'; message(ep.elan ? '3 tours : lance-toi, le chrono part aux 200 derniers mètres' : 'Bonne séance !', 4); }
+    $('advLig').hidden = !advF; $('advNom').textContent = advQui?.nom ? advQui.nom.split(' ').pop() : 'écart';
+    if (ep.arrete) { etat = 'depart'; compte = 10; bip = advQui?.nom ? 8 : 11; if (advQui?.nom) message(`Face à toi : ${advQui.nom}, ${marque(advQui, ep.id)}`, 3); } else { etat = 'roule'; message(ep.elan ? '3 tours : lance-toi, le chrono part aux 200 derniers mètres' : 'Bonne séance !', 4); }
     if (reg.voix && !$('mic').hidden) voix.demarrer();
     navigator.wakeLock?.request('screen').then(w => { wake = w; }).catch(() => {});
   }
@@ -120,12 +137,12 @@ function demarrer() {
     if (chrono.tours.length) lig.push(['Tours', String(chrono.tours.length)], ['Meilleur tour', tps(chrono.meilleur)]);
     if (cumul.t > 1) lig.push(['Puissance moyenne', nb(cumul.w / cumul.t) + ' W'], ['Puissance maximale', nb(cumul.max) + ' W']);
     if (cumul.hrT > 5) lig.push(['Cardio moyen', nb(cumul.hr / cumul.hrT) + ' bpm']);
-    if (advF && f) { const e = +reg.adv - t; lig.push(["Face à l'adversaire", e >= 0 ? 'gagné, ' + tps(e) + " s d'avance" : 'perdu de ' + tps(-e) + ' s']); }
+    if (advF && f) { const e = ep.duree ? D - advQui.t : advQui.t - t, u = ep.duree ? nb(Math.abs(e)) + ' m' : tps(Math.abs(e)) + (Math.abs(e) < 60 ? ' s' : ''); lig.push([advQui.nom ? `${advQui.nom} (${marque(advQui, ep.id)})` : "Face à l'adversaire", e >= 0 ? `gagné, ${u} d'avance` : `${u} de retard`]); }
     $('finT').textContent = titre; $('finS').textContent = ep.nom + (record ? ' : ton nouveau record !' : ''); $('finL').replaceChildren(...lig.flatMap(([a, b]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; return [x, y]; }));
     $('fit').hidden = APERCU || rec.pts.length < 30; setTimeout(() => { if (etat === 'fin') $('fin').hidden = false; }, f && !arret ? 3500 : 0);
     if (f) { message(ep.duree ? 'Terminé !' : tps(t, 3), 4); cloche(); }
   }
-  const auMenu = () => { etat = 'menu'; voix.arreter(); $('hud').hidden = $('fin').hidden = true; $('menu').hidden = false; adv.visible = false; menuEpreuves(); };
+  const auMenu = () => { etat = 'menu'; voix.arreter(); $('hud').hidden = $('fin').hidden = true; $('menu').hidden = false; adv.visible = nomAdv.visible = false; advF = null; menuEpreuves(); };
   $('go').onclick = lancer; $('stop').onclick = () => terminer(true); $('refaire').onclick = lancer; $('retour').onclick = auMenu; $('fit').onclick = () => rec.download();
   // hauteur sur la piste
   const COULOIRS = [0.35, 1.2, 2.9, 4.8, 7.0], NOMS = ['Ligne noire', 'Au-dessus de la rouge', 'Ligne bleue', 'Milieu de piste', 'En haut, à la balustrade'];
@@ -140,9 +157,10 @@ function demarrer() {
   addEventListener('keydown', (e) => { if (/INPUT|SELECT/.test(e.target.tagName)) return; const k = e.key; if (k === 'ArrowUp') watts(e.shiftKey ? 100 : 10); else if (k === 'ArrowDown') watts(e.shiftKey ? -100 : -10); else if (k === 'ArrowRight') monter(1); else if (k === 'ArrowLeft') monter(-1); else if (k === 'c' || k === 'C') changerVue(); else if (k === 'Escape') { if (etat === 'roule' || etat === 'depart') terminer(true); } else return; e.preventDefault(); });
 
   // ---------- commande vocale ----------
+  let ouieT = 0, finOuie = 0;
   const voix = new Voix({
-    ordre: (o) => { if (typeof o === 'number') monter(o); else aller(o.ligne); },
-    entendu: (t, ok) => { if (etat === 'menu') dire('stVoix', `Entendu : « ${t} »` + (ok ? ', compris' : ''), ok ? 'ok' : ''); },
+    ordre: (o) => { note(990, 0.09, 0.08); $('mic').classList.add('compris'); clearTimeout(ouieT); ouieT = setTimeout(() => $('mic').classList.remove('compris'), 700); if (typeof o === 'number') monter(o); else aller(o.ligne); },
+    entendu: (t, ok) => { if (etat === 'menu') dire('stVoix', `Entendu : « ${t} »` + (ok ? ', compris' : ''), ok ? 'ok' : ''); else { $('ouie').textContent = '« ' + t.slice(-48) + ' »'; $('ouie').className = ok ? 'ok' : ''; $('ouie').hidden = false; clearTimeout(finOuie); finOuie = setTimeout(() => { $('ouie').hidden = true; }, 2200); } },
     etat: (on, raison) => { $('mic').setAttribute('aria-pressed', String(on)); if (raison) { reg.voix = $('voix').checked = false; garder(); dire('stVoix', raison, 'err'); if (etat !== 'menu') message(raison, 4); } else dire('stVoix', on ? 'Micro ouvert, essaie : « monte », « descends », « corde », « bleue »' : ''); },
   });
   const voixRegler = (on) => { reg.voix = $('voix').checked = on; garder(); if (on) voix.demarrer(); else voix.arreter(); };
@@ -168,6 +186,7 @@ function demarrer() {
     moi.visible = !(vue === 1 && etat !== 'menu');
   }
 
+  const advS = () => (ep.elan ? an.arrivee : an.poursuite[1]) + advD;
   // ---------- compteurs ----------
   let hudT = 0, tourVu = -1; const carte = $('carte').getContext('2d');
   function dessinerCarte() {
@@ -175,7 +194,7 @@ function demarrer() {
     for (const [d0, c, l] of [[4, '#d9b27c', 8.5], [0.2, '#15171a', 1.2]]) { g.beginPath(); for (let i = 0; i <= 100; i++) { const p = an.point(i * 2.5, d0, q2); i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p)); } g.strokeStyle = c; g.lineWidth = l; g.stroke(); }
     { const a = an.point(an.arrivee, 0, {}), b = an.point(an.arrivee, 8, {}); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(b), Y(b)); g.stroke(); }
     const pt = (s, d, c) => { const p = an.point(s, d, q2); g.fillStyle = c; g.strokeStyle = '#0c1418'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(p), Y(p), 4.5, 0, 7); g.fill(); g.stroke(); };
-    if (advF) pt(an.poursuite[1] + advD, 0.4, '#e74c3c'); pt(phys.s, phys.d, '#f4d35e');
+    if (advF) pt(advS(), advd, '#e74c3c'); pt(phys.s, phys.d, '#f4d35e');
   }
   function compteurs(w, cad, hr) {
     const v = phys.vr * 3.6, t = chrono.temps; $('vit').textContent = nb(v, 1); $('pui').textContent = nb(w); $('hr').textContent = hr ? nb(hr) : '–'; $('cad').textContent = cad == null ? '–' : nb(cad); $('hrB').hidden = !hr; $('cadB').hidden = cad == null; $('cadP').textContent = nb(phys.vr / DEV() * 60);
@@ -197,7 +216,7 @@ function demarrer() {
   function pas(dt) {
     src.update(dt); if (src === clavier) { clavier.cadence = 0; }
     const w = Math.max(0, src.power || 0), hr = cardio.value || trainer.hr || 0; pMoy += (w - pMoy) * Math.min(1, dt * 1.2);
-    if (etat === 'depart') { compte -= dt; const c = Math.ceil(compte); if (c !== bip) { bip = c; if (c <= 5 && c > 0) { message(String(c), 1); note(880, 0.15); } else if (c > 5) message('Départ dans ' + c + ' s', 1.1); } if (compte <= 0) { etat = 'roule'; message('Partez !', 1.5); note(1320, 0.6, 0.2); if (src === clavier && !clavier.power) clavier.power = 300; } }
+    if (etat === 'depart') { compte -= dt; const c = Math.ceil(compte); if (c < bip) { bip = c; if (c <= 5 && c > 0) { message(String(c), 1); note(880, 0.15); } else if (c > 5) message('Départ dans ' + c + ' s', 1.1); } if (compte <= 0) { etat = 'roule'; message('Partez !', 1.5); note(1320, 0.6, 0.2); if (src === clavier && !clavier.power) clavier.power = 300; } }
     if (etat === 'roule' || etat === 'fin') {
       const gl = phys.glisse; phys.pas(dt, etat === 'fin' && src === clavier ? 0 : w);
       if (phys.glisse && !gl && etat === 'roule') message('Trop lent pour tenir en haut : on redescend');
@@ -210,13 +229,17 @@ function demarrer() {
         if (chrono.t0 != null && !chrono.fini) { cumul.t += dt; cumul.w += w * dt; cumul.max = Math.max(cumul.max, w); if (hr) { cumul.hr += hr * dt; cumul.hrT += dt; } }
         an.point(phys.s, phys.d, q1); rec.tick(dt, { x: q1.x, z: q1.z, e: 165 + q1.y }, phys.roule, phys.vr, w, src === trainer ? trainer.cadence : 0, hr, src === trainer);
       }
-      if (advF) advD = advF(chrono.fini ? chrono.fini.temps + (advApres += dt) : (advApres = 0, chrono.temps));
+      if (advF && chrono.t0 == null) advD = phys.D;   // 200 m lancé : il prend l'élan avec toi et passe la ligne en même temps
+      else if (advF) advD = advF(chrono.fini ? chrono.fini.temps + (advApres += dt) : (advApres = 0, chrono.temps));
+      if (advF && ep.dist && !advFini && !chrono.fini && chrono.t0 != null && chrono.temps >= advQui.t) { advFini = true; message(`${advQui.nom || 'Ton adversaire'} a fini : ${marque(advQui, ep.id)}`, 3); }
     }
     if (src === trainer) trainer.setGrade(0);
     const roule = etat !== 'menu' && etat !== 'depart', cadA = phys.vr / DEV() * 60;   // pignon fixe : les jambes tournent toujours avec la roue
     moi.userData.animate(dt, roule ? phys.vr : 0, roule ? cadA : 0, 0, Math.min(w, (ftp || 200) * 1.4)); if (etat !== 'menu' && phys.vr < 6 && w > 50) moi.userData.ftp = 40; else moi.userData.ftp = ftp || 200;   // danseuse au démarrage
     poser(moi, phys.s, phys.d, phys.phi);
-    if (advF) { const s = an.poursuite[1] + advD, va = Math.max(0, (advD - (adv.userData.D || 0)) / Math.max(dt, 1e-3)), k = an.courbure(s); adv.userData.D = advD; adv.userData.animate(dt, va, va / DEV() * 60, 0, 200); poser(adv, s, 0.35, Math.atan(va * va * k / 9.81)); }
+    if (advF) { const s = advS(), va = Math.max(0, (advD - (adv.userData.D || 0)) / Math.max(dt, 1e-3)), k = an.courbure(s); adv.userData.D = advD; adv.userData.animate(dt, va, va / DEV() * 60, 0, 200); // quand il est à ta hauteur, il prend l'autre ligne au lieu de te traverser
+      const ec = ((s - phys.s) % an.L + an.L * 1.5) % an.L - an.L / 2, dv = Math.abs(ec) < 9 && phys.d < 0.85 ? 1.35 : 0.35; advd += (dv - advd) * Math.min(1, dt * 2.5); const phiA = Math.atan(va * va * k / 9.81); poser(adv, s, advd, phiA);
+      nomAdv.position.copy(adv.position).addScaledVector(up, 2.05); const loin = Math.max(0.4, camera.position.distanceTo(nomAdv.position) / 11); nomAdv.scale.set(1.9 * loin, 0.356 * loin, 1); nomAdv.visible = etat !== 'menu'; }
     V.suivre(moi.position.x, moi.position.y, moi.position.z); filmer(dt);
     if (roulG && ac) { const v = etat === 'menu' ? 0 : phys.vr; roulG.gain.setTargetAtTime(reg.son ? Math.min(0.22, v * v / 1100) : 0, ac.currentTime, 0.15); roulF.frequency.setTargetAtTime(180 + v * 45, ac.currentTime, 0.15); }
     if (msgT > 0 && (msgT -= dt) <= 0) $('msg').hidden = true;

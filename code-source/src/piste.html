@@ -48,8 +48,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
 #hud .haut button,#hud .barre button{background:rgba(29,46,53,.5);border-color:rgba(255,255,255,.14)}.haut button{width:44px;padding:0;font-size:17px}.rail{position:relative;width:14px;height:84px;border-radius:5px;background:linear-gradient(#caa06acc,#e2bf8bcc)}
 .rail i{position:absolute;left:0;right:0;height:2px}#jauge{position:absolute;left:-5px;right:-5px;height:8px;margin-bottom:-4px;border-radius:4px;background:var(--acc);border:2px solid #0c1418;transition:bottom .15s linear}
 .barre{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}.barre>button{padding:4px 11px;font-size:14px}#hud #mic[aria-pressed=true]{background:rgba(74,99,38,.75);border-color:var(--acc)}
+#ouie{position:absolute;left:var(--l);bottom:calc(var(--b) + 52px);font-size:15px;color:#d3dbdc;background:var(--glass);border-radius:8px;padding:2px 9px}#ouie.ok{color:#9be8a5;font-weight:600}#hud #mic.compris{background:var(--acc);color:#1b1a10;text-shadow:none}#advBox{align-items:start}#advInfo{flex:1 1 100%;margin:0}
 #simu{pointer-events:auto;display:flex;gap:6px;align-items:center;margin-right:auto;font-size:14px}#simu .lab{margin-left:10px}#simuW{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
-#msg{position:absolute;left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);font-size:26px;line-height:1.15;font-weight:700;text-align:center;text-shadow:0 2px 12px #000,0 0 3px #000;width:min(60vw,700px);text-wrap:balance}
+#msg{position:absolute;left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);font-size:30px;line-height:1.15;font-weight:700;text-align:center;text-shadow:0 2px 12px #000,0 0 3px #000;width:min(60vw,700px);text-wrap:balance}
 @media(max-width:1200px){.hg{gap:10px;padding-inline:9px}.hg b,.hc b{font-size:17px}.hg .v b,#chr{font-size:23px}.hc{gap:10px;padding-inline:9px}.hd{width:106px}#carte{width:88px;height:56px}#det b{font-size:14px}#msg{font-size:22px}}
 @media(min-width:761px) and (max-width:1200px){.hc{left:auto;right:calc(var(--r) + 114px);transform:none}}
 @media(max-width:760px){h1{font-size:25px}#menu .card{padding:18px 16px;margin:auto}.dim b{font-size:18px}
@@ -70,7 +71,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
   <p>Vélo de piste, version d'essai</p>
   <div class="dim"><div><b>250 m</b><span class="lab">un tour</span></div><div><b>8 m</b><span class="lab">de large</span></div><div><b>43,8°</b><span class="lab">en virage, 13° en ligne droite</span></div><div><b>23 m</b><span class="lab">de rayon</span></div></div>
   <div id="eps" role="group" aria-label="Choix de l'épreuve"></div>
-  <div class="rang" id="advBox" hidden><label>Adversaire<select id="advT"><option value="0">Aucun</option><option value="420">7:00</option><option value="360">6:00</option><option value="330">5:30</option><option value="300">5:00</option><option value="285">4:45</option><option value="270">4:30</option><option value="255">4:15</option><option value="240">4:00</option></select></label></div>
+  <div class="rang" id="advBox" hidden><label>Adversaire<select id="advT"></select></label><p class="note" id="advInfo"></p></div>
   <div class="rang" id="btRow"><button id="btTrainer" type="button">Connecter le home-trainer</button><button id="btHr" type="button">Connecter la ceinture cardio</button></div>
   <div class="st" id="btNon" hidden>Le Bluetooth n'est pas disponible dans cette page : la puissance se règle au clavier ou avec les boutons + et −.</div>
   <div class="st" id="stTrainer"></div><div class="st" id="stHr"></div>
@@ -94,17 +95,18 @@ dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{c
 <div id="hud" hidden>
   <div class="hg g"><div class="v"><b id="vit">0,0</b><span class="u">km/h</span></div><div class="pw"><b id="pui">0</b><span class="u">W</span><span id="zone" hidden></span></div>
     <div id="hrB" hidden><b id="hr">–</b><span class="u">bpm</span></div><div id="cadB" hidden><b id="cad">–</b><span class="u">tr/min</span></div></div>
-  <div class="hc g"><div id="chr">0,0</div><div class="lab" id="chrL" hidden></div><span><span class="lab">tour</span> <b id="tourN">1</b></span><span id="advLig" hidden><span class="lab">écart</span> <b id="ecart">–</b></span></div>
+  <div class="hc g"><div id="chr">0,0</div><div class="lab" id="chrL" hidden></div><span><span class="lab">tour</span> <b id="tourN">1</b></span><span id="advLig" hidden><span class="lab" id="advNom">écart</span> <b id="ecart">–</b></span></div>
   <div class="hd g"><button id="det" type="button" aria-expanded="false" aria-controls="plusInfo" aria-label="Plus ou moins de détails"><canvas id="carte" width="300" height="192" aria-hidden="true"></canvas><span><i>Dernier</i><b id="dern">–</b></span></button>
     <div id="plusInfo" hidden><p><span>En cours</span><b id="tourT">–</b></p><p><span>Meilleur</span><b id="meil">–</b></p><p><span>Moy.</span><b id="moy">–</b></p><p><span>Km</span><b id="distK">0</b></p><p><span>Piste tr/min</span><b id="cadP">0</b></p><ol id="tours"></ol></div></div>
   <div class="haut g"><button id="haut" type="button" aria-label="Monter dans la piste">▲</button><div class="rail" aria-hidden="true"><i style="bottom:2.5%;background:#15171a"></i><i style="bottom:11%;background:#c81f2d"></i><i style="bottom:33%;background:#1c55b8"></i><div id="jauge"></div></div><button id="bas" type="button" aria-label="Descendre dans la piste">▼</button></div>
   <div class="barre"><div id="simu" class="g"><span class="lab">Puissance simulée</span><button id="moins" type="button" aria-label="Moins 25 watts">−</button><span id="simuW">0 W</span><button id="plus" type="button" aria-label="Plus 25 watts">+</button></div>
     <button id="mic" type="button" aria-pressed="false">Micro</button><button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
+  <div id="ouie" hidden></div>
   <div id="msg" role="status" hidden></div>
 </div>
 
 <div id="fin" hidden><div class="card g"><div id="finT"></div><div id="finS"></div><dl id="finL"></dl>
   <div class="bas"><button id="refaire" class="go" type="button">Recommencer</button><button id="fit" type="button">Télécharger le fichier pour Strava (.fit)</button><button id="retour" type="button">Choisir une autre épreuve</button></div></div></div>
-<script src="piste.js?v=11.90"></script>
+<script src="piste.js?v=11.91"></script>
 </body>
 </html>
