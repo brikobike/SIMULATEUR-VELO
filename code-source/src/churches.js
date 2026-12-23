@@ -6,8 +6,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
 
-const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xb4573a, dark: 0x1d1a17, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f };
-const MAT = { ochre: 'plaster', cream: 'plaster', rose: 'plaster', stone: 'stone', tile: 'tile' };
+const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xb4573a, slate: 0x565c66, dark: 0x1d1a17, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f };
+const MAT = { slate: 'tile', ochre: 'plaster', cream: 'plaster', rose: 'plaster', stone: 'stone', tile: 'tile' };
 const WALLS = ['ochre', 'cream', 'rose', 'stone', 'cream', 'ochre'];
 function plaster(kind) {   // enduit patiné, ou moellons
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), r = rng(kind === 'stone' ? 91 : 23);
@@ -20,8 +20,8 @@ function plaster(kind) {   // enduit patiné, ou moellons
 
 // Construction dans un repère simple : façade vers +z, nef vers -z, x en travers, y = hauteur au-dessus du sol
 class Kit {
-  constructor() { this.g = {}; }
-  add(k, g) { (this.g[k] ||= []).push(g.index ? g.toNonIndexed() : g); }
+  constructor(roof) { this.g = {}; this.roof = roof; }
+  add(k, g) { if (k === 'tile' && this.roof) k = this.roof; (this.g[k] ||= []).push(g.index ? g.toNonIndexed() : g); }
   box(k, x, y, z, w, h, d) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); this.add(k, g); }
   extr(k, pts, depth, z, x = 0, y = 0, turn = 0) { const g = new THREE.ExtrudeGeometry(pts, { depth, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, z); if (turn) g.rotateY(turn); g.translate(x, y, 0); this.add(k, g); }
   cross(x, y, z, s = 1) { this.box('iron', x, y, z, 0.09 * s, 1.3 * s, 0.09 * s); this.box('iron', x, y + 0.8 * s, z, 0.7 * s, 0.09 * s, 0.09 * s); }
@@ -72,6 +72,29 @@ function church(K, o) {
     const g = new THREE.ExtrudeGeometry(arch(0.9, 1.9), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(0, H * 0.58, W / 2 - 0.02); g.rotateY(q * Math.PI / 2); g.translate(0, 0, -L * k / (Math.max(2, Math.round(L / 7)) + 1)); K.add('dark', g); }
   if (o.tower) belfry(K, wall, o.tower * (W / 2 + o.tw / 2 - 0.2), -L * 0.72, o.tw, o.th, base, o.dome);
 }
+// hors de Corse (11.72) : église de pierre à pignon, contreforts, porche en arc, rosace, clocher-porche à flèche ; deux tours pour les plus grandes
+function stoneChurch(K, o) {
+  const { W, L, H, wall, base } = o, rise = W * 0.42, two = L > 55 && W > 16;
+  nave(K, wall, W, L, H, rise, base);
+  { const r = W * 0.36, g = new THREE.CylinderGeometry(r, r, H * 0.85 + base, 10, 1, false, Math.PI / 2, Math.PI); g.translate(0, (H * 0.85 - base) / 2, -L + 0.05); K.add(wall, g);
+    const c = new THREE.ConeGeometry(r + 0.3, r * 0.9, 10, 1, false, Math.PI / 2, Math.PI); c.translate(0, H * 0.85 + r * 0.45, -L + 0.05); K.add('tile', c); }
+  K.extr(wall, poly([-W / 2 - 0.2, -base], [W / 2 + 0.2, -base], [W / 2 + 0.2, H + 0.3], [0, H + rise + 0.6], [-W / 2 - 0.2, H + 0.3]), 0.6, 0);
+  const n = Math.max(2, Math.round(L / 6));
+  for (const q of [-1, 1]) for (let k = 0; k <= n; k++) {   // contreforts et fenêtres entre eux
+    const z = -L * k / n; K.box(wall, q * (W / 2 + 0.45), -base, z, 1, H * 0.78 + base, 0.8); if (k === n) continue;
+    const g = new THREE.ExtrudeGeometry(arch(1, H * 0.42), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(0, H * 0.34, W / 2 - 0.02); g.rotateY(q * Math.PI / 2); g.translate(0, 0, z - L / n / 2); K.add('dark', g); }
+  door(K, Math.min(2.6, W * 0.24), Math.min(4.4, H * 0.45), 0.6);
+  const spire = (x, z, w, h) => { K.box(wall, x, -base, z, w, h + base, w); K.box(wall, x, h - 0.35, z, w + 0.5, 0.35, w + 0.5);
+    for (let f = 0; f < 4; f++) for (const u of [-0.2, 0.2]) { const g = new THREE.ExtrudeGeometry(arch(w * 0.2, w * 0.55), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(u * w, h - w * 0.8, w / 2 - 0.02); g.rotateY(f * Math.PI / 2); g.translate(x, 0, z); K.add('dark', g); }
+    const t = o.pointed ? w * 1.9 : w * 0.55, c = new THREE.ConeGeometry(w * 0.76, t, 4); c.rotateY(Math.PI / 4); c.translate(x, h + t / 2, z); K.add('tile', c); K.cross(x, h + t - 0.1, z); };
+  if (two) for (const q of [-1, 1]) spire(q * W * 0.36, -W * 0.13, W * 0.26, Math.max(H * 1.7, o.th * 1.2));
+  else { oculus(K, Math.min(1.5, W * 0.1), H * 0.85, 0.6); if (o.tower) spire(o.tower * (W / 2 + o.tw / 2 - 0.2), -L * 0.3, o.tw, o.th); else spire(0, -o.tw / 2, o.tw, Math.max(o.th, H + rise + 4)); }
+}
+// style d'après l'endroit : baroque enduit en Corse, Italie et Ligurie ; pierre et tuiles au sud ; pierre et ardoise au nord
+export function churchStyle(la, lo) {
+  if ((la < 43.1 && la > 41.2 && lo > 8.4 && lo < 9.7) || (la > 36 && la < 46.6 && lo > 7.55 && lo < 18.6)) return null;
+  return la > 45.6 ? { roof: 'slate', pointed: true } : { roof: 'tile', pointed: false };
+}
 function chapel(K, o) {
   const { W, L, H, wall, base } = o, rise = W * 0.26, T = H + rise;
   nave(K, wall, W, L, H, rise, base);
@@ -101,6 +124,7 @@ export class Churches {
   // points [x, z, rayon] où le bâtiment ordinaire n'est pas dessiné ; terrain : pour écarter celles qui touchent la route
   maskFor(list, route, terrain) {
     const free = o => [-1, 1].every(i => [-1, 0, 1].every(j => terrain.sample(o.x + Math.cos(o.a) * j * o.L / 2 - Math.sin(o.a) * i * o.W / 2, o.z + Math.sin(o.a) * j * o.L / 2 + Math.cos(o.a) * i * o.W / 2).d > ROAD_HALF + 0.9));
+    this.style = churchStyle(route.lat0, route.lon0);
     this.list = this.local(list, route).filter(o => {
       if (terrain.sample(o.x, o.z).h <= 0.3) return false;
       if (free(o)) return true;
@@ -122,13 +146,13 @@ export class Churches {
     this.mats ||= Object.fromEntries(['plaster', 'stone', 'tile', 'flat'].map(k => [k, new THREE.MeshStandardMaterial({ vertexColors: true, map: k === 'flat' ? null : plaster(k), roughness: 0.92, metalness: 0, side: k === 'tile' ? THREE.DoubleSide : THREE.FrontSide })]));
     const cells = new Map();   // regroupées par case de 1,5 km : hors champ, rien n'est dessiné
     this.list.forEach((o, n) => {
-      const seed = Math.abs(Math.round(o.x * 7 + o.z * 13)), K = new Kit(), big = o.k === 1;
+      const seed = Math.abs(Math.round(o.x * 7 + o.z * 13)), st = this.style, K = new Kit(st?.roof), big = o.k === 1;
       // façade à l'ouest (chevet vers l'est, comme le veut l'usage) : bout de la nef le plus à l'ouest
       let dx = Math.cos(o.a), dz = Math.sin(o.a); if (dx > 0) { dx = -dx; dz = -dz; }
       const fx = o.x + dx * o.L / 2, fz = o.z + dz * o.L / 2, ry = Math.atan2(dx, dz), side = [Math.cos(ry), -Math.sin(ry)];
       let lo = Infinity, hi = -Infinity;
       for (const u of [0, 0.5, 1]) for (const v of [-0.5, 0.5]) { const h = terrain.sample(fx - dx * o.L * u + side[0] * o.W * v, fz - dz * o.L * u + side[1] * o.W * v).h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
-      const y = Math.max(terrain.sample(fx + dx, fz + dz).h, lo + (hi - lo) * 0.4), base = y - lo + 1.5, wall = WALLS[seed % WALLS.length];
+      const y = Math.max(terrain.sample(fx + dx, fz + dz).h, lo + (hi - lo) * 0.4), base = y - lo + 1.5, wall = st ? 'stone' : WALLS[seed % WALLS.length];
       if (o.k === 3) belfry(K, wall, 0, -o.L / 2, Math.min(6, Math.max(3, o.W)), Math.max(16, Math.min(30, o.h || 20)), base, seed % 2);
       else if (big && o.L * o.W > 60) {
         const H = Math.min(13, Math.max(5.5, (o.h || 8.5) * 0.85)), tw = Math.min(5, Math.max(3, o.W * 0.34)); let tower = 0;
@@ -136,13 +160,13 @@ export class Churches {
           const d = o.W / 2 + tw / 2, tx = fx - dx * o.L * 0.72 + side[0] * s * d, tz = fz - dz * o.L * 0.72 + side[1] * s * d;
           if (!tower && terrain.sample(tx, tz).d > ROAD_HALF + tw * 0.8) tower = s;
         }
-        church(K, { W: o.W, L: o.L, H, wall, base, tower, tw, th: Math.max(H * 1.9, 16), dome: seed % 3 === 0 });
+        (st ? stoneChurch : church)(K, { ...st, W: o.W, L: o.L, H, wall, base, tower, tw, th: Math.max(H * 1.9, 16), dome: seed % 3 === 0 });
       } else chapel(K, { W: Math.max(3, o.W), L: Math.max(4, o.L), H: Math.min(6, Math.max(3, (o.h || 4.2) * 0.8)), wall, base });
       const key = Math.floor(o.x / 1500) + ',' + Math.floor(o.z / 1500), C = cells.get(key) || cells.set(key, {}).get(key);
       const M = new THREE.Matrix4().makeRotationY(ry).setPosition(fx, y, fz);
-      for (const k in K.g) for (const g of K.g[k]) {
+      for (const k in K.g) for (const g of K.g[k]) { const roofed = k === 'tile' || k === 'slate';
         const p = g.attributes.position, nn = g.attributes.normal, uv = g.attributes.uv;   // texture en mètres : 3 m par motif
-        for (let i = 0; i < p.count; i++) { const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)); uv.setXY(i, (k === 'tile' ? p.getZ(i) : ax > 0.7 ? p.getZ(i) : p.getX(i)) / 3, (k === 'tile' ? p.getX(i) : ay > 0.7 ? p.getZ(i) : p.getY(i)) / 3); }
+        for (let i = 0; i < p.count; i++) { const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)); uv.setXY(i, (roofed ? p.getZ(i) : ax > 0.7 ? p.getZ(i) : p.getX(i)) / 3, (roofed ? p.getX(i) : ay > 0.7 ? p.getZ(i) : p.getY(i)) / 3); }
         const q = new THREE.Color(COLORS[k]), col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) q.toArray(col, i * 3);
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         g.applyMatrix4(M); (C[MAT[k] || 'flat'] ||= []).push(g);

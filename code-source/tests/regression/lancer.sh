@@ -17,6 +17,7 @@ echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
 echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
 echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-lourd.cjs || ok=1
+echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"
 exit $ok
