@@ -3,7 +3,7 @@ import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
-import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
+import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
@@ -252,8 +252,7 @@ terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
-const bldMats = makeBuildingMaterials();
-bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));
+const bldMat = makeBuildingMaterial();   // un seul matériau pour tout le bâti (batitex.js), fenêtres de nuit comprises
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
 const fadeU = { uNow: { value: 0 } };
 let bornAt = -100;   // pendant le chargement initial : pas de fondu
@@ -271,7 +270,7 @@ function addFade(mt, key) {
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
 treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
-(Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
+addFade(bldMat, 'b');
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
 const treeFarMats = FOL.map((t) => {
@@ -563,8 +562,8 @@ function makeTile(w, otex) {
     });
   }
   if (realOn && w.d < q.bldDist) {
-    const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
-    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+    const g = buildBuildings(terrain, real.buildingsIn(ox, oz), otex ? ortho.reader(otex) : null, w.seg >= 24);
+    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
   }
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
@@ -640,7 +639,7 @@ function loadRoute(gpx) {
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
-    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(realOn && real === defaultReal ? CORSE_CHURCHES : null, route, terrain)]); churches.build(terrain, q.shadows); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
+    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(realOn && real === defaultReal ? CORSE_CHURCHES : null, route, terrain)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
