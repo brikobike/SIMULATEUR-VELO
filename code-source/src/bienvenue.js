@@ -1,0 +1,83 @@
+// 11.86 (Patrick) : première connexion guidée, avant le menu.
+//   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
+//   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
+//             « Suivant » apparaît quand chaque appareil est connecté ou marqué « Je n'en ai pas ».
+// L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
+// Les connexions passent par les boutons de l'onglet Matériel : mêmes recherches, mêmes messages, un seul code.
+import { t } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const CLE_SANS = 'simvelo:bvSans', CLE_FAIT = 'simvelo:bvFait', CLE_ETAPE = 'simvelo:bvEtape';
+const lire = (s, k) => { try { return s.getItem(k); } catch (e) { return null; } };
+const ecrire = (s, k, v) => { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} };
+const sansAppareil = () => { try { return JSON.parse(localStorage.getItem(CLE_SANS)) || []; } catch (e) { return []; } };
+
+// liens d'invitation, écran TV, essais automatiques, retour de Strava : on va droit au menu
+export function bienvenueUtile(search = location.search, hash = location.hash) {
+  const q = new URLSearchParams(search);
+  return !['test', 'tv', 'tab', 'tod', 'ami', 'invit', 'nocafe'].some(k => q.has(k)) && !/strava/.test(hash)
+    && !lire(localStorage, 'simvelo:rejoindre') && !lire(sessionStorage, CLE_FAIT);
+}
+
+export class Bienvenue {
+  // appareils : [{ cle, bouton, etat, large?, connecte(), mesure() }] ; compteOk() : connecté ou compte refusé
+  constructor({ appareils, compteOk, bluetoothOk }) {
+    this.app = appareils; this.compteOk = compteOk; this.bluetoothOk = bluetoothOk; this.etape = 0;
+    for (const a of appareils) {
+      const c = a.carte = document.querySelector(`#bvDevs [data-dev="${a.cle}"]`);
+      a.gros = c.querySelector('.bvbig'); a.txt = c.querySelector('.bvst'); a.non = c.querySelector('.bvnon'); a.plus = c.querySelector('.bvplus');
+      a.gros.addEventListener('click', () => { if (!a.connecte() && !a.occupe) this.chercher(a, a.bouton); });
+      a.plus?.addEventListener('click', () => { if (!a.occupe) this.chercher(a, a.large); });
+      a.non.addEventListener('click', () => {
+        const l = sansAppareil(), i = l.indexOf(a.cle); if (i < 0) { l.push(a.cle); a.touche = false; } else l.splice(i, 1);
+        ecrire(localStorage, CLE_SANS, JSON.stringify(l)); this.maj();
+      });
+      new MutationObserver(() => this.maj()).observe($(a.etat), { childList: true, characterData: true, subtree: true, attributes: true });
+    }
+    $('bvSuivant').addEventListener('click', () => this.fermer());
+    $('bvPasser').addEventListener('click', () => this.fermer());
+    setInterval(() => { if (this.etape === 2) this.maj(); }, 1000);
+  }
+  get ouvert() { return this.etape > 0; }
+  get occupe() { return this.app.some(a => a.occupe); }
+  chercher(a, bouton) { a.touche = true; $(bouton).click(); }
+  // à l'ouverture de l'appli
+  demarrer() {
+    const apres = lire(sessionStorage, CLE_ETAPE) === '2'; ecrire(sessionStorage, CLE_ETAPE, null);
+    if (!apres && !this.compteOk()) this.montrer(1); else this.appareils();
+  }
+  // étape 2, sauf si la personne n'a aucun de ces appareils
+  appareils(force = false) {
+    if (!force && this.app.every(a => sansAppareil().includes(a.cle))) { this.fermer(); return; }
+    this.montrer(2);
+  }
+  montrer(n) {
+    this.etape = n; $('bienvenue').hidden = false; $('bvCompte').hidden = n !== 1; $('bvAppareils').hidden = n !== 2;
+    for (const p of document.querySelectorAll('#bienvenue .bvpas i')) p.classList.toggle('on', +p.dataset.n === n);
+    $('bienvenue').scrollTop = 0; if (n === 2) this.maj();
+  }
+  // réglages du compte reçus : la page se recharge et reprend à l'étape 2
+  retenirEtape2() { ecrire(sessionStorage, CLE_ETAPE, '2'); }
+  fermer() { this.etape = 0; $('bienvenue').hidden = true; ecrire(sessionStorage, CLE_FAIT, '1'); }
+  get pret() { const s = sansAppareil(); return this.app.every(a => a.connecte() || s.includes(a.cle)); }
+  maj() {
+    if (this.etape !== 2) return;
+    let sans = sansAppareil(); const bt = this.bluetoothOk(), eu = sans.filter(c => !this.app.find(a => a.cle === c)?.connecte());
+    if (eu.length < sans.length) { sans = eu; ecrire(localStorage, CLE_SANS, JSON.stringify(sans)); }   // connecté : il l'a, finalement
+    for (const a of this.app) {
+      const st = $(a.etat), err = st.classList.contains('err'), on = a.connecte(), non = !on && sans.includes(a.cle);
+      a.occupe = !on && !err && /…/.test(st.textContent);
+      const etat = on ? 'on' : a.occupe ? 'busy' : non && !(err && a.touche) ? 'non' : err ? 'err' : 'off';
+      a.carte.dataset.etat = etat;
+      const txt = on ? [t('Connecté'), a.mesure()].filter(Boolean).join(' · ') : etat === 'busy' || etat === 'err' ? st.textContent : non ? t("Je n'en ai pas") : t('Touchez pour connecter');
+      if (a.txt.textContent !== txt) a.txt.textContent = txt;
+      a.gros.setAttribute('aria-pressed', on);
+      a.non.hidden = on || etat === 'busy'; const nt = t(non ? 'Finalement, j\'en ai' : "Je n'en ai pas"); if (a.non.textContent !== nt) a.non.textContent = nt;
+      if (a.plus) a.plus.hidden = etat !== 'err';
+    }
+    const pret = this.pret, tous = this.app.some(a => a.connecte());
+    $('bvSuivant').hidden = !pret; $('bvPasser').hidden = pret;
+    $('bvBt').hidden = bt; $('bvAide').style.visibility = pret ? 'hidden' : '';
+    const titre = t(pret && tous ? 'Tout est prêt !' : 'Connectez vos appareils'); if ($('bvTitre').textContent !== titre) $('bvTitre').textContent = titre;
+  }
+}

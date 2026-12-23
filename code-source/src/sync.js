@@ -122,6 +122,9 @@ async function syncLib(s, st, { add, current, onProgress }) {
   return { up, down, gone, fail, err };
 }
 
+// réglages seuls, sans les parcours (première connexion, 11.86) ; true si des réglages du compte ont été reçus
+export const syncReglages = async (serveur) => (await syncData(new Synchro(serveur, jeton()))).changed;
+
 let busy = null, busyAt = 0;
 export function syncNow(serveur, hooks) {
   if (!jeton() || document.hidden) return Promise.resolve(null);

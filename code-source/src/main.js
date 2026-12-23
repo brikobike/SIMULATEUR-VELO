@@ -36,7 +36,8 @@ import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
-import { pushNoms, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
+import { Bienvenue, bienvenueUtile } from './bienvenue.js';
+import { pushNoms, syncReglages, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
@@ -2629,6 +2630,7 @@ function shift(d, front = false) {
 }
 zr.onpress = (k) => {
   if (tvMode) return;
+  if (bienvenue.ouvert) { if (k === 'a' && bienvenue.etape === 2 && bienvenue.pret) bienvenue.fermer(); return; }   // l'appui qui réveille les manettes ne lance pas la sortie
   if (!running || !$('menu').hidden) { if (k === 'a') ($('grpStart').hidden ? $('go') : $('grpStartBtns').firstChild).click(); return; }
   switch (k) {
     case 'shiftUpR': shift(+1); break;
@@ -3425,7 +3427,9 @@ async function acctSync(manual = false) {
         showSessBox(); if (!r.changed) return;
       }
     }
-    if (r.changed && !running && !$('menu').hidden) { $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
+    // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
     $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) }) : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
@@ -3436,24 +3440,53 @@ $('acctLogin').addEventListener('click', () => acctPanel(true));
 $('credLink').addEventListener('click', (e) => { e.preventDefault(); $('credPanel').hidden = false; });
 $('credClose').addEventListener('click', () => { $('credPanel').hidden = true; });
 $('acctSkip').addEventListener('click', () => { try { localStorage.setItem('simvelo:noacct', '1'); } catch (e) {} acctPanel(false); });
-$('acctCodeBtn').addEventListener('click', async () => {
-  const m = $('acctMailIn').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $('acctMsg').textContent = t('Adresse e-mail invalide.'); return; }
-  $('acctCodeBtn').disabled = true; $('acctMsg').textContent = t('Envoi du code…');
-  try { await demanderCode(convSrv(), m, LANG); $('acctMsg').textContent = t('Code envoyé à {m} : regardez vos e-mails (et les indésirables).', { m }); $('acctCodeRow').hidden = false; $('acctCodeIn').focus(); }
-  catch (e) { $('acctMsg').textContent = t('Envoi impossible : {m}', { m: e.message }); }
-  finally { $('acctCodeBtn').disabled = false; }
-});
-$('acctOkBtn').addEventListener('click', async () => {
-  const m = $('acctMailIn').value.trim(), c = $('acctCodeIn').value.replace(/\D/g, '');
-  if (c.length !== 6) { $('acctMsg').textContent = t('Le code a 6 chiffres.'); return; }
-  $('acctOkBtn').disabled = true;
+// même formulaire (adresse, puis code) dans le panneau « Mon compte » et sur la page de bienvenue
+async function acctDemander(mail, btn, msg, ligne, code) {
+  const m = $(mail).value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { $(msg).textContent = t('Adresse e-mail invalide.'); return; }
+  $(btn).disabled = true; $(msg).textContent = t('Envoi du code…');
+  try { await demanderCode(convSrv(), m, LANG); $(msg).textContent = t('Code envoyé à {m} : regardez vos e-mails (et les indésirables).', { m }); $(ligne).hidden = false; $(code).focus(); }
+  catch (e) { $(msg).textContent = t('Envoi impossible : {m}', { m: e.message }); }
+  finally { $(btn).disabled = false; }
+}
+async function acctValider(mail, code, btn, msg, suite) {
+  const m = $(mail).value.trim(), c = $(code).value.replace(/\D/g, '');
+  if (c.length !== 6) { $(msg).textContent = t('Le code a 6 chiffres.'); return; }
+  $(btn).disabled = true;
   try {
     await connexion(convSrv(), m, c);
     try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
-    resetSync(); acctPanel(false); acctUi(); acctSync(true); coursesUI.charger();
-  } catch (e) { $('acctMsg').textContent = t('Code refusé : {m}', { m: e.message }); }
-  finally { $('acctOkBtn').disabled = false; }
+    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger();
+  } catch (e) { $(msg).textContent = t('Code refusé : {m}', { m: e.message }); }
+  finally { $(btn).disabled = false; }
+}
+$('acctCodeBtn').addEventListener('click', () => acctDemander('acctMailIn', 'acctCodeBtn', 'acctMsg', 'acctCodeRow', 'acctCodeIn'));
+$('acctOkBtn').addEventListener('click', () => acctValider('acctMailIn', 'acctCodeIn', 'acctOkBtn', 'acctMsg', () => acctPanel(false)));
+// ---------- première connexion guidée (11.86, demande Patrick) : compte, puis appareils, puis menu ----------
+const bienvenue = new Bienvenue({
+  appareils: [
+    { cle: 'trainer', bouton: 'btTrainer', etat: 'stTrainer', connecte: () => trainer.connected, mesure: () => trainer.power ? fmt(trainer.power) + ' W' : trainer.label },
+    { cle: 'hr', bouton: 'btHr', etat: 'stHr', connecte: () => hrm.connected, mesure: () => hrm.bpm ? hrm.bpm + ' bpm' : hrm.device?.name },
+    { cle: 'zr', bouton: 'btZr', large: 'btZrAll', etat: 'stZr', connecte: () => zr.connected, mesure: () => zr.devs[0]?.battery != null ? t('batterie {b} %', { b: zr.devs[0].battery }) : '' },
+  ],
+  compteOk: () => { let non = false; try { non = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {} return non || !!jeton(); },
+  bluetoothOk: () => { const ok = btAvailable(); if (!ok) $('bvBtTxt').textContent = btHelp(); return ok; },
 });
+window.__bienvenue = bienvenue;
+$('bvLang').innerHTML = $('lang').innerHTML; $('bvLang').value = LANG;
+$('bvLang').addEventListener('change', (e) => { setLang(e.target.value); if (bienvenue.etape === 2) bienvenue.retenirEtape2(); location.reload(); });
+$('bvMailForm').addEventListener('submit', (e) => { e.preventDefault(); acctDemander('bvMail', 'bvCodeBtn', 'bvMsg', 'bvCodeForm', 'bvCode'); });
+$('bvCodeForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  acctValider('bvMail', 'bvCode', 'bvOkBtn', 'bvMsg', async () => {
+    // réglages du compte AVANT les appareils : le rechargement qu'ils demandent couperait le Bluetooth
+    $('bvMsg').textContent = t('Connexion réussie, récupération de vos réglages…');
+    let change = false; try { change = await syncReglages(convSrv()); } catch (err) { console.warn('réglages du compte', err); }
+    if (change) { bienvenue.retenirEtape2(); location.reload(); await new Promise(() => {}); }
+    bienvenue.appareils();
+  });
+});
+$('bvSans').addEventListener('click', () => { try { localStorage.setItem('simvelo:noacct', '1'); } catch (e) {} bienvenue.appareils(); });
+$('bvOuvrir').addEventListener('click', () => bienvenue.appareils(true));
 $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 // administrateur : page des statistiques en direct (le serveur ≥ 1.5.1 donne le lien seulement au compte admin)
 // affichée DANS l'appli (cadre + bouton Fermer) : dans l'appli Android, ouvrir la page à la place du simulateur empêchait d'en revenir
@@ -3541,10 +3574,10 @@ $('cafeTab').addEventListener('click', () => { location.href = 'cafe.html'; });
 async function acctInit() {
   if (tvMode || new URLSearchParams(location.search).has('test')) return;
   try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); noterVerrou(j); verrouOn = !!j.verrou; } catch (e) { acctReady = false; }
-  acctUi(); if (!acctReady) return;
+  acctUi(); if (!acctReady) { if (bienvenue.etape === 1) bienvenue.appareils(); return; }   // serveur injoignable : pas de page compte cette fois
   let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
   if (jeton()) { acctSync(); cafeGuet(); setInterval(cafeGuet, 20000); }
-  else if (!skip) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
+  else if (!skip && !bienvenue.ouvert) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
@@ -3584,6 +3617,7 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
+  if (bienvenueUtile()) bienvenue.demarrer();
   drawLib(); convResume(); acctInit(); coursesUI.charger();
   cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');
