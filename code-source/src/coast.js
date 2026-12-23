@@ -1,4 +1,4 @@
-// Bord de mer réel (11.67, Patrick : « moins anguleux et avec des plages où elles sont réellement »).
+// Bord de mer réel (11.68, Patrick : « moins anguleux et avec des plages où elles sont réellement »).
 // Le relief IGN (un point tous les 20 m) ne dit pas où passe le rivage : la côte dessinée suivait les carrés du
 // maillage. Ici, le trait de côte et les plages de la BD TOPO donnent, près de l'eau, la distance signée au rivage ;
 // la hauteur du sol en découle (pente régulière, qui coupe la mer en une ligne lisse) ainsi que la couleur du sol.

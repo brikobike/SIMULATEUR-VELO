@@ -1,4 +1,4 @@
-// Églises et chapelles à leur vraie place (11.67, Patrick : « important également Corse, les églises »).
+// Églises et chapelles à leur vraie place (11.68, Patrick : « important également Corse, les églises »).
 // Emprise, direction et hauteur : BD TOPO. Le reste suit les églises du Cap Corse : façade baroque enduite à fronton,
 // toit de tuiles, chevet arrondi, clocher carré à étages avec cloches ; petites chapelles à clocher-mur.
 import * as THREE from 'three';

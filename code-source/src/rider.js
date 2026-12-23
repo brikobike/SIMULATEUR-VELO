@@ -210,7 +210,7 @@ function mergeStatic(group) {
 // matière à l'image mais leur ombre est dessinée d'un coup. Ce maillage n'est visible que pendant le calcul des ombres
 // (voir shadowOnly dans main.js, autour de renderer.shadowMap.render). ?noproxy = ancien comportement (mesures).
 export const SHADOW_ONLY = new Set();
-// 11.67 (Patrick : « roue arrière qui ne colle pas à la route ») : les roues touchent la chaussée, mais un pneu de 25 mm
+// 11.68 (Patrick : « roue arrière qui ne colle pas à la route ») : les roues touchent la chaussée, mais un pneu de 25 mm
 // est trop fin pour l'ombre du soleil et le vélo semblait flotter. Une petite ombre douce sous chaque pneu l'y pose.
 let contactG = null, contactM = null, tyreG = null, tyreM = null;
 function contactShadow(rear, front, R) {

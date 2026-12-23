@@ -253,7 +253,7 @@ export class SideRoads {
     // 11.26 (Patrick, Toulon : « route non raccordée et dans le vide ») : la chaussée voisine est posée sur le relief
     // calculé, un peu plus fin que le maillage du sol dessiné ; là où le maillage passe dessous, elle flottait comme une
     // plaque. Un talus de chaque côté (bord qui plonge de 0,7 m dans le sol) ferme ce vide.
-    // 11.67 (Patrick, Alpe d'Huez : route en morceaux derrière le virage) : dans une pente, le sol dessiné traversait la
+    // 11.68 (Patrick, Alpe d'Huez : route en morceaux derrière le virage) : dans une pente, le sol dessiné traversait la
     // chaussée entre ses deux bords. Elle suit maintenant les triangles du sol, avec des points tous les 2 m et en travers.
     const across = OLD_SIDE ? (soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : [[1, 1], [-1, 1]])
       : soft ? [[1.25, 0], [0.7, 1], [0, 1], [-0.7, 1], [-1.25, 0]] : [[1.14, 1, -0.7], [1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1], [-1.14, 1, -0.7]];

@@ -57,6 +57,7 @@ import { SideRoads, decodeRoads, setRailClear } from './roads.js';
 import { Rails, railClear } from './rails.js';
 import { CORSE_RAILS } from './railsCorse.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
+import { proposerConvertisseur } from './convertisseur-pc.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
@@ -167,7 +168,7 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun, sun.target);
 
 // mer : surface réfléchissante animée
-// 11.67 (Patrick : « le bord de mer tremble ») : les vagues étaient accrochées au cycliste et glissaient avec lui sur l'eau.
+// 11.68 (Patrick : « le bord de mer tremble ») : les vagues étaient accrochées au cycliste et glissaient avec lui sur l'eau.
 // Elles sont maintenant fixées au monde (positions relatives à la caméra, précises même loin du départ), avec deux
 // tailles de vagues croisées : le quadrillage répété ne se voit plus.
 const WAVES = [[33.3, 0.35, 0.13, 0.22, 0.14], [20.7, 1.25, 0.12, -0.2, 0.17], [173, 0.8, 0, 0.3, 0.2]];   // longueur du motif (m), angle, force, dérive (m/s)
@@ -624,7 +625,7 @@ function updateTiles(x, z, budgetMs) {
 }
 
 // ---------- chargement d'un parcours ----------
-const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // essais : rivage d'avant la 11.67
+const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // essais : rivage d’avant la 11.68
 function loadRoute(gpx) {
   route = buildRoute(gpx); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
@@ -3213,8 +3214,14 @@ let convCtl = null;
 const convSrv = () => { const v = ($('convSrv').value || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; };
 try { $('convSrv').value = localStorage.getItem('simvelo:convSrv') || ''; } catch (e) {}
 $('convSrv').addEventListener('change', () => { try { localStorage.setItem('simvelo:convSrv', $('convSrv').value.trim()); } catch (e) {} });
+// parcours trop long pour le serveur : la place de la barre est prise par le téléchargement du convertisseur (11.67, Patrick)
+function convPC(err) {
+  $('convBarBox').hidden = $('convInfo').hidden = !!err; $('convPc').hidden = !err; $('convPc').replaceChildren(); if (!err) return;
+  const [txt, els] = proposerConvertisseur(err.km, t); $('convTxt').textContent = txt; $('convPc').append(...els); $('err').textContent = '';
+  $('convStop').hidden = true; $('convBox').hidden = false; $('convBox').scrollIntoView({ block: 'nearest' });
+}
 function convShow(e, km) {
-  $('convBox').hidden = false;
+  $('convBox').hidden = false; convPC(null);
   $('convBar').style.width = Math.round((e.avancement || 0) * 100) + '%';
   // durée : celle du serveur (terrain réellement couvert : une boucle répétée ne compte qu'une fois), sinon estimation d'après les km
   const m = typeof e.estimation_min === 'number' ? Math.max(1, Math.round(e.estimation_min)) : km ? Math.round(4 + 0.22 * km) : 0;
@@ -3257,7 +3264,7 @@ async function convFinish(packs) {
 async function convRun(promiseFn, km) {
   convCtl?.abort(); convCtl = new AbortController(); $('convStop').hidden = false;
   try { const packs = await promiseFn(convCtl.signal, (e) => convShow(e, km)); if (packs) await convFinish(packs); }
-  catch (err) { if (!convCtl.signal.aborted) { $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message }); $('convStop').hidden = true; } }
+  catch (err) { if (err.surPC) convPC(err); else if (!convCtl.signal.aborted) { $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message }); $('convStop').hidden = true; } }
 }
 $('convFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

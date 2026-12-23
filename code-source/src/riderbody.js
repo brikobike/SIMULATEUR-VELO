@@ -394,7 +394,7 @@ function glbMesh(J, G, club) {
         if (ot > 1e-4) { for (const [bn, v] of w) if (!pairs.some(p => p.includes(bn))) w.set(bn, v * (1 - want) / ot); }
         else w.set(0, 1 - want);
       }
-      // 11.67 (Patrick : « de profil, presque pas de ventre, les jambes séparées du tronc ») : devant, le bas du maillot suivait
+      // 11.68 (Patrick : « de profil, presque pas de ventre, les jambes séparées du tronc ») : devant, le bas du maillot suivait
       // les cuisses qui montent et le ventre se creusait. Il tient maintenant au bassin ; derrière, rien ne change (ourlet, fesses).
       const front = BELLY * cut * ss(BZ0, BZ1, pos[3 * i + 2] - hipZ);
       if (front > 0) { let mv = 0; for (const [bn, v] of w) if (pairs.some(p => p.includes(bn))) { mv += v * front; w.set(bn, v * (1 - front)); } if (mv) w.set(0, (w.get(0) || 0) + mv); }
