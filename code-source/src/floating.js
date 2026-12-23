@@ -18,11 +18,21 @@ const PANELS = () => [
 // mode feeling) : elle prend la largeur de ses boutons et reste toujours dans l'écran (11.41, bug signalé par Patrick)
 const wide = (k) => k === 'profile';
 const isBtns = (el) => el.id === 'ctrls';
+// 11.65 (Patrick : le graphique passait sur les boutons) : la barre de boutons et le graphique sont accrochés au bas de l'écran.
+// Leur place n'est retenue que si on les déplace eux-mêmes, et en distance depuis le bas (la hauteur de l'écran change avec
+// la barre Android, le plein écran ou la recopie TV). Les compteurs du haut se tiennent entre eux : ils sont figés ensemble.
+const TOP = ['meter', 'stats', 'map'];
+const GAP = 6;
 // endroits où l'on ne commence pas un déplacement : la courbe du profil, la liste du groupe qui défile
 const NODRAG = '#profile, #mplist .mpb';
 
 const orient = () => (innerWidth >= innerHeight ? 'land' : 'port');
-const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+const load = () => {
+  let all; try { all = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { all = {}; }
+  // avant la 11.65, déplacer une fenêtre figeait aussi le graphique et les boutons : on les remet une fois en bas en portrait
+  if (all.v !== 2) { if (all.port) { delete all.port.profile; delete all.port.btns; } all.v = 2; }
+  return all;
+};
 const save = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
 const shown = (el) => el.getClientRects().length > 0;
 
@@ -43,26 +53,47 @@ function put(el, x, y, w) {
   if (w) el.style.width = w + 'px';
 }
 
+// hauteur réelle du graphique : les boutons se posent juste au-dessus (index.html, --proh)
+function measure() {
+  const el = document.querySelector('#hud .bottom');
+  if (el && shown(el)) document.documentElement.style.setProperty('--proh', el.offsetHeight + 'px');
+}
+// les boutons ne passent jamais sous le graphique : s'ils se touchent, ils se placent au-dessus (ou dessous, faute de place)
+function separate() {
+  const a = $('ctrls'), b = document.querySelector('#hud .bottom');
+  if (!a || !b || !shown(a) || !shown(b)) return;
+  if (!a.classList.contains('fl') && !b.classList.contains('fl')) return;   // places d'origine : la feuille de style s'en charge
+  const A = a.getBoundingClientRect(), B = b.getBoundingClientRect();
+  if (A.right <= B.left || A.left >= B.right || A.bottom <= B.top || A.top >= B.bottom) return;
+  const up = B.top - GAP - A.height;
+  put(a, A.left, up >= 0 ? up : B.bottom + GAP, 0);
+}
+
 export function applyPanels() {
   const cur = load()[orient()] || {};
   for (const [k, el] of PANELS()) {
     clear(el);
     const p = cur[k]; if (!p) continue;
-    put(el, p.x * innerWidth, p.y * innerHeight, p.w && wide(k) ? Math.min(p.w * innerWidth, innerWidth) : 0);
+    const w = p.w && wide(k) ? Math.min(p.w * innerWidth, innerWidth) : 0;
+    put(el, p.x * innerWidth, p.y * innerHeight, w);
+    if (p.b != null && shown(el)) put(el, p.x * innerWidth, innerHeight - p.b - el.offsetHeight, w);
   }
+  measure(); separate();
   dispatchEvent(new Event('flpanels'));
 }
-// au premier déplacement, toutes les fenêtres visibles sont figées là où elles sont : les autres ne bougent pas
-function freezeAll() {
-  const list = PANELS().filter(([, el]) => shown(el) && !el.classList.contains('fl')).map(([k, el]) => [k, el, el.getBoundingClientRect()]);
+// au premier déplacement, la fenêtre prise est figée là où elle est ; un compteur du haut fige aussi ses voisins (ils ne bougent pas)
+function freeze(key) {
+  const list = PANELS().filter(([k, el]) => (k === key || (TOP.includes(key) && TOP.includes(k))) && shown(el) && !el.classList.contains('fl')).map(([k, el]) => [k, el, el.getBoundingClientRect()]);
   for (const [k, el, r] of list) put(el, r.left, r.top, wide(k) ? r.width : 0);
 }
-function rememberAll() {
+function remember() {
   const all = load(), o = orient(), cur = all[o] || {};
   for (const [k, el] of PANELS()) {
-    if (!shown(el)) continue;   // fenêtre absente pour le moment (groupe, séance) : on garde sa place d'avant
+    // fenêtre absente pour le moment (groupe, séance) ou jamais déplacée : on ne touche pas à ce qui est retenu
+    if (!shown(el) || !el.classList.contains('fl')) continue;
     const r = el.getBoundingClientRect();
     cur[k] = { x: r.left / innerWidth, y: r.top / innerHeight, w: wide(k) ? r.width / innerWidth : 0 };
+    if ((k === 'profile' || k === 'btns') && r.top + r.height / 2 > innerHeight / 2) cur[k].b = Math.max(0, innerHeight - r.bottom);
   }
   all[o] = cur; save(all);
 }
@@ -71,7 +102,7 @@ export function resetPanels() {
 }
 
 export function initPanels() {
-  for (const [, el] of PANELS()) {
+  for (const [k, el] of PANELS()) {
     el.classList.add('flp');
     let st = null, moved = false;
     el.addEventListener('pointerdown', (e) => {
@@ -82,7 +113,7 @@ export function initPanels() {
       if (!st || e.pointerId !== st.id) return;
       if (!moved) {
         if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 10) return;
-        moved = true; freezeAll();
+        moved = true; freeze(k);
         const r = el.getBoundingClientRect(); st.dx = st.x0 - r.left; st.dy = st.y0 - r.top;
         el.classList.add('fldrag'); $('ctrls').classList.remove('open');
         try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -90,7 +121,7 @@ export function initPanels() {
       e.preventDefault();
       put(el, e.clientX - st.dx, e.clientY - st.dy, parseFloat(el.style.width) || 0);
     }, true);
-    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); rememberAll(); dispatchEvent(new Event('flpanels')); } };
+    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); separate(); remember(); dispatchEvent(new Event('flpanels')); } };
     el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
     // un glissé n'est pas un clic : le bouton ou la carte sous le doigt ne réagit pas
     el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
@@ -99,6 +130,8 @@ export function initPanels() {
   if (window.ResizeObserver) {
     const ro = new ResizeObserver((list) => {
       for (const { target: el } of list) if (el.classList.contains('fl') && !el.classList.contains('fldrag') && el._fx != null) put(el, el._fx, el._fy, el._fw);
+      measure();
+      if (!document.querySelector('#hud .fldrag')) separate();
     });
     for (const [, el] of PANELS()) ro.observe(el);
   }
