@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1418">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<title>Vélodrome · BRIKO-RIDE ULTRA</title>
+<meta name="claude:search" content="Simulateur de vélo de piste en 3D, version d'essai. On roule sur l'anneau de 250 m du vélodrome national de Saint-Quentin-en-Yvelines avec un vélo de piste, un chrono au tour et cinq épreuves : entraînement libre, 200 m lancé, kilomètre, poursuite 4 km et l'heure.">
+<style>
+:root{color-scheme:dark;--glass:rgba(10,18,22,.76);--ink:#f3f5f2;--mute:#b4c0c2;--acc:#f4d35e;--line:rgba(255,255,255,.14);--t:max(12px,env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom));--l:max(12px,env(safe-area-inset-left));--r:max(12px,env(safe-area-inset-right))}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--ink);font:16px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.g{background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px}
+#chargement{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:20px}
+button,select{font:inherit;color:var(--ink);background:#1d2e35;border:1px solid #3a4f58;border-radius:10px;min-height:44px;padding:8px 14px}
+button{font-weight:600;cursor:pointer}button:hover{background:#28404a}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.go{background:var(--acc);border-color:var(--acc);color:#1b1a10;font-size:19px;min-height:54px}.go:hover{background:#ffe27a}
+.lab{font-size:13px;color:var(--mute)}
+/* menu */
+#menu,#fin{position:fixed;inset:0;overflow:auto;padding:var(--t) var(--r) var(--b) var(--l);display:flex;align-items:center}
+#menu .card{width:min(560px,100%);padding:22px 24px;margin:auto auto auto 0}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px;text-wrap:balance}h1+p{margin:0 0 14px;color:var(--mute)}
+.dim{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}.dim div{border-top:2px solid var(--acc);padding-top:6px}.dim b{display:block;font-size:22px;line-height:1.15}
+#eps{display:grid;gap:7px;margin-bottom:14px}.ep{text-align:left;display:grid;gap:1px;padding:9px 14px}.ep b{font-size:17px}.ep span,.ep em{font-size:14px;font-weight:400;font-style:normal;color:var(--mute)}.ep em{color:var(--acc)}
+.ep[aria-pressed=true]{background:#33412a;border-color:var(--acc)}
+.rang{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:10px 0}.rang label{display:grid;gap:4px;font-size:14px;color:var(--mute);flex:1 1 130px}.rang .c{display:flex;align-items:center;gap:8px;min-height:44px}.c input{width:20px;height:20px;accent-color:var(--acc)}
+.st{font-size:14px;color:var(--mute)}.st.ok{color:#7ddc8a}.st.err{color:#ffab91}
+details{margin:12px 0;border-top:1px solid var(--line);padding-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.bas{display:grid;gap:10px;margin-top:14px}.bas a{color:var(--acc);justify-self:start;padding:8px 0}
+.note{font-size:14px;color:var(--mute);margin:12px 0 0}
+#fin{background:rgba(5,10,12,.55)}#fin .card{width:min(460px,100%);padding:24px;margin:auto}#finT{font-size:52px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}#finS{color:var(--acc);margin:4px 0 16px}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0 0 18px}dt{color:var(--mute)}dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#fin .bas button{width:100%}
+/* sortie */
+#hud{position:fixed;inset:0;pointer-events:none}#hud button{pointer-events:auto}
+.hg{position:absolute;left:var(--l);top:var(--t);padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:6px 22px;font-variant-numeric:tabular-nums}
+.hg .v{grid-column:1/-1}.hg .v b{font-size:52px;line-height:1}.hg b{font-size:26px;line-height:1.1}.u{font-size:14px;color:var(--mute);margin-left:3px}.pw b{color:var(--acc)}
+#zone{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111}
+.hc{position:absolute;left:50%;top:var(--t);transform:translateX(-50%);padding:8px 22px 10px;text-align:center;font-variant-numeric:tabular-nums;min-width:230px}
+#chr{font-size:54px;font-weight:700;line-height:1.05}.hc .tr{display:flex;justify-content:center;gap:18px;font-size:15px}.hc .tr b{font-size:18px}
+#epnom{color:var(--acc);font-weight:600;font-size:14px}
+.hd{position:absolute;right:var(--r);top:var(--t);padding:10px 14px;width:186px;font-variant-numeric:tabular-nums}#carte{width:150px;height:96px;display:block;margin:0 auto 4px}
+.hd p{display:flex;justify-content:space-between;margin:2px 0;font-size:15px}.hd p span{color:var(--mute)}
+#tours{list-style:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--line);font-size:15px}#tours li{display:flex;justify-content:space-between}#tours .best b{color:#7ddc8a}
+.haut{position:absolute;right:var(--r);bottom:calc(var(--b) + 62px);display:grid;justify-items:center;gap:6px;padding:8px;pointer-events:auto}
+.haut button{width:52px;padding:0;font-size:20px}.rail{position:relative;width:30px;height:120px;border-radius:6px;background:linear-gradient(#caa06a,#e2bf8b)}
+.rail i{position:absolute;left:0;right:0;height:2px}#jauge{position:absolute;left:-5px;right:-5px;height:10px;margin-bottom:-5px;border-radius:5px;background:var(--acc);border:2px solid #0c1418;transition:bottom .15s linear}
+.barre{position:absolute;left:var(--l);right:var(--r);bottom:var(--b);display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+#simu{pointer-events:auto;display:flex;gap:8px;align-items:center;margin-right:auto;padding:4px 6px 4px 12px}#simuW{min-width:62px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+#msg{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font-size:34px;font-weight:700;text-align:center;text-shadow:0 2px 12px #000,0 0 3px #000;width:min(90vw,800px);text-wrap:balance}
+@media(max-width:760px){h1{font-size:25px}#menu .card{padding:18px 16px;margin:auto}.dim b{font-size:18px}
+.hc{top:auto;left:var(--l);right:var(--r);transform:none;top:var(--t);padding:6px 12px 8px}#chr{font-size:44px}
+.hg{top:calc(var(--t) + 134px);padding:9px 12px;gap:4px 14px}.hg .v b{font-size:38px}.hg b{font-size:21px}.hd{top:calc(var(--t) + 134px);width:158px;padding:8px 10px}#carte{width:134px;height:86px}#msg{top:56%;font-size:27px}#tours li:nth-child(n+4){display:none}}
+@media(max-width:520px){.haut{bottom:calc(var(--b) + 126px)}.rail{height:90px}}
+@media(max-height:520px){.hg{top:var(--t);padding:8px 12px;gap:2px 16px}.hg .v b{font-size:34px}.hg b{font-size:19px}.hc{left:50%;right:auto;transform:translateX(-50%);top:var(--t);padding:4px 16px 6px}#chr{font-size:36px}.hd{top:var(--t);padding:6px 10px}#tours{display:none}.haut{right:calc(var(--r) + 200px);bottom:calc(var(--b) + 56px);grid-auto-flow:column;align-items:center}.rail{display:none}#msg{top:50%;font-size:26px}}
+@media(prefers-reduced-motion:reduce){#jauge{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Vélodrome en 3D"></canvas>
+<div id="chargement" role="status">Ouverture du vélodrome…</div>
+
+<div id="menu" hidden><div class="card g">
+  <h1>Vélodrome national de Saint-Quentin-en-Yvelines</h1>
+  <p>Vélo de piste, version d'essai</p>
+  <div class="dim"><div><b>250 m</b><span class="lab">un tour</span></div><div><b>8 m</b><span class="lab">de large</span></div><div><b>43,8°</b><span class="lab">en virage, 13° en ligne droite</span></div><div><b>23 m</b><span class="lab">de rayon</span></div></div>
+  <div id="eps" role="group" aria-label="Choix de l'épreuve"></div>
+  <div class="rang" id="advBox" hidden><label>Adversaire<select id="advT"><option value="0">Aucun</option><option value="420">7:00</option><option value="360">6:00</option><option value="330">5:30</option><option value="300">5:00</option><option value="285">4:45</option><option value="270">4:30</option><option value="255">4:15</option><option value="240">4:00</option></select></label></div>
+  <div class="rang" id="btRow"><button id="btTrainer" type="button">Connecter le home-trainer</button><button id="btHr" type="button">Connecter la ceinture cardio</button></div>
+  <div class="st" id="btNon" hidden>Le Bluetooth n'est pas disponible dans cette page : la puissance se règle au clavier ou avec les boutons + et −.</div>
+  <div class="st" id="stTrainer"></div><div class="st" id="stHr"></div>
+  <div class="bas"><button id="go" class="go" type="button">Entrer en piste</button></div>
+  <details><summary>Braquet, public et image</summary>
+    <div class="rang"><label>Plateau<select id="plateau"><option>48</option><option>50</option><option>52</option><option>54</option><option>56</option><option>58</option><option>60</option><option>62</option><option>64</option></select></label>
+      <label>Pignon<select id="pignon"><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label></div>
+    <div class="st" id="dev"></div>
+    <div class="rang"><label>Public<select id="publ"><option value="0">Salle vide</option><option value="0.25">Quelques spectateurs</option><option value="0.6">Bien rempli</option><option value="0.95">Complet</option></select></label>
+      <label>Qualité de l'image<select id="qual"><option value="basse">Basse</option><option value="moyenne">Moyenne</option><option value="haute">Haute</option></select></label>
+      <label class="c"><input id="son" type="checkbox"> Sons</label></div>
+    <p class="note">Longueur, largeur, rayon et inclinaisons sont les chiffres publiés, et la taille de la salle vient de l'IGN. Les tribunes (<span id="places"></span> sièges), la charpente et le centre de piste sont redessinés d'après une photo : leurs hauteurs sont estimées.</p>
+  </details>
+  <p class="note">Au clavier : flèches haut et bas pour la puissance, droite et gauche pour monter et descendre dans la piste, C pour changer de vue.</p>
+  <div class="bas"><a href="index.html" id="sortir">Revenir à l'appli</a></div>
+</div></div>
+
+<div id="hud" hidden>
+  <div class="hg g"><div class="v"><b id="vit">0,0</b><span class="u">km/h</span></div>
+    <div class="pw"><b id="pui">0</b><span class="u">W</span><div class="lab">puissance</div><span id="zone" hidden></span></div>
+    <div><b id="hr">–</b><span class="u">bpm</span><div class="lab">cardio</div></div>
+    <div><b id="cad">–</b><span class="u">tr/min</span><div class="lab">ta cadence</div></div>
+    <div><b id="cadP">0</b><span class="u">tr/min</span><div class="lab">en pignon fixe</div></div></div>
+  <div class="hc g"><div id="epnom"></div><div id="chr">0,0</div><div class="lab" id="chrL">temps</div>
+    <div class="tr"><span><span class="lab">tour</span> <b id="tourN">1</b></span><span><span class="lab">en cours</span> <b id="tourT">–</b></span><span id="advLig" hidden><span class="lab">écart</span> <b id="ecart">–</b></span></div><span id="record"></span></div>
+  <div class="hd g"><canvas id="carte" width="300" height="192" aria-hidden="true"></canvas>
+    <p><span>Dernier tour</span><b id="dern">–</b></p><p><span>Meilleur</span><b id="meil">–</b></p><p><span>Moy. km/h</span><b id="moy">–</b></p><p><span>Distance</span><b id="distK">0</b></p><ol id="tours"></ol></div>
+  <div class="haut g"><button id="haut" type="button" aria-label="Monter dans la piste">▲</button><div class="rail" aria-hidden="true"><i style="bottom:2.5%;background:#15171a"></i><i style="bottom:11%;background:#c81f2d"></i><i style="bottom:33%;background:#1c55b8"></i><div id="jauge"></div></div><button id="bas" type="button" aria-label="Descendre dans la piste">▼</button></div>
+  <div class="barre"><div id="simu" class="g"><span class="lab">Puissance simulée</span><button id="moins" type="button" aria-label="Moins 25 watts">−</button><span id="simuW">0 W</span><button id="plus" type="button" aria-label="Plus 25 watts">+</button></div>
+    <button id="cam" type="button">Vue</button><button id="stop" type="button">Terminer</button></div>
+  <div id="msg" role="status" hidden></div>
+</div>
+
+<div id="fin" hidden><div class="card g"><div id="finT"></div><div id="finS"></div><dl id="finL"></dl>
+  <div class="bas"><button id="refaire" class="go" type="button">Recommencer</button><button id="fit" type="button">Télécharger le fichier pour Strava (.fit)</button><button id="retour" type="button">Choisir une autre épreuve</button></div></div></div>
+<script src="piste.js?v=11.88"></script>
+</body>
+</html>

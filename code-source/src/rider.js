@@ -258,9 +258,10 @@ export const JERSEYS = [
   { main: '#f5f5f5', dark: '#c9c9c9', band: '#2e86c1', frame: 0x922b21 },
 ];
 // look : { sex: 'm' | 'f' } (silhouette, visage, cheveux)
-//        tenue : { J (couleurs, voir versJersey dans tenue.js), velo: 'route' | 'gravel' | 'chrono', logo (image), sur (1 maillot, 2 cuissard, 4 cadre) }
+//        tenue : { J (couleurs, voir versJersey dans tenue.js), velo: 'route' | 'gravel' | 'chrono' | 'piste' (vélodrome), logo (image), sur (1 maillot, 2 cuissard, 4 cadre) }
 export function makeRider(jersey = 0, look = {}) {
   const T = look.tenue || null, velo = T?.velo || 'route';
+  const piste = velo === 'piste';   // vélo de piste : pignon fixe, ni freins, ni dérailleurs, ni bidons, ni compteur
   const J = T ? T.J : JERSEYS[jersey % JERSEYS.length], fem = look.sex === 'f';
   const root = new THREE.Group();      // posé au sol, suit la route
   const bike = new THREE.Group();      // inclinaison latérale du vélo en danseuse
@@ -343,6 +344,10 @@ export function makeRider(jersey = 0, look = {}) {
   const hoods = [];
   for (const s of [-1, 1]) {
     const x = s * 0.225;
+    if (piste) {   // cintre de poursuite : deux cornes vers l'avant, sans leviers
+      const horn = new THREE.CatmullRomCurve3([V(s * 0.215, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.05), V(x, stemEnd.y + 0.012, stemEnd.z + 0.11), V(x, stemEnd.y + 0.03, stemEnd.z + 0.16)]);
+      bike.add(mesh(new THREE.TubeGeometry(horn, 20, 0.0145, 10), mat.tape)); hoods.push(V(x, stemEnd.y + 0.028, stemEnd.z + 0.09)); continue;
+    }
     const path = new THREE.CatmullRomCurve3([V(s * 0.215, stemEnd.y, stemEnd.z), V(x, stemEnd.y + 0.004, stemEnd.z + 0.07), V(x, stemEnd.y - 0.045, stemEnd.z + 0.115),
       V(x * (velo === 'gravel' ? 1.1 : 1), stemEnd.y - 0.12, stemEnd.z + 0.085), V(x * (velo === 'gravel' ? 1.16 : 1), stemEnd.y - 0.135, stemEnd.z + 0.005)]);
     bike.add(mesh(new THREE.TubeGeometry(path, 24, 0.0125, 10), mat.tape));
@@ -356,18 +361,18 @@ export function makeRider(jersey = 0, look = {}) {
     hoods.push(V(x, stemEnd.y + 0.042, stemEnd.z + 0.09));
   }
   // gaines de frein / dérailleur : des cocottes vers le cadre
-  for (const s of [-1, 1]) {
+  if (!piste) for (const s of [-1, 1]) {
     const c = new THREE.CatmullRomCurve3([V(s * 0.19, stemEnd.y + 0.01, stemEnd.z + 0.08), V(s * 0.12, stemEnd.y - 0.02, stemEnd.z + 0.02), V(s * 0.03, headTop.y - 0.02, headTop.z + 0.06), V(s * 0.02, headBot.y - 0.0, headBot.z - 0.03), V(s * 0.016, headBot.y - 0.04, headBot.z - 0.07)]);
     bike.add(mesh(new THREE.TubeGeometry(c, 24, 0.0025, 5), mat.cable));
   }
   // compteur GPS sur support déporté devant le cintre
-  { const mount = mesh(new THREE.BoxGeometry(0.02, 0.008, 0.06), mat.carbon); mount.position.copy(stemEnd).add(V(0, 0.012, 0.04)); bike.add(mount);
+  if (!piste) { const mount = mesh(new THREE.BoxGeometry(0.02, 0.008, 0.06), mat.carbon); mount.position.copy(stemEnd).add(V(0, 0.012, 0.04)); bike.add(mount);
     const gps = mesh(new THREE.BoxGeometry(0.05, 0.016, 0.075), mat.carbon); gps.position.copy(stemEnd).add(V(0, 0.026, 0.07)); gps.rotation.x = -0.18; bike.add(gps);
     const scr = mesh(new THREE.PlaneGeometry(0.04, 0.055), mat.screen); scr.rotation.x = -Math.PI / 2 - 0.18; scr.position.copy(gps.position).add(V(0, 0.0085, 0.0)); bike.add(scr); }
   // bidon + porte-bidon
   const bottle = mesh(new THREE.LatheGeometry([V(0, -0.1, 0), V(0.034, -0.1, 0), V(0.036, -0.06, 0), V(0.032, 0.0, 0), V(0.036, 0.06, 0), V(0.033, 0.09, 0), V(0.012, 0.11, 0), V(0.008, 0.125, 0), V(0, 0.125, 0)], 20), mat.bottle);
-  bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.04, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); bike.add(bottle);
-  { const b2 = bottle.clone(); b2.material = M(0xf2f2f0, 0.35, 0, { clearcoat: 0.5 }); b2.position.copy(BB).lerp(seatTop, 0.42).add(V(0, 0, 0.045)); b2.quaternion.setFromUnitVectors(UP, seatTop.clone().sub(BB).normalize()); bike.add(b2);
+  bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.04, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); if (!piste) bike.add(bottle);
+  if (!piste) { const b2 = bottle.clone(); b2.material = M(0xf2f2f0, 0.35, 0, { clearcoat: 0.5 }); b2.position.copy(BB).lerp(seatTop, 0.42).add(V(0, 0, 0.045)); b2.quaternion.setFromUnitVectors(UP, seatTop.clone().sub(BB).normalize()); bike.add(b2);
     for (const [b, p] of [[bottle, 0], [b2, 1]]) { const cage = mesh(new THREE.TorusGeometry(0.037, 0.003, 4, 16, Math.PI * 1.2), mat.carbon); cage.position.copy(b.position); cage.quaternion.copy(b.quaternion); cage.rotateX(Math.PI / 2); cage.rotateZ(p ? Math.PI * 0.9 : -Math.PI * 0.1); bike.add(cage); } }
   // roues
   // route : jantes carbone 45 mm ; gravel : jantes basses, pneus larges à flancs beiges ; chrono : roue avant profonde, roue lenticulaire à l'arrière
@@ -385,7 +390,7 @@ export function makeRider(jersey = 0, look = {}) {
   const spokes = mergeGeometries(spokeGeos);
   for (const hub of [rearHub, frontHub]) {
     const w = new THREE.Group(); w.position.copy(hub);
-    const disc = velo === 'chrono' && hub === rearHub, deep = velo === 'chrono' && !disc;
+    const disc = (velo === 'chrono' || piste) && hub === rearHub, deep = (velo === 'chrono' || piste) && !disc;
     const rIn = deep ? 0.115 : RIM_IN, rg = deep ? new THREE.RingGeometry(R - rIn, R - 0.024, 64, 1) : rimGeo;
     const tire = mesh(new THREE.TorusGeometry(R - TIRE_R, TIRE_R, 12, 72), mat.tire); tire.rotation.y = Math.PI / 2;
     const rimO = mesh(new THREE.CylinderGeometry(R - 0.024, R - 0.024, 0.026, 72, 1, true), mat.carbon); rimO.rotation.z = Math.PI / 2;
@@ -403,7 +408,7 @@ export function makeRider(jersey = 0, look = {}) {
     bike.add(w); wheels.push(w);
   }
   // freins sur jante
-  for (const [p, rx] of [[frontHub.clone().add(V(0, R + 0.012, -0.035)), 0.4], [rearHub.clone().add(V(0, R + 0.01, 0.06)), -0.3]]) {
+  if (!piste) for (const [p, rx] of [[frontHub.clone().add(V(0, R + 0.012, -0.035)), 0.4], [rearHub.clone().add(V(0, R + 0.01, 0.06)), -0.3]]) {
     const cal = mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 16, Math.PI), mat.carbon); cal.rotation.set(0, Math.PI / 2, Math.PI + rx); cal.position.copy(p).add(V(0, -0.01, 0)); bike.add(cal);
   }
   // transmission : plateaux dentés, cassette, chaîne, dérailleurs, manivelles, pédales
@@ -414,13 +419,19 @@ export function makeRider(jersey = 0, look = {}) {
     const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 4 }); g.rotateY(Math.PI / 2); g.translate(-depth / 2, 0, 0); return g;
   };
   const ringsG = new THREE.Group(); ringsG.position.copy(BB); bike.add(ringsG);
-  { const r1 = mesh(gear(0.105, 52, 0.004, 0.088), mat.alu); r1.position.x = -0.05; const r2 = mesh(gear(0.073, 36, 0.004, 0.06), mat.alu); r2.position.x = -0.042; ringsG.add(r1, r2); }
+  { const r1 = mesh(gear(0.105, 52, 0.004, 0.088), mat.alu); r1.position.x = -0.05; const r2 = mesh(gear(0.073, 36, 0.004, 0.06), mat.alu); r2.position.x = -0.042; ringsG.add(r1); if (!piste) ringsG.add(r2); }
   for (let k = 0; k < 4; k++) { const arm = mesh(new THREE.BoxGeometry(0.006, 0.09, 0.016), mat.carbon); arm.position.set(-0.047, 0, 0); arm.rotation.x = k / 4 * TAU; arm.geometry.translate(0, 0.045, 0); ringsG.add(arm); }
   const cas = new THREE.Group(); cas.position.copy(rearHub); bike.add(cas);
-  for (let k = 0; k < 11; k++) { const g = mesh(gear(0.025 + k * 0.0028, 11 + k * 2, 0.0018), mat.steel); g.position.x = -0.026 - (10 - k) * 0.0038; cas.add(g); }
+  if (piste) { const g = mesh(gear(0.031, 14, 0.004), mat.steel); g.position.x = -0.05; cas.add(g); }   // un seul pignon, fixe
+  else for (let k = 0; k < 11; k++) { const g = mesh(gear(0.025 + k * 0.0028, 11 + k * 2, 0.0018), mat.steel); g.position.x = -0.026 - (10 - k) * 0.0038; cas.add(g); }
   const chainX = -0.05;
+  if (piste) {   // chaîne tendue, sans dérailleur
+    const pts = [], ring = (c, r, a0, a1, n) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(V(chainX, c.y + Math.sin(a) * r, c.z + Math.cos(a) * r)); } };
+    ring(BB, 0.103, Math.PI / 2, -Math.PI / 2, 10); ring(rearHub, 0.031, -Math.PI / 2, -Math.PI * 1.5, 6);
+    bike.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 160, 0.0035, 6, true), mat.chain));
+  }
   const upPul = rearHub.clone().add(V(0, -0.05, 0.012)), loPul = rearHub.clone().add(V(0, -0.115, 0.035));
-  {
+  if (!piste) {
     const pts = [];
     const ring = (c, r, a0, a1, n) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(V(chainX, c.y + Math.sin(a) * r, c.z + Math.cos(a) * r)); } };
     ring(BB, 0.103, Math.PI / 2, -Math.PI / 2, 10);                       // devant le grand plateau
@@ -584,7 +595,7 @@ export function makeRider(jersey = 0, look = {}) {
     const bar = cyl(0.008, PADX * 2, mat.carbon, 8); bar.rotation.z = Math.PI / 2; bar.position.set(0, stemEnd.y + 0.012, padZ); if (s > 0) aeroG.add(bar);
   }
   let aeroOn = false, aeroW = 0;
-  root.userData.setAero = (on) => { aeroOn = !!on || velo === 'chrono'; aeroG.visible = aeroOn; };   // vélo chrono : prolongateurs toujours montés
+  root.userData.setAero = (on) => { aeroOn = !!on || velo === 'chrono' || piste; aeroG.visible = aeroOn; };   // vélos chrono et piste : prolongateurs toujours montés
   root.userData.velo = velo;
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque ----------
