@@ -1,11 +1,16 @@
 # Mise à jour automatique du convertisseur : cherche la dernière version publiée sur GitHub,
 # télécharge l'installeur et le lance en mode silencieux (il ferme le programme puis le relance).
+# Sur Mac : ouvre seulement le téléchargement du .dmg.
 import json, os, re, subprocess, sys, tempfile
 import requests
 
 REPO = 'brikobike/SIMULATEUR-VELO'
 API = f'https://api.github.com/repos/{REPO}/releases?per_page=20'
 ASSET = 'Installer-ConvertisseurGPX.exe'
+
+# Mac : Release à part, au lien fixe ; la version est dans le titre, « Convertisseur GPX 1.16.0 (Mac) »
+TAG_MAC = 'convertisseur-mac'
+ASSET_MAC = 'Convertisseur-GPX-Mac.dmg'
 
 
 def _v(s):
@@ -14,6 +19,8 @@ def _v(s):
 
 def derniere(version_actuelle):
     """Rend (version, url de l'installeur) si une version plus récente existe, sinon None."""
+    if sys.platform == 'darwin':
+        return _derniere_mac(version_actuelle)
     r = requests.get(API, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'BRIKO-RIDE-Convertisseur'}, timeout=(10, 20))
     r.raise_for_status()
     best = None
@@ -27,6 +34,18 @@ def derniere(version_actuelle):
     if best and _v(best[0]) > _v(version_actuelle):
         return best
     return None
+
+
+def _derniere_mac(version_actuelle):
+    r = requests.get(f'https://api.github.com/repos/{REPO}/releases/tags/{TAG_MAC}',
+                     headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'BRIKO-RIDE-Convertisseur'}, timeout=(10, 20))
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    rel = r.json()
+    m = re.search(r'\d+\.\d+\.\d+', rel.get('name') or '')
+    url = next((a['browser_download_url'] for a in rel.get('assets', []) if a.get('name') == ASSET_MAC), None)
+    return (m.group(0), url) if m and url and _v(m.group(0)) > _v(version_actuelle) else None
 
 
 def installer(url, progress=None):

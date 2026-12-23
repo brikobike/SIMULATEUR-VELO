@@ -3,3 +3,5 @@ build/
 dist/
 *.spec
 *.simvelo
+!mac/*.spec
+mac/icone.icns
