@@ -126,7 +126,7 @@ export function batiTexture() {
 // ---------- matériau unique ----------
 // aI = (matière, jeu d'ouvertures, graine, options) ; aD = (colonne porte, colonne garage, étage du rez-de-chaussée, nombre d'étages)
 // jeux : 0 rien, 1 volets, 2 encadrements, 3 moderne, 4 petites ouvertures (annexe, hangar), 5 grange
-// options : 1 boutiques au rez-de-chaussée, 2 balcons, 4 mur de côté (moins de fenêtres), 8 toit (pas d'ombre de pied de mur)
+// options : bits 4 à 7 = largeur de travée au-delà de 3,3 m (pas de 5 %) ; 1 boutiques au rez-de-chaussée, 2 balcons, 4 mur de côté (moins de fenêtres), 8 toit (pas d'ombre de pied de mur)
 export const O_SHOP = 1, O_BALC = 2, O_SIDE = 4, O_ROOF = 8;
 export function batiMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });
@@ -162,7 +162,9 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
       else ly = set == 1 ? (hr < 0.2 ? ${LAY.v_ferme}.0 : ${LAY.v_ouvert}.0) : (hr < 0.25 ? ${LAY.c_fen2}.0 : ${LAY.c_fen}.0);
     }
     if (ly >= 0.0) {
-      vec4 o = textureGrad(uBati, vec3(vCell, ly), gx, gy);
+      float k = 1.0 + float(opt >> 4) * 0.05, u = (fract(vCell.x) - 0.5) * k + 0.5;   // travée large : l'ouverture garde sa taille
+      vec4 o = textureGrad(uBati, vec3(clamp(u, 0.003, 0.997), vCell.y, ly), gx * vec2(k, 1.0), gy * vec2(k, 1.0));
+      if (u < 0.003 || u > 0.997) o.a = 0.0;
       vec3 oc = pow(o.r, 2.2) * (vec3(0.96, 0.94, 0.9) * max(0.0, 1.0 - o.g - o.b) + vV * o.g + vec3(0.62, 0.78, 0.92) * o.b);
       c = mix(c, oc, o.a); bGlass = o.b * o.a;
       bLit = bGlass * step(0.62, hr);

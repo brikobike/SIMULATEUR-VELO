@@ -139,7 +139,7 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
     W.forEach((w, wi) => {
       let m = mat, t = rgb(tint), v = vol;
       if (mito && w.seg > 0) { const k = st.walls[0]; m = k[0]; t = rgb(k[1][hashi(h0 + w.wall * 31 + w.seg) % k[1].length]); v = rgb(st.vol[hashi(h0 + w.seg * 7) % st.vol.length]); }
-      const s = SCALE[m], L = w.L, opt = (shop && (w.wall === front || w.d < 25) ? O_SHOP : 0) | ((ville || tour) && rnd(7) < (tour ? 0.75 : 0.5) ? O_BALC : 0) | (w.wall !== front && !tour && !ville && L < 7.5 ? O_SIDE : 0);
+      const s = SCALE[m], L = w.L, opt = (shop && (w.wall === front || w.d < 25) ? O_SHOP : 0) | ((ville || tour) && rnd(7) < (tour ? 0.75 : 0.5) ? O_BALC : 0) | (w.wall !== front && !tour && !ville && L < 7.5 ? O_SIDE : 0) | (w.n ? clamp(Math.round((L / w.n / BAIE - 1) / 0.05), 0, 15) << 4 : 0);
       const isD = w === door, dc = isD ? Math.floor(rnd(8) * w.n) : -1, gc = isD && w.n >= 3 && !ville && !tour && !ferme && set !== 4 && rnd(9) < 0.5 ? (dc === 0 ? w.n - 1 : 0) : (annexe && isD ? dc : -1);
       const D = [annexe ? -1 : dc, gc, w.g, nF], seed = hashi(h0 + w.wall * 131 + (tour ? 0 : w.seg)) % 97;
       const wall = (ya, yb, mt, tt, st2) => { if (yb - ya < 0.05) return; const sc = SCALE[mt]; B.poly([[w.a[0], ya, w.a[1]], [w.b[0], ya, w.b[1]], [w.b[0], yb, w.b[1]], [w.a[0], yb, w.a[1]]], [w.nx, 0, w.nz], [[0, (ya - base) / sc], [L / sc, (ya - base) / sc], [L / sc, (yb - base) / sc], [0, (yb - base) / sc]], [[0, (ya - base) / eh], [w.n || 1, (ya - base) / eh], [w.n || 1, (yb - base) / eh], [0, (yb - base) / eh]], [LAY[mt], w.n ? st2 : 0, seed, opt], D, tt, v); };
