@@ -27,6 +27,7 @@ import { Boars } from './boars.js';
 import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
+import { forestNear } from './crickets.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
 import { Banners } from './banners.js';
@@ -423,7 +424,7 @@ function applyDayWeather(st, dt) {
   return { night: d.night, W };
 }
 boars.onCross = (k) => amb.call(k);
-let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0;
+let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
@@ -1163,7 +1164,7 @@ function frame(now) {
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
   if (!dash && running) {
-    if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); }
+    if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
     boats.enabled = birds.enabled = $('lifeOn').checked;
     churches.update(camera.position.x, camera.position.z); boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
@@ -1179,7 +1180,7 @@ function frame(now) {
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
-  amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, going, nature: !dash });
+  amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
   if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
@@ -2956,7 +2957,7 @@ async function openLib(id, auto = false) {
     const e = (await libList()).find(x => x.id === id), data = await libGet(id);
     if (!e || !data) throw new Error(t('parcours introuvable'));
     if (e.kind === 'pack') { $('err').textContent = t('Chargement du pack…'); await applyPack(data, false); }
-    else { if (auto) { backToCorse(); setCur('corse'); } else gpxToConvert(data, e.name); drawLib(); return; }   // GPX brut : plus roulable tel quel, on le convertit
+    else { if (auto) { backToCorse(); setCur('corse'); } else { $('err').textContent = t('Un fichier GPX doit d\'abord être converti en parcours 3D : conversion en ligne lancée (ou utilisez le convertisseur BRIKO-RIDE ULTRA pour PC).'); gpxToConvert(data, e.name); } drawLib(); return; }   // GPX brut : plus roulable tel quel, on le convertit
     libTouch(id);
   }
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
@@ -3191,7 +3192,7 @@ $('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => {
   const files = [...e.target.files]; if (!files.length) return;
   try {
-    let open = null, gpx = null;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
+    let open = null, gpx = null, nGpx = 0;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
     for (const f of files) {
       const buf = await f.arrayBuffer();
       if (isPack(buf)) {
@@ -3199,14 +3200,16 @@ $('gpxfile').addEventListener('change', async (e) => {
         const p = parsePack(await unwrapPack(buf)), n = p.header.serie?.n || 1;
         const id = await libAdd(p.header.name || p.route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, packKm(p), packMeta(p));
         if (!open || n < open[1]) open = [id, n];
-      } else gpx ??= [new TextDecoder().decode(buf), f.name];   // GPX brut : seulement la conversion en ligne
+      } else { nGpx++; gpx ??= [new TextDecoder().decode(buf), f.name]; }   // GPX brut : seulement la conversion en ligne
     }
     // tronçon suivant de la série en cours (sortie mise en pause par le menu) : rangé seulement, la sortie continue
     const sameSerie = open && route?.serie && (await libList()).find(x => x.id === open[0])?.serie?.id === route.serie.id && !!getSession();
     if (sameSerie) { drawLib(); showSessBox(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); e.target.value = ''; return; }
-    forgetPack(); $('startkm').value = 0;
-    if (open) await openLib(open[0]);
-    if (gpx) { gpxToConvert(...gpx); e.target.value = ''; return; }
+    if (open) { forgetPack(); $('startkm').value = 0; await openLib(open[0]); }
+    if (gpx) {   // le parcours chargé ne bouge pas : le nouveau arrive à la fin de la conversion
+      $('err').textContent = nGpx > 1 ? t('Un seul GPX à la fois : conversion de « {n} » lancée, ajoutez les autres ensuite.', { n: gpx[1] }) : '';
+      gpxToConvert(...gpx); e.target.value = ''; return;
+    }
     acctSync();
     $('err').textContent = files.length > 1 ? t('{n} fichiers ajoutés à Mes parcours.', { n: files.length }) : '';
   }
@@ -3271,19 +3274,11 @@ async function convRun(promiseFn, km) {
   try { const packs = await promiseFn(convCtl.signal, (e) => convShow(e, km)); if (packs) await convFinish(packs); }
   catch (err) { if (err.surPC) convPC(err); else if (!convCtl.signal.aborted) { $('convTxt').textContent = t('Conversion impossible : {m}', { m: /fetch|network|load failed/i.test(err.message) ? t('serveur injoignable pour le moment, réessayez plus tard') : err.message }); $('convStop').hidden = true; } }
 }
-$('convFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  let km = 0; try { const r = buildRoute(parseGPX(await f.text())); km = r.length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
-  if (!await droitOk()) return;
-  convShow({ etat: 'envoi', avancement: 0 }, km);
-  convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
-});
 // GPX brut (fichier déposé ou ancien parcours de « Mes parcours ») : on ne roule que sur des parcours convertis
 async function gpxToConvert(txt, name) {
   let km = 0;
   try { km = buildRoute(parseGPX(txt)).length / 1000; } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); return; }
   const f = new File([txt], /\.gpx$/i.test(name || '') ? name : (name || 'parcours') + '.gpx', { type: 'application/gpx+xml' });
-  $('err').textContent = t('Un fichier GPX doit d\'abord être converti en parcours 3D : conversion en ligne lancée (ou utilisez le convertisseur BRIKO-RIDE ULTRA pour PC).');
   if (!await droitOk()) return;
   convShow({ etat: 'envoi', avancement: 0 }, km);
   convRun((signal, onEtat) => convertirEnLigne(f, { serveur: convSrv(), onEtat, signal }), km);
