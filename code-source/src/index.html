@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.71">
+<link rel="icon" href="icon-192.png?v=11.76">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -32,6 +32,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
 .pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 11.76 : barre fine des zones de puissance, collée en haut de l'écran */
+#zbar{position:fixed;top:var(--sat);left:var(--sal);right:var(--sar);height:6px;display:flex;gap:2px;pointer-events:none;z-index:4}
+#zbar i{flex:1;height:4px;opacity:.7;transition:opacity .25s,height .25s}#zbar i.on{height:6px;opacity:1}
+#zbar b{position:absolute;top:0;left:0;width:4px;height:12px;margin-left:-2px;border-radius:0 0 3px 3px;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.75);transition:left .3s linear}
+#hud.feel #zbar{display:none}
 .side{display:flex;gap:12px;align-items:flex-start}
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
@@ -281,7 +286,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.71</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.76</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -456,6 +461,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
       </label></div>
       <label class="check" hidden><input id="autoRes" type="checkbox" checked> Fluidité automatique : baisse un peu la netteté si l'image saccade</label>
+      <label class="check"><input id="zoneBar" type="checkbox" checked> Barre des zones de puissance en haut de l'écran</label>
+      <span class="st">Une ligne fine avec les six zones en couleur et un curseur blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (onglet Entraînement).</span>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
       <label class="check"><input id="capHud" type="checkbox" checked> Photos et vidéos 📷 🎥 avec les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
@@ -533,6 +540,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <div id="cafeMsgs" hidden></div>
   <div id="raceHud" class="glass" hidden></div>
   <div id="crsAlert" class="glass" hidden><span id="crsAlertTxt"></span><div class="devrow"><button id="crsAlertGo" type="button" class="dev crgo">Rejoindre la course</button><button id="crsAlertNo" type="button" class="dev">Plus tard</button></div><span class="lab">Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.</span></div>
+  <div id="zbar" aria-hidden="true" hidden></div>
   <div class="top">
     <div class="glass meter">
       <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
@@ -641,7 +649,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.71';
+  var V = '11.76';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -675,6 +683,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.52 (Patrick) : Briko-ride café, les chiffres d'un copain suivi en direct (watts, vitesse, cardio, temps) se mettent à jour toutes les 5 s au lieu de rester figés
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
+// 11.76 (Patrick, « un curseur de couleur en haut de l'écran avec les zones », fin et amovible) : barre des zones de puissance tout en haut (zonebar.js), Réglages > Affichage pour la masquer ; il faut une FTP enregistrée
 // 11.71 (Patrick, « une seule ligne suffirait à faire les deux ») : une seule entrée « Ajouter un parcours » pour les .simvelo et les .gpx (un GPX part tout seul en conversion) ; choisir un GPX ne touche plus au parcours chargé
 // 11.70 (Patrick, « des grillons la nuit en forêt, en bruit de fond de temps en temps ») : crickets.js, 20 à 40 s puis 1 min à 2 min 30 de silence, pas l'hiver ni sous la pluie
 // 11.68 (Patrick, défauts vus dans la vidéo de présentation) : route voisine en morceaux dans une pente, ventre creux du cycliste de profil, vagues qui glissaient avec le cycliste, feu arrière dans le vide, roues sans ombre au sol, bord de mer arrondi suivant le vrai trait de côte IGN avec les vraies plages, vraies églises et chapelles du Cap Corse
@@ -723,8 +732,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.71"></script>
-<script src="data-ortho.js?v=11.71"></script>
-<script src="app.js?v=11.71"></script>
+<script src="data.js?v=11.76"></script>
+<script src="data-ortho.js?v=11.76"></script>
+<script src="app.js?v=11.76"></script>
 </body>
 </html>

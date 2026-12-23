@@ -62,6 +62,7 @@ import { proposerConvertisseur } from './convertisseur-pc.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
+import { zoneBar } from './zonebar.js';
 import { initPanels, resetPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -903,6 +904,7 @@ function powerBtns() {
   dn.hidden = up.hidden = !show;
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
+const setZoneBar = zoneBar($('zbar'));
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
@@ -913,6 +915,7 @@ function updateHUD(st) {
     $('pwr').textContent = fmt(pAvg);
     // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
     const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
+    setZoneBar(hasFtp && $('zoneBar').checked ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
     if (!hasFtp || pAvg < 1) pz.hidden = true;
     else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
       const zn = t(z.name), sp = zn.indexOf(' ');
@@ -3471,7 +3474,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
