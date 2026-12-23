@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
-import { buildBuildings, makeBuildingMaterials, setBuildingMask, setBuildingSmall } from './buildings.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
+import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
@@ -29,7 +29,7 @@ import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
 import { forestNear } from './crickets.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
-import { bikeLights, StreetLamps, litWindows } from './nightlights.js';
+import { bikeLights, StreetLamps } from './nightlights.js';
 import { Banners } from './banners.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
@@ -52,6 +52,9 @@ import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
+import { Sights, roundDist } from './sights.js';
+import { CORSE_SIGHTS } from './sightsCorse.js';
+import { fetchRegion, REGION_V } from './region.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
 import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads, setRailClear } from './roads.js';
@@ -254,8 +257,7 @@ terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
 const FOL = foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
-const bldMats = makeBuildingMaterials();
-bldMats.filter(m => m.userData.facade).forEach((m) => litWindows(m, 'f'));
+const bldMat = makeBuildingMaterial();   // un seul matériau pour tout le bâti (batitex.js), fenêtres de nuit comprises
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
 const fadeU = { uNow: { value: 0 } };
 let bornAt = -100;   // pendant le chargement initial : pas de fondu
@@ -273,7 +275,7 @@ function addFade(mt, key) {
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
 treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
-(Array.isArray(bldMats) ? bldMats : [bldMats]).forEach((m) => addFade(m, 'b'));
+addFade(bldMat, 'b');
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
 const treeFarMats = FOL.map((t) => {
@@ -423,6 +425,7 @@ boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
+const sights = new Sights(scene);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
@@ -478,7 +481,7 @@ const dynRes = {
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows);
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
   sideRoads.setCell(TILE / (q.nearSeg || 40));
   const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
@@ -565,8 +568,8 @@ function makeTile(w, otex) {
     });
   }
   if (realOn && w.d < q.bldDist) {
-    const g = buildBuildings(terrain, real.buildingsIn(ox, oz));
-    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMats); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+    const g = buildBuildings(terrain, real.buildingsIn(ox, oz), otex ? ortho.reader(otex) : null, w.seg >= 24);
+    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
   }
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
@@ -628,11 +631,44 @@ function updateTiles(x, z, budgetMs) {
 
 // ---------- chargement d'un parcours ----------
 const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // essais : rivage d’avant la 11.68
+// 11.72 : décor de la région (lieux connus, églises, tours, rivage) cherché en ligne pour tous les parcours, même convertis il y a longtemps
+const NO_REGION = new URLSearchParams(location.search).has('noregion');   // essais : sans recherche de la région
+let region = null, regPts = null, curGpx = null;
+const regKey = (p) => LANG + [p[0], p[p.length >> 1], p[p.length - 1]].map(q => (+q[0]).toFixed(4) + ',' + (+q[1]).toFixed(4)).join('|') + '|' + p.length;
+const regJobs = new Map();
+// rend vite : le décor gardé sur l'appareil, sinon la réponse en ligne si elle arrive en moins de « ms » ; après, il s'ajoute tout seul
+async function regionFor(pts, ms) {
+  if (NO_REGION || !pts || pts.length < 2) return null;
+  const k = regKey(pts), old = await regionGet(k), keep = old && old.v === REGION_V ? old : null;
+  if (keep && (keep.ok || Date.now() - keep.at < 6 * 3600e3)) return keep;
+  if (navigator.onLine === false) return keep;
+  let part = null, job = regJobs.get(k);
+  if (!job) {
+    job = fetchRegion(pts, { lang: LANG, log: (m) => jlog('REGION', m), part: (r) => { part = r; regionLate(pts, r); } }).then(async (r) => {
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('REGION', `${r.sights.length} lieux, ${r.ch.length} églises, ${r.co ? 'rivage' : 'pas de rivage'}${r.ok ? '' : ' (incomplet)'}`); return r; }
+      return keep;
+    }).catch(e => { jlog('REGION', 'échec : ' + (e?.message || e)); return keep; }).finally(() => regJobs.delete(k));
+    regJobs.set(k, job); job.then(r => regionLate(pts, r));
+  }
+  return Promise.race([job, new Promise(res => setTimeout(() => res(part || keep), ms))]);
+}
+// réponse arrivée après l'ouverture : tout le décor si l'on est au menu ; en roulant, seulement les lieux (sans à-coup)
+function regionLate(pts, r) {
+  if (!r || regPts !== pts || r === region || real === defaultReal) return;
+  region = r;
+  if (!running && !$('menu').hidden) { const km = $('startkm').value; loadRoute(curGpx); $('startkm').value = km; } else { placeSights(); drawProfile(true); }
+}
+function placeSights() {
+  sights.setRoute(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route, terrain, q.shadows);
+  const base = route.places.filter(p => p.typ !== 4), nn = (x) => x.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
+  route.places = base.concat(sights.pass.filter(p => !base.some(b => Math.abs(b.s - p.s) < 1500 && nn(b.name) === nn(p.name))).map(p => ({ s: p.s, name: p.name, imp: p.sc >= 80 ? 1 : p.sc >= 58 ? 1.5 : 4, typ: 4, x: p.x, z: p.z }))).sort((a, b) => a.s - b.s);
+}
 function loadRoute(gpx) {
+  curGpx = gpx;
   route = buildRoute(gpx); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
-  terrain = new Terrain(route, realOn ? real : null, realOn && real === defaultReal && !OLD_COAST ? new Coast(CORSE_COAST, route) : null);
+  terrain = new Terrain(route, realOn ? real : null, !realOn || OLD_COAST ? null : real === defaultReal ? new Coast(CORSE_COAST, route) : region?.co ? new Coast(region.co, route, (x, z) => real.sample(x, z, false)) : null);
   $('realnote').textContent = realOn
     ? t(real.coverage > 0.9 ? 'Décor réel : relief IGN, photo aérienne, forêts et bâtiments autour du parcours.' : 'Décor réel partiel : ce parcours sort en partie de la zone téléchargée ; le relief y est moins précis.')
     : t(real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
@@ -641,12 +677,12 @@ function loadRoute(gpx) {
     rails.setRoute(!realOn ? null : real === defaultReal ? (corseRails ||= decodeRoads(CORSE_RAILS)) : packRails, route, terrain); }
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   road = new Road(route, scene);
-  { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks;
-    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(realOn && real === defaultReal ? CORSE_CHURCHES : null, route, terrain)]); churches.build(terrain, q.shadows); setBuildingSmall(realOn && real !== defaultReal); landmarks.build(lm, route, terrain, q.shadows); }
+  { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
+    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
-  route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES);
+  route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
@@ -691,7 +727,7 @@ function placesOnRoute(list) {
   }
   return out.sort((a, b) => a.s - b.s);
 }
-const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : '') + p.name;
+const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : p.typ === 4 ? '★ ' : '') + p.name;
 let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
 function drawProfile(rebuild) {
   const W = Math.round(prof.clientWidth * devicePixelRatio), H = Math.round(prof.clientHeight * devicePixelRatio);
@@ -887,6 +923,8 @@ function drawMap(rebuild) {
     c.strokeStyle = '#f4d35e'; c.lineWidth = 2 * devicePixelRatio; c.lineJoin = 'round'; c.beginPath();
     for (let i = 0; i < route.n; i += 20) { const [u, v] = P(route.x[i], route.z[i]); i ? c.lineTo(u, v) : c.moveTo(u, v); }
     c.stroke();
+    const seen = new Set();   // lieux connus
+    for (const p of route.places || []) if (p.typ === 4 && !seen.has(p.name)) { seen.add(p.name); const [u, v] = P(p.x, p.z), k = devicePixelRatio; c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 1.5 * k; c.beginPath(); c.arc(u, v, 2.6 * k, 0, 7); c.fill(); c.stroke(); }
   }
   mctx.clearRect(0, 0, S, S); mctx.drawImage(mapCache, 0, 0);
   const st = sampleAt(route, bike.s), [u, v] = P(st.x, st.z);
@@ -1164,7 +1202,9 @@ function frame(now) {
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
     boats.enabled = birds.enabled = $('lifeOn').checked;
-    churches.update(camera.position.x, camera.position.z); boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
+    churches.update(camera.position.x, camera.position.z);
+    { const p = sights.update(bike.s, camera.position.x, camera.position.z); if (p && going && !race) toast(t(p.side > 0 ? 'À gauche : {n} ({d})' : 'À droite : {n} ({d})', { n: p.name, d: roundDist(p.d) }), 6); }
+    boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
     for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
@@ -2888,10 +2928,10 @@ function chainCheck() {
 }
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
-  const { p, r, o, id } = c.ready;
+  const { p, r, o, g, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
-  installPack(p, r, o);
+  installPack(p, r, o, g);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
@@ -2911,18 +2951,19 @@ async function chainSwap() {
   chainBan(t('Tronçon {n}/{tot}', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }), 4);
   drawLib(); await chainInit(); saveSession();
 }
-async function readPack(buf) {
-  const p = parsePack(await unwrapPack(buf));
+async function readPack(buf, wait = 6000) {
+  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait);
   const r = await loadRealData(p.terrain);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
-  return { p, r, o };
+  return { p, r, o, g: await rg };
 }
 async function applyPack(buf, remember) {
-  const { p, r, o } = await readPack(buf);
-  installPack(p, r, o);
+  const { p, r, o, g } = await readPack(buf);
+  installPack(p, r, o, g);
   if (remember) await savePack(buf);
 }
-function installPack(p, r, o) {
+function installPack(p, r, o, g) {
+  region = g || null; regPts = p.route.pts;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -2941,7 +2982,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
@@ -3068,7 +3109,8 @@ async function libMap(e, btn) {
   if (btn.tagName === 'BUTTON') btn.textContent = '…';
   try {
     const pts = await libMapPts(e), cur = e.id === curLib || (e.ids || []).includes(curLib);
-    showRouteMap(pts, { name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); } });
+    const sg = e.id === 'corse' ? CORSE_SIGHTS : e.id === curLib ? region?.sights : e.km < 250 ? (await regionFor(pts, 2500))?.sights : region?.sights;
+    showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); } });
   } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
   btn.textContent = old; delete btn.dataset.busy;
 }
@@ -3494,7 +3536,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
