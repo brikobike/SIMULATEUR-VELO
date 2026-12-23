@@ -9,14 +9,25 @@ const key = (i, j) => i * 100003 + j;
 
 export class Coast {
   // data : { lat0, lon0, lines: [[dx, dz, …]…], beaches: [[type, dx, dz, …]…] } en quarts de mètre ; route : parcours chargé
-  constructor(data, route) {
+  // height(x, z) : relief, pour les traits de côte dont le sens est inconnu (data.free, IGN) : la terre est du côté haut
+  constructor(data, route, height) {
     const D = Math.PI / 180, kD = Math.cos(data.lat0 * D) * 111320, kR = Math.cos(route.lat0 * D) * 111320;
     const px = (x) => (data.lon0 + x / kD - route.lon0) * kR, pz = (z) => z + (route.lat0 - data.lat0) * 110540;
     const dec = (a, from) => { const out = []; let x = 0, z = 0; for (let i = from; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; out.push([px(x / 4), pz(z / 4)]); } return out; };
     this.S = []; this.grid = new Map(); this.memo = { x: NaN, z: NaN, r: null };
     // segments : [ax, az, bx, bz, normale du segment (vers la terre), normales moyennes aux deux bouts]
     for (const l of data.lines) {
-      const p = dec(l, 0), n = p.length - 1, N = [];
+      let p = dec(l, 0); const n = p.length - 1, N = [];
+      if (data.free) {
+        let v = 0, k = 0;
+        for (let i = 0, w = Infinity; i < n; i++) {
+          const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], L = Math.hypot(dx, dz); w += L; if (L < 1 || w < 25) continue; w = 0;
+          const mx = (p[i][0] + p[i + 1][0]) / 2, mz = (p[i][1] + p[i + 1][1]) / 2, ex = dz / L * 35, ez = -dx / L * 35;
+          v += Math.max(-4, Math.min(4, height(mx + ex, mz + ez) - height(mx - ex, mz - ez))); k++;
+        }
+        if (!k || Math.abs(v / k) < 0.25) continue;   // relief trop plat pour trancher : on garde l'ancien rivage plutôt que d'inonder la terre
+        if (v < 0) p = p.reverse();
+      }
       for (let i = 0; i < n; i++) { const dx = p[i + 1][0] - p[i][0], dz = p[i + 1][1] - p[i][1], L = Math.hypot(dx, dz) || 1; N.push([dz / L, -dx / L]); }
       const ring = n > 2 && Math.hypot(p[0][0] - p[n][0], p[0][1] - p[n][1]) < 0.5;
       for (let i = 0; i < n; i++) {

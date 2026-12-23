@@ -28,6 +28,21 @@ export class Ortho {
   release(used) {
     for (const [k, e] of this.map) if (e.tex && !used.has(k)) { e.tex.image.close?.(); e.tex.dispose(); e.tex = null; e.loading = false; }
   }
+  // lecteur de couleurs d'une photo chargée : (x, z) → [r, v, b] ou null hors de la photo (toits du bâti, 11.71)
+  reader(tex) {
+    const u = tex.userData, OT = this.OT;
+    if (u.px === undefined) try {
+      const w = tex.image.width, c = document.createElement('canvas'); c.width = c.height = w;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(tex.image, 0, 0); u.px = g.getImageData(0, 0, w, w).data; u.w = w;
+      // voile de la photo : part des ombres (3 % les plus sombres) par couleur et blanc commun, retirés à la lecture
+      const n = w * w, H = [0, 1, 2].map(k => { const h = new Uint32Array(256); for (let i = k; i < n * 4; i += 4) h[u.px[i]]++; return h; });
+      const pc = (h, f) => { let t = 0, v = 0; while (v < 255 && (t += h[v]) < n * f) v++; return v; };
+      u.lo = H.map(h => Math.min(70, pc(h, 0.03))); u.hi = Math.max(120, ...H.map(h => pc(h, 0.985)));
+    } catch (e) { u.px = null; }
+    if (!u.px) return null;
+    const { px, w, coin, lo, hi } = u, f = (v, k) => Math.max(0, Math.min(255, (v - lo[k]) / (hi - lo[k]) * 235));
+    return (x, z) => { const i = Math.floor((x - coin[0]) / OT * w), j = Math.floor((z - coin[1]) / OT * w); if (i < 0 || j < 0 || i >= w || j >= w) return null; const o = (j * w + i) * 4; return [f(px[o], 0), f(px[o + 1], 1), f(px[o + 2], 2)]; };
+  }
   // renvoie la texture si prête ; sinon lance le décodage et renvoie null
   get(x, z) {
     const e = this.map.get(this.keyOf(x, z)); if (!e) return null;
@@ -45,6 +60,7 @@ export class Ortho {
         const t = new THREE.Texture(bmp);
         t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = this.aniso;
         t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+        t.userData.coin = [Math.floor(x / this.OT) * this.OT, Math.floor(z / this.OT) * this.OT];
         e.tex = t; e.bad = false;
       }).then(() => end(true), () => end(false)).finally(() => clearTimeout(timer));
     }

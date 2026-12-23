@@ -169,6 +169,23 @@ function drawNow() {
     c.fillStyle = 'rgba(16,28,33,.88)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2, y - 9, w, 18, 9) : c.rect(x - w / 2, y - 9, w, 18); c.fill();
     c.fillStyle = '#fff'; c.fillText(txt, x, y + 0.5);
   }
+  // lieux connus (11.72) : les plus importants d'abord, le nom seulement s'il ne recouvre rien
+  c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'left';
+  const dots = s.sights.map(q => [(q.x - s.cx) * k + W / 2, (q.y - s.cy) * k + H / 2]), over = (l, u, w, x, y) => dots.some(([a, b]) => (a !== x || b !== y) && a > l - 4 && a < l + w + 4 && b > u - 4 && b < u + 22);
+  for (const q of s.sights) {
+    const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    const w = c.measureText(q.n).width + 22;
+    // à droite du point, sinon à gauche ou en biais, sans couvrir les autres points (le Moulin Mattei tombe sur la borne du km 40)
+    const at = [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
+      .find(([l, u]) => l > 0 && l + w < W && !over(l, u, w, x, y) && !taken.some(r => l < r[2] && l + w > r[0] && u < r[3] && u + 18 > r[1]));
+    if (at) {
+      const [l, u] = at; taken.push([l, u, l + w, u + 18]);
+      c.fillStyle = 'rgba(107,63,29,.92)'; c.beginPath(); c.roundRect ? c.roundRect(l, u, w, 18, 9) : c.rect(l, u, w, 18); c.fill();
+      c.fillStyle = '#fff'; c.fillText(q.n, l + (at[2] ? 16 : u === y - 9 ? 7 : 11), u + 9.5);
+    }
+    c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
+  }
+  c.textAlign = 'center';
   // départ / arrivée
   const pin = (i, col, lab) => { const [x, y] = sp(i); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 12px system-ui,sans-serif'; c.fillText(lab, x, y + 0.5); };
   if (s.loop) pin(0, '#1f8a3a', '⟳'); else { pin(P.length - 1, '#111', '🏁'); pin(0, '#1f8a3a', t('D')); }
@@ -217,7 +234,7 @@ export function showRouteMap(pts, opts = {}) {
   if (P.length < 2) throw new Error(t('parcours introuvable'));
   const france = inFrance(box), lat0 = (box.n + box.s) / 2;
   ui.st = { pts: P, box, total: d, eMin, eMax, hasEle, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
-    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, z: 5, cx: 0, cy: 0 };
+    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0 };
   const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
   const km = opts.km || d / 1000; s.kmShown = km;
   ui.$('rmapName').textContent = opts.name || '';
