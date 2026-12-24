@@ -1,4 +1,4 @@
-# Convertisseur GPX → BRIKO-RIDE ULTRA (Windows)
+# Convertisseur GPX → BRIKO-RIDE ULTRA (Windows et Mac)
 
 Ce petit logiciel transforme un tracé **GPX** (ou TCX) en **pack de parcours** `.simvelo` :
 le tracé + le vrai décor autour (relief, photo aérienne, forêts, bâtiments). Le simulateur
@@ -14,6 +14,15 @@ le tracé + le vrai décor autour (relief, photo aérienne, forêts, bâtiments)
 3. Suivez l'installation (pas besoin d'être administrateur). Une icône « Convertisseur GPX » est créée.
 
 Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lancer `ConvertisseurGPX.exe`).
+
+### Sur Mac (Intel et Apple Silicon, macOS 11 ou plus récent)
+
+1. Téléchargez **Convertisseur-GPX-Mac.dmg** :
+   https://github.com/brikobike/SIMULATEUR-VELO/releases/download/convertisseur-mac/Convertisseur-GPX-Mac.dmg
+2. Ouvrez-le et glissez « Convertisseur GPX » dans **Applications**. L'appli est signée et validée par Apple.
+
+Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
+Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
 ## Qui peut convertir ?
 

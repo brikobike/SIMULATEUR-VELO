@@ -17,6 +17,8 @@ def default_cache_dir():
     if sys.platform == 'win32':
         base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
         return os.path.join(base, 'SimulateurVelo', 'cache')
+    if sys.platform == 'darwin':
+        return os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'SimulateurVelo', 'cache')
     return os.path.join(os.path.expanduser('~'), '.cache', 'simulateur-velo')
 
 

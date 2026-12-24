@@ -1,6 +1,6 @@
 # Convertisseur GPX -> pack de parcours (.simvelo) pour le Simulateur vélo.
 # Fenêtre : python ConvertisseurGPX.py   |   Ligne de commande : python ConvertisseurGPX.py --cli parcours.gpx [sortie.simvelo]
-import locale, os, queue, shutil, subprocess, sys, threading, time, traceback, webbrowser
+import locale, os, queue, re, shutil, subprocess, sys, threading, time, traceback, webbrowser
 
 from simvelo import VERSION
 from simvelo.gpxread import read_track
@@ -86,6 +86,19 @@ DROIT = {
 for _k in DROIT:
     T[_k].update(DROIT[_k])
 
+MAC = sys.platform == 'darwin'
+if MAC:
+    MAJ_MAC = {
+        'fr': "Téléchargement ouvert dans le navigateur : fermez le convertisseur, ouvrez le fichier .dmg puis glissez le convertisseur dans Applications (Remplacer).",
+        'en': 'Download opened in your browser: quit the converter, open the .dmg file, then drag the converter into Applications (Replace).',
+        'de': 'Download im Browser geöffnet: Konverter beenden, .dmg-Datei öffnen und den Konverter in „Programme“ ziehen (Ersetzen).',
+        'it': 'Download aperto nel browser: chiudi il convertitore, apri il file .dmg e trascina il convertitore in Applicazioni (Sostituisci).',
+        'es': 'Descarga abierta en el navegador: cierra el conversor, abre el archivo .dmg y arrastra el conversor a Aplicaciones (Reemplazar).',
+    }
+    for _k in T:
+        T[_k]['upd_run'] = MAJ_MAC[_k]
+        T[_k]['acc_off'] = re.sub(r'\bPC\b', 'Mac', T[_k]['acc_off'])
+
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
 
@@ -95,6 +108,10 @@ def guess_lang():
         if sys.platform == 'win32':
             import ctypes
             code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), code)
+        elif MAC:       # lancée depuis le Finder, l'appli n'a pas de variable LANG
+            r = subprocess.run(['/usr/bin/defaults', 'read', '-g', 'AppleLanguages'], capture_output=True, text=True, timeout=5)
+            m = re.search(r'[a-z]{2,3}(?:-\w+)*', r.stdout)
+            code = m.group(0) if m else code
         code = code.lower()
         for k, _ in LANGS:
             if code.startswith(k) or code.startswith(dict(fr='french', en='english', de='german', it='italian', es='spanish')[k]):
@@ -406,7 +423,7 @@ def gui(initial=None):
     lang = tk.StringVar(value=guess_lang())
     tr = lambda k: T[lang.get()][k]
     root.title(tr('title') + f'  v{VERSION}')
-    root.geometry('700x690')
+    root.geometry('760x720' if MAC else '700x690')
     root.minsize(580, 520)
     try:
         here = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
@@ -415,10 +432,11 @@ def gui(initial=None):
         pass
     style = ttk.Style()
     try:
-        style.theme_use('vista' if sys.platform == 'win32' else 'clam')
+        style.theme_use('vista' if sys.platform == 'win32' else 'aqua' if MAC else 'clam')
     except Exception:
         pass
-    style.configure('Big.TButton', font=('Segoe UI', 12, 'bold'), padding=8)
+    police, police_fixe = ('Helvetica Neue', 'Menlo') if MAC else ('Segoe UI', 'Consolas')
+    style.configure('Big.TButton', font=(police, 14 if MAC else 12, 'bold'), padding=8)
 
     st = dict(gpx=None, out=None, worker=None, cancel=None, t0=0, result=None)
     q = queue.Queue()
@@ -431,7 +449,7 @@ def gui(initial=None):
     langbox = ttk.Combobox(bar, state='readonly', width=10, values=[n for _, n in LANGS])
     langbox.current([k for k, _ in LANGS].index(lang.get()))
     langbox.pack(side='left', padx=4)
-    drop = tk.Label(top, relief='groove', bd=2, bg='#eef4fb', fg='#1d3557', font=('Segoe UI', 13), height=5, cursor='hand2')
+    drop = tk.Label(top, relief='groove', bd=2, bg='#eef4fb', fg='#1d3557', font=(police, 16 if MAC else 13), height=5, cursor='hand2')
     drop.pack(fill='x', pady=10)
     outrow = ttk.Frame(top); outrow.pack(fill='x')
     outlbl = ttk.Label(outrow); outlbl.pack(side='left')
@@ -464,7 +482,7 @@ def gui(initial=None):
     pbar = ttk.Progressbar(top, maximum=1000); pbar.pack(fill='x', pady=4)
     status = ttk.Label(top, wraplength=600); status.pack(fill='x')
     bottom = ttk.Frame(top); bottom.pack(side='bottom', fill='x')
-    logbox = tk.Text(top, height=5, font=('Consolas', 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
+    logbox = tk.Text(top, height=5, font=(police_fixe, 11 if MAC else 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
     openbtn = ttk.Button(bottom); openbtn.pack(side='left')
     simbtn = ttk.Button(bottom); simbtn.pack(side='left', padx=8)
     clearbtn = ttk.Button(bottom); clearbtn.pack(side='right')
@@ -539,6 +557,8 @@ def gui(initial=None):
         def w():
             try:
                 from simvelo import maj
+                if MAC:         # remplacement à la main : ouvrir le .dmg, glisser dans Applications
+                    webbrowser.open(upd['url']); q.put(('maj_mac',)); return
                 maj.installer(upd['url'], lambda f: q.put(('p', f, '')))
                 q.put(('quit',))
             except Exception as e:
@@ -616,6 +636,7 @@ def gui(initial=None):
         env = compte.Envoyeur(cfg['jeton'], log) if cfg.get('jeton') and sendvar.get() else None
 
         def work():
+            veille = empecher_veille()
             try:
                 r = convert(st['gpx'], out, lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
                             on_file=env.ajouter if env else None, km_from=kf, km_to=kt, licence=L.Licence(cfg.get('jeton'), log))
@@ -632,6 +653,8 @@ def gui(initial=None):
                 log(traceback.format_exc())
                 if env: env.finir()   # les tronçons déjà finis partent quand même dans l'appli
                 q.put(('err', str(e)))
+            finally:
+                if veille: veille.terminate()
         st['worker'] = threading.Thread(target=work, daemon=True); st['worker'].start()
         refresh()
 
@@ -689,6 +712,8 @@ def gui(initial=None):
         p = st.get('last') or out_path()
         if sys.platform == 'win32':
             subprocess.Popen(['explorer', '/select,', p])
+        elif MAC:
+            subprocess.Popen(['/usr/bin/open', '-R', p] if os.path.exists(p) else ['/usr/bin/open', os.path.dirname(p)])
         else:
             webbrowser.open('file://' + os.path.dirname(p))
     openbtn.config(command=open_folder)
@@ -723,6 +748,8 @@ def gui(initial=None):
                         refresh()
                 elif m[0] == 'upd':
                     upd['v'], upd['url'] = m[1]; upd_show()
+                elif m[0] == 'maj_mac':
+                    st['worker'] = None; refresh(); upd_show(); status.config(text=tr('upd_run'))
                 elif m[0] == 'quit':
                     root.destroy(); return
                 else:
@@ -745,11 +772,23 @@ def gui(initial=None):
     status.config(text=tr('ready'))
     if initial:
         set_gpx(initial)
+    if MAC:     # GPX déposé sur l'icône, ou « Ouvrir avec » dans le Finder
+        root.createcommand('::tk::mac::OpenDocument', lambda *f: f and set_gpx(f[0]))
     poll()
     droit_check()
     if getattr(sys, 'frozen', False) or os.environ.get('SIMVELO_MAJ_TEST'):
         upd_check()
     root.mainloop()
+
+
+def empecher_veille():
+    """Mac : pas de mise en veille automatique pendant une longue conversion (s'arrête avec le programme)."""
+    if not MAC:
+        return None
+    try:
+        return subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())])
+    except OSError:
+        return None
 
 
 def log_path():
@@ -759,7 +798,8 @@ def log_path():
 
 
 if __name__ == '__main__':
-    if sys.stdout is None or sys.stderr is None:  # programme Windows sans console
+    # programme Windows sans console, ou appli Mac ouverte depuis le Finder
+    if sys.stdout is None or sys.stderr is None or (MAC and getattr(sys, 'frozen', False) and '--cli' not in sys.argv):
         sys.stdout = sys.stderr = open(log_path(), 'w', encoding='utf-8', buffering=1)
     a = sys.argv[1:]
     if a and a[0] == '--cli':

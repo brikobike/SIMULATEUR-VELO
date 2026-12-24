@@ -1,0 +1,170 @@
+# Convertisseur GPX pour Mac : appli universelle (Intel + Apple Silicon) dans un .dmg, signée « Developer ID » et
+# notarisée par Apple, puis essayée sur un Mac Intel et un Mac Apple Silicon.
+# Publication seulement si le message du commit contient [publier-convertisseur-mac] (ou Run workflow + « publier »).
+# Lien fixe : https://github.com/brikobike/SIMULATEUR-VELO/releases/download/convertisseur-mac/Convertisseur-GPX-Mac.dmg
+# La Release « convertisseur-mac » est une préversion : le lien « latest » du convertisseur Windows ne change pas.
+name: Convertisseur GPX Mac
+on:
+  push:
+    paths: ['convertisseur/**', '.github/workflows/convertisseur-mac.yml']
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: 'Publier dans la Release « convertisseur-mac »'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  fabriquer:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # certificat Developer ID (clé chiffrée) : créé pour l'appli Mac, gardé sur sa branche
+      - uses: actions/checkout@v4
+        with:
+          ref: claude/project-thread-p96kp1
+          path: appli-mac
+          sparse-checkout: |
+            windows-app/build
+            windows-app/outils
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python universel et bibliothèques
+        run: |
+          lipo -archs "$(python3 -c 'import sys;print(sys.executable)')"
+          python3 -c "import tkinter;print('Tk', tkinter.TkVersion)"
+          bash convertisseur/mac/preparer-universel.sh
+          echo "APP_VERSION=$(python3 -c "import sys;sys.path.insert(0,'convertisseur');from simvelo import VERSION;print(VERSION)")" >> "$GITHUB_ENV"
+      - name: Certificat Apple
+        working-directory: appli-mac/windows-app
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          P=$(node outils/mot-de-passe.js); echo "::add-mask::$P"; export P
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in build/developer-id-cle.pem.enc -out "$RUNNER_TEMP/cle.pem" -pass env:P
+          openssl x509 -inform DER -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem" 2>/dev/null || openssl x509 -in build/developer-id.cer -out "$RUNNER_TEMP/cert.pem"
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/cle.pem" -in "$RUNNER_TEMP/cert.pem" -name "BRIKO-RIDE ULTRA Developer ID" \
+            -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -passout env:P -out "$RUNNER_TEMP/id.p12"
+          node -e "const k=process.env.ASC_KEY_P8.replace(/\\\\n/g,'\\n').trim();require('fs').writeFileSync(process.argv[1],k.includes('BEGIN')?k+'\\n':'-----BEGIN PRIVATE KEY-----\\n'+k.replace(/\\s+/g,'').match(/.{1,64}/g).join('\\n')+'\\n-----END PRIVATE KEY-----\\n')" "$RUNNER_TEMP/AuthKey.p8"
+          KC="$RUNNER_TEMP/briko.keychain-db"
+          security create-keychain -p "$P" "$KC"
+          security set-keychain-settings -lut 7200 "$KC"
+          security unlock-keychain -p "$P" "$KC"
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/g2.cer"
+          security import "$RUNNER_TEMP/g2.cer" -k "$KC"
+          security import "$RUNNER_TEMP/id.p12" -k "$KC" -P "$P" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$P" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          rm -f "$RUNNER_TEMP/cle.pem" "$RUNNER_TEMP/id.p12"
+          SIGN_ID=$(security find-identity -v -p codesigning "$KC" | awk '/Developer ID Application/{print $2; exit}')
+          [ -n "$SIGN_ID" ] || { echo "certificat Developer ID introuvable"; exit 1; }
+          echo "SIGN_ID=$SIGN_ID" >> "$GITHUB_ENV"
+          printf 'xcrun notarytool submit "$1" --key "%s" --key-id "%s" --issuer "%s" --wait --timeout 30m\n' "$RUNNER_TEMP/AuthKey.p8" "$ASC_KEY_ID" "$ASC_ISSUER_ID" > "$RUNNER_TEMP/notariser.sh"
+      - name: Appli (PyInstaller)
+        working-directory: convertisseur
+        run: |
+          mkdir i.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s ../icon-512.png --out i.iconset/icon_${s}x${s}.png >/dev/null
+            [ $s = 512 ] || sips -z $((s*2)) $((s*2)) ../icon-512.png --out i.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns i.iconset -o mac/icone.icns
+          pyinstaller --noconfirm --clean mac/ConvertisseurGPX-mac.spec
+          APP="dist/Convertisseur GPX.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E "Identifier|flags|TeamIdentifier"
+          lipo -archs "$APP/Contents/MacOS/ConvertisseurGPX"
+          du -sh "$APP"
+      - name: Validation par Apple (notarisation) et .dmg
+        working-directory: convertisseur
+        run: |
+          APP="dist/Convertisseur GPX.app"; DMG=dist/Convertisseur-GPX-Mac.dmg
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/app.zip"
+          bash "$RUNNER_TEMP/notariser.sh" "$RUNNER_TEMP/app.zip"
+          xcrun stapler staple "$APP"
+          mkdir dmg; ditto "$APP" "dmg/Convertisseur GPX.app"; ln -s /Applications dmg/Applications
+          hdiutil create -volname "Convertisseur GPX" -srcfolder dmg -fs HFS+ -format UDZO -ov "$DMG"
+          codesign --sign "$SIGN_ID" --timestamp "$DMG"
+          bash "$RUNNER_TEMP/notariser.sh" "$DMG"
+          xcrun stapler staple "$DMG"
+          spctl --assess --type execute --verbose=4 "$APP"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+          ls -la dist
+      - name: Nettoyage de la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/cle.pem" "$RUNNER_TEMP/id.p12"; security delete-keychain "$RUNNER_TEMP/briko.keychain-db" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: convertisseur/dist/Convertisseur-GPX-Mac.dmg
+  essayer-intel:
+    needs: fabriquer
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: telecharge
+      - name: Essai réel (installation, verrou, conversion signée, fenêtre)
+        run: bash convertisseur/mac/essai.sh "$PWD/telecharge/Convertisseur-GPX-Mac.dmg" "$PWD/captures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-macos-15-intel
+          path: captures
+          if-no-files-found: ignore
+  # Les Mac Apple Silicon gratuits de GitHub sont souvent indisponibles (travail jamais pris) : essai non bloquant
+  essayer-apple-silicon:
+    needs: fabriquer
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: telecharge
+      - name: Essai réel (installation, verrou, conversion signée, fenêtre)
+        run: bash convertisseur/mac/essai.sh "$PWD/telecharge/Convertisseur-GPX-Mac.dmg" "$PWD/captures"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.machine }}
+          path: captures
+          if-no-files-found: ignore
+  publier:
+    needs: [fabriquer, essayer-intel]
+    if: (github.event_name == 'workflow_dispatch' && inputs.publier) || contains(github.event.head_commit.message, '[publier-convertisseur-mac]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: convertisseur-mac
+          path: telecharge
+      - name: Release « convertisseur-mac »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" convertisseur/simvelo/__init__.py)
+          TITRE="Convertisseur GPX $V (Mac)"
+          NOTE="Convertisseur GPX $V pour Mac (Intel et Apple Silicon), signé et validé par Apple. Ouvrez le fichier .dmg puis glissez « Convertisseur GPX » dans Applications."
+          if gh release view convertisseur-mac >/dev/null 2>&1; then
+            gh release upload convertisseur-mac telecharge/Convertisseur-GPX-Mac.dmg --clobber
+            gh release edit convertisseur-mac --title "$TITRE" --notes "$NOTE" --prerelease
+          else
+            gh release create convertisseur-mac telecharge/Convertisseur-GPX-Mac.dmg --target "$GITHUB_SHA" --prerelease --title "$TITRE" --notes "$NOTE"
+          fi
