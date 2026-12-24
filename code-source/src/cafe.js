@@ -589,6 +589,7 @@ function vueMoi() {
         if (!confirm('Supprimer définitivement votre compte ? Parcours du compte, pseudo, copains et messages seront effacés. Les parcours gardés sur vos appareils restent.')) return;
         try { await supprimerCompte(serveur()); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} toast('Compte supprimé'); ecranConnexion(); } catch (e) { toast(e.message); }
       } }, 'Supprimer mon compte'))),
+    h('p', { class: 'small mute', style: 'text-align:center;margin:14px 0 4px' }, '© 2026 BRIKO-RIDE ULTRA. Tous droits réservés. · Réalisé par ', h('a', { href: 'https://ohmygrowth.fr/', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Oh My Growth')),
   ];
 }
 
