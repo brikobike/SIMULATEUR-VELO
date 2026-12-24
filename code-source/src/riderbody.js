@@ -67,11 +67,11 @@ vec4 clubC(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) 
 // p : position au repos ; nn : normale au repos ; top : maillot ; sh : cuissard ; ys : hauteur de référence du dos ; th : cuisse
 // Patrick : avec le logo du club sur le maillot, plus de « briko-bike.com » dans le dos ; cover = bande du dos repeinte
 // de la couleur du maillot (inscription peinte dans la texture du cycliste détaillé)
-const clubCode = (backY, chestY, cover = null) => `
+const clubCode = (backY, chestY, cover = null, coverC = 'uMain * 0.93') => `
           if (uClubOn.x > 0.5 && top && nn.z < -0.35) {
             a = 0.0;
             ${cover ? `{ float e = 0.012; float m = smoothstep(uSp.x + ${cover[0]} - e, uSp.x + ${cover[0]}, vRP.y) * (1.0 - smoothstep(uSp.x + ${cover[1]}, uSp.x + ${cover[1]} + e, vRP.y)) * (1.0 - smoothstep(0.16, 0.19, abs(vRP.x)));
-              diffuseColor.rgb = mix(diffuseColor.rgb, uMain * 0.93, m); }` : ''}
+              diffuseColor.rgb = mix(diffuseColor.rgb, ${coverC}, m); }` : ''}
             vec4 c = clubC(vec2((uClubBack.x - vRP.x) / (2.0 * uClubBack.x), (vRP.y - (uSp.x + ${backY} - uClubBack.y)) / (2.0 * uClubBack.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.x > 0.5 && top && nn.z > 0.35) { a = 0.0; vec4 c = clubC(vec2((vRP.x + uClubChest.x) / (2.0 * uClubChest.x), (vRP.y - (uSp.x + ${chestY} - uClubChest.y)) / (2.0 * uClubChest.y))); diffuseColor.rgb = mix(diffuseColor.rgb, c.rgb, c.a); }
           if (uClubOn.y > 0.5 && shorts && nn.x * sign(vRP.x) > 0.7) {
@@ -231,12 +231,14 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
 }
 
 // ---- cycliste détaillé (rider2.bin) : maillage texturé, mêmes os que MakeHuman ----
-const TEXC = new Map(), TEXS = new Map(), NOSHARE = new URLSearchParams(location.search).has('noshare');   // ?noshare = ancien comportement (mesures)
+const TEXC = new Map(), TEXS = new Map(), IDS = new WeakMap(); let idN = 0;
+const imgId = (im) => { if (!IDS.has(im)) IDS.set(im, ++idN); return IDS.get(im); };   // une image = un numéro (l'homme et la femme ont leurs propres images)
+const NOSHARE = new URLSearchParams(location.search).has('noshare');   // ?noshare = ancien comportement (mesures)
 function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
   if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; }
 // couleurs du maillot : le bleu marine d'origine prend la couleur principale, l'orange celle de la bande
-function recolor(img, J, key) {
+function recolor(img, J, key, V0 = 102) {   // V0 : clarté du bleu d'origine
   const k = key + '|' + J.main + J.band;
   if (TEXC.has(k)) return TEXC.get(k);
   const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
@@ -255,7 +257,7 @@ function recolor(img, J, key) {
     h = (h * 60 + 360) % 360;
     const sat = dd / mx, v = mx;
     let w = 0, t0, t1, t2, f = 1;
-    if (h > 190 && h < 255) { w = sm(0.25, 0.45, sat); t0 = m0; t1 = m1; t2 = m2; f = Math.min(1.6, v / 102); }
+    if (h > 190 && h < 255) { w = sm(0.25, 0.45, sat); t0 = m0; t1 = m1; t2 = m2; f = Math.min(1.6, v / V0); }
     else if (h > 8 && h < 48) { w = sm(0.68, 0.8, sat) * sm(150, 190, v); t0 = b0; t1 = b1; t2 = b2; f = Math.min(1.2, v / 250); }
     if (w > 0) { const q = 1 - w; a[i] = r * q + Math.min(255, t0 * f) * w; a[i + 1] = gg * q + Math.min(255, t1 * f) * w; a[i + 2] = bb * q + Math.min(255, t2 * f) * w; }
   }
@@ -263,7 +265,7 @@ function recolor(img, J, key) {
   const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
 }
 // « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
-function logoOn(mat, bh, J, backOnly = false, club = null) {
+function logoOn(mat, bh, J, backOnly = false, club = null, fem = false) {
   const BN = RIDER_META.bones, b = (n, k) => bh[3 * BN.indexOf(n) + k];
   const spY = b('spine03', 1) - 0.12, spZ = b('spine03', 2);   // milieu du dos (colonne du rig de l'artiste)
   const lum = new THREE.Color(J.main), lightJ = lum.r * 0.3 + lum.g * 0.55 + lum.b * 0.15 > 0.6;
@@ -274,6 +276,7 @@ function logoOn(mat, bh, J, backOnly = false, club = null) {
     sh.uniforms.uTh = { value: new THREE.Vector4(b('upperleg01.L', 1), b('upperleg01.L', 2), b('lowerleg01.L', 1), b('lowerleg01.L', 2)) };
     sh.uniforms.uShort = { value: new THREE.Color(J.shorts || 0x141518) };
     clubUniforms(sh, club, J);
+    if (fem && club && club.img) sh.uniforms.uClubBack.value = clubHalf(club.img.width / club.img.height, 0.16, 0.1);   // panneau blanc du dos, plus étroit
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSh; varying float vSh; varying vec3 vRP; varying vec3 vRN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = position; vRN = normal; vSh = aSh;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -288,20 +291,21 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           // cuissard tout noir (on garde le relief de la texture)
           if (!top && !BACKONLY) diffuseColor.rgb = uShort * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
           if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / (BACKONLY ? 0.1 : 0.045)));
-          if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + 0.06)) / 0.026)));
+          if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + ${fem ? '0.15' : '0.06'})) / 0.026)));
           if (!BACKONLY && !top && nn.x * sign(vRP.x) > 0.7) {
             float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
-          bool shorts = !top && !BACKONLY;${clubCode('-0.07', '0.073', ['-0.005', '0.075'])}
+          ${fem ? 'if (top && nn.z < 0.0) a = 0.0;   // femme : dos blanc, « briko-bike.com » déjà peint en bleu dans la texture' : ''}
+          bool shorts = !top && !BACKONLY;${fem ? clubCode('0.06', '0.163', ['0.09', '0.14'], 'vec3(0.78, 0.78, 0.76)') : clubCode('-0.07', '0.073', ['-0.005', '0.075'])}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
 }
 // 🎒 vestes (imperméable, doudoune) : haut du corps et bras (sauf les mains) recolorés, gonflés pour la doudoune, matelassage
 export const COAT = { uCoat: { value: new THREE.Vector4(0, 0, 0, 0) }, uPuff: { value: 0 }, uQuilt: { value: 0 }, uGlove: { value: 0 } };
-function coatOn(mat, arm, bh) {
+function coatOn(mat, arm, bh, fem = false) {
   const BN = RIDER_META.bones, wr = Math.abs(bh[3 * BN.indexOf('wrist.L')]) - 0.03;
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
@@ -312,7 +316,7 @@ function coatOn(mat, arm, bh) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vCP = position; vCSh = aSh;
 if (uCoat.w > 0.5 && ${arm ? 'abs(position.x) < uWr' : 'aSh < 0.5'}) transformed += normal * uPuff;
-${arm ? 'if (uGlove > 0.5 && abs(position.x) > uWr - 0.01) transformed += normal * 0.004;' : ''}`);
+${arm ? 'if (uGlove > 0.5 && abs(position.x) > uWr - 0.01) transformed += normal * ' + (fem ? '0.0' : '0.004') + ';' : ''}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform float uQuilt; uniform float uGlove; uniform float uWr; varying vec3 vCP; varying float vCSh;')
       .replace('#include <map_fragment>', `#include <map_fragment>
 if (uCoat.w > 0.5 && ${arm ? 'abs(vCP.x) < uWr' : 'vCSh < 0.5'}) {
@@ -327,7 +331,7 @@ ${arm ? `if (uGlove > 0.5 && abs(vCP.x) > uWr - 0.01) {   // gants d'hiver : mai
 }` : ''}`);
   };
   const pk = mat.customProgramCacheKey?.bind(mat);
-  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'coat' + (arm ? 'a' : 'c');
+  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'coat' + (arm ? 'a' : 'c') + (fem ? 'f' : '');
 }
 const ARTIST_LOOK = !new URLSearchParams(location.search).has('glbcolors');   // Patrick : garder le visuel de l'artiste sans rien changer
 function glbMesh(J, G, club) {
@@ -410,25 +414,26 @@ function glbMesh(J, G, club) {
   // textures identiques partagées par tous les cyclistes (le nôtre, les copains, les cyclistes virtuels) :
   // une seule copie en mémoire graphique au lieu d'une par cycliste et par réglage (rugosité = métal = même image)
   const tex = (i, srgb, key) => {
-    if (!key && !NOSHARE) { const k = i + (srgb ? 's' : 'l'), c = TEXS.get(k); if (c && c.image === imgs[i]) return c; }
-    const t = key ? recolor(imgs[i], J, key + i) : new THREE.Texture(imgs[i]);
+    if (!key && !NOSHARE) { const c = TEXS.get(imgId(imgs[i]) + (srgb ? 's' : 'l')); if (c) return c; }
+    const t = key ? recolor(imgs[i], J, key + imgId(imgs[i]), meta.blueV) : new THREE.Texture(imgs[i]);
     t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-    if (!key && !NOSHARE) TEXS.set(i + (srgb ? 's' : 'l'), t);
+    if (!key && !NOSHARE) TEXS.set(imgId(imgs[i]) + (srgb ? 's' : 'l'), t);
     return t;
   };
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
     const cloth = e.name === 'CLOTHING' && (!ARTIST_LOOK || !!club);   // tenue personnalisée : couleurs et logo choisis par le cycliste
-    const o = { map: tex(e.map, true, cloth ? 'c' : null), normalMap: tex(e.nrm), roughnessMap: tex(e.mr), metalnessMap: tex(e.mr),
-      metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
+    const o = { map: tex(e.map, true, cloth ? 'c' : null), metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
+    if (e.nrm >= 0) o.normalMap = tex(e.nrm);
+    if (e.mr >= 0) o.roughnessMap = o.metalnessMap = tex(e.mr); else o.roughness = e.name === 'HEAD' ? 0.6 : 0.8;   // la femme n'a pas de relief pour la tenue ni de rugosité pour la tête
     if (e.blend && e.alpha < 0.99) Object.assign(o, { transparent: true, opacity: e.alpha, depthWrite: false });
     else if (e.blend) o.alphaTest = 0.5;
     const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
       : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
     m.name = e.name;
-    if (cloth) logoOn(m, A.bh, J, false, club);   // tenue personnalisée (sinon visuel de l'artiste : « briko-bike.com » est peint dans la texture, make_rider_glb.py)
-    if (e.name === 'CLOTHING' || e.name === 'ARM') coatOn(m, e.name === 'ARM', A.bh);
-    if (cloth) { const k0 = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => k0() + '|club'; }   // programme distinct de celui des tenues de l'artiste
+    if (cloth) logoOn(m, A.bh, J, false, club, meta.sex === 'f');   // tenue personnalisée (sinon visuel de l'artiste : « briko-bike.com » est peint dans la texture, make_rider_glb.py)
+    if (e.name === 'CLOTHING' || e.name === 'ARM') coatOn(m, e.name === 'ARM', A.bh, meta.sex === 'f');
+    if (cloth) { const k0 = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => k0() + '|club' + (meta.sex || ''); }   // programme distinct de celui des tenues de l'artiste
     return m;
   });
   const mesh = new THREE.SkinnedMesh(g, mats);
@@ -437,7 +442,7 @@ function glbMesh(J, G, club) {
 }
 const HTW = +(new URLSearchParams(location.search).get('htw') || 0);
 export function makeBody(J, fem, skinHex = 0xc48a64, G = null, club = null) {
-  const MM = G && !fem ? glbMesh(J, G, club) : mhMesh(J, fem, skinHex, club), mesh = MM.mesh, pos = MM.pos, n = MM.n;
+  const MM = G ? glbMesh(J, G, club) : mhMesh(J, fem, skinHex, club), mesh = MM.mesh, pos = MM.pos, n = MM.n;
 
   // squelette au repos
   const names = RIDER_META.bones, par = RIDER_META.parent, H = MM.H, T = MM.T, nb = names.length;

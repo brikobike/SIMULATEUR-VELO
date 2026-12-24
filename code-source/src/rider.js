@@ -291,7 +291,7 @@ export function makeRider(jersey = 0, look = {}) {
   const cyl = (r, h, m, seg = 16) => mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
 
   // ---------- corps d'abord : la hauteur de selle dépend de la longueur des jambes ----------
-  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(), T ? { img: T.logo, sur: T.sur } : null);
+  const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(fem), T ? { img: T.logo, sur: T.sur } : null);
   const legLen = B.L.thigh + B.L.shin;
   // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale
   const HIP_Z = -0.165, ANK_Y = 0.18, ANK_Z = -0.07;
@@ -615,6 +615,7 @@ export function makeRider(jersey = 0, look = {}) {
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (Math.abs(x) < 0.08 && Math.abs(y - (h0.y - 0.05)) < 0.06 && z < zb) zb = z; }
     const pack = new THREE.Group(); pack.visible = false; B.bones[sp].add(pack);
     pack.position.set(0, -0.06, zb - h0.z - 0.012);
+    if (B.glb && fem) { pack.position.set(0, -0.06, zb - h0.z + 0.012); pack.rotation.x = -0.35; pack.scale.setScalar(0.88); }   // dos plus court et plus arrondi : sac plus petit, couché sur le dos
     const packM = new THREE.MeshStandardMaterial({ color: 0x1d2a3a, roughness: 0.8 }), strapM = new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.9 });
     const bag = mesh(new THREE.CapsuleGeometry(0.1, 0.16, 4, 12), packM); bag.scale.set(1.1, 1, 0.55); pack.add(bag);
     const lid = mesh(new THREE.BoxGeometry(0.17, 0.05, 0.025), strapM); lid.position.set(0, 0.06, -0.035); pack.add(lid);

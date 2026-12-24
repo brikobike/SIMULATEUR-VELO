@@ -55,7 +55,7 @@ function demarrer() {
     for (const r of [moi, adv]) { r.userData.setAero(true); r.userData.ftp = ftp || 200; scene.add(r); }
   }
   habiller(); TN.surLogoPret(habiller);
-  loadRider2('rider2.bin?v=10.46').then(d => { if (d) habiller(); });
+  loadRider2('rider2.bin?v=10.46').then(d => { if (d) habiller(); }); loadRider2('rider2f.bin?v=11.95', 'f').then(d => { if (d) habiller(); });
   const pp = {}, up = new THREE.Vector3(), av = new THREE.Vector3(), lat = new THREE.Vector3(), mat = new THREE.Matrix4();
   function poser(r, s, d, phi) {
     an.point(s, d, pp);
@@ -199,7 +199,7 @@ function demarrer() {
   function preparerKeirin() {
     K = new Keirin(an, phys, { niveau: reg.niveau, champ: reg.champ });
     if (!derny) { derny = makeDerny(); scene.add(derny); }
-    const f = reg.champ === 'f', cle = (f ? 'f' : 'h') + (rider2() ? 1 : 0); if (peloton.cle !== cle) { for (const r of peloton) { scene.remove(r, r.userData.nom); r.userData.nom.material.map.dispose(); } peloton = K.bots.map((b, i) => { const r = makeRider(i + 1, { sex: f ? 'f' : 'm', tenue: { J: JERSEYS[i + 1], velo: 'piste', logo: null, sur: 0 } }); r.userData.setAero(false); r.userData.ftp = 260; r.userData.nom = etiquette(); scene.add(r); return r; }); peloton.cle = cle; }
+    const f = reg.champ === 'f', cle = (f ? 'f' : 'h') + (rider2(f) ? 1 : 0); if (peloton.cle !== cle) { for (const r of peloton) { scene.remove(r, r.userData.nom); r.userData.nom.material.map.dispose(); } peloton = K.bots.map((b, i) => { const r = makeRider(i + 1, { sex: f ? 'f' : 'm', tenue: { J: JERSEYS[i + 1], velo: 'piste', logo: null, sur: 0 } }); r.userData.setAero(false); r.userData.ftp = 260; r.userData.nom = etiquette(); scene.add(r); return r; }); peloton.cle = cle; }
     K.bots.forEach((b, i) => { b.vue = peloton[i]; etiqueter(b.nom, peloton[i].userData.nom); });
     montrerKeirin(true);
   }

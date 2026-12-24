@@ -2019,7 +2019,8 @@ function setJersey() {
 }
 rider.userData.jersey = 0; setJersey();
 // cycliste détaillé : chargé en arrière-plan, remplace le corps simple dès qu'il est prêt
-loadRider2('rider2.bin?v=10.46').then(d => { if (d) { rider.userData.sex = ''; setJersey(); } });
+for (const [f, sx] of [['rider2.bin?v=10.46', 'm'], ['rider2f.bin?v=11.95', 'f']])
+  loadRider2(f, sx).then(d => { if (d && ($('sex').value === 'f') === (sx === 'f')) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
 // ---------- onglet Matériel : mon vélo et ma tenue ----------
