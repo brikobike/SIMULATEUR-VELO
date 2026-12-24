@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.92">
+<link rel="icon" href="icon-192.png?v=11.93">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -50,7 +50,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 #hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
 .brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
 .brow strong{color:var(--ink);font-weight:600}
-#profile{width:100%;height:84px;display:block;border-radius:8px;pointer-events:auto;touch-action:none;cursor:ew-resize}
+#profile{width:100%;height:104px;display:block;border-radius:8px;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .hint{position:fixed;left:50%;transform:translateX(-50%);bottom:142px;width:max-content;font-size:13px;color:var(--mute);padding:5px;white-space:nowrap;display:flex;gap:5px;pointer-events:auto;z-index:5}
 .hint button{width:auto;flex:none;margin:0;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
 #hud.feel .top,#hud.feel .bottom,#hud.feel #wk,#hud.feel #mplist,#hud.feel #raceHud{display:none!important}#hud.feel #feelbtn{background:#3a2f12;border-color:#b98b2a}
@@ -84,7 +84,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .bar{height:8px;border-radius:4px;background:#1d2e35;overflow:hidden;margin-top:14px}
 #loadbar{height:100%;width:0;background:var(--acc);transition:width .2s}
 @media(max-width:760px){.big{font-size:38px}.mid{font-size:22px}#map{width:120px;height:120px}.stats b{font-size:16px}.hint{bottom:118px}.hint button{padding:10px 12px;font-size:14px}}
-@media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:44px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
+@media(max-height:500px){#hud .top{top:6px;left:6px;right:6px}#hud .top>*{transform:scale(.62);transform-origin:top left}#hud .side{transform:scale(.62);transform-origin:top right}#hud .side>*{transform:none}#hud .bottom{left:6px;right:6px;bottom:6px;padding:4px 8px 6px}#profile{height:64px}.hint{bottom:78px}.hint button{padding:7px 10px;font-size:13px}.card{padding:16px 18px}}
 .ride{margin:14px 0 0;padding:10px 12px;border-radius:8px;background:rgba(124,192,107,.12);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.ride .lab{flex-basis:100%;margin:0}.ride details{width:100%}.ride summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}.ride summary::-webkit-details-marker{display:none}.ride summary::after{content:"Strava ▾";font-size:13px;opacity:.8;white-space:nowrap}.ride details[open] summary::after{content:"▴"}.ridebtns{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
 .sessbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(123,224,143,.14);border:1px solid rgba(123,224,143,.5);color:#bff3c9;font-size:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.sessbox div{display:flex;gap:6px}.sessbox:not([hidden])+.route{display:none}.sessgo{background:#7be08f;color:#0b2a14;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:15px}.sessno{background:transparent;color:#bff3c9;border:1px solid rgba(191,243,201,.5);border-radius:8px;padding:8px 10px}
 @media (max-width:560px),(max-height:500px){.ride{margin-top:8px;padding:8px 10px}.sessbox{margin-top:6px;padding:6px 10px;font-size:13px;gap:4px 8px}.sessbox button{width:auto;min-width:0;min-height:0;height:auto;flex:0 0 auto;line-height:1.2}.sessgo{white-space:nowrap;padding:6px 10px;font-size:14px}.sessno{padding:6px 8px}}
@@ -123,11 +123,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
 @media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
- .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:56px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
+ .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:76px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
 @media(max-height:500px){.hint{left:auto;right:6px;transform:none;bottom:64px;padding:3px;gap:3px}.hint .more{display:inline-block;order:99}
  #ctrls:not(.open) button:not(.more):not(#voixbtn){display:none}.hint button{font-size:12px;padding:4px 9px;min-height:28px}
- #profile{height:28px}.brow{font-size:11px;margin-bottom:2px}.ptitle{display:none}#hud .bottom{padding:3px 8px 4px}}
+ #profile{height:48px}.brow{font-size:11px;margin-bottom:2px}.ptitle{display:none}#hud .bottom{padding:3px 8px 4px}}
 #sos{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:20;width:62px;height:62px;margin:0;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(208,24,24,.88);color:#fff;font-weight:800;font-size:17px;line-height:1;letter-spacing:.5px;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:grab;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #sos small{font-size:8px;font-weight:700;letter-spacing:.3px;margin-top:2px;opacity:.9}#sos.drag{cursor:grabbing;opacity:.75;transform:scale(1.08)}#sos.placed{transform:none}#sos.placed.drag{transform:scale(1.08)}
 .sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
@@ -331,7 +331,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.92</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.93</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -733,7 +733,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.92';
+  var V = '11.93';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -770,6 +770,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
 // 11.86 (Patrick) : première connexion guidée : page compte e-mail la première fois, puis page des appareils à grosses icônes (vertes une fois connectées) avec bouton Suivant, avant le menu (bienvenue.js)
+// 11.93 (Patrick, « la petite bulle jaune dans le graphique empêche de voir où l'on se situe ») : étiquette km · D+ au-dessus du relief, point jaune à la position (drawProfile, main.js)
 // 11.92 (Patrick, « des courses de type keirin », « une caméra pour enregistrer la session ») : vélodrome, keirin (piste-keirin.js, piste-derny.js), photos et vidéos de toute la séance (captures.js)
 // 11.91 (Patrick, « des coureurs de renommée mondiale avec leur temps officiel ») : vélodrome, adversaires réels (piste-champions.js) au 200 m, kilomètre, poursuite et heure ; voix : un ordre sur deux pouvait être ignoré
 // 11.90 (Patrick, « les fenêtres de données sont trop grosses, cela cache la piste ») : vélodrome, compteurs sur une ligne fine en haut, détails repliés sous le plan
@@ -829,8 +830,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.92"></script>
-<script src="data-ortho.js?v=11.92"></script>
-<script src="app.js?v=11.92"></script>
+<script src="data.js?v=11.93"></script>
+<script src="data-ortho.js?v=11.93"></script>
+<script src="app.js?v=11.93"></script>
 </body>
 </html>

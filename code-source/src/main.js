@@ -749,12 +749,15 @@ function placesOnRoute(list) {
 }
 const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : p.typ === 4 ? '★ ' : '') + p.name;
 let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
+const PROF_BAND = 20;   // hauteur de la bande (px), comprise dans la hauteur de #profile (index.html)
 function drawProfile(rebuild) {
-  const W = Math.round(prof.clientWidth * devicePixelRatio), H = Math.round(prof.clientHeight * devicePixelRatio);
-  if (!W || !route) return;
+  // bande réservée aux étiquettes au-dessus du relief : elles ne cachent plus ni la position ni les noms de lieux (Patrick, 11.93)
+  const band = Math.round(PROF_BAND * devicePixelRatio);
+  const W = Math.round(prof.clientWidth * devicePixelRatio), H = Math.round(prof.clientHeight * devicePixelRatio) - band;
+  if (!W || H <= 0 || !route) return;
   // (le cache garde le parcours dessiné : changé pendant que le profil était caché, il faut le refaire)
-  if (rebuild || !profCache || profCache.width !== W || profCache.route !== route) {
-    prof.width = W; prof.height = H;
+  if (rebuild || !profCache || profCache.width !== W || profCache.height !== H || profCache.route !== route) {
+    prof.width = W; prof.height = H + band;
     profCache = document.createElement('canvas'); profCache.width = W; profCache.height = H; profCache.route = route;
     const c = profCache.getContext('2d'), pad = 6 * devicePixelRatio, span = route.maxE - route.minE || 1;
     const X = (i) => i / (route.n - 1) * W, Y = (e) => H - pad - (e - route.minE) / span * (H - 2 * pad);
@@ -796,16 +799,26 @@ function drawProfile(rebuild) {
       }
     }
   }
-  pctx.clearRect(0, 0, W, H); pctx.drawImage(profCache, 0, 0);
+  pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, W, H + band);
+  pctx.setTransform(1, 0, 0, 1, 0, band); pctx.drawImage(profCache, 0, 0);
   const x = bike.s / route.length * W;
   pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
   pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
-  // étiquette « km actuel » + D+ fait à côté du curseur (Patrick : voir le dénivelé positif au fur et à mesure)
+  // étiquette « km actuel » + D+ fait au-dessus du curseur (Patrick : voir le dénivelé positif au fur et à mesure), point sur le relief
   const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, bike.s).up))} m`;
-  pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'bottom';
-  const tw = pctx.measureText(txt).width + 10 * dpr, tx = x + tw + 6 * dpr > W ? x - tw - 4 * dpr : x + 4 * dpr;
-  pctx.fillStyle = 'rgba(244,211,94,.95)'; pctx.fillRect(tx, H - 20 * dpr, tw, 18 * dpr);
-  pctx.fillStyle = '#0c1418'; pctx.fillText(txt, tx + 5 * dpr, H - 5 * dpr);
+  {
+    const pad = 6 * dpr, e = route.e[Math.min(route.n - 1, Math.round(bike.s / route.step))];
+    const py = H - pad - (e - route.minE) / (route.maxE - route.minE || 1) * (H - 2 * pad), px = Math.min(W - 5 * dpr, Math.max(5 * dpr, x));
+    pctx.fillStyle = '#f4d35e'; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
+    pctx.beginPath(); pctx.arc(px, py, 4 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
+  }
+  if (profDrag == null) {
+    pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'middle';
+    const tw = pctx.measureText(txt).width + 10 * dpr, tx = Math.min(W - tw, Math.max(0, x - tw / 2)), px = Math.min(W - 4 * dpr, Math.max(4 * dpr, x));
+    pctx.fillStyle = '#f4d35e'; pctx.fillRect(tx, -band, tw, 16 * dpr);
+    pctx.beginPath(); pctx.moveTo(px - 4 * dpr, 16 * dpr - band); pctx.lineTo(px + 4 * dpr, 16 * dpr - band); pctx.lineTo(px, 0); pctx.fill();
+    pctx.fillStyle = '#0c1418'; pctx.fillText(txt, tx + 5 * dpr, 8.5 * dpr - band);
+  }
   if (group.active && group.peers.size) {   // copains du groupe : pastille couleur maillot + pseudo
     pctx.font = `700 ${11 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const pad = 6 * dpr, span = route.maxE - route.minE || 1, used = [];
@@ -832,8 +845,8 @@ function drawProfile(rebuild) {
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
-    pctx.fillStyle = 'rgba(20,90,170,.95)'; pctx.fillRect(x2, 2 * dpr, w2, 20 * dpr);
-    pctx.fillStyle = '#fff'; pctx.fillText(lab, x2 + 6 * dpr, 5 * dpr);
+    pctx.fillStyle = 'rgba(20,90,170,.95)'; pctx.fillRect(x2, -band, w2, 18 * dpr);
+    pctx.fillStyle = '#fff'; pctx.fillText(lab, x2 + 6 * dpr, 3 * dpr - band);
   }
 }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }

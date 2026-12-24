@@ -18,6 +18,7 @@ echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
 echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
+echo "== étiquette du graphique (position visible)"; node tests/regression/bulle-profil.cjs || ok=1
 echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-lourd.cjs || ok=1
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
