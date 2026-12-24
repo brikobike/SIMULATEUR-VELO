@@ -21,6 +21,7 @@ app = BUNDLE(coll, name='Convertisseur GPX.app', icon=os.path.join(ICI, 'icone.i
              info_plist={
                  'CFBundleDisplayName': 'Convertisseur GPX',
                  'CFBundleVersion': VERSION,
+                 'NSHumanReadableCopyright': '© 2026 BRIKO-RIDE ULTRA. Tous droits réservés.',
                  'CFBundleDevelopmentRegion': 'fr',
                  'CFBundleLocalizations': ['fr', 'en', 'de', 'it', 'es'],
                  'LSMinimumSystemVersion': '11.0',

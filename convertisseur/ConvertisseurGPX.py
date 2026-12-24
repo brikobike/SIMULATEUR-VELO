@@ -72,8 +72,19 @@ ACC = {
                ask_email='Correo de tu cuenta BRIKO-RIDE (el mismo que en la app):', ask_code='Código de 6 cifras enviado a {email}:',
                login_err='No se pudo conectar: '),
 }
+COPYRIGHT = '© 2026 BRIKO-RIDE ULTRA. '
+DEV_URL = 'https://ohmygrowth.fr/'
+CREDIT = {
+    'fr': dict(rights='Tous droits réservés.', made='Réalisé par'),
+    'en': dict(rights='All rights reserved.', made='Made by'),
+    'de': dict(rights='Alle Rechte vorbehalten.', made='Erstellt von'),
+    'it': dict(rights='Tutti i diritti riservati.', made='Realizzato da'),
+    'es': dict(rights='Todos los derechos reservados.', made='Realizado por'),
+}
 for _k in ACC:
     T[_k].update(ACC[_k])
+for _k in CREDIT:
+    T[_k].update(CREDIT[_k])
 
 # Verrou de la conversion (1.16) : compte, code testeur, imports restants
 DROIT = {
@@ -481,6 +492,10 @@ def gui(initial=None):
     cancelbtn = ttk.Button(btns); cancelbtn.pack(side='left', padx=8)
     pbar = ttk.Progressbar(top, maximum=1000); pbar.pack(fill='x', pady=4)
     status = ttk.Label(top, wraplength=600); status.pack(fill='x')
+    credrow = ttk.Frame(top); credrow.pack(side='bottom', pady=(8, 0))
+    credlbl = ttk.Label(credrow, foreground='#555', font=('Segoe UI', 8)); credlbl.pack(side='left')
+    devlbl = tk.Label(credrow, text='Oh My Growth', fg='#1d5fa8', cursor='hand2', font=('Segoe UI', 8, 'underline'), bd=0, padx=0)
+    devlbl.pack(side='left'); devlbl.bind('<Button-1>', lambda e: webbrowser.open(DEV_URL))
     bottom = ttk.Frame(top); bottom.pack(side='bottom', fill='x')
     logbox = tk.Text(top, height=5, font=(police_fixe, 11 if MAC else 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
     openbtn = ttk.Button(bottom); openbtn.pack(side='left')
@@ -526,6 +541,7 @@ def gui(initial=None):
         accbtn.config(text=tr('logout') if connected else tr('login'), state='disabled' if st['worker'] else 'normal')
         sendchk.config(text=tr('send'), state='normal' if connected and not st['worker'] else 'disabled')
         gobtn.config(text=tr('go')); cancelbtn.config(text=tr('cancel'))
+        credlbl.config(text=f"{COPYRIGHT}{tr('rights')} · {tr('made')} ")
         openbtn.config(text=tr('open_folder')); simbtn.config(text=tr('open_sim')); clearbtn.config(text=tr('clear'))
         busy = st['worker'] is not None
         gobtn.config(state='disabled' if busy or not st['gpx'] else 'normal')

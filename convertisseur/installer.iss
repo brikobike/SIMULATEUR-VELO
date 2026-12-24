@@ -5,6 +5,7 @@ AppId={{6C1E8D1A-5B0B-4C8E-9C1F-3F0D2A7B9E41}
 AppName=BRIKO-RIDE ULTRA - Convertisseur GPX
 AppVersion={#AppVer}
 AppPublisher=BRIKO-RIDE
+AppCopyright=(c) 2026 BRIKO-RIDE ULTRA
 DefaultDirName={localappdata}\Programs\Convertisseur GPX Simulateur velo
 DefaultGroupName=BRIKO-RIDE ULTRA
 PrivilegesRequired=lowest
