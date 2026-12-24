@@ -96,6 +96,21 @@ for me in j['meshes']:
         else: group(T, name, q['material'])
         pos.append(X); nrm.append(G.acc(at['NORMAL']).astype(float)); uv.append(G.acc(at['TEXCOORD_0']).astype(float)); si.append(I.astype('u1')); sw.append(w.astype('u1')); tag.append(tg); base += n
 pos, nrm, uv, si, sw, tag, idx = map(np.concatenate, (pos, nrm, uv, si, sw, tag, idx)); assert base < 65536
+# creux des reins (Patrick : « un dos avec des vagues au lieu d'un dos plat ») : debout, la modèle est cambrée ; penchée sur le vélo,
+# ce creux faisait une vague. Le bas du dos est ramené sur la droite sacrum -> haut du dos ; seul l'arrière du buste bouge, le ventre non.
+FY0, FY1, FILL = 0.955, 1.215, float(os.environ.get('FILL', '1'))
+cl = np.zeros(base, bool)
+for a, n, k in groups:
+    if mats[k][0] == 'CLOTHING': cl[idx[a:a + n]] = True
+Y = pos[:, 1] + OFF[1]; yb = np.arange(0.93, 1.27, 0.0125); mid_ = cl & (np.abs(pos[:, 0]) < 0.05)
+def bord(y, dos):
+    q = mid_ & (np.abs(Y - y) < 0.014) & ((nrm[:, 2] < -0.3) if dos else (nrm[:, 2] > 0.3)); return (np.median if dos else np.median)(pos[q, 2]) if q.any() else np.nan
+zb, zf = np.array([bord(y, True) for y in yb]), np.array([bord(y, False) for y in yb])
+ok = ~np.isnan(zb); zb = np.interp(yb, yb[ok], zb[ok]); ok = ~np.isnan(zf); zf = np.interp(yb, yb[ok], zf[ok])
+lin = np.interp(yb, [FY0, FY1], np.interp([FY0, FY1], yb, zb)); dz = np.where((yb > FY0) & (yb < FY1), np.minimum(lin - zb, 0), 0) * FILL
+dz = np.convolve(np.pad(dz, 2, 'edge'), [.1, .2, .4, .2, .1], 'valid'); print('creux des reins comblé (mm)', dict(zip(yb.round(3).tolist(), (-dz * 1000).round().tolist())))
+w = np.clip((np.interp(Y, yb, (zb + zf) / 2) - pos[:, 2]) / np.interp(Y, yb, (zf - zb) / 2), 0, 1); w = np.where(cl & (Y > yb[0]) & (Y < yb[-1]), w * w * (3 - 2 * w), 0)
+pos[:, 2] += w * np.interp(Y, yb, dz); nrm[:, 1] -= nrm[:, 2] * w * np.interp(Y, yb, np.gradient(dz, yb))
 
 # ---- textures ----
 def bake_logo(im):   # inscriptions de l'artiste en bas du dos effacées, « briko-bike.com » à la place (discret, comme sur l'homme)

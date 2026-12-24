@@ -290,7 +290,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           bool top = vSh < 0.5;
           // cuissard tout noir (on garde le relief de la texture)
           if (!top && !BACKONLY) diffuseColor.rgb = uShort * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
-          if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / (BACKONLY ? 0.1 : 0.045)));
+          if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = BACKONLY ? logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / 0.1)) : logoA(vec2(0.5 - vRP.x / 0.195, 0.5 + (vRP.y - uSp.x + 0.02) / 0.0366));
           if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + ${fem ? '0.15' : '0.06'})) / 0.026)));
           if (!BACKONLY && !top && nn.x * sign(vRP.x) > 0.7) {
             float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
@@ -298,7 +298,7 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
           ${fem ? 'if (top && nn.z < 0.0) a = 0.0;   // femme : dos blanc, « briko-bike.com » déjà peint en bleu dans la texture' : ''}
-          bool shorts = !top && !BACKONLY;${fem ? clubCode('0.06', '0.163', ['0.09', '0.14'], 'vec3(0.78, 0.78, 0.76)') : clubCode('-0.07', '0.073', ['-0.005', '0.075'])}
+          bool shorts = !top && !BACKONLY;${fem ? clubCode('0.06', '0.163', ['0.09', '0.14'], 'vec3(0.78, 0.78, 0.76)') : clubCode('-0.07', '0.073')}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
@@ -423,7 +423,8 @@ function glbMesh(J, G, club) {
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
     const cloth = e.name === 'CLOTHING' && (!ARTIST_LOOK || !!club);   // tenue personnalisée : couleurs et logo choisis par le cycliste
-    const o = { map: tex(e.map, true, cloth ? 'c' : null), metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
+    const o = { map: tex(cloth ? e.nu ?? e.map : e.map, true, cloth ? 'c' : null),   // e.nu : tenue sans l'inscription peinte (homme)
+      metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
     if (e.nrm >= 0) o.normalMap = tex(e.nrm);
     if (e.mr >= 0) o.roughnessMap = o.metalnessMap = tex(e.mr); else o.roughness = e.name === 'HEAD' ? 0.6 : 0.8;   // la femme n'a pas de relief pour la tenue ni de rugosité pour la tête
     if (e.blend && e.alpha < 0.99) Object.assign(o, { transparent: true, opacity: e.alpha, depthWrite: false });

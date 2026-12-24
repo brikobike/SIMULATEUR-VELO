@@ -521,6 +521,8 @@ export function makeRider(jersey = 0, look = {}) {
     const hair = mesh(new THREE.SphereGeometry(0.098, 32, 14, Math.PI / 2 + 0.75, TAU - 1.5, Math.PI * 0.3, Math.PI * 0.32), mat.hair);
     hair.scale.set(sz.x / 0.182, sz.y / 0.19, sz.z / 0.182); hair.position.copy(c); hat.add(hair);
   }
+  // femme (Patrick : « dos plat », pas de vagues) : colonne abaissée au niveau des reins et du milieu du dos (m), sinon le dos se casse sous les omoplates
+  const DOS = B.glb && fem ? [-0.08, -0.06, 0, -0.01] : [0, 0, 0, 0];
   const SH_W = 0, HIP_W = 0, HEAD_UP = -0.5;
   const TILT_G = B.glb ? +(new URLSearchParams(location.search).get('tg') || 0.55) : 0;
   const TORSO_D = +(new URLSearchParams(location.search).get('td') || 0);
@@ -664,7 +666,7 @@ export function makeRider(jersey = 0, look = {}) {
     side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
-    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02, -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02, 0)), shC.clone().add(V(0, 0.03, 0)), shC.clone().add(V(0, 0.1, 0.09)), headTop], false, 'centripetal');
+    const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02 + DOS[0], -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02 + DOS[1], 0)), shC.clone().add(V(0, 0.03 + DOS[2], 0)), shC.clone().add(V(0, 0.1 + DOS[3], 0.09)), headTop], false, 'centripetal');
     waveT = Math.max(0, waveT - dt); waveA += dt;
     waveW += ((waveT > 0 ? 1 : 0) - waveW) * Math.min(1, dt * 5);
     const ankles = [], toes = [], wrists = [], handsT = [];
