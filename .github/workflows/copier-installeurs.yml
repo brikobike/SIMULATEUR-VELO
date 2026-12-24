@@ -1,0 +1,42 @@
+# Séparation du code : copie les installeurs déjà publiés (Releases) du dépôt privé vers le dépôt public,
+# sous les mêmes noms, pour que les liens existants refonctionnent. Lancement à la main seulement.
+# Demande le secret DEPOT_PUBLIC_TOKEN (jeton limité au dépôt public, droit « Contents : write »).
+# Pas copiés exprès : appletv-test et iphone-test (code source Xcode), google-play et store-* (déjà envoyés aux boutiques), anciennes versions.
+name: Copier les installeurs vers le dépôt public
+on:
+  workflow_dispatch:
+    inputs:
+      public:
+        description: Dépôt public de destination
+        required: true
+        default: brikobike/SIMULATEUR-VELO
+      tags:
+        description: Releases à copier
+        required: true
+        default: convertisseur-mac convertisseur-v1.16.0 mac-test windows-test android-test
+permissions:
+  contents: read
+jobs:
+  copier:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SOURCE: ${{ github.repository }}
+          PUBLIC: ${{ inputs.public }}
+          TAGS: ${{ inputs.tags }}
+          LIRE: ${{ github.token }}
+          ECRIRE: ${{ secrets.DEPOT_PUBLIC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${SOURCE,,}" = "${PUBLIC,,}" ]; then echo "::error::source et destination identiques"; exit 1; fi
+          for t in $TAGS; do
+            mkdir -p "f/$t"
+            GH_TOKEN="$LIRE" gh release download "$t" -R "$SOURCE" -D "f/$t"
+            infos=$(GH_TOKEN="$LIRE" gh release view "$t" -R "$SOURCE" --json name,isPrerelease)
+            nom=$(jq -r .name <<<"$infos"); pre=$(jq -r .isPrerelease <<<"$infos")
+            export GH_TOKEN="$ECRIRE"
+            gh release view "$t" -R "$PUBLIC" >/dev/null 2>&1 || gh release create "$t" -R "$PUBLIC" --title "$nom" --notes "" --prerelease="$pre"
+            gh release upload "$t" -R "$PUBLIC" f/"$t"/* --clobber
+            unset GH_TOKEN
+            rm -rf "f/$t"
+          done
