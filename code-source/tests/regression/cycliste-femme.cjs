@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   const attendre = async (n) => { let c; for (let i = 0; i < 60; i++) { c = await corps(); if (c && c.n === n) return c; await p.waitForTimeout(500); } return c; };
   const choisir = (v) => p.evaluate((v) => { const s = document.getElementById('sex'); s.value = v; s.dispatchEvent(new Event('change')); }, v);
   const f = await attendre(17438); dit('femme détaillée affichée', f?.n === 17438, JSON.stringify(f));
-  // 11.96 : dos plat. Creux (mm) du milieu du dos sous la ligne tendue des hanches aux épaules (35 à 45 mm avec les « vagues » de la 11.95)
+  // 11.98 : dos plat. Creux (mm) du milieu du dos sous la ligne tendue des hanches aux épaules (35 à 45 mm avec les « vagues » de la 11.95)
   const creux = await p.evaluate(() => {
     let m; __scene.traverse(o => { if (o.isSkinnedMesh && o.userData.glb && !m) m = o; }); m.updateWorldMatrix(true, true);
     const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, g = m.geometry.groups[m.material.findIndex(x => x.name === 'CLOTHING')], L = {}, v = m.position.clone();

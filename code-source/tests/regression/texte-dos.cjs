@@ -1,4 +1,4 @@
-// 11.96 : homme en tenue personnalisée, « briko-bike.com » était deux fois dans le dos (texte peint dans la texture + texte dessiné par l'appli).
+// 11.98 : homme en tenue personnalisée, « briko-bike.com » était deux fois dans le dos (texte peint dans la texture + texte dessiné par l'appli).
 // La texture recolorée ne doit plus contenir le texte peint (il occupait 995-1328 × 1563-1612) ; la tenue d'origine le garde.
 const { chromium } = require('playwright');
 (async () => {
