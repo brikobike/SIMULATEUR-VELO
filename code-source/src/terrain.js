@@ -48,14 +48,19 @@ export class RouteIndex {
 
 export class Terrain {
   constructor(route, real, coast) {
-    this.r = route; this.real = real || null; this.coast = coast || null; this.shore = null;   // coast : vrai trait de côte (coast.js)
+    this.r = route; this.real = real || null; this.coast = coast || null; this.shore = null; this.side = null;   // coast : vrai trait de côte (coast.js)
     this.fine = new RouteIndex(route, 40, 1);    // près de la route : tous les 5 m
     this.coarse = new RouteIndex(route, 500, 20); // loin : tous les 100 m
     this.meanE = (route.minE + route.maxE) / 2;
     this.rough = Math.min(1.6, 0.5 + (route.maxE - route.minE) / 800);
   }
-  // renvoie {h, d} : hauteur du sol et distance à la route
+  // renvoie {h, d} : hauteur du sol et distance à la route ; side : terrassement des routes voisines raccordées (roads.js)
   sample(x, z) {
+    const s = this.relief(x, z);
+    if (this.side) s.h = this.side(x, z, s.h, s.d);
+    return s;
+  }
+  relief(x, z) {
     const r = this.r;
     // 1) proche : altitude de la route (pondération forte), distance mini
     let dmin2 = Infinity, sw = 0, se = 0;
