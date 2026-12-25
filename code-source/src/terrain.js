@@ -107,11 +107,20 @@ export class Terrain {
 }
 
 // ---------- tuiles de terrain ----------
+const QS = new URLSearchParams(location.search), CLEAN = !QS.has('oldstain'), TREES_IN = QS.has('oldrooftrees');   // essais : rendu d'avant la 12.05
 // corrige le voile bleuté de la photo aérienne (mêmes réglages que le shader du sol)
 export function dehaze(c) {
   let r = Math.max(0, c.r - 0.012) * 1.75, g = Math.max(0, c.g - 0.013) * 1.8, b = Math.max(0, c.b - 0.024) * 1.55;
   const l = r * 0.3 + g * 0.55 + b * 0.15;
   r = Math.max(0, l + (r - l) * 1.7); g = Math.max(0, l + (g - l) * 1.7); b = Math.max(0, l + (b - l) * 1.7);
+  if (CLEAN) {
+    // 12.05 : les ombres bleutées de la photo devenaient des taches violettes, les zones sombres des taches jaunes (bleu tombé à zéro) ; mêmes calculs dans groundShader (main.js)
+    const m = Math.max(b, 0.001), k = Math.max(smooth(0, 0.25, (b - g) / m), smooth(0, 0.25, (b - 0.75 * g) / m) * (1 - smooth(0.12, 0.32, l))), L = l * 1.15 + 0.006;
+    r += (L * 1.02 - r) * k; g += (L * 1.06 - g) * k; b += (L * 0.78 - b) * k;
+    g += 0.9 * Math.max(0, Math.min(r, b) - g); b = Math.max(b, 0.4 * Math.min(r, g)); r = Math.max(r, 0.6 * g);
+    const s = 0.7 * (1 - smooth(0.06, 0.22, l)) * (1 - smooth(0, 0.3, (g - Math.max(r, 1.6 * b)) / Math.max(g, 0.001)));   // zones sombres : teinte neutre, sauf le vert
+    r += (l * 1.02 - r) * s; g += (l * 1.06 - g) * s; b += (l * 0.78 - b) * s;
+  }
   return c.setRGB(r * 1.3 / (1 + r * 1.1), g * 1.3 / (1 + g * 1.1), b * 1.3 / (1 + b * 1.1));
 }
 const COL = {
@@ -305,8 +314,40 @@ export function heightOnMesh(tile, u, w) {
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 
-export function scatterTrees(tile, ox, oz, size, density) {
-  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
+// 12.05 (Patrick : « les arbres qui dépassent du toit de la maison ») : distance d'un point à l'emprise du bâtiment le plus
+// proche (0 = dedans, 99 = rien à moins de 8 m). near(ox, oz, size) prépare les bâtiments d'une tuile, rangés par cases de 32 m.
+const FREE = () => 99, BG = 32, BM = 8;
+export function buildingDist(terrain, ox, oz, size) {
+  const real = terrain && terrain.real; if (TREES_IN || !real || !real.bcell) return FREE;
+  const grid = new Map();
+  for (let i = Math.floor(ox / 160) - 1; i <= Math.floor((ox + size) / 160) + 1; i++) for (let j = Math.floor(oz / 160) - 1; j <= Math.floor((oz + size) / 160) + 1; j++)
+    for (const { pts } of real.buildingsIn((i + 0.5) * 160, (j + 0.5) * 160)) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+      x0 = Math.max(ox, x0 - BM); x1 = Math.min(ox + size, x1 + BM); z0 = Math.max(oz, z0 - BM); z1 = Math.min(oz + size, z1 + BM);
+      for (let a = Math.floor(x0 / BG); a <= x1 / BG; a++) for (let b = Math.floor(z0 / BG); b <= z1 / BG; b++) { const k = a + ',' + b; const L = grid.get(k); if (L) L.push(pts); else grid.set(k, [pts]); }
+    }
+  if (!grid.size) return FREE;
+  return (x, z) => {
+    let best = 99;
+    for (const P of grid.get(Math.floor(x / BG) + ',' + Math.floor(z / BG)) || []) {
+      let inside = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const [ax, az] = P[i], [bx, bz] = P[j], ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+        best = Math.min(best, Math.hypot(x - ax - ux * t, z - az - uz * t));
+        if ((az > z) !== (bz > z) && x < ux * (z - az) / uz + ax) inside = !inside;
+      }
+      if (inside) return 0;
+    }
+    return best;
+  };
+}
+// demi-largeur du feuillage à l'échelle 1 (TREE_KINDS) ; près d'un mur, un grand arbre devient un buisson, et rien ne pousse dans la maison
+const CROWN = [3.5, 2.75, 1.5], EAVE = 0.6;
+const besideHouse = (dist, x, z, kind, sc) => { const d = dist(x, z); if (d >= CROWN[kind] * sc + EAVE) return kind; return d >= CROWN[2] * sc + EAVE ? 2 : -1; };
+
+export function scatterTrees(tile, ox, oz, size, density, terrain) {
+  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []], dist = buildingDist(terrain, ox, oz, size);
   const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
   let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
@@ -338,7 +379,9 @@ export function scatterTrees(tile, ox, oz, size, density) {
       kind = rnd() < 0.6 ? 0 : 1;
     }
     if (kind !== 2 && inView(x, z)) kind = 2;
-    out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, 0.7 + rnd() * 0.7, rnd() * 6.28);
+    const sc = 0.7 + rnd() * 0.7, rot = rnd() * 6.28;
+    if ((kind = besideHouse(dist, x, z, kind, sc)) < 0) continue;
+    out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, sc, rot);
   }
   return out;
 }
@@ -350,9 +393,10 @@ export function bareRock(r, g, b) {
 }
 
 // bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
-export function scatterClumps(tile, ox, oz, size, step) {
+export function scatterClumps(tile, ox, oz, size, step, terrain) {
   const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
   if (!RC) return out;
+  const dist = buildingDist(terrain, ox, oz, size);
   let seed = Math.floor(ox * 3.17 + oz * 5.29) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
@@ -363,7 +407,9 @@ export function scatterClumps(tile, ox, oz, size, step) {
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (rnd() > p) continue;
     let kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1; if (kind !== 2 && inView(ox + u, oz + w)) kind = 2;
-    out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rnd() * 6.28);
+    const sc = (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rot = rnd() * 6.28;
+    if ((kind = besideHouse(dist, ox + u, oz + w, kind, sc)) < 0) continue;
+    out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, sc, rot);
   }
   return out;
 }

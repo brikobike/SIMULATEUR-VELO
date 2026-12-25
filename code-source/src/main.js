@@ -212,6 +212,14 @@ water.rotation.x = -Math.PI / 2; water.position.y = 0.2; water.receiveShadow = t
 // sol : couleurs de sommet (loin) ou photo aérienne fine (près), + grain de détail en coordonnées monde
 const detailTex = groundDetail();
 const SPL = groundSplats();
+// 12.05 (Patrick : « moins marquer un quadrillage au niveau des collines en herbe ») : les petites images d'herbe et de terre
+// (3,5 m et 2,5 m) et le grain large (23 m), tous alignés, se répétaient en damier. Chacune est maintenant lue deux fois, tournée
+// et à une autre échelle, et un bruit sans répétition passe de l'une à l'autre. Essais : ?oldgrid, ?oldstain.
+const OLD_GRID = new URLSearchParams(location.search).has('oldgrid'), OLD_STAIN = new URLSearchParams(location.search).has('oldstain');
+const GRID_GLSL = `
+vec2 gRot(vec2 p, float c, float s) { return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+vec3 gTwo(sampler2D t, vec2 p, float L, float k) { return mix(texture2D(t, gRot(p, 0.857, 0.515) / L).rgb, texture2D(t, gRot(p, 0.454, -0.891) / (L * 1.37) + 0.41).rgb, k); }
+`;
 function groundShader(mat, withMap) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
@@ -220,7 +228,7 @@ function groundShader(mat, withMap) {
     });
     sh.vertexShader = 'varying vec3 vWp; varying float vWn; attribute float ow; varying float vOw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize((modelMatrix * vec4(objectNormal, 0.0)).xyz).y;' + (withMap ? 'vOw = ow;' : ''));
-    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + SEA_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vWp; varying float vWn; varying float vOw; uniform sampler2D uDetail, uG, uR, uS; uniform vec3 uGa, uRa, uSa;\n' + SEA_GLSL + GRID_GLSL + sh.fragmentShader
       .replace('#include <color_fragment>', withMap ? 'diffuseColor.rgb = mix(vColor.rgb, diffuseColor.rgb, vOw);' : '#include <color_fragment>')
       .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
       { float camD = distance(vWp, cameraPosition), fade = 1.0 - smoothstep(70.0, 450.0, camD);
@@ -229,18 +237,20 @@ function groundShader(mat, withMap) {
         ${withMap ? 'base = mix(base, vColor.rgb, smoothstep(0.18, 0.4, slope));   // pente raide : la photo vue d\'en haut s\'étire en traînées → couleur du relief + texture de roche' : ''}
         base = seaGround(base, vWp);
         float green = clamp((base.g - max(base.r, base.b)) * 30.0 + 0.45, 0.0, 1.0);
-        vec3 G = texture2D(uG, vWp.xz / 3.5).rgb / uGa;
-        vec3 S = texture2D(uS, vWp.xz / 2.5).rgb / uSa;
+        ${OLD_GRID ? `vec3 G = texture2D(uG, vWp.xz / 3.5).rgb / uGa;
+        vec3 S = texture2D(uS, vWp.xz / 2.5).rgb / uSa;` : `float gk = smoothstep(0.3, 0.7, seaN(vWp.xz / 4.3) * 0.6 + seaN(vWp.zx / 1.9 + 3.7) * 0.4);
+        vec3 G = gTwo(uG, vWp.xz, 3.5, gk) / uGa;
+        vec3 S = gTwo(uS, vWp.xz, 2.5, gk) / uSa;`}
         vec3 Rk = 0.5 * (texture2D(uR, vWp.xy / 5.0).rgb + texture2D(uR, vWp.zy / 5.0).rgb) / uRa;
         vec3 det = mix(mix(S, G, green), Rk, wr);
-        float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;
+        ${OLD_GRID ? 'float macro = texture2D(uDetail, vWp.xz / 23.0 + 0.37).r * 1.45;' : `float macro = gTwo(uDetail, vWp.xz, 23.0, smoothstep(0.25, 0.75, seaN(vWp.xz / 31.0 + 9.1))).r * 1.45;`}
         base = mix(base, base * 0.55 + vec3(0.05, 0.047, 0.042), wr * 0.55);
         diffuseColor.rgb = base * mix(vec3(macro), det * macro, fade);
         float sn = seaSnow(vWp, slope); if (sn > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW * mix(1.0, 0.8 + 0.2 * macro, fade), sn); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-      ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
+      ${withMap ? '{ vec3 c = max(diffuseColor.rgb - vec3(0.012, 0.013, 0.024), vec3(0.0)) * vec3(1.75, 1.8, 1.55); float l = dot(c, vec3(0.3, 0.55, 0.15)); c = max(vec3(0.0), mix(vec3(l), c, 1.7)); ' + (OLD_STAIN ? '' : 'c = mix(c, vec3(1.02, 1.06, 0.78) * (l * 1.15 + 0.006), max(smoothstep(0.0, 0.25, (c.b - c.g) / max(c.b, 0.001)), smoothstep(0.0, 0.25, (c.b - 0.75 * c.g) / max(c.b, 0.001)) * (1.0 - smoothstep(0.12, 0.32, l)))); c.g += 0.9 * max(0.0, min(c.r, c.b) - c.g); c.b = max(c.b, 0.4 * min(c.r, c.g)); c.r = max(c.r, 0.6 * c.g); c = mix(c, vec3(1.02, 1.06, 0.78) * l, 0.7 * (1.0 - smoothstep(0.06, 0.22, l)) * (1.0 - smoothstep(0.0, 0.3, (c.g - max(c.r, 1.6 * c.b)) / max(c.g, 0.001)))); ') + 'diffuseColor.rgb = c * 1.3 / (vec3(1.0) + c * 1.1); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ground4s' + withMap;
+  mat.customProgramCacheKey = () => 'ground5s' + withMap;
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
@@ -571,7 +581,7 @@ function makeTile(w, otex) {
   const clumps = !(w.d < q.treeDist) && w.d < q.clumpDist && realOn;
   if (w.d < q.treeDist || clumps) {
     trees = [];
-    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12) : scatterTrees(t, ox, oz, TILE, q.trees);
+    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12, terrain) : scatterTrees(t, ox, oz, TILE, q.trees, terrain);
     const col = new THREE.Color();
     lists.forEach((list, kind) => {
       const n = list.length / 5;
@@ -646,7 +656,7 @@ function updateTiles(x, z, budgetMs) {
     if (performance.now() - t0 > budgetMs) { pending++; continue; }
     const t = buildTile(terrain, w.i * FTILE, w.j * FTILE, FTILE, FSEG);
     const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
-    const trees = realOn && w.d - FTILE * 0.7 < q.clumpDist ? instTrees(scatterClumps(t, w.i * FTILE, w.j * FTILE, FTILE, 16), treeFarMats, false) : null;
+    const trees = realOn && w.d - FTILE * 0.7 < q.clumpDist ? instTrees(scatterClumps(t, w.i * FTILE, w.j * FTILE, FTILE, 16, terrain), treeFarMats, false) : null;
     farTiles.set(w.i + ',' + w.j, { mesh, trees });
   }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }

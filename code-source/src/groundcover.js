@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ROAD_HALF } from './road.js';
 import { sideRoadClear } from './roads.js';
-import { bareRock } from './terrain.js';
+import { bareRock, buildingDist } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
 import { seasonize } from './season.js';
 
@@ -48,7 +48,7 @@ export class GroundCover {
     const out = [[], [], [], []], col = new THREE.Color();
     let seed = (ci * 73856093) ^ (cj * 19349663);
     const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
-    const tries = Math.floor(CELL * CELL / 3 * density);
+    const tries = Math.floor(CELL * CELL / 3 * density), dist = buildingDist(terrain, ci * CELL, cj * CELL, CELL);
     for (let k = 0; k < tries; k++) {
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
@@ -66,7 +66,8 @@ export class GroundCover {
       else { if (t < 0.7) kind = 0; else if (t < 0.77) kind = green > 0 ? 1 : 0; else if (t < 0.85) kind = 3; else if (t < 0.89) kind = 2; }
       if (kind < 0) continue;
       const sc = kind === 2 ? 0.25 + rnd() * rnd() * 1.4 : kind === 3 ? 0.45 + rnd() * 0.7 : 0.45 + rnd() * 0.7;
-      out[kind].push(x, s.h - (kind === 2 ? sc * 0.15 : 0.08), z, sc, rnd() * 6.28);
+      const rot = rnd() * 6.28; if (dist(x, z) < (kind === 3 ? 1.1 * sc + 0.5 : 0.3)) continue;   // rien dans les maisons
+      out[kind].push(x, s.h - (kind === 2 ? sc * 0.15 : 0.08), z, sc, rot);
     }
     const meshes = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), S = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     out.forEach((L, kind) => {
