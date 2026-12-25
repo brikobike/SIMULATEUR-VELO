@@ -1071,7 +1071,7 @@ function hideRider(hide) {
 // et la roue avant s'enfonçait de 5 cm dans le bitume (l'arrière flottait). On pose maintenant chaque roue sur la
 // chaussée : hauteur de route sous le point de contact avant et arrière, le vélo suit la droite qui les relie.
 const OLD_PITCH = new URLSearchParams(location.search).has('oldpitch');   // essais : ancien calage
-const WB_R = -0.405, WB_F = 0.585;   // moyeux arrière / avant (m, repère du vélo, rider.js)
+const WB_R = -0.405, WB_F = 0.635;   // moyeux arrière / avant (m, repère du vélo, rider.js)
 function roadEAt(s0, x, z) {   // altitude de la chaussée au point (x, z) : projection sur l'axe près de s0 (chaussée plate en travers)
   let s = s0, st = null;
   for (let k = 0; k < 3; k++) {

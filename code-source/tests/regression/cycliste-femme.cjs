@@ -21,7 +21,12 @@ const { chromium } = require('playwright');
     return { mm: Math.round(pire * 1000), points: pt.length };
   });
   dit('dos plat (creux < 12 mm)', creux.points > 8 && creux.mm < 12, JSON.stringify(creux));
-  await choisir('m'); const h = await attendre(21877); dit('homme détaillé affiché', h?.n === 21877, JSON.stringify(h));
+  // 11.99 : selle dégagée au-dessus du cadre, petite sacoche dans la pente du tube (femme puis homme)
+  const cadre = async (n) => { const c = await p.evaluate(() => { let r; __scene.traverse(o => { if (o.userData.cadre && !r) r = o.userData.cadre; }); return r; });
+    dit('selle et cadre à la taille, ' + n, c && c.tige > 0.15 && c.selle > c.cintre - 0.05, JSON.stringify(c)); dit('petite sacoche alignée sur le tube, ' + n, c && Math.abs(c.sacoche - c.tube) < 0.01); };
+  dit('roue avant écartée du cadre (> 1 cm)', await p.evaluate(() => { let r; __scene.traverse(o => { if (o.userData.cadre && !r) r = o.userData.cadre; }); return r.jeuRoue > 0.01; }));
+  await cadre('femme');
+  await choisir('m'); const h = await attendre(21877); dit('homme détaillé affiché', h?.n === 21877, JSON.stringify(h)); await cadre('homme');
   dit('chacun sa tenue', f && h && f.tenue !== h.tenue && h.relief && !f.relief);
   await choisir('f'); const g = await attendre(17438); dit('retour à la femme', g?.tenue === f?.tenue);
   await b.close(); process.exit(ko ? 1 : 0);
