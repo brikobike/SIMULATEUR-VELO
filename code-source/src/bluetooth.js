@@ -325,39 +325,6 @@ export class FtmsSource {
   disconnect() { this.manual = true; try { if (this.fecTx && this.feel && !this.feel.startsWith('0:')) this.setRoadFeel(0, 0); this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; }
 }
 
-// Capteur de cadence séparé (pour les home-trainers qui ne mesurent pas la cadence, ex. Xplova Noza S) :
-// capteur Vitesse/Cadence (0x1816, Garmin, Wahoo RPM, Magene…) ou pédales/manivelle à capteur de puissance (0x1818).
-export class CadenceSensor {
-  constructor() { this.cadence = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.label = 'Capteur de cadence'; }
-  // dev : appareil choisi avec le bouton des pédales (PowerMeter.connect), qui ne donne que la cadence
-  async connect(dev) {
-    this.device = dev; this.label = dev.name || 'Capteur de cadence';
-    dev.addEventListener('gattserverdisconnected', () => { if (dev !== this.device) return; this.connected = false; this.cadence = 0; this.onchange?.('déconnecté'); });
-    let server = null, err = null;
-    for (let k = 0; k < 3 && !server; k++) { try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
-    if (!server) throw err;
-    let ok = false;
-    for (const [sv, ch, fn] of [[0x1816, 0x2A5B, cscCrank], [0x1818, 0x2A63, cpsCrank]]) {
-      if (ok) break;
-      try {
-        const c = await (await server.getPrimaryService(U(sv))).getCharacteristic(U(ch));
-        c.addEventListener('characteristicvaluechanged', (e) => { const r = fn(e.target.value); if (r) { crankStep(this, r[0], r[1]); this.last = performance.now(); } });
-        await c.startNotifications(); ok = true;
-      } catch (e) {}
-    }
-    if (!ok) { try { dev.gatt.disconnect(); } catch (e) {} throw new Error('ce capteur ne donne pas la cadence'); }
-    this.connected = true; this.onchange?.('connecté');
-    return this.label;
-  }
-  // données reçues depuis moins de 4 s (un capteur de cadence se tait quand on arrête de pédaler)
-  get fresh() {
-    if (!this.connected) return false;
-    if (performance.now() - Math.max(this.last, this.crankAt || 0) > 4000) this.cadence = 0;
-    return true;
-  }
-  disconnect() { try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; this.cadence = 0; }
-}
-
 // Pédales (ou manivelle, moyeu) à capteur de puissance : Favero ASSIOMA, Garmin Rally, Wahoo POWRLINK, Look Keo, 4iiii, Stages…
 // service standard Cycling Power (0x1818), mesure 0x2A63 : puissance, et cadence par les tours de pédalier.
 // Avec un home-trainer connecté : voir FtmsSource.pm. Sans home-trainer connecté (rouleaux, home-trainer classique) :
@@ -368,11 +335,10 @@ export class PowerMeter {
     this.connected = false; this.device = null; this.onchange = null; this.last = -1e9; this.gen = 0;
   }
   // known : appareil déjà autorisé (voir btKnown) → pas de fenêtre de choix ; trainer : le home-trainer connecté.
-  // Capteur de cadence seul (0x1816, sans puissance) : erreur « CADENCE » avec e.dev, à confier à CadenceSensor
   async connect(known, { trainer } = {}) {
     const dev = known || await navigator.bluetooth.requestDevice({
-      filters: [{ services: [U(0x1818)] }, { services: [U(0x1816)] }, { namePrefix: 'ASSIOMA' }, { namePrefix: 'Assioma' }],
-      optionalServices: [U(0x1818), U(0x1816), U(0x1826)],
+      filters: [{ services: [U(0x1818)] }, { namePrefix: 'ASSIOMA' }, { namePrefix: 'Assioma' }],
+      optionalServices: [U(0x1818), U(0x1826)],
     });
     if (trainer?.connected && trainer.device?.id === dev.id) throw new Error('TRAINER');
     this.device = dev; this.label = dev.name || 'Pédales'; this.manual = false;
@@ -392,12 +358,7 @@ export class PowerMeter {
     // beaucoup de home-trainers annoncent aussi « Cycling Power » : ce n'est pas leur place ici
     let ht = false; try { ht = !!await server.getPrimaryService(U(0x1826)); } catch (e) {}
     if (ht) throw new Error('TRAINER');
-    let svc = null;
-    try { svc = await server.getPrimaryService(U(0x1818)); } catch (e) {
-      try { await server.getPrimaryService(U(0x1816)); } catch (x) { throw e; }
-      throw Object.assign(new Error('CADENCE'), { dev });
-    }
-    const ch = await svc.getCharacteristic(U(0x2A63));
+    const ch = await (await server.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63));
     this.crank = null; this.crankAt = 0; this.hasCad = false;
     ch.addEventListener('characteristicvaluechanged', (e) => { if (g === this.gen) this.parse(e.target.value); });
     await ch.startNotifications();
@@ -432,6 +393,40 @@ export class PowerMeter {
     if (this.ext?.fresh) this.cadence = this.ext.cadence;
   }
   disconnect() { this.manual = true; try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; this.power = 0; this.cadence = 0; }
+}
+
+// Capteur de cadence séparé (Garmin, Wahoo RPM, Magene… : service Vitesse/Cadence 0x1816), pour les home-trainers qui
+// n'envoient pas la cadence (Xplova Noza S). Reconnexion automatique héritée des pédales : ces capteurs s'endorment vite.
+export class CadenceSensor extends PowerMeter {
+  constructor() { super(); this.label = 'Capteur de cadence'; }
+  async connect(known, { trainer, pm } = {}) {
+    const dev = known || await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x1816)] }], optionalServices: [U(0x1816)] });
+    if (trainer?.connected && trainer.device?.id === dev.id) throw new Error('TRAINER');
+    if (pm?.connected && pm.device?.id === dev.id) throw new Error('PEDALES');
+    this.device = dev; this.label = dev.name || 'Capteur de cadence'; this.manual = false;
+    if (!dev.__cadWired) { dev.__cadWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
+    try { await this.setup(dev, 3); } catch (e) { this.device = null; this.gen++; try { dev.gatt.disconnect(); } catch (x) {} throw e; }
+    btKnown.set('cad', dev);
+    this.onchange?.('connecté');
+    return this.label;
+  }
+  async setup(dev, tries) {
+    let server = null, err = null;
+    for (let k = 0; k < tries && !server; k++) { try { server = await gattConnect(dev); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
+    if (!server) throw err;
+    const g = this.gen, ch = await (await server.getPrimaryService(U(0x1816))).getCharacteristic(U(0x2A5B));
+    this.crank = null; this.crankAt = 0;
+    ch.addEventListener('characteristicvaluechanged', (e) => { if (g !== this.gen) return; const r = cscCrank(e.target.value); if (r) { crankStep(this, r[0], r[1]); this.last = performance.now(); } });
+    await ch.startNotifications();
+    if (g !== this.gen) throw new Error(COUPE);
+    this.connected = true;
+  }
+  // connecté ; données de plus de 4 s : cadence nulle (un capteur de cadence se tait quand on arrête de pédaler)
+  get fresh() {
+    if (!this.connected) return false;
+    if (performance.now() - Math.max(this.last, this.crankAt || 0) > 4000) this.cadence = 0;
+    return true;
+  }
 }
 
 export class HeartRate {
