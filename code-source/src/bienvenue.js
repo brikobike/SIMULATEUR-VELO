@@ -1,7 +1,7 @@
 // 11.86 (Patrick) : première connexion guidée, avant le menu.
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
-//             pédales à capteur de puissance en plus (11.99), facultatives : elles ne retiennent pas « Suivant » ;
+//             pédales à capteur de puissance en plus (12.00), facultatives : elles ne retiennent pas « Suivant » ;
 //             « Suivant » apparaît quand chaque appareil est connecté ou marqué « Je n'en ai pas ».
 // L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
 // Les connexions passent par les boutons de l'onglet Matériel : mêmes recherches, mêmes messages, un seul code.
