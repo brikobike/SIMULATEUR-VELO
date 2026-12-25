@@ -18,9 +18,11 @@ const { chromium } = require('playwright');
       }
       return -1;
     });
-    const cle = await p.evaluate(() => { let k = ''; __scene.traverse(o => { if (!k && o.isSkinnedMesh && o.userData.glb) k = o.material.find(m => m.name === 'CLOTHING').customProgramCacheKey(); }); return k; });
-    const ok = blancs === 0 && cle.includes(perso ? '|clubm' : '|artistem') && cle.includes('uLogo'); if (!ok) ko++;
-    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée' : "tenue d'origine") + ' : texte dessiné par l\'appli, pas de texte peint en double', blancs); await c.close();
+    // le programme de la tenue dessine bien le texte, à la hauteur basse (DOS_Y)
+    const prog = await p.evaluate(() => { let m; __scene.traverse(o => { if (!m && o.isSkinnedMesh && o.userData.glb) m = o.material.find(m => m.name === 'CLOTHING'); });
+      const sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>' }; m.onBeforeCompile(sh); return { cle: m.customProgramCacheKey().split('|').pop(), bas: sh.fragmentShader.includes('uSp.x - (-0.07)') }; });
+    const ok = blancs === 0 && prog.bas && prog.cle.startsWith(perso ? 'club' : 'artiste'); if (!ok) ko++;
+    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée' : "tenue d'origine") + ' : texte dessiné par l\'appli, pas de texte peint en double', blancs, JSON.stringify(prog)); await c.close();
   }
   await b.close(); process.exit(ko ? 1 : 0);
 })();
