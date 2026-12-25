@@ -3,6 +3,17 @@
 // Chargé en arrière-plan ; tant qu'il n'est pas prêt (ou si le chargement échoue) on garde le cycliste MakeHuman.
 import { decryptAsset } from './pack.js';
 // Cycliste femme : rider2f.bin (tools/prep/make_rider_glb_f.py), qui reprend de l'homme les textures identiques (chaussures, gants, lunettes).
+// iPhone / iPad (12.09) : textures du cycliste réduites à 1024 px. iOS ferme la page quand elle prend trop de mémoire
+// (retour au menu, Bluetooth coupé) ; en 2048 px, elles étaient le plus gros poste. ?texpleine = taille d'origine (essais).
+const PETIT = (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !new URLSearchParams(location.search).has('texpleine');
+async function reduite(blob) {
+  const im = await createImageBitmap(blob), k = 1024 / Math.max(im.width, im.height);
+  if (!PETIT || k >= 1) return im;
+  const cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, cv.width, cv.height); im.close?.();
+  const r = await createImageBitmap(cv); cv.width = cv.height = 0;   // Safari garde sinon la mémoire du canevas
+  return r;
+}
 const DATA = { m: null, f: null }, PROMISE = {};
 export const rider2 = (fem = false) => DATA[fem ? 'f' : 'm'];
 export function loadRider2(url = 'rider2.bin?v=1', sex = 'm') {
@@ -23,7 +34,7 @@ export function loadRider2(url = 'rider2.bin?v=1', sex = 'm') {
     const imgs = await Promise.all(meta.tex.map(async ([off, len]) => {
       if (off < 0) { if (!homme) throw new Error('textures communes absentes'); return homme.imgs[len]; }
       const blob = new Blob([new Uint8Array(b, off, len)], { type: 'image/webp' });
-      if (self.createImageBitmap) return createImageBitmap(blob);
+      if (self.createImageBitmap) return reduite(blob);
       const im = new Image(); im.src = URL.createObjectURL(blob); await im.decode(); return im;
     }));
     return DATA[sex] = { meta, A, imgs };

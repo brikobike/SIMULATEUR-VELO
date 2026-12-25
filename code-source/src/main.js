@@ -352,6 +352,7 @@ const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
 const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, sun, hemi, clouds, sunDir: SUN_DIR, horizon: HORIZON });
 const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const banners = new Banners(scene);
 const towns = new TownSigns(scene); let curTown = null;
@@ -518,7 +519,7 @@ function setQuality(name) {
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
   sideRoads.setCell(TILE / (q.nearSeg || 40));
-  const shSize = Math.min(q.shadowSize, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
+  const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
   cover.setAA(q.aa); cover.clear();
@@ -2532,7 +2533,6 @@ setInterval(() => { if (!running && !document.hidden && coursesUI.ok) coursesUI.
 
 // ---------- home-trainer et ceinture cardio ----------
 const setSt = (id, txt, cls) => { const e = $(id); e.textContent = txt; e.className = 'st ' + (cls || ''); };
-const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function btHelp() {
   return t(window.top !== window.self
     ? "Le Bluetooth n'est pas autorisé dans l'aperçu en ligne. Pour brancher le home-trainer, ouvrez la version téléchargée (zip) dans Chrome ou Edge."
@@ -3731,12 +3731,14 @@ const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'bot
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;
-  try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); } catch (e) {}
+  try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 function restoreUI() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
   if (!o) return;
   if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
+  // iPhone / iPad : la qualité est propre à l'appareil. Celle du compte peut venir du PC (Ultra) et saturer la mémoire du téléphone.
+  if (IOS) { let ici = null; try { ici = localStorage.getItem('simvelo:qualiteIci'); } catch (e) {} o.quality = QUALITY[ici] ? ici : o.quality === 'basse' ? 'basse' : 'moyenne'; }
   for (const id of KEEP) {
     const el = $(id); if (!el || !(id in o)) continue;
     if (el.type === 'checkbox') el.checked = !!o[id]; else el.value = o[id];
@@ -3778,6 +3780,15 @@ $('boot').hidden = true; $('menu').hidden = false;
 // téléphone / tablette : qualité basse par défaut
 if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
 if (!new URLSearchParams(location.search).has('test')) restoreUI();
+// iPhone / iPad : page fermée brutalement en pleine sortie (le plus souvent faute de mémoire) → un cran de qualité en moins
+if (IOS && lastCrash && !lastCrash.closed && lastCrash.vis === 'visible' && Date.now() - lastCrash.t < 180e3) {
+  const N = Object.keys(QUALITY), k = N.indexOf($('quality').value);
+  if (k > 0) {
+    $('quality').value = N[k - 1]; $('quality').dispatchEvent(new Event('change'));
+    jlog('QUALITÉ', `${N[k]} → ${N[k - 1]} après un arrêt brutal`);
+    toast(t('L\'appli s\'est arrêtée pendant la sortie : qualité de l\'image baissée d\'un cran.'), 10);
+  }
+}
 if (new URLSearchParams(location.search).has('tv')) { $('tvQ').value = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'basse' : $('tvQ').value; enterTv(); }
 // mode test automatique : ?test=KM (ignoré en usage normal)
 const tq = new URLSearchParams(location.search);
