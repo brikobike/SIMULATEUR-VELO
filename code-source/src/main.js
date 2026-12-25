@@ -3385,9 +3385,10 @@ async function lienRecu({ site, id, lien }) {
   if (!site) { $('err').textContent = t('Ce partage ne contient pas de sortie Strava ou Garmin.'); return; }
   const st = site === 'strava', direct = st && /^\d+$/.test(id || '');
   $('lienT').textContent = st ? t('Sortie Strava reçue') : t('Sortie Garmin reçue');
-  $('lienTxt').textContent = direct ? t('1. Téléchargez le tracé : le navigateur s\'ouvre sur strava.com (connectez-vous si besoin, avec le compte qui a fait la sortie). 2. Revenez ici et choisissez le fichier téléchargé.')
+  $('lienTxt').textContent = direct ? t('1. Téléchargez le tracé : le navigateur s\'ouvre sur strava.com (si on vous demande de vous connecter, faites-le puis touchez de nouveau ce bouton). 2. Revenez ici et choisissez le fichier téléchargé.')
     : st ? t('1. Ouvrez la sortie sur strava.com, puis menu « … » et « Exporter GPX » (version pour ordinateur). 2. Revenez ici et choisissez le fichier téléchargé.')
     : t('1. Ouvrez la sortie sur le site Garmin Connect, puis menu en haut à droite et « Exporter l\'original ». 2. Revenez ici et choisissez le fichier téléchargé.');
+  $('lienTxt').textContent = $('lienTxt').textContent.replace(' 2. ', '\n2. ');
   $('lienWeb').textContent = direct ? t('Télécharger le tracé') : t('Ouvrir la sortie');
   $('lienWeb').onclick = () => window.Capacitor.Plugins.SimVelo.ouvrirWeb({ url: direct ? `https://www.strava.com/activities/${id}/export_gpx` : lien }).catch((e) => { $('err').textContent = e.message; });
   $('lienBox').hidden = false; $('lienBox').scrollIntoView({ block: 'center' });
