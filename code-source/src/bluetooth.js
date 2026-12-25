@@ -71,6 +71,13 @@ export function seen(dev, ms = 12000) {
   });
 }
 
+// Connexion GATT avec délai : sur iPhone, une connexion à un appareil hors de portée n'échoue jamais, elle attend sans fin.
+const gattConnect = (dev, ms = 20000) => new Promise((ok, ko) => {
+  const tm = setTimeout(() => ko(new Error('connexion trop longue')), ms);
+  dev.gatt.connect().then((s) => { clearTimeout(tm); ok(s); }, (e) => { clearTimeout(tm); ko(e); });
+});
+const COUPE = 'liaison coupée pendant la connexion';
+
 export class FtmsSource {
   // pédales à capteur de puissance connectées (pm) : leur puissance et leur cadence remplacent celles du home-trainer,
   // qui ne sert plus qu'à la résistance. Pédales coupées ou muettes : on retrouve aussitôt les mesures du home-trainer.
@@ -123,9 +130,12 @@ export class FtmsSource {
     this.queue = Promise.resolve(); this.wq = new Map(); this.wRun = 0;   // une écriture restée en suspens sur l'ancienne liaison ne bloque pas la nouvelle
     let server = null, err = null;
     for (let k = 0; k < tries && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
-      try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
+      try { server = await gattConnect(dev); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
     }
     if (!server) throw err;
+    // une coupure pendant les étapes suivantes (dont certaines ignorent les erreurs) change this.gen : sans ce contrôle,
+    // l'appli croyait le home-trainer connecté sur une liaison morte et ne réessayait plus jamais (12.09)
+    const g = this.gen || 0;
     this.svcIds = [];   // pour le diagnostic : services vus sur l'appareil
     try { this.svcIds = (await server.getPrimaryServices()).map(x => { const m = /^0000([0-9a-f]{4})-0000-1000/.exec(x.uuid); return m ? m[1] : x.uuid.slice(0, 8); }); } catch (e) {}
     let svc = null;
@@ -138,6 +148,7 @@ export class FtmsSource {
     // vibrations « Road Feel » du Neo : page Tacx 0xFC, passe par le service FE-C même quand on roule en FTMS
     this.fecTx = this.mode === 'fec' ? this.cp : null; this.feel = null;
     if (!this.fecTx) try { this.fecTx = await (await server.getPrimaryService(FEC_SVC)).getCharacteristic(FEC_TX); } catch (e) {}
+    if (g !== (this.gen || 0)) throw new Error(COUPE);
     this.connected = true; this.sentGrade = null; this.ergOn = false; this.lastData = performance.now();
   }
   async startFtms(svc) {
@@ -340,16 +351,18 @@ export class PowerMeter {
   async setup(dev, tries) {
     let server = null, err = null;
     for (let k = 0; k < tries && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
-      try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
+      try { server = await gattConnect(dev); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
     }
     if (!server) throw err;
+    const g = this.gen;
     // beaucoup de home-trainers annoncent aussi « Cycling Power » : ce n'est pas leur place ici
     let ht = false; try { ht = !!await server.getPrimaryService(U(0x1826)); } catch (e) {}
     if (ht) throw new Error('TRAINER');
-    const g = this.gen, ch = await (await server.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63));
+    const ch = await (await server.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63));
     this.crank = null; this.crankAt = 0; this.hasCad = false;
     ch.addEventListener('characteristicvaluechanged', (e) => { if (g === this.gen) this.parse(e.target.value); });
     await ch.startNotifications();
+    if (g !== this.gen) throw new Error(COUPE);
     this.connected = true;
   }
   parse(v) {
@@ -399,12 +412,13 @@ export class CadenceSensor extends PowerMeter {
   }
   async setup(dev, tries) {
     let server = null, err = null;
-    for (let k = 0; k < tries && !server; k++) { try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
+    for (let k = 0; k < tries && !server; k++) { try { server = await gattConnect(dev); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
     if (!server) throw err;
     const g = this.gen, ch = await (await server.getPrimaryService(U(0x1816))).getCharacteristic(U(0x2A5B));
     this.crank = null; this.crankAt = 0;
     ch.addEventListener('characteristicvaluechanged', (e) => { if (g !== this.gen) return; const r = cscCrank(e.target.value); if (r) { crankStep(this, r[0], r[1]); this.last = performance.now(); } });
     await ch.startNotifications();
+    if (g !== this.gen) throw new Error(COUPE);
     this.connected = true;
   }
   // connecté ; données de plus de 4 s : cadence nulle (un capteur de cadence se tait quand on arrête de pédaler)
@@ -427,7 +441,7 @@ export class HeartRate {
     return dev.name || 'Ceinture cardio';
   }
   async setup(dev) {
-    const server = await dev.gatt.connect(), g = this.gen;
+    const server = await gattConnect(dev), g = this.gen;
     const ch = await (await server.getPrimaryService(U(0x180D))).getCharacteristic(U(0x2A37));
     ch.addEventListener('characteristicvaluechanged', (e) => {
       if (g !== this.gen) return;
@@ -435,6 +449,7 @@ export class HeartRate {
       this.bpm = f & 1 ? v.getUint16(1, true) : v.getUint8(1); this.last = performance.now();
     });
     await ch.startNotifications();
+    if (g !== this.gen) throw new Error(COUPE);
     this.connected = true;
   }
   // liaison coupée : reconnexion automatique à la même ceinture pendant 10 min

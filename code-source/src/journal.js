@@ -47,5 +47,9 @@ export function hookErrors(canvas) {
     jlog('PAGE', e.persisted ? 'mise en cache (arrière-plan)' : 'fermée');
     try { const o = JSON.parse(localStorage.getItem(ALIVE) || 'null'); if (o) localStorage.setItem(ALIVE, JSON.stringify({ ...o, closed: Date.now() })); } catch (err) {}
   });
-  document.addEventListener('visibilitychange', () => jlog('PAGE', document.hidden ? 'passée en arrière-plan' : 'revenue à l\'écran'));
+  document.addEventListener('visibilitychange', () => {
+    jlog('PAGE', document.hidden ? 'passée en arrière-plan' : 'revenue à l\'écran');
+    // appli balayée par le cycliste : elle passe d'abord en arrière-plan ; à ne pas confondre avec un arrêt brutal à l'écran
+    try { const o = JSON.parse(localStorage.getItem(ALIVE) || 'null'); if (o) localStorage.setItem(ALIVE, JSON.stringify({ ...o, vis: document.visibilityState })); } catch (err) {}
+  });
 }
