@@ -55,7 +55,7 @@ function demarrer() {
     for (const r of [moi, adv]) { r.userData.setAero(true); r.userData.ftp = ftp || 200; scene.add(r); }
   }
   habiller(); TN.surLogoPret(habiller);
-  loadRider2('rider2.bin?v=12.01').then(d => { if (d) habiller(); }); loadRider2('rider2f.bin?v=12.01', 'f').then(d => { if (d) habiller(); });
+  loadRider2('rider2.bin?v=12.02').then(d => { if (d) habiller(); }); loadRider2('rider2f.bin?v=12.02', 'f').then(d => { if (d) habiller(); });
   const pp = {}, up = new THREE.Vector3(), av = new THREE.Vector3(), lat = new THREE.Vector3(), mat = new THREE.Matrix4();
   function poser(r, s, d, phi) {
     an.point(s, d, pp);

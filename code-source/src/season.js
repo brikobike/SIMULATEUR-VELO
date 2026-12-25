@@ -1,5 +1,5 @@
 // Saisons du décor : printemps (arbres en fleurs, vert tendre), été (image d'origine, inchangée),
-// automne (feuillages roux/jaunes, prés jaunis), hiver (arbres à feuilles caduques dénudés, sommets enneigés).
+// automne (feuillages roux/jaunes, prés jaunis), hiver (arbres toujours feuillus, vert plus sombre, sommets enneigés).
 // Tout se fait dans les shaders existants (quelques lignes de calcul, aucune géométrie ni texture en plus).
 import * as THREE from 'three';
 
@@ -113,16 +113,13 @@ function uvBlock(kind) {
   const uv = '#ifdef USE_MAP\n vec2 suv = vMapUv;\n#else\n vec2 suv = vSeaW.xz;\n#endif\n';
   if (kind === 'broad') return uv + `
       vec3 pal = h2 < 0.33 ? vec3(1.0, 0.45, 0.10) : h2 < 0.66 ? vec3(0.95, 0.75, 0.18) : vec3(0.75, 0.18, 0.08);
-      float n = seaN(suv * 9.0 + h * 13.0), nb = seaN(suv * 4.0 + h * 7.0);
+      float n = seaN(suv * 9.0 + h * 13.0);
       // printemps : 1 arbre sur 5 en fleurs (blanc rosé), les autres vert tendre
       c = mix(c, h > 0.84 ? mix(vec3(1.0, 0.52, 0.62), vec3(1.0, 0.95, 0.9), step(0.5, h2)) * (0.32 + l * 2.2) : c * vec3(0.9, 1.15, 0.75), uSea.x * leaf * (h > 0.84 ? smoothstep(0.3, 0.6, n) : 1.0));
       // automne : roux, jaunes, rouges (un sur huit reste vert : chêne vert, olivier…)
       c = mix(c, pal * l * 2.3 * (0.8 + 0.4 * n), uSea.y * leaf * (h < 0.12 ? 0.15 : 0.95));
-      // hiver : 2 sur 3 dénudés (il reste des branches et quelques feuilles sèches), les autres persistants
-      if (h > 0.34 && uSea.z > 0.0) {
-        if (c.r < c.g * 1.2 && nb > 1.0 - uSea.z) discard;   // feuilles tombées : il ne reste que le tronc et les branches
-        c = mix(c, vec3(0.55, 0.42, 0.30) * (0.4 + l), uSea.z * leaf * 0.9);
-      }`;
+      // hiver : tous les arbres gardent leur feuillage, d'un vert un peu plus sombre (Patrick, 25/12 : plus d'arbres nus)
+      c = mix(c, c * vec3(0.88, 0.9, 0.92), uSea.z * leaf);`;
   if (kind === 'bush') return uv + `
       float n = seaN(suv * 9.0 + h * 13.0);
       c = mix(c, c * vec3(0.92, 1.12, 0.8), uSea.x * leaf);
