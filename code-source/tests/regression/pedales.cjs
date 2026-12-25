@@ -47,7 +47,7 @@ const fauxBt = () => {
   if (D) { await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.screenshot({ path: D + '/3-sortie.png' }); }
   await p.evaluate(() => { __bt.pedales.perdu = true; __bt.pedales.gatt.disconnect(); }); await p.waitForTimeout(1500);
   e = await lu(); ok('pédales coupées : le home-trainer prend le relais', e.w === 185 && e.c === 80 && /reconnexion/.test(e.pm), JSON.stringify(e));
-  await p.evaluate(() => { __bt.pedales.perdu = false; }); await p.waitForTimeout(6000); e = await lu(); ok('pédales revenues toutes seules', e.w === 240 && /connectées/.test(e.pm), JSON.stringify(e));
+  await p.evaluate(() => { __bt.pedales.perdu = false; }); await p.waitForFunction(() => __dbg.srcNow.power === 240 && /connectées/.test(document.getElementById('stPm').textContent), null, { timeout: 30000 }).catch(() => {}); e = await lu(); ok('pédales revenues toutes seules', e.w === 240 && /connectées/.test(e.pm), JSON.stringify(e));
   await p.evaluate(() => { __bt.trainer.perdu = true; __bt.trainer.gatt.disconnect(); }); await p.waitForTimeout(3000);
   e = await lu(); ok('home-trainer coupé : la puissance des pédales continue', e.w === 240, JSON.stringify(e));
   await p.evaluate(() => { __bt.muet = true; }); await p.waitForTimeout(6500); e = await lu(); ok('pédales arrêtées (muettes) : 0 W', e.w === 0 && e.c === 0, JSON.stringify(e));
