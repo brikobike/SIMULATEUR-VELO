@@ -153,10 +153,11 @@ const helmetTex = (coque = C.white) => canvasTex(1024, 512, (g, w, h) => {
 const rimTex = () => canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#17181b'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#e9e9e9'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const rad = w / 2 * 0.81, txt = 'BRIKO-RIDE  45  CARBON';
+  const rad = w / 2 * 0.922,   // au milieu de la jante de 45 mm (à 0,81 le nom était coupé par les rayons)
+     txt = 'BRIKO-RIDE  45  CARBON';
   for (const base of [0, Math.PI]) {
     let a = base - 0.75;
-    for (const ch of txt) { g.save(); g.translate(w / 2 + Math.cos(a) * rad, h / 2 + Math.sin(a) * rad); g.rotate(a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore(); a += 0.085; }
+    for (const ch of txt) { g.save(); g.translate(w / 2 + Math.cos(a) * rad, h / 2 + Math.sin(a) * rad); g.rotate(a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore(); a += 0.075; }
   }
 });
 // tube diagonal : décor « BRIKO-RIDE » (choix de Patrick, 11.99 ; avant : « CORSICA ») en grand, style vélo de course, sur les deux flancs (u = 0 et u = 0.5), v le long du tube
@@ -303,12 +304,13 @@ export function makeRider(jersey = 0, look = {}) {
   const hipY = ANK_Y + Math.sqrt((0.97 * legLen) ** 2 - (HIP_Z - ANK_Z) ** 2);
   // ---------- vélo ----------
   const R = 0.336, SADDLE_DROP = 0.105, SADDLE_BACK = -0.03;
-  const rearHub = V(0, R, -0.405), frontHub = V(0, R, 0.585), BB = V(0, 0.268, 0);
+  const rearHub = V(0, R, -0.405), frontHub = V(0, R, 0.635), BB = V(0, 0.268, 0);
   const seatPost = V(0, hipY - SADDLE_DROP, HIP_Z + SADDLE_BACK);   // selle réglée à la taille du cycliste
   // 11.99 (Patrick : « la selle est trop basse, on dirait que le cadre est trop grand ») : cadre à la taille du cycliste.
   // Le tube de selle s'arrête SEATPOST_OUT sous la selle, dans l'axe de la tige ; le tube horizontal descend donc vers l'arrière.
   const FRONT_DY = Math.min(0.03, Math.max(0, 0.89 - seatPost.y));   // petit gabarit : douille plus courte, le cintre reste à hauteur de selle
   const SEATPOST_OUT = 0.17, seatTop = BB.clone().lerp(seatPost, 1 - SEATPOST_OUT / seatPost.distanceTo(BB)), headTop = V(0, 0.855 - FRONT_DY, 0.405), headBot = V(0, 0.70, 0.455);
+  // 11.99 (Patrick : « un léger angle à la fourche afin que la roue avant ne touche pas le cadre ») : moyeu avancé de 5 cm, fourche légèrement cintrée vers l'avant
   const F = mat.frame;
   const tt0 = seatTop.clone().add(V(0, -0.025, 0.01));
   bike.add(ftube([tt0, tt0.clone().lerp(headTop, 0.5).add(V(0, 0.004, 0)), headTop.clone().add(V(0, -0.02, 0))], [[0, 0.016, 0.017], [1, 0.018, 0.021]], F));   // tube horizontal
@@ -321,7 +323,7 @@ export function makeRider(jersey = 0, look = {}) {
     bike.add(ftube([BB.clone().add(V(s * 0.03, -0.005, -0.03)), BB.clone().lerp(hub, 0.5).add(V(s * 0.04, -0.01, 0)), hub], [[0, 0.012, 0.019], [1, 0.008, 0.011]], F, 10, 12)); // bases
     bike.add(ftube([seatJ.clone().add(V(s * 0.016, 0, -0.015)), seatJ.clone().lerp(hub, 0.5).add(V(s * 0.035, 0, 0)), hub], [[0, 0.009, 0.012], [1, 0.007, 0.009]], F, 10, 12)); // haubans
     const fh = frontHub.clone().add(V(s * 0.05, 0, 0));
-    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.5).add(V(s * 0.012, 0, 0)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
+    bike.add(ftube([headBot.clone().add(V(s * 0.03, -0.02, 0)), headBot.clone().lerp(fh, 0.55).add(V(s * 0.012, 0, -0.016)), fh], [[0, 0.012, 0.022], [1, 0.008, 0.011]], mat.carbon, 12, 12)); // fourche
     // pattes
     const drop = mesh(new THREE.BoxGeometry(0.008, 0.03, 0.03), mat.carbon); drop.position.copy(hub); bike.add(drop);
   }
@@ -416,7 +418,7 @@ export function makeRider(jersey = 0, look = {}) {
     bike.add(w); wheels.push(w);
   }
   // freins sur jante
-  if (!piste) for (const [p, rx] of [[frontHub.clone().add(V(0, R + 0.012, -0.035)), 0.4], [rearHub.clone().add(V(0, R + 0.01, 0.06)), -0.3]]) {
+  if (!piste) for (const [p, rx] of [[frontHub.clone().addScaledVector(headBot.clone().add(V(0, -0.03, 0.02)).sub(frontHub).normalize(), R + 0.018), 0.4], [rearHub.clone().add(V(0, R + 0.01, 0.06)), -0.3]]) {
     const cal = mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 16, Math.PI), mat.carbon); cal.rotation.set(0, Math.PI / 2, Math.PI + rx); cal.position.copy(p).add(V(0, -0.01, 0)); bike.add(cal);
   }
   // transmission : plateaux dentés, cassette, chaîne, dérailleurs, manivelles, pédales
@@ -616,7 +618,7 @@ export function makeRider(jersey = 0, look = {}) {
   let aeroOn = false, aeroW = 0;
   root.userData.setAero = (on) => { aeroOn = !!on || velo === 'chrono' || piste; aeroG.visible = aeroOn; };   // vélos chrono et piste : prolongateurs toujours montés
   root.userData.velo = velo;
-  root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
+  root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, jeuRoue: new THREE.Line3(BB, headBot).closestPointToPoint(frontHub, true, V(0, 0, 0)).distanceTo(frontHub) - R - 0.031, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque ----------
   {
