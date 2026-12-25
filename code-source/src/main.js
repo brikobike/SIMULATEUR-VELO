@@ -1337,7 +1337,7 @@ async function prepareAndStart(resume = null) {
   }
   botsApply(); bots.reset();
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); $('voixbtn').hidden = !cafeRide.actif; if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
@@ -2598,7 +2598,6 @@ hrm.onchange = (s) => {
 // ---------- pédales à capteur de puissance (ASSIOMA…, demande Patrick) : leur puissance passe avant celle du home-trainer ----------
 const pmOff = (txt, cls) => { setSt('stPm', txt, cls); $('btPm').classList.remove('on'); $('btPm').textContent = t('Connecter les pédales de puissance'); if (src === pm) { src = kbd; kbd.power = 0; } };
 $('btPm').addEventListener('click', async () => {
-  if (cadS.connected) { cadS.disconnect(); pmOff(t('Non connectées')); return; }
   if (pm.connected || pm.retrying) { pm.disconnect(); btKnown.forget('pm'); pmOff(t('Non connectées')); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stPm', btHelp(), 'err'); return; }
   setSt('stPm', t('Recherche… faites tourner les pédales et choisissez-les dans la fenêtre'));
@@ -2606,16 +2605,7 @@ $('btPm').addEventListener('click', async () => {
   catch (e) { setSt('stPm', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
 });
 async function connectPm(known) {
-  let name;
-  try { name = await pm.connect(known, { trainer }); }
-  catch (e) {
-    if (e.message !== 'CADENCE') throw e;
-    // capteur de cadence seul (Garmin, Wahoo RPM, Magene…) : même bouton, il ne donne que la cadence (Xplova Noza S, certains Elite…)
-    await new Promise(r => setTimeout(r, 500)); name = await cadS.connect(e.dev);
-    jlog('BLUETOOTH', `capteur de cadence connecté : ${name}`);
-    setSt('stPm', t('{name} connecté : la cadence vient de ce capteur', { name }), 'ok'); $('btPm').classList.add('on'); $('btPm').textContent = t('Déconnecter');
-    return;
-  }
+  const name = await pm.connect(known, { trainer });
   jlog('BLUETOOTH', `pédales de puissance connectées${known ? ' toutes seules' : ''} : ${name}`);
   pmOn();
 }
@@ -2623,12 +2613,31 @@ function pmOn() {
   if (src === kbd) src = pm;
   setSt('stPm', t('{name} connectées : puissance et cadence', { name: pm.label }), 'ok'); $('btPm').classList.add('on'); $('btPm').textContent = t('Déconnecter');
 }
-cadS.onchange = (s) => { if (s === 'déconnecté') pmOff(t('Liaison perdue'), 'err'); };
 pm.onchange = (s) => {
   jlog('BLUETOOTH', `pédales de puissance : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
   if (s === 'reconnexion') { setSt('stPm', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Pédales déconnectées : reconnexion automatique…'), 6); }
   else if (s === 'reconnecté') { pmOn(); if (running) toast(t('Pédales reconnectées'), 3); }
   else if (s === 'déconnecté') { pmOff(t('Liaison perdue'), 'err'); if (running) toast(t('Pédales introuvables : reconnectez-les dans Menu > Matériel. La sortie est gardée.'), 10); }
+};
+// ---------- capteur de cadence séparé (Xplova Noza S : ce home-trainer n'envoie pas la cadence) ----------
+const cadOff = (txt, cls) => { setSt('stCad', txt, cls); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); };
+const cadOn = () => { setSt('stCad', t('{name} connecté : la cadence vient de ce capteur', { name: cadS.label }), 'ok'); $('btCad').classList.add('on'); $('btCad').textContent = t('Déconnecter'); };
+$('btCad').addEventListener('click', async () => {
+  if (cadS.connected || cadS.retrying) { cadS.disconnect(); btKnown.forget('cad'); cadOff(t('Non connecté')); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stCad', btHelp(), 'err'); return; }
+  setSt('stCad', t('Recherche… faites tourner les pédales et choisissez le capteur dans la fenêtre'));
+  try { await connectCad(); }
+  catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
+});
+async function connectCad(known) {
+  const name = await cadS.connect(known, { trainer, pm });
+  jlog('BLUETOOTH', `capteur de cadence connecté${known ? ' tout seul' : ''} : ${name}`); cadOn();
+}
+cadS.onchange = (s) => {
+  if (s !== 'connecté') jlog('BLUETOOTH', `capteur de cadence : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion') setSt('stCad', t('Liaison perdue : reconnexion automatique…'), 'err');
+  else if (s === 'reconnecté') cadOn();
+  else if (s === 'déconnecté') cadOff(t('Liaison perdue'), 'err');
 };
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;
@@ -2761,7 +2770,7 @@ let autoBtBusy = false; const autoBtT0 = Date.now();
 async function autoBt() {
   if (autoBtBusy || !canAutoConnect() || Date.now() - autoBtT0 > 15 * 60e3) return;
   const K = btKnown.all();
-  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !cadS.connected && !pm.connected && !pm.retrying && !pm.manual);
+  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !pm.connected && !pm.retrying && !pm.manual) || (K.cad && !cadS.connected && !cadS.retrying && !cadS.manual);
   if (!need) return;
   autoBtBusy = true;
   try {
@@ -2782,7 +2791,10 @@ async function autoBt() {
       const d = by(K.hr.id);
       try { if (await seen(d, 5000)) await connectHr(d); } catch (e) {}
     }
-    if (K.pm && !cadS.connected && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
+    if (K.cad && !cadS.connected && !cadS.retrying && !cadS.manual && by(K.cad.id)) {
+      try { const d = by(K.cad.id); if (await seen(d, 5000)) await connectCad(d); } catch (e) {}
+    }
+    if (K.pm && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
       try { const d = by(K.pm.id); if (await seen(d, 5000)) await connectPm(d); } catch (e) {}
     }
   } finally { autoBtBusy = false; }
@@ -3500,7 +3512,7 @@ async function acctSync(manual = false) {
       }
     }
     // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
     if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
@@ -3539,7 +3551,8 @@ const bienvenue = new Bienvenue({
     { cle: 'trainer', bouton: 'btTrainer', etat: 'stTrainer', connecte: () => trainer.connected, mesure: () => trainer.power ? fmt(trainer.power) + ' W' : trainer.label },
     { cle: 'hr', bouton: 'btHr', etat: 'stHr', connecte: () => hrm.connected, mesure: () => hrm.bpm ? hrm.bpm + ' bpm' : hrm.device?.name },
     { cle: 'zr', bouton: 'btZr', large: 'btZrAll', etat: 'stZr', connecte: () => zr.connected, mesure: () => zr.devs[0]?.battery != null ? t('batterie {b} %', { b: zr.devs[0].battery }) : '' },
-    { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected || cadS.connected, mesure: () => cadS.connected ? cadS.label : pm.power ? fmt(pm.power) + ' W' : pm.label },
+    { cle: 'cad', bouton: 'btCad', etat: 'stCad', facultatif: true, connecte: () => cadS.connected, mesure: () => cadS.fresh && cadS.cadence ? fmt(cadS.cadence) + ' ' + t('tr/min') : cadS.label },
+    { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected, mesure: () => pm.power ? fmt(pm.power) + ' W' : pm.label },
   ],
   compteOk: () => { let non = false; try { non = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {} return non || !!jeton(); },
   bluetoothOk: () => { const ok = btAvailable(); if (!ok) $('bvBtTxt').textContent = btHelp(); return ok; },
@@ -3652,7 +3665,7 @@ function voixAstuce() {
 }
 function voixFerme() { clearInterval(voixT); try { voixRec?.abort(); } catch (e) {} voixRec = null; $('voixBox').hidden = true; }
 const voixEsc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-// 12.07 (Patrick : « Il ne se passe rien » quand il touche le micro) : le bouton ne reste plus jamais muet. Il affiche
+// 12.10 (Patrick : « Il ne se passe rien » quand il touche le micro) : le bouton ne reste plus jamais muet. Il affiche
 // tout de suite un cadre ; sans sortie suivie par le café, on explique. La dictée Google n'est appelée que si l'appli
 // la connaît vraiment (liste des fonctions de l'appli : la version Google Play et les anciennes APK ne l'ont pas), et
 // si sa fenêtre ne s'ouvre pas dans les 4 s, on passe à la case de texte. Chaque étape est notée au journal.
@@ -3676,8 +3689,8 @@ function voixNatifEcoute(P) {
 async function cafeVoix() {
   $('voixTip')?.remove();
   $('voixbtn').classList.remove('bip');
-  if (!jeton()) { voixMontre(t('Connectez-vous à votre compte pour répondre aux copains.'), [[t('Fermer'), voixFerme]]); return; }
-  if (!cafeRide.actif) { voixMontre(t('Le café ne suit pas cette sortie : vos copains ne verraient pas la réponse.'), [[t('Fermer'), voixFerme]]); jlog('CAFÉ', 'micro touché, sortie non suivie par le café'); return; }
+  if (!jeton()) { voixMontre(t('Connectez-vous à votre compte BRIKO-RIDE pour répondre aux copains.'), [[t('Fermer'), voixFerme]]); return; }
+  if (!cafeRide.actif) { voixMontre(t('Le café ne suit pas cette sortie (serveur injoignable) : vos copains ne verraient pas la réponse.'), [[t('Fermer'), voixFerme]]); jlog('CAFÉ', 'micro touché, sortie non suivie par le café'); return; }
   const P = window.Capacitor?.Plugins?.SimVelo, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const natif = voixNatifDispo(P);
   jlog('CAFÉ', 'micro touché : ' + (natif ? 'dictée de l\'appli' : SR && !window.SIMVELO_APP ? 'dictée du navigateur' : 'case de texte'));

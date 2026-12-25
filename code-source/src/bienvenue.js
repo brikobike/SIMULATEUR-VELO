@@ -1,7 +1,7 @@
 // 11.86 (Patrick) : première connexion guidée, avant le menu.
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
-//             pédales à capteur de puissance en plus (12.03), facultatives : elles ne retiennent pas « Suivant » ;
+//             capteur de cadence et pédales à capteur de puissance en plus (12.03, 12.08), facultatifs : ils ne retiennent pas « Suivant » ;
 //             « Suivant » apparaît quand chaque appareil est connecté ou marqué « Je n'en ai pas ».
 // L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
 // Les connexions passent par les boutons de l'onglet Matériel : mêmes recherches, mêmes messages, un seul code.
@@ -70,7 +70,7 @@ export class Bienvenue {
       a.occupe = !on && !err && /…/.test(st.textContent);
       const etat = on ? 'on' : a.occupe ? 'busy' : non && !(err && a.touche) ? 'non' : err ? 'err' : 'off';
       a.carte.dataset.etat = etat;
-      const txt = on ? [t('Connecté'), a.mesure()].filter(Boolean).join(' · ') : etat === 'busy' || etat === 'err' ? st.textContent : non ? t("Je n'en ai pas") : t(a.facultatif ? 'Facultatif : touchez pour connecter' : 'Touchez pour connecter');
+      const txt = on ? [t('Connecté'), a.mesure()].filter(Boolean).join(' · ') : etat === 'busy' || etat === 'err' ? st.textContent : non ? t("Je n'en ai pas") : t(a.facultatif ? 'Facultatif' : 'Touchez pour connecter');
       if (a.txt.textContent !== txt) a.txt.textContent = txt;
       a.gros.setAttribute('aria-pressed', on);
       if (a.non) { a.non.hidden = on || etat === 'busy'; const nt = t(non ? 'Finalement, j\'en ai' : "Je n'en ai pas"); if (a.non.textContent !== nt) a.non.textContent = nt; }

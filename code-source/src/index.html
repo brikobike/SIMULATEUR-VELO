@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.07">
+<link rel="icon" href="icon-192.png?v=12.10">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -303,7 +303,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .bvin form{display:flex;gap:10px;width:min(560px,100%)}.bvin form input{flex:1;margin:0;min-height:56px;font-size:20px;padding:0 16px}
 .bvin button.bvgo{width:auto;margin:0;min-height:56px;padding:0 28px;font-size:20px;font-weight:700;border:0;border-radius:12px;background:var(--acc);color:#1a1a12;cursor:pointer}.bvin button.bvgo:disabled{opacity:.55}
 .bvin button.bvlien{width:auto;margin:0;min-height:44px;padding:0 12px;border:0;background:none;color:#cdd6d6;font-size:16px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-#bvBt{max-width:640px}#bvDevs{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;width:100%;margin-top:8px}
+#bvBt{max-width:640px}#bvDevs{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;width:100%;margin-top:8px}
 .bvdev{--c:#8ea1a6;display:flex;flex-direction:column;gap:4px}
 .bvdev[data-etat=busy]{--c:#63b3ff}.bvdev[data-etat=on]{--c:#6fdc7c}.bvdev[data-etat=err]{--c:#ff9a6b}
 .bvin button.bvbig{width:100%;margin:0;flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 16px 20px;border:2px solid var(--c);border-radius:18px;background:rgba(255,255,255,.045);color:var(--ink);font-weight:400;cursor:pointer;transition:background .25s,border-color .25s}
@@ -316,14 +316,21 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .bvbas{min-height:60px;display:grid;place-items:center}#bvSuivant{min-width:260px;min-height:60px;font-size:22px}
 .bvin button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .bvpas{display:flex;justify-content:center;gap:8px}.bvpas i{width:28px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}.bvpas i.on{background:var(--acc)}
-@media(max-width:900px) and (min-height:521px){#bvDevs{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:640px){.bvliens:empty{display:none}.bvbas{position:sticky;bottom:0;background:linear-gradient(transparent,#0c1418 35%)}.bvin{gap:12px}.bvin main>p{font-size:16px}#bvDevs{grid-template-columns:1fr;gap:6px}
- .bvin button.bvbig{display:grid;grid-template-columns:76px 1fr;column-gap:16px;row-gap:2px;padding:12px 16px;text-align:left;align-items:center;min-height:100px}.bvico{grid-row:1 / 3}.bvico svg{width:76px}.bvbig strong{align-self:end;font-size:19px}.bvst{align-self:start}
+@media(max-width:900px) and (min-height:521px){#bvDevs{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.bvliens:empty{display:none}.bvbas{position:sticky;bottom:0;background:linear-gradient(transparent,#0c1418 35%)}.bvin{gap:12px}.bvin main>p{font-size:16px}#bvDevs{grid-template-columns:1fr 1fr;gap:4px 10px;margin:0;align-items:start}
+ .bvin{gap:8px;padding-top:calc(10px + var(--sat));padding-bottom:calc(10px + var(--sab))}.bvin header img{width:34px;height:34px}.bvin header b{font-size:15px}.bvin main{gap:10px}.bvin h1{font-size:25px}#bvAide{font-size:14px;line-height:1.3}
+ /* 12.08 (Patrick) : deux icônes par ligne, tout visible sans défiler */
+ .bvin button.bvbig{padding:10px 6px 8px;gap:3px;border-radius:14px}.bvico svg{width:clamp(46px,8.5vh,72px)}.bvbig strong{font-size:15px}.bvst{font-size:12.5px;line-height:1.25}
+ .bvliens,.bvin .bvliens button{min-height:34px;font-size:13.5px}
+ .bvdev[data-dev=pm]{grid-column:1 / -1}.bvdev[data-dev=pm] .bvbig{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:18px;text-align:left}.bvdev[data-dev=pm] .bvico{grid-row:1 / 3}.bvdev[data-dev=pm] strong{align-self:end}.bvdev[data-dev=pm] .bvst{align-self:start}
+ .bvbas{min-height:52px}.bvin #bvSuivant{min-height:52px;font-size:19px}
  .bvok{width:28px;height:28px;font-size:18px}.bvin form{flex-direction:column}.bvin form input{flex:none}.bvin .bvgo,#bvSuivant{width:100%!important}.bvbas{width:100%}}
 @media(max-height:520px){.bvbas{position:sticky;bottom:0;width:100%;background:linear-gradient(transparent,#0c1418 35%)}}
 @media(max-height:520px) and (min-width:641px){.bvin{gap:6px;padding-top:calc(8px + var(--sat));padding-bottom:calc(8px + var(--sab))}.bvin main{gap:6px}.bvin h1{font-size:24px}.bvin main>p{font-size:14px}.bvin header img{width:30px;height:30px}#bvDevs{margin:0;gap:12px}
  .bvin button.bvbig{padding:10px;gap:4px}.bvico svg{width:64px}.bvbig strong{font-size:16px}.bvst{font-size:13px}.bvok{width:26px;height:26px;font-size:16px}.bvbas{min-height:48px}#bvSuivant{min-height:46px;font-size:18px}.bvpas{display:none}}
 @media(prefers-reduced-motion:reduce){.bvdev[data-etat=busy] .bvico{animation:none}}
+@media(max-width:380px){.bvin button.bvbig{padding:8px 2px 7px;gap:2px}.bvbig strong{font-size:14px}.bvst{font-size:12px}.bvico svg{width:44px}.bvin h1{font-size:23px}.bvin header b{font-size:13px}.bvin main{gap:6px}#bvAide{font-size:13px}.bvliens,.bvin .bvliens button{min-height:32px}}
+@media(max-height:520px) and (min-width:641px){.bvin main>p{max-width:none!important;font-size:13px!important}.bvin main{gap:3px!important}.bvin .bvico svg{width:44px}.bvin button.bvbig{padding:7px 4px 6px!important;gap:1px!important}.bvbig strong{font-size:14px!important;line-height:1.15}.bvst{font-size:12px!important;line-height:1.2}.bvliens,.bvin .bvliens button{min-height:32px}.bvbas{min-height:40px}.bvbas button{min-height:40px!important}#bvDevs{gap:10px!important}.bvin header select{min-height:36px;padding-top:4px;padding-bottom:4px}}
 </style>
 </head>
 <body>
@@ -332,7 +339,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.07</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.10</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -395,9 +402,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
       <div class="devrow"><button id="btPm" class="dev" type="button">Connecter les pédales de puissance</button><span id="stPm" class="st">Non connectées</span></div>
+      <div class="devrow"><button id="btCad" class="dev" type="button">Connecter un capteur de cadence</button><span id="stCad" class="st">Non connecté</span></div>
       <p class="note" id="btAuto" hidden></p>
       <p class="note">Pédales à capteur de puissance (Favero ASSIOMA, Garmin Rally, Wahoo POWRLINK…) : une fois connectées, la puissance et la cadence viennent des pédales, et le home-trainer garde la résistance. Elles marchent aussi seules, sur un home-trainer classique ou des rouleaux. Fermez l'appli du fabricant avant de les connecter.</p>
-      <p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…). Il se connecte avec le même bouton que les pédales.</p>
+      <p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…).</p>
       <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span></div>
       <div class="row"><label>Vitesses<select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
       <div id="vgRealRow" hidden><label>Votre VRAI vélo sur le home-trainer<select id="vgRealKind"><option value="zr">Zwift Ride (42 × 14) : rien à régler</option><option value="cog">Zwift Cog 14 dents : choisir le plateau</option><option value="bike">Vélo à dérailleur : où est la chaîne</option></select></label><div class="row"><label id="vgRealFL">Vrai plateau (dents)<select id="vgRealF"></select></label><label id="vgRealCL">Vrai pignon (dents)<select id="vgRealC"></select></label></div><p class="note">Ce n'est pas la vitesse virtuelle : c'est la vraie chaîne, qui ne bouge plus pendant la sortie. Si elle est fausse, les vitesses virtuelles se sentent mal.</p></div>
@@ -660,8 +668,12 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <button type="button" class="bvbig"><span class="bvico"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M34 18c-10 0-16 6-18 16l-6 30c-2 9 3 15 10 15 6 0 9-4 11-10l5-15"/><path d="M62 18c10 0 16 6 18 16l6 30c2 9-3 15-10 15-6 0-9-4-11-10l-5-15"/><path d="M34 18h28M36 54h24"/><path d="M28 32v12M22 38h12"/><circle cx="66" cy="33" r="2.6" fill="currentColor"/><circle cx="66" cy="43" r="2.6" fill="currentColor"/><circle cx="61" cy="38" r="2.6" fill="currentColor"/><circle cx="71" cy="38" r="2.6" fill="currentColor"/></svg><b class="bvok" aria-hidden="true">✓</b></span><strong>Manettes Zwift Ride</strong><span class="bvst" aria-live="polite">Touchez pour connecter</span></button>
       <div class="bvliens"><button type="button" class="bvplus" hidden>Recherche élargie</button><button type="button" class="bvnon">Je n'en ai pas</button></div>
     </div>
+    <div class="bvdev" data-dev="cad" data-etat="off">
+      <button type="button" class="bvbig"><span class="bvico"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="42" cy="54" r="17"/><circle cx="42" cy="54" r="4"/><path d="M42 54 66 78M58 78h17"/><path d="M14 40A32 32 0 0 1 66 32"/><path d="M68 18v15H53"/></svg><b class="bvok" aria-hidden="true">✓</b></span><strong>Capteur de cadence</strong><span class="bvst" aria-live="polite">Facultatif</span></button>
+      <div class="bvliens"></div>
+    </div>
     <div class="bvdev" data-dev="pm" data-etat="off">
-      <button type="button" class="bvbig"><span class="bvico"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 58h22"/><rect x="30" y="49" width="12" height="18" rx="4"/><path d="M42 47h36c6 0 10 4 10 11s-4 11-10 11H42z"/><path d="M54 58h20"/><path d="M62 8 48 27h12l-4 13 16-20H60z"/></svg><b class="bvok" aria-hidden="true">✓</b></span><strong>Pédales de puissance</strong><span class="bvst" aria-live="polite">Facultatif : touchez pour connecter</span></button>
+      <button type="button" class="bvbig"><span class="bvico"><svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 58h22"/><rect x="30" y="49" width="12" height="18" rx="4"/><path d="M42 47h36c6 0 10 4 10 11s-4 11-10 11H42z"/><path d="M54 58h20"/><path d="M62 8 48 27h12l-4 13 16-20H60z"/></svg><b class="bvok" aria-hidden="true">✓</b></span><strong>Pédales de puissance</strong><span class="bvst" aria-live="polite">Facultatif</span></button>
       <div class="bvliens"></div>
     </div>
     </div>
@@ -740,7 +752,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.07';
+  var V = '12.10';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -764,7 +776,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
-// 12.07 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal
+// 12.10 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal ; bouton 🎤 visible dans toute sortie, même sans compte connecté (il dit alors de se connecter)
+// 12.08 (Patrick, « besoin de la cadence de pédalage pour le Noza S ») : bouton du capteur de cadence remis dans Matériel, en plus des pédales de puissance ; il se reconnecte tout seul s'il s'endort. Page de connexion : 5e icône (cadence), deux icônes par ligne sur téléphone, sans défiler
 // 12.06 (Patrick, « un vélo qui ressemble plus à un vélo de piste, pas un vélo de contre-la-montre, avec un guidon de piste et une position de coureur piste ») : vélodrome, cadre court, cintre plongeant sans prolongateurs, roue avant à cinq bâtons, mains en bas du cintre et dos presque à plat (rider.js, piste)
 // 11.82 (Patrick, « l'image se fige pendant quelques secondes » en passant en vue cycliste) : les feux du vélo restent dans la scène quand on cache le cycliste (sinon tous les matériaux étaient recompilés) ; la nuit, le phare éclaire aussi la route en vue cycliste
 // 11.29 (Patrick) : reprise sur le téléphone d'une sortie commencée sur PC (parcours chargé tout seul) ; maisons sans fenêtres enterrées ; routes voisines en talus ; café : liste des parcours réparée ; lieux annoncés à chaque passage (Chalet Reynard) ; panneaux de ville à taille réelle
@@ -836,7 +849,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   if (window.SIMVELO_APP || window.Capacitor || !d.requestFullscreen || !M('(pointer:coarse)')
       || M('(min-width:1000px) and (hover:hover) and (pointer:fine)')
       || M('(display-mode:fullscreen)') || M('(display-mode:standalone)')) return;
-  var on=true, bt=0, skip=/^(btTrainer|btHr|btPm|btAuto|btZr|btZrOff|btZrAll|btBluefy)$/;
+  var on=true, bt=0, skip=/^(btTrainer|btHr|btPm|btCad|btAuto|btZr|btZrOff|btZrAll|btBluefy)$/;
   addEventListener('click',function(e){
     var t=e.target&&e.target.closest&&e.target.closest('button,a,input,select,textarea');
     if(t&&(skip.test(t.id)||t.closest('#bvDevs'))){bt=Date.now();return;}   // fenêtre Bluetooth : ne pas la gêner
@@ -848,8 +861,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.07"></script>
-<script src="data-ortho.js?v=12.07"></script>
-<script src="app.js?v=12.07"></script>
+<script src="data.js?v=12.10"></script>
+<script src="data-ortho.js?v=12.10"></script>
+<script src="app.js?v=12.10"></script>
 </body>
 </html>
