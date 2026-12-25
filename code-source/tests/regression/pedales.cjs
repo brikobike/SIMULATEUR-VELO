@@ -39,7 +39,7 @@ const fauxBt = () => {
   await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(6000);
   e = await lu(); const pwr = await p.textContent('#pwr'); ok('en sortie : compteur sur les pédales', pwr === '240' && /puissance des pédales/.test(e.src), pwr + ' · ' + e.src);
   ok('la pente part toujours au home-trainer', await p.evaluate(() => __bt.ecrits.some(x => x[0] === 0x11)));
-  if (D) await p.screenshot({ path: D + '/3-sortie.png' });
+  if (D) { await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.screenshot({ path: D + '/3-sortie.png' }); }
   await p.evaluate(() => { __bt.pedales.perdu = true; __bt.pedales.gatt.disconnect(); }); await p.waitForTimeout(1500);
   e = await lu(); ok('pédales coupées : le home-trainer prend le relais', e.w === 185 && e.c === 80 && /reconnexion/.test(e.pm), JSON.stringify(e));
   await p.evaluate(() => { __bt.pedales.perdu = false; }); await p.waitForTimeout(6000); e = await lu(); ok('pédales revenues toutes seules', e.w === 240 && /connectées/.test(e.pm), JSON.stringify(e));
