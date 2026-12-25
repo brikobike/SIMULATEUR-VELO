@@ -584,7 +584,7 @@ def gui(initial=None):
         refresh()
 
     def choose(_=None):
-        p = filedialog.askopenfilename(filetypes=[(tr('gpxfiles'), '*.gpx *.tcx'), (tr('allfiles'), '*.*')])
+        p = filedialog.askopenfilename(filetypes=[(tr('gpxfiles'), '*.gpx *.tcx *.fit'), (tr('allfiles'), '*.*')])
         if p: set_gpx(os.path.normpath(p))
     drop.bind('<Button-1>', choose)
     if DND_FILES:

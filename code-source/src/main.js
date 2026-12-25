@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
+import { enGPX } from './trace.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
@@ -3347,8 +3348,9 @@ async function amiMineLoad() {
 }
 $('amiBox').addEventListener('toggle', () => { if ($('amiBox').open) srvCheck().then(ok => ok && amisOk() && amiMineLoad()); });
 $('packReset').addEventListener('click', () => openLib('corse'));
-$('gpxfile').addEventListener('change', async (e) => {
-  const files = [...e.target.files]; if (!files.length) return;
+$('gpxfile').addEventListener('change', async (e) => { await ajouterFichiers([...e.target.files]); e.target.value = ''; });
+async function ajouterFichiers(files) {
+  if (!files.length) return;
   try {
     let open = null, gpx = null, nGpx = 0;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
     for (const f of files) {
@@ -3358,22 +3360,33 @@ $('gpxfile').addEventListener('change', async (e) => {
         const p = parsePack(await unwrapPack(buf)), n = p.header.serie?.n || 1;
         const id = await libAdd(p.header.name || p.route.name || f.name.replace(/\.simvelo$/i, ''), 'pack', buf, packKm(p), packMeta(p));
         if (!open || n < open[1]) open = [id, n];
-      } else { nGpx++; gpx ??= [new TextDecoder().decode(buf), f.name]; }   // GPX brut : seulement la conversion en ligne
+      } else { nGpx++; if (!gpx) { const g = await enGPX(buf, f.name, t); gpx = [g.texte, g.nom]; } }   // GPX, ou .fit/.tcx/.zip d'un compteur (12.11) : seulement la conversion en ligne
     }
     // tronçon suivant de la série en cours (sortie mise en pause par le menu) : rangé seulement, la sortie continue
     const sameSerie = open && route?.serie && (await libList()).find(x => x.id === open[0])?.serie?.id === route.serie.id && !!getSession();
-    if (sameSerie) { drawLib(); showSessBox(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); e.target.value = ''; return; }
+    if (sameSerie) { drawLib(); showSessBox(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); return; }
     if (open) { forgetPack(); $('startkm').value = 0; await openLib(open[0]); }
     if (gpx) {   // le parcours chargé ne bouge pas : le nouveau arrive à la fin de la conversion
-      $('err').textContent = nGpx > 1 ? t('Un seul GPX à la fois : conversion de « {n} » lancée, ajoutez les autres ensuite.', { n: gpx[1] }) : '';
-      gpxToConvert(...gpx); e.target.value = ''; return;
+      $('err').textContent = nGpx > 1 ? t('Un seul fichier à la fois : conversion de « {n} » lancée, ajoutez les autres ensuite.', { n: gpx[1] }) : '';
+      gpxToConvert(...gpx); return;
     }
     acctSync();
     $('err').textContent = files.length > 1 ? t('{n} fichiers ajoutés à Mes parcours.', { n: files.length }) : '';
   }
-  catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); drawLib(); }
-  e.target.value = '';
-});
+  catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: t(err.message) }); drawLib(); }
+}
+// Appli Android : sortie partagée par Garmin Connect, Wahoo, COROS… (Partager > BRIKO-RIDE ULTRA). Les anciennes APK n'ont pas cette fonction.
+const partageRecu = window.Capacitor?.PluginHeaders?.find?.((x) => x.name === 'SimVelo')?.methods?.some((m) => m.name === 'fichierRecu');
+async function prendrePartage() {
+  const r = await window.Capacitor.Plugins.SimVelo.fichierRecu().catch(() => ({}));
+  if (r.erreur) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: t(r.erreur) }); return; }
+  if (!r.b64) return;
+  const f = new File([Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0))], r.nom || 'parcours');
+  if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);
+  while (running || $('menu').hidden) await new Promise((ok) => setTimeout(ok, 1500));   // jamais pendant une sortie, ni avant la fin du chargement
+  document.querySelector('.tabs [data-tab="parcours"]').click();
+  await ajouterFichiers([f]);
+}
 
 // ---------- conversion en ligne (serveur de Patrick) : GPX → pack(s) .simvelo, rangés dans « Mes parcours » ----------
 let convCtl = null;
@@ -3827,6 +3840,7 @@ if (IOS && lastCrash && !lastCrash.closed && lastCrash.vis === 'visible' && Date
   }
 }
 if (new URLSearchParams(location.search).has('tv')) { $('tvQ').value = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'basse' : $('tvQ').value; enterTv(); }
+if (partageRecu) { window.Capacitor.Plugins.SimVelo.addListener('fichier', prendrePartage); prendrePartage(); }
 // mode test automatique : ?test=KM (ignoré en usage normal)
 const tq = new URLSearchParams(location.search);
 if (tq.has('test')) {

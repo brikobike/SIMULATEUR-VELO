@@ -22,6 +22,7 @@ echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecra
 echo "== étiquette du graphique (position visible)"; node tests/regression/bulle-profil.cjs || ok=1
 echo "== curseur du graphique (glisser, pause)"; node tests/regression/curseur-profil.cjs || ok=1
 echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-lourd.cjs || ok=1
+echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compteurs.cjs || ok=1
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1

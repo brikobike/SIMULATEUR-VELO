@@ -50,6 +50,7 @@ import com.getcapacitor.annotation.PermissionCallback;
  *  - quand la musique démarre dans l'autre appli, remet le simulateur au premier plan ;
  *  - photos et vidéos de la sortie enregistrées dans la galerie (album BRIKO-RIDE ULTRA), sans passer par le partage ;
  *  - bouton URGENCE : SMS au proche envoyé directement (sans ouvrir Messages) puis appel ;
+ *  - reçoit une sortie partagée par une autre appli (Garmin Connect, Wahoo, COROS…) : menu Partager > BRIKO-RIDE ULTRA ;
  *  - 🎤 répondre aux copains du café en parlant (dictée Google du téléphone).
  */
 @CapacitorPlugin(name = "SimVelo", permissions = {
@@ -66,6 +67,62 @@ public class SimVeloPlugin extends Plugin {
     @Override
     public void load() {
         getBridge().injectScriptBeforeLoad("simvelo-native.js");
+        if (getActivity() != null) recevoir(getActivity().getIntent());
+    }
+
+    // ---------- sortie partagée (.fit, .gpx, .tcx, .zip) par une autre appli ----------
+    private static final int FICHIER_MAXI = 30000000;
+    private JSObject recu;
+
+    @Override
+    protected void handleOnNewIntent(Intent i) {
+        super.handleOnNewIntent(i);
+        recevoir(i);
+    }
+
+    private void recevoir(final Intent i) {
+        if (i == null || i.getBooleanExtra("simveloLu", false) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        final Uri uri;
+        if (Intent.ACTION_SEND.equals(i.getAction())) uri = i.getParcelableExtra(Intent.EXTRA_STREAM);
+        else if (Intent.ACTION_VIEW.equals(i.getAction())) uri = i.getData();
+        else return;
+        // « content » seulement : jamais un chemin de fichier donné par une autre appli
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return;
+        i.putExtra("simveloLu", true);
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try {
+                r.put("nom", nomFichier(uri));
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                    byte[] b = new byte[65536]; int n;
+                    while ((n = in.read(b)) > 0) {
+                        o.write(b, 0, n);
+                        if (o.size() > FICHIER_MAXI) throw new java.io.IOException("Ce fichier est trop gros.");
+                    }
+                }
+                r.put("b64", android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP));
+            } catch (Exception e) {
+                r.put("erreur", e.getMessage() == null ? "fichier illisible" : e.getMessage());
+            }
+            synchronized (this) { recu = r; }
+            notifyListeners("fichier", new JSObject());   // la page vient chercher le fichier avec fichierRecu()
+        }).start();
+    }
+
+    private String nomFichier(Uri uri) {
+        try (android.database.Cursor c = getContext().getContentResolver().query(uri, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (Exception ignored) {}
+        String s = uri.getLastPathSegment();
+        return s == null ? "" : s;
+    }
+
+    @PluginMethod
+    public void fichierRecu(PluginCall call) {
+        JSObject r;
+        synchronized (this) { r = recu; recu = null; }
+        call.resolve(r == null ? new JSObject() : r);
     }
 
     @Override

@@ -7,6 +7,7 @@
 import { jeton, demanderCode, connexion, deconnexion, supprimerCompte } from './compte.js';
 import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';
+import { enGPX, FORMATS_TRACE } from './trace.js';
 import { proposerConvertisseur } from './convertisseur-pc.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
@@ -514,10 +515,10 @@ function menuSignaler(p, mid, texte) {
 let parcoursCache = null, convMsg = '', convPct = -1, convTropLong = null;
 function vueParcours() {
   fermerFil();
-  const file = h('input', { type: 'file', accept: '.gpx,application/gpx+xml', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) convertir(f); } });
-  const conv = h('div', { class: 'card' }, h('h2', {}, '☁️ Convertir un GPX'),
-    h('p', { class: 'mute small' }, 'Choisissez un fichier GPX sur le téléphone (Strava, Garmin, e-mail…) : le serveur prépare le décor réel, et le parcours arrive sur votre compte, donc sur la TV et le PC.'),
-    file, h('button', { class: 'main ride', onclick: () => file.click() }, 'Choisir un fichier GPX'),
+  const file = h('input', { type: 'file', accept: FORMATS_TRACE, hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) convertir(f); } });
+  const conv = h('div', { class: 'card' }, h('h2', {}, '☁️ Convertir une sortie'),
+    h('p', { class: 'mute small' }, 'Choisissez un fichier sur le téléphone : GPX, ou fichier .fit / .tcx de votre compteur (Garmin, Wahoo, COROS, Hammerhead) : le serveur prépare le décor réel, et le parcours arrive sur votre compte, donc sur la TV et le PC.'),
+    file, h('button', { class: 'main ride', onclick: () => file.click() }, 'Choisir un fichier'),
     convPct >= 0 ? h('div', { class: 'prog' }, h('div', { class: 'bar' }, h('div', { style: `width:${convPct}%` })), h('div', { class: 'small mute', id: 'convTxt' }, convMsg)) : (convMsg ? h('p', { class: 'small' }, convMsg) : null),
     convTropLong && convPct < 0 ? h('div', { class: 'acts' }, proposerConvertisseur(convTropLong.km, undefined, 'main')[1]) : null);
   const plist = h('div', { class: 'list', id: 'plist' }, h('div', { class: 'mute small' }, 'Chargement…'));
@@ -559,7 +560,7 @@ async function convertir(f, reprise = false) {
   convCtl?.abort(); convCtl = new AbortController(); convTropLong = null;
   convEtat({ etat: 'envoi' }); if (vue === 'parcours') dessiner(true);
   try {
-    const packs = reprise ? await reprendreConversion({ onEtat: convEtat, signal: convCtl.signal }) : await convertirEnLigne(f, { serveur: serveur(), onEtat: convEtat, signal: convCtl.signal });
+    const packs = reprise ? await reprendreConversion({ onEtat: convEtat, signal: convCtl.signal }) : await convertirEnLigne(await enGPX(await f.arrayBuffer(), f.name).then((g) => new File([g.texte], g.nom, { type: 'application/gpx+xml' })), { serveur: serveur(), onEtat: convEtat, signal: convCtl.signal });
     convPct = -1; convMsg = packs && packs.length > 1 ? `✅ Prêt : ${packs.length} tronçons sont sur votre compte.` : '✅ Prêt : le parcours est sur votre compte. Il apparaît sur la TV et le PC à la prochaine ouverture de l\'appli.';
     parcoursCache = null; toast('Parcours prêt !');
   } catch (e) { convPct = -1; if (e.surPC) { convTropLong = e; convMsg = proposerConvertisseur(e.km)[0]; } else convMsg = 'Conversion impossible : ' + e.message; }
