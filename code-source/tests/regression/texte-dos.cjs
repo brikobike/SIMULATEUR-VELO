@@ -1,5 +1,6 @@
 // 11.98 : homme en tenue personnalisée, « briko-bike.com » était deux fois dans le dos (texte peint dans la texture + texte dessiné par l'appli).
-// La texture recolorée ne doit plus contenir le texte peint (il occupait 995-1328 × 1563-1612) ; la tenue d'origine le garde.
+// 12.01 : le texte, redescendu dans le dos, est toujours dessiné par l'appli ; aucune texture ne doit plus contenir le texte peint
+// (il occupait 995-1328 × 1563-1612), et chaque sorte de tenue a son programme (sinon texte absent ou mal placé).
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let ko = 0;
@@ -17,8 +18,9 @@ const { chromium } = require('playwright');
       }
       return -1;
     });
-    const ok = perso ? blancs === 0 : blancs > 1000; if (!ok) ko++;
-    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée : pas de texte peint en double' : "tenue d'origine : texte peint gardé"), blancs); await c.close();
+    const cle = await p.evaluate(() => { let k = ''; __scene.traverse(o => { if (!k && o.isSkinnedMesh && o.userData.glb) k = o.material.find(m => m.name === 'CLOTHING').customProgramCacheKey(); }); return k; });
+    const ok = blancs === 0 && cle.includes(perso ? '|clubm' : '|artistem') && cle.includes('uLogo'); if (!ok) ko++;
+    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée' : "tenue d'origine") + ' : texte dessiné par l\'appli, pas de texte peint en double', blancs); await c.close();
   }
   await b.close(); process.exit(ko ? 1 : 0);
 })();

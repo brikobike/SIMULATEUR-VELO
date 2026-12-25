@@ -1,5 +1,5 @@
-# Ajoute à rider2.bin (homme) la tenue d'origine SANS « briko-bike.com » (champ « nu » de la matière CLOTHING) : elle sert de base
-# aux tenues personnalisées, dont l'inscription ou le logo de club est dessiné par l'appli (sinon texte en double dans le dos).
+# Remplace dans rider2.bin (homme) la tenue par la tenue d'origine SANS « briko-bike.com » peint : l'inscription du dos est dessinée
+# par l'appli (logoOn, riderbody.js), pour toutes les tenues, à la hauteur réglée par DOS_Y.
 # Usage : python3 tenue_sans_texte.py homme.glb rider2.bin sortie.bin   (à relancer si rider2.bin est refait)
 import sys, io, json, os, re, struct
 from PIL import Image
@@ -11,8 +11,9 @@ d = open(IN, 'rb').read(); d = AESGCM(KEY).decrypt(d[8:20], d[20:], None); L = s
 f = open(SRC, 'rb').read(); n = struct.unpack('<I', f[12:16])[0]; j = json.loads(f[20:20 + n])
 m = next(m for m in j['materials'] if m['name'] == 'CLOTHING'); bv = j['bufferViews'][j['images'][j['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']]
 o = 28 + n + bv.get('byteOffset', 0); im = Image.open(io.BytesIO(f[o:o + bv['byteLength']])).convert('RGB').resize((2048, 2048), Image.LANCZOS)
-b = io.BytesIO(); im.save(b, 'WEBP', quality=82, method=6); e = next(e for e in meta['mats'] if e['name'] == 'CLOTHING'); assert 'nu' not in e
-while len(buf) % 4: buf.append(0)
-e['nu'] = len(meta['tex']); meta['tex'].append([len(buf), len(b.getvalue())]); buf += b.getvalue()
+b = io.BytesIO(); im.save(b, 'WEBP', quality=82, method=6); e = next(e for e in meta['mats'] if e['name'] == 'CLOTHING')
+if 'nu' in e: assert e['nu'] == len(meta['tex']) - 1; o, n = meta['tex'].pop(); del buf[o:]; del e['nu']   # 11.98 : texture ajoutée en double
+o, n = meta['tex'][e['map']]; q = -(-n // 4) * 4; w = b.getvalue(); w += bytes(-len(w) % 4)   # nouvelle image à la place de l'ancienne, la suite est décalée
+buf[o:o + q] = w; meta['tex'] = [[p + (len(w) - q if p > o else 0), len(b.getvalue()) if i == e['map'] else k] for i, (p, k) in enumerate(meta['tex'])]
 mj = json.dumps(meta, separators=(',', ':')).encode(); nonce = os.urandom(12)
 open(OUT, 'wb').write(b'BRRIDER2' + nonce + AESGCM(KEY).encrypt(nonce, b'BRRIDER1' + struct.pack('<I', len(mj)) + mj + bytes(buf), None)); print(os.path.getsize(IN) // 1024, '->', os.path.getsize(OUT) // 1024, 'Ko')

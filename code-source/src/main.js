@@ -2019,7 +2019,7 @@ function setJersey() {
 }
 rider.userData.jersey = 0; setJersey();
 // cycliste détaillé : chargé en arrière-plan, remplace le corps simple dès qu'il est prêt
-for (const [f, sx] of [['rider2.bin?v=11.98', 'm'], ['rider2f.bin?v=11.98', 'f']])
+for (const [f, sx] of [['rider2.bin?v=12.01', 'm'], ['rider2f.bin?v=12.01', 'f']])
   loadRider2(f, sx).then(d => { if (d && ($('sex').value === 'f') === (sx === 'f')) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });

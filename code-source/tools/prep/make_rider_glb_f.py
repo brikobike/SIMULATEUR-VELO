@@ -5,7 +5,7 @@
 # Usage : python3 make_rider_glb_f.py femme.glb homme.glb rider2.bin rider2f.bin   (numpy, pillow, cryptography)
 import sys, io, json, struct, os, re, hashlib
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 SRC, SRCM, BINM, OUT = sys.argv[1:5]
 _s = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'make_rider_glb.py')).read()
@@ -113,26 +113,21 @@ w = np.clip((np.interp(Y, yb, (zb + zf) / 2) - pos[:, 2]) / np.interp(Y, yb, (zf
 pos[:, 2] += w * np.interp(Y, yb, dz); nrm[:, 1] -= nrm[:, 2] * w * np.interp(Y, yb, np.gradient(dz, yb))
 
 # ---- textures ----
-def bake_logo(im):   # inscriptions de l'artiste en bas du dos effacées, « briko-bike.com » à la place (discret, comme sur l'homme)
+def sans_texte(im):   # inscriptions de l'artiste en bas du dos effacées ; « briko-bike.com » est dessiné par l'appli (logoOn, riderbody.js)
     im = im.convert('RGB'); w, h = im.size; X, UV, T = CL['pos'] + OFF, CL['uv'], CL['idx']; a = np.asarray(im).astype(np.float32)
     s = w / 2048; x0, y0, x1, y1 = [int(v * s) for v in PATCH]   # carré blanc du bas du dos : tout ce qui n'est pas orange ni bleu redevient blanc
     z = a[y0:y1, x0:x1]; white = np.array([240., 240., 236.]); sat = (z.max(2) - z.min(2)) / np.maximum(z.max(2), 60)
     m = np.asarray(Image.fromarray(((sat < 0.3) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))).astype(np.float32)[..., None] / 255
     m = m * np.clip((x1 - x0 - np.arange(x1 - x0)) / (30 * s), 0, 1)[None, :, None]; z[:] = z * (1 - m) + white * m
-    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 180)
-    M = Image.new('L', (2000, 300), 0); ImageDraw.Draw(M).text((1000, 150), 'briko-bike.com', font=font, fill=255, anchor='mm')
-    M = M.transform(M.size, Image.AFFINE, (1, 0.21, -0.21 * 150, 0, 1, 0), Image.BICUBIC); M = np.asarray(M.crop(M.getbbox())).astype(np.float32) / 255; th, tw = M.shape
-    LW, LH, yc = 0.16, 0.0228, LOGO_Y
-    sel = (CL['tag'] == 0) & (X[:, 2] < -0.0) & (np.abs(X[:, 0]) < LW / 2 + 0.03) & (np.abs(X[:, 1] - yc) < 0.05)
-    A = np.linalg.lstsq(np.c_[UV[sel] * [w, h], np.ones(sel.sum())], X[sel][:, :2], rcond=None)[0]   # dépliage de l'artiste, affine autour du texte
-    print('logo : écart du dépliage (mm)', np.abs(np.c_[UV[sel] * [w, h], np.ones(sel.sum())] @ A - X[sel][:, :2]).max() * 1000)
-    c = UV[sel] * [w, h]; u0, v0 = np.floor(c.min(0)).astype(int); u1, v1 = np.ceil(c.max(0)).astype(int)
-    uu, vv = np.meshgrid(np.arange(u0, u1), np.arange(v0, v1)); xy = np.stack([uu + .5, vv + .5, np.ones(uu.shape)], -1) @ A
-    lu, lv = (LW / 2 - xy[..., 0]) / LW, 0.5 - (xy[..., 1] - yc) / LH; ok = (lu >= 0) & (lu < 1) & (lv >= 0) & (lv < 1)
-    al = np.zeros(uu.shape, np.float32); al[ok] = M[(lv[ok] * th).astype(int), (lu[ok] * tw).astype(int)]; al = al[..., None]
-    a[v0:v1, u0:u1] = a[v0:v1, u0:u1] * (1 - al) + np.array([20, 42, 105]) * al
+    # lisérés orange interrompus derrière l'inscription (elle les coupait et se lisait mal) : la bande du bas du dos est d'un seul bleu
+    Tb = np.asarray(T).reshape(-1, 3); c = X[Tb].mean(1); q = Tb[(np.asarray(CL['tag'])[Tb].max(1) == 0) & (c[:, 2] < 0) & (np.abs(c[:, 0]) < 0.125) & (c[:, 1] > BANDE_Y - 0.035) & (c[:, 1] < BANDE_Y + 0.018)]
+    bande = Image.new('L', (w, h), 0); D = ImageDraw.Draw(bande)
+    for t in q: D.polygon([tuple(v) for v in (UV[t] * [w, h]).tolist()], fill=255, outline=255)
+    B = np.asarray(bande) > 0; r, g_, b_ = a[..., 0], a[..., 1], a[..., 2]
+    orange = B & (r > b_ + 25); bleu = B & (b_ > r + 25); fond = np.median(a[bleu], 0); print('bande du bas du dos :', len(q), 'triangles, orange', int(orange.sum()), 'bleu', int(bleu.sum()), fond)
+    m = np.asarray(Image.fromarray((orange * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))) > 0; a[m & B] = fond
     return Image.fromarray(a.clip(0, 255).astype(np.uint8))
-PATCH, LOGO_Y = (1190, 494, 1375, 688), 1.20
+PATCH, BANDE_Y = (1190, 494, 1375, 688), 1.0
 HEAD_GAIN = (1.36, 1.31, 1.22)   # l'artiste éclaircit la tête par une lumière propre (émissif) : intégrée ici à la couleur, sinon visage plus sombre que les bras (et lumineux la nuit)
 SIZE = {'CLOTHING': (2048, 512), 'ARM': (1024, 512), 'LEGS': (1024, 512), 'HEAD': (1024, 512), 'HELMET': (1024, 512)}
 hm = {hashlib.md5(GM.raw(i)).digest(): i for i in reversed(range(len(GM.j['textures'])))}
@@ -148,7 +143,7 @@ def put(kind, t, name):
     if twin is not None: tex.append([-1, twin])
     else:
         im = Image.open(io.BytesIO(G.raw(t))); s0, s1 = SIZE[name]
-        if kind == 'map' and name == 'CLOTHING': im = bake_logo(im)
+        if kind == 'map' and name == 'CLOTHING': im = sans_texte(im)
         im = im.convert('RGB').resize((s0 if kind == 'map' else s1 if kind == 'nrm' else s1 // 2,) * 2, Image.LANCZOS)
         if kind == 'map' and name == 'HEAD': im = Image.fromarray((np.asarray(im) * np.array(HEAD_GAIN)).clip(0, 255).astype(np.uint8))
         b = io.BytesIO(); im.save(b, 'WEBP', quality={'map': 84, 'nrm': 85, 'mr': 75}[kind], method=6); blobs.append((len(tex), b.getvalue())); tex.append(None)
