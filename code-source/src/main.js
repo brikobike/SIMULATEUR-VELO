@@ -3652,14 +3652,38 @@ function voixAstuce() {
 }
 function voixFerme() { clearInterval(voixT); try { voixRec?.abort(); } catch (e) {} voixRec = null; $('voixBox').hidden = true; }
 const voixEsc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// 12.07 (Patrick : « Il ne se passe rien » quand il touche le micro) : le bouton ne reste plus jamais muet. Il affiche
+// tout de suite un cadre ; sans sortie suivie par le café, on explique. La dictée Google n'est appelée que si l'appli
+// la connaît vraiment (liste des fonctions de l'appli : la version Google Play et les anciennes APK ne l'ont pas), et
+// si sa fenêtre ne s'ouvre pas dans les 4 s, on passe à la case de texte. Chaque étape est notée au journal.
+function voixNatifDispo(P) {
+  const h = window.Capacitor?.PluginHeaders?.find?.((x) => x.name === 'SimVelo');
+  if (h) return !!h.methods?.some((m) => m.name === 'ecouter');
+  return typeof P?.ecouter === 'function' && window.SIMVELO_APP === 'android';
+}
+function voixNatifEcoute(P) {
+  return new Promise((ok, ko) => {
+    let parti = false, fini = false; const vu = () => { parti = true; };
+    addEventListener('blur', vu, { once: true }); document.addEventListener('pause', vu, { once: true }); document.addEventListener('visibilitychange', vu, { once: true });
+    const w = setTimeout(() => { if (!parti && !fini) { fini = true; ko(new Error('la fenêtre de dictée ne s\'est pas ouverte')); } }, 4000);
+    P.ecouter({ lang: LOCALE, invite: t('Votre réponse aux copains') }).then((r) => {
+      clearTimeout(w); const x = (r?.texte || '').trim();
+      if (!fini) { fini = true; ok(x); }
+      else if (x) { jlog('CAFÉ', 'dictée revenue en retard'); voixConfirme(x); }   // fenêtre lente : on reprend quand même le texte
+    }, (e) => { clearTimeout(w); if (!fini) { fini = true; ko(e); } });
+  });
+}
 async function cafeVoix() {
-  if (!cafeRide.actif) return;
   $('voixTip')?.remove();
   $('voixbtn').classList.remove('bip');
+  if (!jeton()) { voixMontre(t('Connectez-vous à votre compte pour répondre aux copains.'), [[t('Fermer'), voixFerme]]); return; }
+  if (!cafeRide.actif) { voixMontre(t('Le café ne suit pas cette sortie : vos copains ne verraient pas la réponse.'), [[t('Fermer'), voixFerme]]); jlog('CAFÉ', 'micro touché, sortie non suivie par le café'); return; }
   const P = window.Capacitor?.Plugins?.SimVelo, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const natif = voixNatifDispo(P);
+  jlog('CAFÉ', 'micro touché : ' + (natif ? 'dictée de l\'appli' : SR && !window.SIMVELO_APP ? 'dictée du navigateur' : 'case de texte'));
   let texte = '';
   try {
-    if (P?.ecouter) { voixMontre(t('🎤 Parlez…'), [[t('Annuler'), voixFerme]]); texte = (await P.ecouter({ lang: LOCALE, invite: t('Votre réponse aux copains') }))?.texte || ''; }
+    if (natif) { voixMontre(t('🎤 Parlez…'), [[t('Annuler'), voixFerme]]); texte = await voixNatifEcoute(P); }
     else if (SR && !window.SIMVELO_APP) texte = await voixNavigateur(SR);
     else return voixClavier();
   } catch (e) { jlog('CAFÉ', 'dictée impossible : ' + (e?.message || e?.error || e)); return voixClavier(); }
