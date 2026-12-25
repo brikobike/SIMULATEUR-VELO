@@ -153,25 +153,30 @@ const helmetTex = (coque = C.white) => canvasTex(1024, 512, (g, w, h) => {
 const rimTex = () => canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#17181b'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#e9e9e9'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const rad = w / 2 * 0.81, txt = 'CORSICA  45  CARBON';
+  const rad = w / 2 * 0.81, txt = 'BRIKO-RIDE  45  CARBON';
   for (const base of [0, Math.PI]) {
     let a = base - 0.75;
     for (const ch of txt) { g.save(); g.translate(w / 2 + Math.cos(a) * rad, h / 2 + Math.sin(a) * rad); g.rotate(a + Math.PI / 2); g.fillText(ch, 0, 0); g.restore(); a += 0.085; }
   }
 });
-// tube diagonal : décor « CORSICA » sur les deux flancs (u = 0 et u = 0.5), v le long du tube
+// tube diagonal : décor « BRIKO-RIDE » (choix de Patrick, 11.99 ; avant : « CORSICA ») en grand, style vélo de course, sur les deux flancs (u = 0 et u = 0.5), v le long du tube
 // tenue personnalisée : « deco » = couleur des inscriptions et du filet, logo du club à la place du nom
 const downTubeTex = (base, deco = C.white, logo = null) => canvasTex(256, 1024, (g, w, h) => {
   g.fillStyle = base; g.fillRect(0, 0, w, h);
-  g.fillStyle = deco; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = deco; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const GAUCHE = 0.25;
+  const nom = (long) => {   // nom en italique épais, ajusté à la longueur voulue quelle que soit la police de l'appareil
+    g.font = 'italic 900 100px Arial, Helvetica, sans-serif'; const k = long / g.measureText('BRIKO-RIDE').width;
+    g.scale(k, k); g.fillText('BRIKO-RIDE', 0, 4);
+  };
   for (const u of [0.25, 0.75]) {
     g.save(); g.translate(u * w, h * (logo ? 0.25 : 0.5)); g.rotate(-Math.PI / 2);
     if (logo) {   // logo du club côté douille de direction (le bidon cache le milieu du tube), filets de la couleur des inscriptions
       const k = Math.min(380 / logo.width, 140 / logo.height), lw = logo.width * k, lh = logo.height * k;
-      g.drawImage(logo, -lw / 2, -lh / 2, lw, lh);
+      g.save(); if (u === GAUCHE) g.rotate(Math.PI); g.drawImage(logo, -lw / 2, -lh / 2, lw, lh); g.restore();
       g.fillRect(-lw / 2 - 40, -4, 26, 8); g.fillRect(lw / 2 + 14, -4, 26, 8);
-      g.save(); g.translate(-540, 0); g.fillText('CORSICA', 0, 0); g.restore();
-    } else g.fillText('CORSICA', 0, 0);
+      g.save(); g.translate(-460, 0); if (u === GAUCHE) g.rotate(Math.PI); nom(330); g.restore();
+    } else { g.translate(30, 0); if (u === GAUCHE) g.rotate(Math.PI); nom(700); }   // flanc gauche : lu de la douille vers le pédalier, jamais à l'envers
     g.restore();
   }
   g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
@@ -293,13 +298,17 @@ export function makeRider(jersey = 0, look = {}) {
   // ---------- corps d'abord : la hauteur de selle dépend de la longueur des jambes ----------
   const B = makeBody(J, fem, look.skin || 0xc48a64, look.classic ? null : rider2(fem), T ? { img: T.logo, sur: T.sur } : null);
   const legLen = B.L.thigh + B.L.shin;
-  // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale
+  // hanche (articulation) assise : jambe presque tendue (≈ 150° au genou) au point bas de la pédale (11.99 : selle un peu remontée, Patrick la trouvait trop basse)
   const HIP_Z = -0.165, ANK_Y = 0.18, ANK_Z = -0.07;
-  const hipY = ANK_Y + Math.sqrt((0.955 * legLen) ** 2 - (HIP_Z - ANK_Z) ** 2);
+  const hipY = ANK_Y + Math.sqrt((0.97 * legLen) ** 2 - (HIP_Z - ANK_Z) ** 2);
   // ---------- vélo ----------
   const R = 0.336, SADDLE_DROP = 0.105, SADDLE_BACK = -0.03;
   const rearHub = V(0, R, -0.405), frontHub = V(0, R, 0.585), BB = V(0, 0.268, 0);
-  const seatTop = V(0, 0.80, -0.155), headTop = V(0, 0.855, 0.405), headBot = V(0, 0.70, 0.455);
+  const seatPost = V(0, hipY - SADDLE_DROP, HIP_Z + SADDLE_BACK);   // selle réglée à la taille du cycliste
+  // 11.99 (Patrick : « la selle est trop basse, on dirait que le cadre est trop grand ») : cadre à la taille du cycliste.
+  // Le tube de selle s'arrête SEATPOST_OUT sous la selle, dans l'axe de la tige ; le tube horizontal descend donc vers l'arrière.
+  const FRONT_DY = Math.min(0.03, Math.max(0, 0.89 - seatPost.y));   // petit gabarit : douille plus courte, le cintre reste à hauteur de selle
+  const SEATPOST_OUT = 0.17, seatTop = BB.clone().lerp(seatPost, 1 - SEATPOST_OUT / seatPost.distanceTo(BB)), headTop = V(0, 0.855 - FRONT_DY, 0.405), headBot = V(0, 0.70, 0.455);
   const F = mat.frame;
   const tt0 = seatTop.clone().add(V(0, -0.025, 0.01));
   bike.add(ftube([tt0, tt0.clone().lerp(headTop, 0.5).add(V(0, 0.004, 0)), headTop.clone().add(V(0, -0.02, 0))], [[0, 0.016, 0.017], [1, 0.018, 0.021]], F));   // tube horizontal
@@ -319,8 +328,7 @@ export function makeRider(jersey = 0, look = {}) {
   const crown = mesh(new THREE.BoxGeometry(0.085, 0.03, 0.05), mat.carbon); crown.position.copy(headBot).add(V(0, -0.03, 0.005)); crown.rotation.x = -0.3; bike.add(crown);
   const bbShell = cyl(0.026, 0.085, F, 20); bbShell.rotation.z = Math.PI / 2; bbShell.position.copy(BB); bike.add(bbShell);
   // tige de selle + selle
-  const seatPost = V(0, hipY - SADDLE_DROP, HIP_Z + SADDLE_BACK);   // selle réglée à la taille du cycliste
-  bike.add(ftube([seatTop.clone().add(V(0, -0.03, 0.008)), seatPost], [[0, 0.0135, 0.019], [1, 0.0135, 0.019]], mat.carbon, 4));
+  bike.add(ftube([seatTop.clone().lerp(BB, 0.06), seatPost], [[0, 0.0135, 0.019], [1, 0.0135, 0.019]], mat.carbon, 4));
   {
     const sh = new THREE.Shape();
     sh.moveTo(0, -0.14); sh.bezierCurveTo(0.022, -0.14, 0.02, -0.06, 0.03, -0.02); sh.bezierCurveTo(0.045, 0.03, 0.075, 0.06, 0.07, 0.115);
@@ -371,7 +379,7 @@ export function makeRider(jersey = 0, look = {}) {
     const scr = mesh(new THREE.PlaneGeometry(0.04, 0.055), mat.screen); scr.rotation.x = -Math.PI / 2 - 0.18; scr.position.copy(gps.position).add(V(0, 0.0085, 0.0)); bike.add(scr); }
   // bidon + porte-bidon
   const bottle = mesh(new THREE.LatheGeometry([V(0, -0.1, 0), V(0.034, -0.1, 0), V(0.036, -0.06, 0), V(0.032, 0.0, 0), V(0.036, 0.06, 0), V(0.033, 0.09, 0), V(0.012, 0.11, 0), V(0.008, 0.125, 0), V(0, 0.125, 0)], 20), mat.bottle);
-  bottle.position.copy(BB).lerp(headBot, 0.45).add(V(0, 0.04, -0.02)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); if (!piste) bike.add(bottle);
+  bottle.position.copy(BB).lerp(headBot, 0.47).add(V(0, 0.047, -0.044)); bottle.quaternion.setFromUnitVectors(UP, headBot.clone().sub(BB).normalize()); if (!piste) bike.add(bottle);
   if (!piste) { const b2 = bottle.clone(); b2.material = M(0xf2f2f0, 0.35, 0, { clearcoat: 0.5 }); b2.position.copy(BB).lerp(seatTop, 0.42).add(V(0, 0, 0.045)); b2.quaternion.setFromUnitVectors(UP, seatTop.clone().sub(BB).normalize()); bike.add(b2);
     for (const [b, p] of [[bottle, 0], [b2, 1]]) { const cage = mesh(new THREE.TorusGeometry(0.037, 0.003, 4, 16, Math.PI * 1.2), mat.carbon); cage.position.copy(b.position); cage.quaternion.copy(b.quaternion); cage.rotateX(Math.PI / 2); cage.rotateZ(p ? Math.PI * 0.9 : -Math.PI * 0.1); bike.add(cage); } }
   // roues
@@ -400,7 +408,7 @@ export function makeRider(jersey = 0, look = {}) {
       const tw = mesh(new THREE.RingGeometry(R - 0.036, R - 0.011, 72, 1), tanM); tw.position.x = s * 0.0213; tw.rotation.y = s * Math.PI / 2; if (s < 0) tw.scale.x = -1; w.add(tw);
     }
     for (const s of [-1, 1]) {
-      const side = mesh(disc ? new THREE.CircleGeometry(R - 0.024, 64) : rg, disc ? discM : velo === 'gravel' ? mat.carbon : mat.rim); side.position.x = s * (disc ? 0.016 : 0.0128); side.rotation.y = s * Math.PI / 2; if (s < 0) side.scale.x = -1; w.add(side);
+      const side = mesh(disc ? new THREE.CircleGeometry(R - 0.024, 64) : rg, disc ? discM : velo === 'gravel' ? mat.carbon : mat.rim); side.position.x = s * (disc ? 0.016 : 0.0128); side.rotation.y = s * Math.PI / 2; w.add(side);   // pas de miroir : le nom sur la jante se lit des deux côtés
     }
     if (!disc) w.add(mesh(spokes, mat.spoke));
     const hubM = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 14), mat.alu); hubM.rotation.z = Math.PI / 2; w.add(hubM);
@@ -543,6 +551,7 @@ export function makeRider(jersey = 0, look = {}) {
   let waveT = 0, waveW = 0, waveA = 0;
   root.userData.wave = (sec = 2.6) => { waveT = sec; };
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
+  const tubeBag = new THREE.Group();   // petite sacoche de tube horizontal
   // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
   {
     const bagM = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.85 });
@@ -574,7 +583,15 @@ export function makeRider(jersey = 0, look = {}) {
     for (const x of [-0.19, 0.19]) { const cap = mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 18), bagM2); cap.rotation.z = Math.PI / 2; cap.position.x = x; hb.add(cap); }
     for (const x of [-0.08, 0.08]) { const st = mesh(new THREE.TorusGeometry(0.077, 0.006, 4, 20), strapM); st.rotation.y = Math.PI / 2; st.position.x = x; hb.add(st); }
     // petite sacoche de tube horizontal
-    const tb = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.17), bagM); tb.position.copy(headTop).add(V(0, 0.02, -0.12)); tb.rotation.x = 0.1; bags.add(tb);
+    // 11.99 (Patrick : « elle est de travers ») : posée à plat sur le tube, dans sa pente, contre la potence, plus basse vers la selle
+    {
+      const tb = tubeBag, dir = ttEnd.clone().sub(tt0).normalize(), up = V(0, dir.z, -dir.y);
+      tb.position.copy(ttEnd).addScaledVector(dir, -0.032).addScaledVector(up, 0.018); tb.rotation.x = -Math.atan2(dir.y, dir.z); bags.add(tb);
+      const p = new THREE.Shape(); p.moveTo(0, 0); p.lineTo(0, 0.05); p.quadraticCurveTo(-0.002, 0.056, -0.012, 0.055); p.lineTo(-0.15, 0.036); p.quadraticCurveTo(-0.17, 0.032, -0.17, 0.018); p.lineTo(-0.17, 0); p.closePath();
+      const g = new THREE.ExtrudeGeometry(p, { depth: 0.034, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 2 });
+      g.rotateY(-Math.PI / 2); g.translate(0.017, 0, 0); tb.add(mesh(g, bagM));
+      for (const z of [-0.035, -0.135]) { const st = mesh(new THREE.TorusGeometry(0.0215, 0.003, 4, 16), strapM); st.scale.z = 3; st.position.set(0, -0.018, z); tb.add(st); }   // sangles autour du tube
+    }
     // feu arrière : sur la tige de selle, ou au bout de la sacoche de selle quand elle est là
     { const k = 0.09 / (seatPost.y - seatTop.y + 0.03), on = V(0, seatPost.y - 0.09, seatPost.z + (seatTop.z + 0.008 - seatPost.z) * k - 0.031), bag = seatPost.clone().add(V(0, -0.064, -0.402));
       root.userData.rearLight = () => bags.visible ? bag : on; }
@@ -599,6 +616,7 @@ export function makeRider(jersey = 0, look = {}) {
   let aeroOn = false, aeroW = 0;
   root.userData.setAero = (on) => { aeroOn = !!on || velo === 'chrono' || piste; aeroG.visible = aeroOn; };   // vélos chrono et piste : prolongateurs toujours montés
   root.userData.velo = velo;
+  root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque ----------
   {
@@ -659,7 +677,7 @@ export function makeRider(jersey = 0, look = {}) {
     const hipJ = V(sway * 0.5, hipY + stand * 0.12 + 0.004 * Math.abs(Math.cos(ang)), HIP_Z + stand * (B.glb ? 0.08 : 0.2) + aw * 0.04);
     const hipC = hipJ.clone().sub(B.hipOff.clone().applyQuaternion(pq0));   // bassin placé pour que la hanche tombe juste au-dessus de la selle
     const pump = effort * (1 - stand);   // en selle : épaules qui plongent, assis la tête reste stable
-    const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.275 + stand * 0.12 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.29 + stand * 0.03 + effort * 0.008);
+    const shC = V(sway * 0.3 + pump * 0.018 * Math.sin(ang), 1.275 - FRONT_DY + stand * 0.12 - pump * 0.012 * Math.abs(Math.sin(ang)) - effort * 0.01, 0.29 + stand * 0.03 + effort * 0.008);
     shC.lerp(V(sway * 0.3, padY + 0.31 - AERO_DY, padZ + 0.2 - AERO_DZ * 0.5), aw);   // bras plus courts (nouveau corps) : épaules plus bas, coudes posés   // épaules juste au-dessus des repose-coudes
     if (B.glb) shC.addScaledVector(_rd.copy(shC).sub(hipC).normalize(), TORSO_D * (1 - aw));   // buste plus long que l'ancien corps : épaules plus loin, pas de tassement
     if (REACH_D > 0) shC.addScaledVector(_rd.set(0, stemEnd.y + 0.077, stemEnd.z + 0.02).sub(shC).normalize(), REACH_D * (1 - aw));   // bras plus courts : épaules un peu plus en avant et plus bas

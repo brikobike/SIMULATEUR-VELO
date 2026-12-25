@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=11.98">
+<link rel="icon" href="icon-192.png?v=11.99">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -331,7 +331,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 11.98</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 11.99</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -735,7 +735,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '11.98';
+  var V = '11.99';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -772,6 +772,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 11.53 (Patrick) : Briko-ride café, la carte d'un copain suivi ne montre plus un autre parcours (tracé renvoyé quand le parcours change, tracé ignoré s'il est à plus de 3 km de sa position GPS)
 // 11.54 (Patrick, synchro d'un ami bloquée « réglages : Failed to fetch ») : réglages renvoyés en base64 si le pare-feu de l'hébergeur coupe la demande, parcours synchronisés même si les réglages échouent, place du compte affichée d'après le serveur (1 Go)
 // 11.86 (Patrick) : première connexion guidée : page compte e-mail la première fois, puis page des appareils à grosses icônes (vertes une fois connectées) avec bouton Suivant, avant le menu (bienvenue.js)
+// 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
 // 11.97 (Patrick, Alpe d'Huez km 13,47) : routes transversales raccordées au parcours : elles partent de la chaussée, à son niveau, avec une pente douce ; le sol est creusé ou remblayé autour (roads.js)
 // 11.95 (Patrick) : nouvelle cycliste femme détaillée (modèle acheté, rider2f.bin), mêmes réglages de ventre et d'ourlet que l'homme ; aussi pour les cyclistes virtuels et les copines
@@ -836,8 +837,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=11.98"></script>
-<script src="data-ortho.js?v=11.98"></script>
-<script src="app.js?v=11.98"></script>
+<script src="data.js?v=11.99"></script>
+<script src="data-ortho.js?v=11.99"></script>
+<script src="app.js?v=11.99"></script>
 </body>
 </html>
