@@ -553,18 +553,21 @@ export function makeRider(jersey = 0, look = {}) {
   let waveT = 0, waveW = 0, waveA = 0;
   root.userData.wave = (sec = 2.6) => { waveT = sec; };
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
-  const tubeBag = new THREE.Group();   // petite sacoche de tube horizontal
+  const tubeBag = new THREE.Group(), bagGroups = [tubeBag];   // petite sacoche de tube horizontal ; groupes de sacoches à fusionner
   // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
   {
-    const bagM = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.85 });
     const bagM2 = new THREE.MeshStandardMaterial({ color: 0x4a5a3a, roughness: 0.85 });
     const strapM = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
     const bags = new THREE.Group(); bags.visible = false; bike.add(bags);
     // selle : fuseau qui part sous la selle vers l'arrière, un peu relevé
     const sb = new THREE.Group(); sb.position.copy(seatPost).add(V(0, -0.075, -0.03)); sb.rotation.x = -0.12; bags.add(sb);
-    const sbg = new THREE.CylinderGeometry(0.04, 0.085, 0.38, 16, 4); sbg.rotateX(-Math.PI / 2); sbg.translate(0, 0, -0.17);
-    { const p = sbg.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setY(i, (y > 0 ? y * 0.45 : y * 0.95) - z * 0.15); } sbg.computeVertexNormals(); }
-    sb.add(mesh(sbg, bagM));
+    // 11.99 (Patrick : « assortir les autres sacoches en noir et kaki comme celle de l'avant ») : toile kaki, sangles et renforts noirs
+    const fuseau = (z0, z1, m, e = 0) => {   // tranche du fuseau entre z0 (avant) et z1 (arrière), épaissie de e
+      const ray = (z) => 0.04 + 0.045 * (z + 0.36) / 0.38 + e, g = new THREE.CylinderGeometry(ray(z1), ray(z0), z0 - z1, 16, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2);
+      const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setY(i, (y > 0 ? y * 0.45 : y * 0.95) - z * 0.15); } g.computeVertexNormals();
+      sb.add(mesh(g, m));
+    };
+    fuseau(0.02, -0.36, bagM2); fuseau(0.022, -0.01, strapM, 0.002); fuseau(-0.1, -0.122, strapM, 0.003); fuseau(-0.2, -0.222, strapM, 0.003); fuseau(-0.31, -0.362, strapM, 0.002);
     { const cl = mesh(new THREE.BoxGeometry(0.03, 0.05, 0.05), strapM); cl.position.set(0, 0.035, 0.0); sb.add(cl); }   // attache à la tige de selle
     // cadre : prisme qui remplit le triangle avant
     const sh = new THREE.Shape(), P = (v) => [v.z, v.y];
@@ -578,12 +581,17 @@ export function makeRider(jersey = 0, look = {}) {
     sh.moveTo(...P(a)); sh.lineTo(...P(b)); sh.lineTo(...P(c)); sh.lineTo(...P(d)); sh.closePath();
     const fg = new THREE.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
     fg.rotateY(-Math.PI / 2); fg.translate(0.0275, 0, 0);
-    const fb = mesh(fg, bagM); bags.add(fb);
+    const fb = new THREE.Group(); fb.add(mesh(fg, bagM2)); bags.add(fb);
+    for (const [k0, k1] of [[0, 0.16], [0.86, 1]]) {   // bande de fermeture en haut, renfort en bas
+      const q = new THREE.Shape(); q.moveTo(...P(a.clone().lerp(d, k0))); q.lineTo(...P(b.clone().lerp(c, k0))); q.lineTo(...P(b.clone().lerp(c, k1))); q.lineTo(...P(a.clone().lerp(d, k1))); q.closePath();
+      const g = new THREE.ExtrudeGeometry(q, { depth: 0.058, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.009, bevelSegments: 2 }); g.rotateY(-Math.PI / 2); g.translate(0.029, 0, 0); fb.add(mesh(g, strapM));
+    }
     // cintre : rouleau sous le cintre, sangles
     const hb = new THREE.Group(); hb.position.copy(stemEnd).add(V(0, -0.075, 0.05)); bags.add(hb);
     const roll = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.36, 18), bagM2); roll.rotation.z = Math.PI / 2; hb.add(roll);
     for (const x of [-0.19, 0.19]) { const cap = mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 18), bagM2); cap.rotation.z = Math.PI / 2; cap.position.x = x; hb.add(cap); }
     for (const x of [-0.08, 0.08]) { const st = mesh(new THREE.TorusGeometry(0.077, 0.006, 4, 20), strapM); st.rotation.y = Math.PI / 2; st.position.x = x; hb.add(st); }
+    bagGroups.push(sb, hb, fb);
     // petite sacoche de tube horizontal
     // 11.99 (Patrick : « elle est de travers ») : posée à plat sur le tube, dans sa pente, contre la potence, plus basse vers la selle
     {
@@ -591,7 +599,9 @@ export function makeRider(jersey = 0, look = {}) {
       tb.position.copy(ttEnd).addScaledVector(dir, -0.032).addScaledVector(up, 0.018); tb.rotation.x = -Math.atan2(dir.y, dir.z); bags.add(tb);
       const p = new THREE.Shape(); p.moveTo(0, 0); p.lineTo(0, 0.05); p.quadraticCurveTo(-0.002, 0.056, -0.012, 0.055); p.lineTo(-0.15, 0.036); p.quadraticCurveTo(-0.17, 0.032, -0.17, 0.018); p.lineTo(-0.17, 0); p.closePath();
       const g = new THREE.ExtrudeGeometry(p, { depth: 0.034, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelSegments: 2 });
-      g.rotateY(-Math.PI / 2); g.translate(0.017, 0, 0); tb.add(mesh(g, bagM));
+      g.rotateY(-Math.PI / 2); g.translate(0.017, 0, 0); tb.add(mesh(g, bagM2));
+      const q = new THREE.Shape(); q.moveTo(0, 0.04); q.lineTo(0, 0.05); q.quadraticCurveTo(-0.002, 0.056, -0.012, 0.055); q.lineTo(-0.15, 0.036); q.quadraticCurveTo(-0.165, 0.032, -0.168, 0.024); q.closePath();
+      const h = new THREE.ExtrudeGeometry(q, { depth: 0.036, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 }); h.rotateY(-Math.PI / 2); h.translate(0.018, 0, 0); tb.add(mesh(h, strapM));   // rabat noir
       for (const z of [-0.035, -0.135]) { const st = mesh(new THREE.TorusGeometry(0.0215, 0.003, 4, 16), strapM); st.scale.z = 3; st.position.set(0, -0.018, z); tb.add(st); }   // sangles autour du tube
     }
     // feu arrière : sur la tige de selle, ou au bout de la sacoche de selle quand elle est là
@@ -714,6 +724,7 @@ export function makeRider(jersey = 0, look = {}) {
   // fusion des pièces fixes (vélo, roues, cassette, plateaux, casque, lunettes) : mêmes matières, mêmes positions
   root.add(contactShadow(rearHub.z, frontHub.z, R));
   for (const g of [bike, ...wheels, cas, ringsG, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) mergeStatic(g);
+  for (const g of bagGroups) mergeStatic(g);
   if (look.shadowProxy && !NOMERGE && !NOPROXY) {
     for (const g of [bike, ...wheels, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) shadowProxy(g);
     // corps : une seule passe d'ombre au lieu d'une par matière (peau, maillot, cuissard…), même squelette
