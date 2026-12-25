@@ -339,7 +339,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.11</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.12</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -371,6 +371,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <span id="offSt" class="st"></span></details>
       <label class="dev addfile" for="gpxfile"><b>＋ Ajouter un parcours (.gpx, .fit ou .simvelo)</b><span class="lab">Fichiers .fit des compteurs Garmin, Wahoo, COROS et Hammerhead acceptés. Un GPX ou un .fit est toujours converti avant de rouler : la conversion démarre toute seule.</span></label>
       <input id="gpxfile" type="file" multiple accept=".gpx,.simvelo,.fit,.tcx,.zip,.gz,application/gpx+xml,application/vnd.ant.fit,application/vnd.garmin.tcx+xml,application/zip,application/gzip,application/octet-stream" hidden>
+      <div id="lienBox" class="devs" hidden><b class="mptitle" id="lienT"></b><span id="lienTxt" class="st"></span>
+        <div class="devrow"><button id="lienWeb" class="dev" type="button"></button><button id="lienFic" class="dev" type="button">Choisir le fichier téléchargé</button><button id="lienNon" class="dev" type="button">Fermer</button></div></div>
       <div id="convBox" class="devs" hidden><b class="mptitle">Conversion en ligne</b>
         <div class="bar" id="convBarBox"><div id="convBar"></div></div>
         <span id="convTxt" class="st"></span>

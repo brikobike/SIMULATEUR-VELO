@@ -3351,6 +3351,7 @@ $('packReset').addEventListener('click', () => openLib('corse'));
 $('gpxfile').addEventListener('change', async (e) => { await ajouterFichiers([...e.target.files]); e.target.value = ''; });
 async function ajouterFichiers(files) {
   if (!files.length) return;
+  $('lienBox').hidden = true;
   try {
     let open = null, gpx = null, nGpx = 0;   // [buf ou texte, nom, type, n] du fichier à charger tout de suite (le 1er tronçon s'il y en a)
     for (const f of files) {
@@ -3375,11 +3376,30 @@ async function ajouterFichiers(files) {
   }
   catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: t(err.message) }); drawLib(); }
 }
+// 12.12 (Patrick : partager directement une sortie Strava) : Strava et Garmin Connect n'envoient qu'un lien. Le cycliste télécharge
+// lui-même son fichier sur le site de la marque, où il est connecté, puis le choisit ici.
+async function lienRecu({ site, id, lien }) {
+  if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);
+  while (running || $('menu').hidden) await new Promise((ok) => setTimeout(ok, 1500));
+  document.querySelector('.tabs [data-tab="parcours"]').click();
+  if (!site) { $('err').textContent = t('Ce partage ne contient pas de sortie Strava ou Garmin.'); return; }
+  const st = site === 'strava', direct = st && /^\d+$/.test(id || '');
+  $('lienT').textContent = st ? t('Sortie Strava reçue') : t('Sortie Garmin reçue');
+  $('lienTxt').textContent = direct ? t('1. Téléchargez le tracé : le navigateur s\'ouvre sur strava.com (connectez-vous si besoin, avec le compte qui a fait la sortie). 2. Revenez ici et choisissez le fichier téléchargé.')
+    : st ? t('1. Ouvrez la sortie sur strava.com, puis menu « … » et « Exporter GPX » (version pour ordinateur). 2. Revenez ici et choisissez le fichier téléchargé.')
+    : t('1. Ouvrez la sortie sur le site Garmin Connect, puis menu en haut à droite et « Exporter l\'original ». 2. Revenez ici et choisissez le fichier téléchargé.');
+  $('lienWeb').textContent = direct ? t('Télécharger le tracé') : t('Ouvrir la sortie');
+  $('lienWeb').onclick = () => window.Capacitor.Plugins.SimVelo.ouvrirWeb({ url: direct ? `https://www.strava.com/activities/${id}/export_gpx` : lien }).catch((e) => { $('err').textContent = e.message; });
+  $('lienBox').hidden = false; $('lienBox').scrollIntoView({ block: 'center' });
+}
+$('lienFic').addEventListener('click', () => $('gpxfile').click());
+$('lienNon').addEventListener('click', () => { $('lienBox').hidden = true; });
 // Appli Android : sortie partagée par Garmin Connect, Wahoo, COROS… (Partager > BRIKO-RIDE ULTRA). Les anciennes APK n'ont pas cette fonction.
 const partageRecu = window.Capacitor?.PluginHeaders?.find?.((x) => x.name === 'SimVelo')?.methods?.some((m) => m.name === 'fichierRecu');
 async function prendrePartage() {
   const r = await window.Capacitor.Plugins.SimVelo.fichierRecu().catch(() => ({}));
   if (r.erreur) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: t(r.erreur) }); return; }
+  if (r.site != null) { lienRecu(r); return; }
   if (!r.b64) return;
   const f = new File([Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0))], r.nom || 'parcours');
   if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);

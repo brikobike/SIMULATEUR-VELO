@@ -74,6 +74,23 @@ const CAS = [   // fichier, contenu, part des points attendue, nom attendu
     for (let i = 0; i < 600 && !p.recu.length; i++) await p.waitForTimeout(100);
     juger('partagé depuis Android', p.recu[0], 1, /^Sortie du /);
   };
-  await formats(); await Promise.all([appli(), partage()]);
+  // liens partagés par Strava et Garmin Connect (12.12) : bonne page ouverte, puis fichier choisi
+  const liens = async () => {
+    const p = await (await b.newContext({ locale: 'fr-FR', viewport: { width: 412, height: 860 } })).newPage(); p.on('pageerror', (e) => { console.log('ERR', String(e)); ko++; });
+    await p.route('https://convertir.briko-bike.com/**', (r) => r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: {} }));
+    await p.addInitScript(() => {
+      window.__f = [{ site: 'strava', id: '123456', lien: 'https://strava.app.link/abc' }]; window.__web = [];
+      window.Capacitor = { PluginHeaders: [{ name: 'SimVelo', methods: [{ name: 'fichierRecu' }] }], Plugins: { SimVelo: { addListener(n, f) { window.__recu = f; }, fichierRecu: async () => __f.shift() || {}, ouvrirWeb: async (o) => { __web.push(o.url); } } } };
+    });
+    await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => !document.getElementById('lienBox').hidden, null, { timeout: 60000 });
+    const voir = (nom, ok, x = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + nom, x); };
+    const ouvrir = async (f) => { if (f) { await p.evaluate((f) => { __f.push(f); __recu(); }, f); await p.waitForTimeout(500); } await p.evaluate(() => document.getElementById('lienWeb').click()); return p.evaluate(() => __web.at(-1)); };
+    if (process.env.PHOTO) await p.screenshot({ path: process.env.PHOTO });
+    let u = await ouvrir(); voir('lien Strava : export GPX de la sortie', u === 'https://www.strava.com/activities/123456/export_gpx', u);
+    u = await ouvrir({ site: 'strava', id: '', lien: 'https://strava.app.link/abc' }); voir('lien Strava court non suivi : page de la sortie', u === 'https://strava.app.link/abc', u);
+    u = await ouvrir({ site: 'garmin', id: '9', lien: 'https://connect.garmin.com/modern/activity/9' }); voir('lien Garmin : page de la sortie', u === 'https://connect.garmin.com/modern/activity/9' && /Garmin/.test(await p.textContent('#lienT')), u);
+    await p.evaluate(() => { __f.push({ site: '' }); __recu(); }); await p.waitForTimeout(500); voir('autre texte partagé : expliqué', /ne contient pas/.test(await p.textContent('#err')));
+  };
+  await formats(); await Promise.all([appli(), partage(), liens()]);
   await b.close(); process.exit(ko ? 1 : 0);
 })();

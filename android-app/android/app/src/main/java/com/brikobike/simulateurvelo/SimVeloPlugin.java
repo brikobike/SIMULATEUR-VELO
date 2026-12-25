@@ -86,6 +86,17 @@ public class SimVeloPlugin extends Plugin {
         if (Intent.ACTION_SEND.equals(i.getAction())) uri = i.getParcelableExtra(Intent.EXTRA_STREAM);
         else if (Intent.ACTION_VIEW.equals(i.getAction())) uri = i.getData();
         else return;
+        // Strava et Garmin Connect ne partagent qu'un lien (Patrick, 2026-12-26 : « l'icône n'apparaît pas dans les propositions »)
+        final String texte = i.getStringExtra(Intent.EXTRA_TEXT);
+        if (uri == null && Intent.ACTION_SEND.equals(i.getAction()) && texte != null) {
+            i.putExtra("simveloLu", true);
+            new Thread(() -> {
+                JSObject r = lienSortie(texte.length() > 4000 ? texte.substring(0, 4000) : texte);
+                synchronized (this) { recu = r; }
+                notifyListeners("fichier", new JSObject());
+            }).start();
+            return;
+        }
         // « content » seulement : jamais un chemin de fichier donné par une autre appli
         if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return;
         i.putExtra("simveloLu", true);
@@ -108,6 +119,81 @@ public class SimVeloPlugin extends Plugin {
             synchronized (this) { recu = r; }
             notifyListeners("fichier", new JSObject());   // la page vient chercher le fichier avec fichierRecu()
         }).start();
+    }
+
+    private static final java.util.regex.Pattern LIEN = java.util.regex.Pattern.compile("https://[^\\s\"'<>]+");
+    private static final java.util.regex.Pattern STRAVA = java.util.regex.Pattern.compile("strava\\.com/activities/(\\d+)");
+    private static final java.util.regex.Pattern GARMIN = java.util.regex.Pattern.compile("connect\\.garmin\\.com/(?:modern/|app/)?activity/(\\d+)");
+
+    private static boolean hoteDe(String url, String... noms) {
+        String h = Uri.parse(url).getHost();
+        if (h == null) return false;
+        h = h.toLowerCase(Locale.ROOT);
+        for (String n : noms) if (h.equals(n) || h.endsWith("." + n)) return true;
+        return false;
+    }
+
+    // lien de sortie dans le texte partagé -> { site, id, lien } ; id vide si le lien court n'a pas pu être suivi
+    private JSObject lienSortie(String texte) {
+        JSObject r = new JSObject();
+        r.put("site", "");
+        java.util.regex.Matcher m = LIEN.matcher(texte);
+        while (m.find()) {
+            String url = m.group();
+            boolean strava = hoteDe(url, "strava.com", "strava.app.link");
+            if (!strava && !hoteDe(url, "connect.garmin.com")) continue;
+            java.util.regex.Pattern p = strava ? STRAVA : GARMIN;
+            r.put("site", strava ? "strava" : "garmin");
+            r.put("lien", url);
+            java.util.regex.Matcher n = p.matcher(url);
+            String id = n.find() ? n.group(1) : strava ? suivreStrava(url) : "";
+            r.put("id", id);
+            return r;
+        }
+        return r;
+    }
+
+    // lien court strava.app.link : on suit les redirections, sur les adresses de Strava seulement, jusqu'au numéro de la sortie
+    private String suivreStrava(String url) {
+        try {
+            for (int k = 0; k < 5 && url.startsWith("https://") && hoteDe(url, "strava.com", "strava.app.link"); k++) {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64)");   // ordinateur : Strava renvoie vers la page web
+                try {
+                    String vers = c.getHeaderField("Location");
+                    if (vers == null) {
+                        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                        try (InputStream in = c.getInputStream()) {
+                            byte[] b = new byte[16384]; int n;
+                            while (o.size() < 400000 && (n = in.read(b)) > 0) o.write(b, 0, n);
+                        }
+                        java.util.regex.Matcher m = STRAVA.matcher(o.toString("UTF-8"));
+                        return m.find() ? m.group(1) : "";
+                    }
+                    url = new java.net.URL(new java.net.URL(url), vers).toString();
+                    java.util.regex.Matcher m = STRAVA.matcher(Uri.decode(url));
+                    if (m.find()) return m.group(1);
+                } finally { c.disconnect(); }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    // ouvre une page de Strava ou de Garmin Connect dans le navigateur (sinon l'appli Strava attrape l'adresse et n'exporte rien)
+    @PluginMethod
+    public void ouvrirWeb(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://") || !hoteDe(url, "strava.com", "strava.app.link", "connect.garmin.com")) { call.reject("adresse refusée"); return; }
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PackageManager pm = getContext().getPackageManager();
+        android.content.pm.ResolveInfo nav = pm.resolveActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_DEFAULT_ONLY);
+        String pkg = nav == null || nav.activityInfo == null || "android".equals(nav.activityInfo.packageName) ? "com.android.chrome" : nav.activityInfo.packageName;
+        try { getContext().startActivity(new Intent(i).setPackage(pkg)); }
+        catch (ActivityNotFoundException e) {
+            try { getContext().startActivity(i); } catch (Exception x) { call.reject("aucun navigateur"); return; }
+        }
+        call.resolve();
     }
 
     private String nomFichier(Uri uri) {
