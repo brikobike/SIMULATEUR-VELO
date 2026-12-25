@@ -887,11 +887,11 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
 {
   let down = null;
   const sAt = (e) => { const r = prof.getBoundingClientRect(); return Math.max(0, Math.min(route.length - 1, (e.clientX - r.left) / r.width * route.length)); };
-  prof.addEventListener('pointerdown', (e) => { if (!running || tvMode) return; down = { x: e.clientX, t: performance.now() }; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
+  prof.addEventListener('pointerdown', (e) => { if (!running || tvMode || !e.isPrimary) return; down = { x: e.clientX, t: performance.now() }; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
   const snap = (s) => { if (!group.active) return s; const tol = route.length * 0.015; let b = null; for (const p of group.peers.values()) if (!(p.r && p.r !== routeTag()) && Math.abs(p.shown - s) < tol && (!b || Math.abs(p.shown - s) < Math.abs(b.shown - s))) b = p; profFriend = b; return b ? Math.max(0, b.shown - 12) : s; };
-  prof.addEventListener('pointermove', (e) => { if (down) { profDrag = snap(sAt(e)); drawProfile(false); } });
+  prof.addEventListener('pointermove', (e) => { if (down && e.isPrimary) { profDrag = snap(sAt(e)); drawProfile(false); } });
   const end = (e, cancel) => {
-    if (!down) return;
+    if (!down || !e.isPrimary) return;
     const moved = Math.abs(e.clientX - down.x) > 8 || performance.now() - down.t > 350, target = profDrag;
     const fr = profFriend; down = null; profDrag = null; profFriend = null; drawProfile(false);
     if (cancel) return;
@@ -900,11 +900,16 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
   };
   prof.addEventListener('pointerup', (e) => end(e, false));
   prof.addEventListener('pointercancel', (e) => end(e, true));
+  prof.addEventListener('lostpointercapture', (e) => end(e, true));   // doigt perdu par le système : le curseur bleu ne reste pas affiché
 }
+// saut en cours : un second glissement pendant « Préparation du décor » remplace le premier. Avant la 12.04, il prenait la pause
+// du chargement pour celle du cycliste : la sortie restait figée, sans rien afficher (Patrick : « le curseur du graph est bloqué »)
+let jump = null;
 async function jumpTo(s, friend) {
   if (race) { toast(t('Pas de saut pendant une course'), 3); return; }
   if (!running || Math.abs(s - bike.s) < 20) return;
-  const wasPaused = paused; paused = true;
+  const j = jump = { was: jump ? jump.was : paused }; paused = true;
+  try {
   startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
   rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false;
   const st = sampleAt(route, s);
@@ -918,9 +923,10 @@ async function jumpTo(s, friend) {
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
     if (startReady(r, rc, tj)) break;
     await new Promise(requestAnimationFrame);
+    if (jump !== j) return;
   }
   boars.reset(bike.s); savePos(true);
-  $('loading').hidden = true; paused = wasPaused;
+  } finally { if (jump === j) { $('loading').hidden = true; paused = j.was; jump = null; } }
   const p = nearestPlace(s, 1500);
   toast(friend ? t('Vous êtes avec {n}', { n: friend.name }) : t('Vous êtes au km {k}', { k: fmt(K0() + s / 1000, 1) }) + (p ? ' · ' + placeLabel(p) : ''), 3);
 }
@@ -1288,7 +1294,7 @@ async function prepareAndStart(resume = null) {
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
-  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; rideClock0 = null; daylight.lastEnv = null;
+  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
@@ -1697,7 +1703,9 @@ const ACT = {
   photo() { capPhoto(); },
   video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
-  pause() { paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); if (paused) { saveSession(); if (acctReady) pushSettings(convSrv(), true); } },
+  pause() {
+    if (jump) { jump.was = !jump.was; $('pause').hidden = !jump.was; $('pausebtn').textContent = t(jump.was ? 'Reprendre' : 'Pause'); return; }   // pendant un saut : appliqué à la fin du chargement
+    paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); if (paused) { saveSession(); if (acctReady) pushSettings(convSrv(), true); } },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
   stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished); },
   camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
@@ -2801,7 +2809,7 @@ $('frontal').addEventListener('change', kitUI);
 applyMass();
 $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
 $('stopYes').addEventListener('click', () => {
-  $('stopPanel').hidden = true; savePos(true); finished = true; paused = false; $('pause').hidden = true; $('pausebtn').textContent = t('Pause');
+  $('stopPanel').hidden = true; savePos(true); finished = true; paused = false; if (jump) jump.was = false; $('pause').hidden = true; $('pausebtn').textContent = t('Pause');
   if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
   if (race) { raceAbandon(); return; }
   showFinish(true);
