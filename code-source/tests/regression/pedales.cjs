@@ -1,4 +1,4 @@
-// 12.00 (Patrick) : pédales à capteur de puissance (Favero ASSIOMA…) : priorité sur la puissance du home-trainer, relais si l'un des deux se coupe, marche sans home-trainer.
+// 12.03 (Patrick) : pédales à capteur de puissance (Favero ASSIOMA…) : priorité sur la puissance du home-trainer, relais si l'un des deux se coupe, marche sans home-trainer.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');
 const fauxBt = () => {
