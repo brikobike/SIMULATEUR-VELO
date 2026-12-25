@@ -28,6 +28,7 @@ echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs ||
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
+echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1

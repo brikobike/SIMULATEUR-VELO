@@ -1,5 +1,6 @@
 // 11.98 : homme en tenue personnalisée, « briko-bike.com » était deux fois dans le dos (texte peint dans la texture + texte dessiné par l'appli).
-// La texture recolorée ne doit plus contenir le texte peint (il occupait 995-1328 × 1563-1612) ; la tenue d'origine le garde.
+// 12.02 : le texte, redescendu dans le dos, est toujours dessiné par l'appli ; aucune texture ne doit plus contenir le texte peint
+// (il occupait 995-1328 × 1563-1612), et chaque sorte de tenue a son programme (sinon texte absent ou mal placé).
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let ko = 0;
@@ -17,8 +18,11 @@ const { chromium } = require('playwright');
       }
       return -1;
     });
-    const ok = perso ? blancs === 0 : blancs > 1000; if (!ok) ko++;
-    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée : pas de texte peint en double' : "tenue d'origine : texte peint gardé"), blancs); await c.close();
+    // le programme de la tenue dessine bien le texte, à la hauteur basse (DOS_Y)
+    const prog = await p.evaluate(() => { let m; __scene.traverse(o => { if (!m && o.isSkinnedMesh && o.userData.glb) m = o.material.find(m => m.name === 'CLOTHING'); });
+      const sh = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>' }; m.onBeforeCompile(sh); return { cle: m.customProgramCacheKey().split('|').pop(), bas: sh.fragmentShader.includes('uSp.x - (-0.07)') }; });
+    const ok = blancs === 0 && prog.bas && prog.cle.startsWith(perso ? 'club' : 'artiste'); if (!ok) ko++;
+    console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (perso ? 'tenue personnalisée' : "tenue d'origine") + ' : texte dessiné par l\'appli, pas de texte peint en double', blancs, JSON.stringify(prog)); await c.close();
   }
   await b.close(); process.exit(ko ? 1 : 0);
 })();

@@ -265,6 +265,9 @@ function recolor(img, J, key, V0 = 102) {   // V0 : clarté du bleu d'origine
   const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
 }
 // « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
+// backOnly : tenue d'origine de l'artiste, seulement l'inscription du dos.
+// Patrick : inscription plus bas, au creux du dos ; plus haut, le dos est presque à l'horizontale et on ne la lit pas en suivant le cycliste.
+const DOS_Y = { m: '-0.07', f: '-0.083' }, DOS_L = { m: '0.21', f: '0.2' };   // hauteur par rapport à uSp.x et largeur (m, au repos)
 function logoOn(mat, bh, J, backOnly = false, club = null, fem = false) {
   const BN = RIDER_META.bones, b = (n, k) => bh[3 * BN.indexOf(n) + k];
   const spY = b('spine03', 1) - 0.12, spZ = b('spine03', 2);   // milieu du dos (colonne du rig de l'artiste)
@@ -290,15 +293,14 @@ float logoA(vec2 uv) { if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
           bool top = vSh < 0.5;
           // cuissard tout noir (on garde le relief de la texture)
           if (!top && !BACKONLY) diffuseColor.rgb = uShort * clamp(0.75 + 6.0 * dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.75, 1.25);
-          if (top && (BACKONLY ? (vRP.z < uSp.y - 0.035 && nn.z < 0.1) : nn.z < -0.35)) a = BACKONLY ? logoA(vec2((0.13 - vRP.x) / 0.26, (vRP.y - uSp.x) / 0.1)) : logoA(vec2(0.5 - vRP.x / 0.195, 0.5 + (vRP.y - uSp.x + 0.02) / 0.0366));
+          if (top && nn.z < -0.35) a = logoA(vec2(0.5 - vRP.x / ${DOS_L[fem ? 'f' : 'm']}, 0.5 + (vRP.y - uSp.x - (${DOS_Y[fem ? 'f' : 'm']})) / (${DOS_L[fem ? 'f' : 'm']} * 0.19)));
           if (!BACKONLY && top && nn.z > 0.35) a = max(a, logoA(vec2((vRP.x + 0.07) / 0.14, (vRP.y - (uSp.x + ${fem ? '0.15' : '0.06'})) / 0.026)));
           if (!BACKONLY && !top && nn.x * sign(vRP.x) > 0.7) {
             float L = uTh.x - uTh.z, yc = uTh.z + 0.62 * L, zc = mix(uTh.w, uTh.y, 0.62);
             float u = (vRP.y - (yc - 0.10)) / 0.20; if (vRP.x < 0.0) u = 1.0 - u;
             a = max(a, logoA(vec2(u, (vRP.z - zc) / 0.036 + 0.5)));
           }
-          ${fem ? 'if (top && nn.z < 0.0) a = 0.0;   // femme : dos blanc, « briko-bike.com » déjà peint en bleu dans la texture' : ''}
-          bool shorts = !top && !BACKONLY;${fem ? clubCode('0.06', '0.163', ['0.09', '0.14'], 'vec3(0.78, 0.78, 0.76)') : clubCode('-0.07', '0.073')}
+          bool shorts = !top && !BACKONLY;${fem ? clubCode('-0.03', '0.163') : clubCode('-0.07', '0.073')}
           diffuseColor.rgb = mix(diffuseColor.rgb, top ? uLogoCol : vec3(0.93), a);
         }`);
   };
@@ -423,7 +425,7 @@ function glbMesh(J, G, club) {
   const mats = used.map(mi => {
     const e = meta.mats[mi], skin = e.name === 'HEAD.001' || e.name === 'ARM';
     const cloth = e.name === 'CLOTHING' && (!ARTIST_LOOK || !!club);   // tenue personnalisée : couleurs et logo choisis par le cycliste
-    const o = { map: tex(cloth ? e.nu ?? e.map : e.map, true, cloth ? 'c' : null),   // e.nu : tenue sans l'inscription peinte (homme)
+    const o = { map: tex(e.map, true, cloth ? 'c' : null),
       metalness: e.metal, roughness: 1, side: THREE.DoubleSide };
     if (e.nrm >= 0) o.normalMap = tex(e.nrm);
     if (e.mr >= 0) o.roughnessMap = o.metalnessMap = tex(e.mr); else o.roughness = e.name === 'HEAD' ? 0.6 : 0.8;   // la femme n'a pas de relief pour la tenue ni de rugosité pour la tête
@@ -432,9 +434,9 @@ function glbMesh(J, G, club) {
     const m = skin ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.3, sheenColor: 0xffc8a8, sheenRoughness: 0.6 })
       : cloth ? new THREE.MeshPhysicalMaterial({ ...o, sheen: 0.5, sheenRoughness: 0.5, sheenColor: 0x9ab0c8 }) : new THREE.MeshStandardMaterial(o);
     m.name = e.name;
-    if (cloth) logoOn(m, A.bh, J, false, club, meta.sex === 'f');   // tenue personnalisée (sinon visuel de l'artiste : « briko-bike.com » est peint dans la texture, make_rider_glb.py)
+    if (e.name === 'CLOTHING') logoOn(m, A.bh, cloth ? J : { main: 0x1d2f6f }, !cloth, cloth ? club : null, meta.sex === 'f');   // le texte n'est plus peint dans les textures
     if (e.name === 'CLOTHING' || e.name === 'ARM') coatOn(m, e.name === 'ARM', A.bh, meta.sex === 'f');
-    if (cloth) { const k0 = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => k0() + '|club' + (meta.sex || ''); }   // programme distinct de celui des tenues de l'artiste
+    if (e.name === 'CLOTHING') { const k0 = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => k0() + (cloth ? '|club' : '|artiste') + (meta.sex || ''); }   // un programme par sorte de tenue et par cycliste
     return m;
   });
   const mesh = new THREE.SkinnedMesh(g, mats);
