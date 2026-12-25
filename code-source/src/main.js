@@ -6,7 +6,7 @@ import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, lib
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
-import { FtmsSource, HeartRate, CadenceSensor, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
+import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
 import { motSympa, dire } from './salut.js';
@@ -456,7 +456,11 @@ let src = kbd;                           // remplacé par le home-trainer une fo
 const remote = { power: 0, cadence: 0, hr: 0, grade: 0, label: 'Téléphone', setGrade() {}, update() {}, setTarget() {} };
 let tvMode = false, tvState = null, tvStarting = false;
 const rec = new Recorder();
-const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(); trainer.ext = cadS;       // étape 3 : remplacé par FTMS / ANT+
+const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(), pm = new PowerMeter(); trainer.ext = pm.ext = cadS; trainer.pm = pm;       // étape 3 : remplacé par FTMS / ANT+
+// puissance mesurée (home-trainer ou pédales à capteur de puissance), et non donnée au clavier
+const realPower = () => src === trainer ? trainer.connected || pm.connected : src === pm && pm.connected;
+// home-trainer perdu ou déconnecté : les pédales prennent le relais si elles sont là, sinon le clavier
+const fallbackSrc = () => pm.connected || pm.retrying ? pm : kbd;
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 Object.defineProperty(window, '__riding', { get: () => running || !$('loading').hidden });   // lu par le contrôle de version d'index.html : pas de rechargement en pleine sortie
@@ -993,7 +997,7 @@ function updateHUD(st) {
       pz.innerHTML = `${zn.slice(0, sp)}<span class="zn">${zn.slice(sp)}</span> · ${Math.round(pAvg / ftp * 100)} %`; pz.style.background = z.color;
       pz.title = t('Zone de puissance (FTP {f} W)', { f: ftp }); } }
   $('grd').textContent = (st.grade >= 0 ? '+' : '') + fmt(st.grade * 100, 1);
-  const noCad = src === trainer && trainer.noCad;   // home-trainer sans capteur de cadence
+  const noCad = !!src.noCad;   // home-trainer sans capteur de cadence
   $('cad').textContent = noCad ? '–' : fmt(src.cadence);
   { const c = noCad ? 0 : src.cadence, el = $('cadv'); el.textContent = noCad ? '–' : fmt(c);
     el.parentElement.style.color = c <= 0 ? '' : c < 60 ? '#ff6b5a' : c < 75 ? '#ffa24a' : c <= 100 ? '#62d26f' : '#5fb4ff'; }
@@ -1011,7 +1015,8 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : src === pm ? t('{name} · pédales, sans home-trainer', { name: pm.label }) : t('Clavier (pas de home-trainer)');
+  if (src === trainer && pm.live) $('src').append(' · ' + t('puissance des pédales'));
   // rapport des vitesses virtuelles en gras dans la ligne du home-trainer (demande Patrick, à la place de l'encart)
   if (src === trainer && vgActive() && !(wk && !wk.done && wk.target() != null)) {
     const el = $('src'), lab = vg.label(fmt, t), tx = el.textContent, k = tx.indexOf(lab);
@@ -1132,7 +1137,7 @@ function simStep(dt, at = Date.now()) {
     if (vgOn) vgStep(dt, st0.grade);
     else bike.step(dt, src.power, st0.grade);
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
-    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), src === trainer && trainer.connected, at);
+    rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
     if (chain) chainCheck();
     if (race && !race.fin && bike.s >= race.c.d1) { const over = (bike.s - race.c.d1) / Math.max(1, bike.v); race.fin = race.live.fin = Math.max(1, elapsed - over); bike.s = race.c.d1; finished = true; showRaceFinish(); return; }
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
@@ -1180,7 +1185,7 @@ function showSessBox() {
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
     + (sessSameRoute(o) ? '' : ' · ' + (nomChoisi(sessLib(o)) || o.rn))
-    + (trainer.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
+    + (trainer.connected || pm.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
 }
 function bgTick() {
   if (!document.hidden || tvMode || !running || paused || finished || !route) { bgLast = 0; return; }
@@ -1193,7 +1198,7 @@ function bgTick() {
   if ((sessT += gap) > 10) { sessT = 0; saveSession(); }
 }
 setInterval(bgTick, 1000);
-setInterval(() => { if (running && !tvMode && route) alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: Math.round(window.__fps || 0), bt: (trainer.connected ? 'home-trainer connecté' : 'home-trainer non connecté') + (trainer.mode ? ' (' + trainer.mode + ')' : '') }); }, 10000);
+setInterval(() => { if (running && !tvMode && route) alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: Math.round(window.__fps || 0), bt: (trainer.connected ? 'home-trainer connecté' : 'home-trainer non connecté') + (trainer.mode ? ' (' + trainer.mode + ')' : '') + (pm.connected ? ' · pédales de puissance' : '') }); }, 10000);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { bgLast = Date.now(); saveSession(); amb.ctx?.suspend?.(); }
   else { bgTick(); bgLast = 0; last = performance.now(); if (amb.ctx && running) amb.ctx.resume?.(); }
@@ -1232,7 +1237,7 @@ function frame(now) {
   const dash = document.body.classList.contains('dash');
   placeRider(st); placeCamera(dt, false);
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
-  rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src === trainer && trainer.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
+  rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
   if (!dash) {
   road.update(bike.s, q.radius + 300, 600);
   fadeU.uNow.value = performance.now() / 1000;
@@ -1322,7 +1327,7 @@ async function prepareAndStart(resume = null) {
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
   running = true;
-  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : 'clavier'}`);
+  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
   alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: 0 });
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
@@ -2019,7 +2024,7 @@ function setJersey() {
 }
 rider.userData.jersey = 0; setJersey();
 // cycliste détaillé : chargé en arrière-plan, remplace le corps simple dès qu'il est prêt
-for (const [f, sx] of [['rider2.bin?v=11.98', 'm'], ['rider2f.bin?v=11.98', 'f']])
+for (const [f, sx] of [['rider2.bin?v=11.99', 'm'], ['rider2f.bin?v=11.99', 'f']])
   loadRider2(f, sx).then(d => { if (d && ($('sex').value === 'f') === (sx === 'f')) { rider.userData.sex = ''; setJersey(); } });
 $('sex').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:sex', $('sex').value); } catch (e) {} });
 $('mpJersey').addEventListener('change', () => { setJersey(); try { localStorage.setItem('simvelo:jersey', $('mpJersey').value); } catch (e) {} if (group.active) group.jersey = parseInt($('mpJersey').value, 10) || 0; });
@@ -2322,7 +2327,7 @@ let listT = 0;
 function updateGroup(dt, bgOnly = false) {
   const hrNow = hrm.value || (src === trainer ? trainer.hr : 0);
   const myR = routeTag();
-  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: src === trainer && trainer.connected, r: myR, rn: route?.name || '' });
+  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: realPower(), r: myR, rn: route?.name || '' });
   if (bgOnly) return;
   let k = 0;
   // course : jusqu'à 100 coureurs, on ne dessine que les plus proches ; sur la ligne, ils sont rangés en grille derrière soi
@@ -2524,20 +2529,24 @@ async function btReady() { const t0 = performance.now(); while (!btAvailable() &
 function btNoteUpdate() {
   const ok = btAvailable(), ua = navigator.userAgent, iosV = (/OS (\d+)_(\d+)/.exec(ua) || []).slice(1).join('.');
   $('btNote').hidden = ok; if (!ok) $('btNote').textContent = btHelp(); $('btBluefy').hidden = ok || !IOS;
-  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '') + (cadS.connected ? '\n' + cadS.label + ' · ' + fmt(cadS.fresh ? cadS.cadence : 0) + ' tr/min' : '');
+  $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '') + (cadS.connected ? '\n' + cadS.label + ' · ' + fmt(cadS.fresh ? cadS.cadence : 0) + ' tr/min' : '')
+    + (pm.connected ? '\n' + pm.label + ' · ' + fmt(pm.power) + ' W' + (pm.hasCad ? ' · ' + fmt(pm.cadence) + ' tr/min' : '') + (trainer.connected ? ' (' + t('home-trainer : {w} W', { w: fmt(trainer._power || 0) }) + ')' : '') : '');
 }
-setInterval(() => { if (trainer.connected || cadS.connected) btNoteUpdate(); }, 2000);
+setInterval(() => { if (trainer.connected || cadS.connected || pm.connected) btNoteUpdate(); }, 2000);
 btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
 // erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
 const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
 addEventListener('error', (e) => diagErr(e.message || e.error));
 addEventListener('unhandledrejection', (e) => diagErr(e.reason && (e.reason.message || e.reason)));
+const btErrTxt = (e) => e.message === 'PEDALES' ? t('Ce sont vos pédales, déjà connectées : elles donnent la puissance et la cadence.')
+  : e.message === 'TRAINER' ? t('C\'est le home-trainer : choisissez les pédales dans la liste (ou connectez-le avec son propre bouton).')
+  : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) });
 $('btTrainer').addEventListener('click', async () => {
-  if (trainer.connected) { trainer.disconnect(); src = kbd; setSt('stTrainer', t('Non connecté : puissance au clavier')); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); return; }
+  if (trainer.connected) { trainer.disconnect(); src = fallbackSrc(); setSt('stTrainer', t(src === pm ? 'Non connecté' : 'Non connecté : puissance au clavier')); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stTrainer', btHelp(), 'err'); return; }
   setSt('stTrainer', t('Recherche… choisissez votre home-trainer dans la fenêtre'));
   try { await connectTrainer(); }
-  catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+  catch (e) { setSt('stTrainer', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
 });
 // known : appareil mémorisé (reconnexion à l'ouverture, sans fenêtre de choix)
 async function connectTrainer(known) {
@@ -2552,7 +2561,7 @@ trainer.onchange = (s) => {
   jlog('BLUETOOTH', `home-trainer : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
   if (s === 'reconnexion') { setSt('stTrainer', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Home-trainer déconnecté : reconnexion automatique…'), 8); }
   else if (s === 'reconnecté') { src = trainer; setSt('stTrainer', t('{name} reconnecté', { name: trainer.label }), 'ok'); $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter'); if (running) toast(t('Home-trainer reconnecté'), 3); }
-  else if (s === 'déconnecté') { setSt('stTrainer', t('Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); src = kbd; kbd.power = 0; $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); if (running) toast(t('Home-trainer introuvable : reconnectez-le dans Menu > Appareils. La sortie est gardée.'), 10); }
+  else if (s === 'déconnecté') { src = fallbackSrc(); kbd.power = 0; setSt('stTrainer', t(src === pm ? 'Liaison perdue' : 'Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); if (running) toast(t('Home-trainer introuvable : reconnectez-le dans Menu > Appareils. La sortie est gardée.'), 10); }
 };
 $('btHr').addEventListener('click', async () => {
   if (hrm.connected) { hrm.disconnect(); setSt('stHr', t('Non connectée')); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); return; }
@@ -2567,7 +2576,7 @@ $('btCad').addEventListener('click', async () => {
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stCad', btHelp(), 'err'); return; }
   setSt('stCad', t('Recherche… faites tourner les pédales et choisissez le capteur dans la fenêtre'));
   try { const n = await cadS.connect(); setSt('stCad', t('{name} connecté : la cadence vient de ce capteur', { name: n }), 'ok'); $('btCad').classList.add('on'); $('btCad').textContent = t('Déconnecter'); }
-  catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
+  catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
 });
 cadS.onchange = (s) => { if (s === 'déconnecté') { setSt('stCad', t('Liaison perdue'), 'err'); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); } };
 hrm.onchange = (s) => {
@@ -2575,6 +2584,31 @@ hrm.onchange = (s) => {
   if (s === 'reconnexion') setSt('stHr', t('Liaison perdue : reconnexion automatique…'), 'err');
   else if (s === 'reconnectée') setSt('stHr', t('{name} connectée', { name: hrm.device?.name || t('Ceinture cardio') }), 'ok');
   else if (s === 'déconnectée') { setSt('stHr', t('Liaison perdue'), 'err'); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); }
+};
+// ---------- pédales à capteur de puissance (ASSIOMA…, demande Patrick) : leur puissance passe avant celle du home-trainer ----------
+const pmOff = (txt, cls) => { setSt('stPm', txt, cls); $('btPm').classList.remove('on'); $('btPm').textContent = t('Connecter les pédales de puissance'); if (src === pm) { src = kbd; kbd.power = 0; } };
+$('btPm').addEventListener('click', async () => {
+  if (pm.connected || pm.retrying) { pm.disconnect(); btKnown.forget('pm'); pmOff(t('Non connectées')); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stPm', btHelp(), 'err'); return; }
+  setSt('stPm', t('Recherche… faites tourner les pédales et choisissez-les dans la fenêtre'));
+  try { await connectPm(); }
+  catch (e) { setSt('stPm', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
+});
+async function connectPm(known) {
+  const cad = cadS.connected, name = await pm.connect(known, { trainer, cad: cadS });
+  if (cad && !cadS.connected) setSt('stCad', t('Non connecté'));   // c'étaient les mêmes pédales
+  jlog('BLUETOOTH', `pédales de puissance connectées${known ? ' toutes seules' : ''} : ${name}`);
+  pmOn();
+}
+function pmOn() {
+  if (src === kbd) src = pm;
+  setSt('stPm', t('{name} connectées : puissance et cadence', { name: pm.label }), 'ok'); $('btPm').classList.add('on'); $('btPm').textContent = t('Déconnecter');
+}
+pm.onchange = (s) => {
+  jlog('BLUETOOTH', `pédales de puissance : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion') { setSt('stPm', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Pédales déconnectées : reconnexion automatique…'), 6); }
+  else if (s === 'reconnecté') { pmOn(); if (running) toast(t('Pédales reconnectées'), 3); }
+  else if (s === 'déconnecté') { pmOff(t('Liaison perdue'), 'err'); if (running) toast(t('Pédales introuvables : reconnectez-les dans Menu > Matériel. La sortie est gardée.'), 10); }
 };
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;
@@ -2707,7 +2741,7 @@ let autoBtBusy = false; const autoBtT0 = Date.now();
 async function autoBt() {
   if (autoBtBusy || !canAutoConnect() || Date.now() - autoBtT0 > 15 * 60e3) return;
   const K = btKnown.all();
-  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count);
+  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !pm.connected && !pm.retrying && !pm.manual);
   if (!need) return;
   autoBtBusy = true;
   try {
@@ -2727,6 +2761,9 @@ async function autoBt() {
     if (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual && by(K.hr.id)) {
       const d = by(K.hr.id);
       try { if (await seen(d, 5000)) await connectHr(d); } catch (e) {}
+    }
+    if (K.pm && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
+      try { const d = by(K.pm.id); if (await seen(d, 5000)) await connectPm(d); } catch (e) {}
     }
   } finally { autoBtBusy = false; }
 }
@@ -3443,7 +3480,7 @@ async function acctSync(manual = false) {
       }
     }
     // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
     if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
@@ -3482,6 +3519,7 @@ const bienvenue = new Bienvenue({
     { cle: 'trainer', bouton: 'btTrainer', etat: 'stTrainer', connecte: () => trainer.connected, mesure: () => trainer.power ? fmt(trainer.power) + ' W' : trainer.label },
     { cle: 'hr', bouton: 'btHr', etat: 'stHr', connecte: () => hrm.connected, mesure: () => hrm.bpm ? hrm.bpm + ' bpm' : hrm.device?.name },
     { cle: 'zr', bouton: 'btZr', large: 'btZrAll', etat: 'stZr', connecte: () => zr.connected, mesure: () => zr.devs[0]?.battery != null ? t('batterie {b} %', { b: zr.devs[0].battery }) : '' },
+    { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected, mesure: () => pm.power ? fmt(pm.power) + ' W' : pm.label },
   ],
   compteOk: () => { let non = false; try { non = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {} return non || !!jeton(); },
   bluetoothOk: () => { const ok = btAvailable(); if (!ok) $('bvBtTxt').textContent = btHelp(); return ok; },
@@ -3690,7 +3728,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

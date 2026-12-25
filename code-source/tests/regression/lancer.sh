@@ -27,6 +27,7 @@ echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs ||
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
+echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; node tests/piste/keirin.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1

@@ -72,6 +72,12 @@ export function seen(dev, ms = 12000) {
 }
 
 export class FtmsSource {
+  // pédales à capteur de puissance connectées (pm) : leur puissance et leur cadence remplacent celles du home-trainer,
+  // qui ne sert plus qu'à la résistance. Pédales coupées ou muettes : on retrouve aussitôt les mesures du home-trainer.
+  get power() { return this.pm?.live ? this.pm.power : this._power; }
+  set power(w) { this._power = w; }
+  get cadence() { return this.ext?.connected ? this._cadence : this.pm?.live && this.pm.hasCad ? this.pm.cadence : this._cadence; }
+  set cadence(c) { this._cadence = c; }
   constructor() {
     this.label = 'Home-trainer'; this.power = 0; this.cadence = 0; this.speedKmh = 0; this.grade = 0; this.hr = 0;
     this.connected = false; this.device = null; this.cp = null; this.sentGrade = null; this.lastSend = 0; this.lastData = 0;
@@ -86,6 +92,7 @@ export class FtmsSource {
       filters: [{ services: [U(0x1826)] }, { services: [FEC_SVC] }, { services: [U(0x1818)] }, { namePrefix: 'Tacx' }, { namePrefix: 'NEO' }, { namePrefix: 'Neo' }, { namePrefix: 'Noza' }, { namePrefix: 'NOZA' }, { namePrefix: 'Xplova' }, { namePrefix: 'XPLOVA' }],
       optionalServices: [U(0x1826), FEC_SVC, U(0x180a), U(0x1818), U(0x1816)],
     });
+    if (this.pm?.connected && this.pm.device?.id === dev.id) throw new Error('PEDALES');
     this.device = dev; this.label = dev.name || 'Home-trainer'; this.manual = false;
     this.cadSrc = null; this.crank = null; this.crankAt = 0; this.hasCad = false; this.ftmsCad = null; this.cpsFl = null; this.cscFl = null;
     if (!dev.__ftmsWired) { dev.__ftmsWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
@@ -188,10 +195,10 @@ export class FtmsSource {
   // aucun capteur de cadence (ex. Xplova Noza S en Bluetooth) : cadence inconnue, à ne pas afficher
   // texte du diagnostic (onglet Matériel) : d'où vient la cadence
   get cadInfo() {
-    const src = this.ext?.fresh ? 'capteur de cadence ' + this.ext.label : this.mode === 'ftms' ? (this.ftmsCad === false ? (this.cadSrc ? 'manivelle (' + this.cadSrc + ')' : 'non envoyée') : 'FTMS') : this.mode === 'fec' ? 'FE-C' : this.cadSrc === 'csc' ? 'capteur vitesse/cadence (1816)' : this.cadSrc === 'cps' ? 'manivelle (Cycling Power)' : 'non envoyée';
+    const src = this.ext?.fresh ? 'capteur de cadence ' + this.ext.label : this.pm?.live && this.pm.hasCad ? 'pédales ' + this.pm.label : this.mode === 'ftms' ? (this.ftmsCad === false ? (this.cadSrc ? 'manivelle (' + this.cadSrc + ')' : 'non envoyée') : 'FTMS') : this.mode === 'fec' ? 'FE-C' : this.cadSrc === 'csc' ? 'capteur vitesse/cadence (1816)' : this.cadSrc === 'cps' ? 'manivelle (Cycling Power)' : 'non envoyée';
     return this.label + ' · ' + this.mode + ' · cadence : ' + src + (this.mode === 'cps' ? ' · flags ' + (this.cpsFl ?? '?').toString(16) + (this.cscFl != null ? '/' + this.cscFl.toString(16) : '') : '') + (this.svcIds?.length ? ' · services ' + this.svcIds.join(',') : '');
   }
-  get noCad() { return !this.ext?.fresh && (this.mode === 'cps' || (this.mode === 'ftms' && this.ftmsCad === false)) && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
+  get noCad() { return !this.ext?.fresh && !(this.pm?.live && this.pm.hasCad) && (this.mode === 'cps' || (this.mode === 'ftms' && this.ftmsCad === false)) && !this.hasCad && performance.now() - (this.cpsAt || 0) > 5000; }
   // Tacx FE-C over BLE : messages ANT+ FE-C transportés en Bluetooth
   async startFec(svc) {
     this.mode = 'fec';
@@ -313,8 +320,9 @@ export class CadenceSensor {
   constructor() { this.cadence = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.label = 'Capteur de cadence'; }
   async connect() {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x1816)] }, { services: [U(0x1818)] }], optionalServices: [U(0x1816), U(0x1818)] });
+    if (this.pm?.connected && this.pm.device?.id === dev.id) throw new Error('PEDALES');
     this.device = dev; this.label = dev.name || 'Capteur de cadence';
-    dev.addEventListener('gattserverdisconnected', () => { this.connected = false; this.cadence = 0; this.onchange?.('déconnecté'); });
+    dev.addEventListener('gattserverdisconnected', () => { if (dev !== this.device) return; this.connected = false; this.cadence = 0; this.onchange?.('déconnecté'); });
     let server = null, err = null;
     for (let k = 0; k < 3 && !server; k++) { try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
     if (!server) throw err;
@@ -338,6 +346,76 @@ export class CadenceSensor {
     return true;
   }
   disconnect() { try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; this.cadence = 0; }
+}
+
+// Pédales (ou manivelle, moyeu) à capteur de puissance : Favero ASSIOMA, Garmin Rally, Wahoo POWRLINK, Look Keo, 4iiii, Stages…
+// service standard Cycling Power (0x1818), mesure 0x2A63 : puissance, et cadence par les tours de pédalier.
+// Avec un home-trainer connecté : voir FtmsSource.pm. Sans home-trainer connecté (rouleaux, home-trainer classique) :
+// cet objet est lui-même la source de puissance, sans pilotage de la résistance.
+export class PowerMeter {
+  constructor() {
+    this.label = 'Pédales'; this.power = 0; this.cadence = 0; this.grade = 0; this.hasCad = false;
+    this.connected = false; this.device = null; this.onchange = null; this.last = -1e9; this.gen = 0;
+  }
+  // known : appareil déjà autorisé (voir btKnown) → pas de fenêtre de choix ; trainer, cad : les autres appareils connectés
+  async connect(known, { trainer, cad } = {}) {
+    const dev = known || await navigator.bluetooth.requestDevice({
+      filters: [{ services: [U(0x1818)] }, { namePrefix: 'ASSIOMA' }, { namePrefix: 'Assioma' }],
+      optionalServices: [U(0x1818), U(0x1826)],
+    });
+    if (trainer?.connected && trainer.device?.id === dev.id) throw new Error('TRAINER');
+    // les mêmes pédales servaient de capteur de cadence : une seule liaison, elles donnent déjà la cadence ici
+    if (cad?.connected && cad.device?.id === dev.id) { cad.disconnect(); await new Promise(r => setTimeout(r, 500)); cad.device = null; }
+    this.device = dev; this.label = dev.name || 'Pédales'; this.manual = false;
+    if (!dev.__pmWired) { dev.__pmWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
+    try { await this.setup(dev, 3); } catch (e) { this.device = null; this.gen++; try { dev.gatt.disconnect(); } catch (x) {} throw e; }
+    btKnown.set('pm', dev);
+    this.onchange?.('connecté');
+    return this.label;
+  }
+  async setup(dev, tries) {
+    let server = null, err = null;
+    for (let k = 0; k < tries && !server; k++) {           // Android : la 1re connexion GATT échoue souvent
+      try { server = await dev.gatt.connect(); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); }
+    }
+    if (!server) throw err;
+    // beaucoup de home-trainers annoncent aussi « Cycling Power » : ce n'est pas leur place ici
+    let ht = false; try { ht = !!await server.getPrimaryService(U(0x1826)); } catch (e) {}
+    if (ht) throw new Error('TRAINER');
+    const g = this.gen, ch = await (await server.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63));
+    this.crank = null; this.crankAt = 0; this.hasCad = false;
+    ch.addEventListener('characteristicvaluechanged', (e) => { if (g === this.gen) this.parse(e.target.value); });
+    await ch.startNotifications();
+    this.connected = true;
+  }
+  parse(v) {
+    this.power = Math.max(0, v.getInt16(2, true)); this.last = performance.now();
+    const r = cpsCrank(v); if (r) { this.hasCad = true; crankStep(this, r[0], r[1]); }
+  }
+  // liaison coupée (pédales endormies, Bluetooth) : reconnexion automatique aux mêmes pédales pendant 10 min
+  lost(dev) {
+    if (dev !== this.device) return;
+    this.connected = false; this.power = 0; this.cadence = 0; this.gen++;
+    if (this.manual || this.retrying) return;
+    this.onchange?.('reconnexion'); this.retrying = true; const t0 = Date.now();
+    const again = async () => {
+      if (this.manual || dev !== this.device) { this.retrying = false; return; }
+      try { await this.setup(dev, 1); this.retrying = false; this.onchange?.('reconnecté'); return; } catch (e) { this.connected = false; }
+      if (Date.now() - t0 > 10 * 60e3) { this.retrying = false; this.onchange?.('déconnecté'); return; }
+      setTimeout(again, Date.now() - t0 < 60e3 ? 2000 : 5000);
+    };
+    setTimeout(again, 700);
+  }
+  get live() { return this.connected && performance.now() - this.last < 5000; }
+  get noCad() { return this.live && !this.hasCad && !this.ext?.fresh; }
+  // même interface que le home-trainer (src dans main.js) ; ext : capteur de cadence séparé, prioritaire
+  setGrade(g) { this.grade = g; }
+  setTarget() {}
+  update() {
+    if (performance.now() - this.last > 3000) { this.power = 0; this.cadence = 0; }   // on ne pédale plus : les pédales se taisent
+    if (this.ext?.fresh) this.cadence = this.ext.cadence;
+  }
+  disconnect() { this.manual = true; try { this.device?.gatt?.disconnect(); } catch (e) {} this.connected = false; this.power = 0; this.cadence = 0; }
 }
 
 export class HeartRate {
