@@ -2571,14 +2571,6 @@ $('btHr').addEventListener('click', async () => {
   catch (e) { setSt('stHr', e.name === 'NotFoundError' ? t('Aucune ceinture choisie') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 });
 async function connectHr(known) { const n = await hrm.connect(known); setSt('stHr', t('{name} connectée', { name: n }), 'ok'); $('btHr').classList.add('on'); $('btHr').textContent = t('Déconnecter'); }
-$('btCad').addEventListener('click', async () => {
-  if (cadS.connected) { cadS.disconnect(); setSt('stCad', t('Non connecté')); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); return; }
-  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stCad', btHelp(), 'err'); return; }
-  setSt('stCad', t('Recherche… faites tourner les pédales et choisissez le capteur dans la fenêtre'));
-  try { const n = await cadS.connect(); setSt('stCad', t('{name} connecté : la cadence vient de ce capteur', { name: n }), 'ok'); $('btCad').classList.add('on'); $('btCad').textContent = t('Déconnecter'); }
-  catch (e) { setSt('stCad', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
-});
-cadS.onchange = (s) => { if (s === 'déconnecté') { setSt('stCad', t('Liaison perdue'), 'err'); $('btCad').classList.remove('on'); $('btCad').textContent = t('Connecter un capteur de cadence'); } };
 hrm.onchange = (s) => {
   jlog('BLUETOOTH', `ceinture cardio : ${s}`);
   if (s === 'reconnexion') setSt('stHr', t('Liaison perdue : reconnexion automatique…'), 'err');
@@ -2588,6 +2580,7 @@ hrm.onchange = (s) => {
 // ---------- pédales à capteur de puissance (ASSIOMA…, demande Patrick) : leur puissance passe avant celle du home-trainer ----------
 const pmOff = (txt, cls) => { setSt('stPm', txt, cls); $('btPm').classList.remove('on'); $('btPm').textContent = t('Connecter les pédales de puissance'); if (src === pm) { src = kbd; kbd.power = 0; } };
 $('btPm').addEventListener('click', async () => {
+  if (cadS.connected) { cadS.disconnect(); pmOff(t('Non connectées')); return; }
   if (pm.connected || pm.retrying) { pm.disconnect(); btKnown.forget('pm'); pmOff(t('Non connectées')); return; }
   if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stPm', btHelp(), 'err'); return; }
   setSt('stPm', t('Recherche… faites tourner les pédales et choisissez-les dans la fenêtre'));
@@ -2595,8 +2588,16 @@ $('btPm').addEventListener('click', async () => {
   catch (e) { setSt('stPm', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
 });
 async function connectPm(known) {
-  const cad = cadS.connected, name = await pm.connect(known, { trainer, cad: cadS });
-  if (cad && !cadS.connected) setSt('stCad', t('Non connecté'));   // c'étaient les mêmes pédales
+  let name;
+  try { name = await pm.connect(known, { trainer }); }
+  catch (e) {
+    if (e.message !== 'CADENCE') throw e;
+    // capteur de cadence seul (Garmin, Wahoo RPM, Magene…) : même bouton, il ne donne que la cadence (Xplova Noza S, certains Elite…)
+    await new Promise(r => setTimeout(r, 500)); name = await cadS.connect(e.dev);
+    jlog('BLUETOOTH', `capteur de cadence connecté : ${name}`);
+    setSt('stPm', t('{name} connecté : la cadence vient de ce capteur', { name }), 'ok'); $('btPm').classList.add('on'); $('btPm').textContent = t('Déconnecter');
+    return;
+  }
   jlog('BLUETOOTH', `pédales de puissance connectées${known ? ' toutes seules' : ''} : ${name}`);
   pmOn();
 }
@@ -2604,6 +2605,7 @@ function pmOn() {
   if (src === kbd) src = pm;
   setSt('stPm', t('{name} connectées : puissance et cadence', { name: pm.label }), 'ok'); $('btPm').classList.add('on'); $('btPm').textContent = t('Déconnecter');
 }
+cadS.onchange = (s) => { if (s === 'déconnecté') pmOff(t('Liaison perdue'), 'err'); };
 pm.onchange = (s) => {
   jlog('BLUETOOTH', `pédales de puissance : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
   if (s === 'reconnexion') { setSt('stPm', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Pédales déconnectées : reconnexion automatique…'), 6); }
@@ -2741,7 +2743,7 @@ let autoBtBusy = false; const autoBtT0 = Date.now();
 async function autoBt() {
   if (autoBtBusy || !canAutoConnect() || Date.now() - autoBtT0 > 15 * 60e3) return;
   const K = btKnown.all();
-  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !pm.connected && !pm.retrying && !pm.manual);
+  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !cadS.connected && !pm.connected && !pm.retrying && !pm.manual);
   if (!need) return;
   autoBtBusy = true;
   try {
@@ -2762,7 +2764,7 @@ async function autoBt() {
       const d = by(K.hr.id);
       try { if (await seen(d, 5000)) await connectHr(d); } catch (e) {}
     }
-    if (K.pm && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
+    if (K.pm && !cadS.connected && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
       try { const d = by(K.pm.id); if (await seen(d, 5000)) await connectPm(d); } catch (e) {}
     }
   } finally { autoBtBusy = false; }
@@ -3519,7 +3521,7 @@ const bienvenue = new Bienvenue({
     { cle: 'trainer', bouton: 'btTrainer', etat: 'stTrainer', connecte: () => trainer.connected, mesure: () => trainer.power ? fmt(trainer.power) + ' W' : trainer.label },
     { cle: 'hr', bouton: 'btHr', etat: 'stHr', connecte: () => hrm.connected, mesure: () => hrm.bpm ? hrm.bpm + ' bpm' : hrm.device?.name },
     { cle: 'zr', bouton: 'btZr', large: 'btZrAll', etat: 'stZr', connecte: () => zr.connected, mesure: () => zr.devs[0]?.battery != null ? t('batterie {b} %', { b: zr.devs[0].battery }) : '' },
-    { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected, mesure: () => pm.power ? fmt(pm.power) + ' W' : pm.label },
+    { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected || cadS.connected, mesure: () => cadS.connected ? cadS.label : pm.power ? fmt(pm.power) + ' W' : pm.label },
   ],
   compteOk: () => { let non = false; try { non = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {} return non || !!jeton(); },
   bluetoothOk: () => { const ok = btAvailable(); if (!ok) $('bvBtTxt').textContent = btHelp(); return ok; },
@@ -3539,7 +3541,6 @@ $('bvCodeForm').addEventListener('submit', (e) => {
   });
 });
 $('bvSans').addEventListener('click', () => { try { localStorage.setItem('simvelo:noacct', '1'); } catch (e) {} bienvenue.appareils(); });
-$('bvOuvrir').addEventListener('click', () => bienvenue.appareils(true));
 $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 // administrateur : page des statistiques en direct (le serveur ≥ 1.5.1 donne le lien seulement au compte admin)
 // affichée DANS l'appli (cadre + bouton Fermer) : dans l'appli Android, ouvrir la page à la place du simulateur empêchait d'en revenir

@@ -76,7 +76,7 @@ export class FtmsSource {
   // qui ne sert plus qu'à la résistance. Pédales coupées ou muettes : on retrouve aussitôt les mesures du home-trainer.
   get power() { return this.pm?.live ? this.pm.power : this._power; }
   set power(w) { this._power = w; }
-  get cadence() { return this.ext?.connected ? this._cadence : this.pm?.live && this.pm.hasCad ? this.pm.cadence : this._cadence; }
+  get cadence() { return this.ext?.fresh ? this.ext.cadence : this.pm?.live && this.pm.hasCad ? this.pm.cadence : this._cadence; }
   set cadence(c) { this._cadence = c; }
   constructor() {
     this.label = 'Home-trainer'; this.power = 0; this.cadence = 0; this.speedKmh = 0; this.grade = 0; this.hr = 0;
@@ -318,9 +318,8 @@ export class FtmsSource {
 // capteur Vitesse/Cadence (0x1816, Garmin, Wahoo RPM, Magene…) ou pédales/manivelle à capteur de puissance (0x1818).
 export class CadenceSensor {
   constructor() { this.cadence = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.label = 'Capteur de cadence'; }
-  async connect() {
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [U(0x1816)] }, { services: [U(0x1818)] }], optionalServices: [U(0x1816), U(0x1818)] });
-    if (this.pm?.connected && this.pm.device?.id === dev.id) throw new Error('PEDALES');
+  // dev : appareil choisi avec le bouton des pédales (PowerMeter.connect), qui ne donne que la cadence
+  async connect(dev) {
     this.device = dev; this.label = dev.name || 'Capteur de cadence';
     dev.addEventListener('gattserverdisconnected', () => { if (dev !== this.device) return; this.connected = false; this.cadence = 0; this.onchange?.('déconnecté'); });
     let server = null, err = null;
@@ -357,15 +356,14 @@ export class PowerMeter {
     this.label = 'Pédales'; this.power = 0; this.cadence = 0; this.grade = 0; this.hasCad = false;
     this.connected = false; this.device = null; this.onchange = null; this.last = -1e9; this.gen = 0;
   }
-  // known : appareil déjà autorisé (voir btKnown) → pas de fenêtre de choix ; trainer, cad : les autres appareils connectés
-  async connect(known, { trainer, cad } = {}) {
+  // known : appareil déjà autorisé (voir btKnown) → pas de fenêtre de choix ; trainer : le home-trainer connecté.
+  // Capteur de cadence seul (0x1816, sans puissance) : erreur « CADENCE » avec e.dev, à confier à CadenceSensor
+  async connect(known, { trainer } = {}) {
     const dev = known || await navigator.bluetooth.requestDevice({
-      filters: [{ services: [U(0x1818)] }, { namePrefix: 'ASSIOMA' }, { namePrefix: 'Assioma' }],
-      optionalServices: [U(0x1818), U(0x1826)],
+      filters: [{ services: [U(0x1818)] }, { services: [U(0x1816)] }, { namePrefix: 'ASSIOMA' }, { namePrefix: 'Assioma' }],
+      optionalServices: [U(0x1818), U(0x1816), U(0x1826)],
     });
     if (trainer?.connected && trainer.device?.id === dev.id) throw new Error('TRAINER');
-    // les mêmes pédales servaient de capteur de cadence : une seule liaison, elles donnent déjà la cadence ici
-    if (cad?.connected && cad.device?.id === dev.id) { cad.disconnect(); await new Promise(r => setTimeout(r, 500)); cad.device = null; }
     this.device = dev; this.label = dev.name || 'Pédales'; this.manual = false;
     if (!dev.__pmWired) { dev.__pmWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
     try { await this.setup(dev, 3); } catch (e) { this.device = null; this.gen++; try { dev.gatt.disconnect(); } catch (x) {} throw e; }
@@ -382,7 +380,12 @@ export class PowerMeter {
     // beaucoup de home-trainers annoncent aussi « Cycling Power » : ce n'est pas leur place ici
     let ht = false; try { ht = !!await server.getPrimaryService(U(0x1826)); } catch (e) {}
     if (ht) throw new Error('TRAINER');
-    const g = this.gen, ch = await (await server.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63));
+    let svc = null;
+    try { svc = await server.getPrimaryService(U(0x1818)); } catch (e) {
+      try { await server.getPrimaryService(U(0x1816)); } catch (x) { throw e; }
+      throw Object.assign(new Error('CADENCE'), { dev });
+    }
+    const g = this.gen, ch = await svc.getCharacteristic(U(0x2A63));
     this.crank = null; this.crankAt = 0; this.hasCad = false;
     ch.addEventListener('characteristicvaluechanged', (e) => { if (g === this.gen) this.parse(e.target.value); });
     await ch.startNotifications();

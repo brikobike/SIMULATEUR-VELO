@@ -48,8 +48,8 @@ export class Bienvenue {
     if (!apres && !this.compteOk()) this.montrer(1); else this.appareils();
   }
   // étape 2, sauf si la personne n'a aucun de ces appareils
-  appareils(force = false) {
-    if (!force && this.app.every(a => a.facultatif || sansAppareil().includes(a.cle))) { this.fermer(); return; }
+  appareils() {
+    if (this.app.every(a => a.facultatif || sansAppareil().includes(a.cle))) { this.fermer(); return; }
     this.montrer(2);
   }
   montrer(n) {
