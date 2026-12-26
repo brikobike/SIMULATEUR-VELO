@@ -7,6 +7,7 @@ import { makeDerny } from './piste-derny.js';
 import { construireVelodrome } from './velodrome.js';
 import { makeRider, JERSEYS } from './rider.js';
 import { loadRider2, rider2 } from './riderglb.js';
+import { surveillerImages } from './imagesperdues.js';
 import * as TN from './tenue.js';
 import { KeyboardSource } from './sim.js';
 import { FtmsSource, HeartRate, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
@@ -35,6 +36,7 @@ function demarrer() {
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  surveillerImages($('view'));
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
   const V = construireVelodrome(scene, renderer, an, { public: +reg.public, leger });
   function taille() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, reg.qualite === 'haute' ? 2 : reg.qualite === 'moyenne' ? 1.25 : 0.8)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 72 : 55; camera.updateProjectionMatrix(); }

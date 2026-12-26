@@ -237,12 +237,8 @@ const NOSHARE = new URLSearchParams(location.search).has('noshare');   // ?nosha
 function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
   if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; }
-// couleurs du maillot : le bleu marine d'origine prend la couleur principale, l'orange celle de la bande
-function recolor(img, J, key, V0 = 102) {   // V0 : clarté du bleu d'origine
-  const k = key + '|' + J.main + J.band;
-  if (TEXC.has(k)) return TEXC.get(k);
-  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
-  const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0);
+function peindre(cv, img, J, V0) {
+  const c = cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, cv.width, cv.height); c.drawImage(img, 0, 0);
   const d = c.getImageData(0, 0, cv.width, cv.height), a = d.data;
   const M = new THREE.Color(J.main), Bd = new THREE.Color(J.band);
   const m = [M.r * 255, M.g * 255, M.b * 255], b = [Bd.r * 255, Bd.g * 255, Bd.b * 255];
@@ -262,7 +258,23 @@ function recolor(img, J, key, V0 = 102) {   // V0 : clarté du bleu d'origine
     if (w > 0) { const q = 1 - w; a[i] = r * q + Math.min(255, t0 * f) * w; a[i + 1] = gg * q + Math.min(255, t1 * f) * w; a[i + 2] = bb * q + Math.min(255, t2 * f) * w; }
   }
   c.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(cv); TEXC.set(k, t); return t;
+}
+// couleurs du maillot : le bleu marine d'origine prend la couleur principale, l'orange celle de la bande
+function recolor(img, J, key, V0 = 102) {   // V0 : clarté du bleu d'origine
+  const k = key + '|' + J.main + J.band;
+  if (TEXC.has(k)) return TEXC.get(k);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  peindre(cv, img, J, V0);
+  const t = new THREE.CanvasTexture(cv); t.userData.source = { id: imgId(img), J, V0 }; TEXC.set(k, t); return t;
+}
+// images du cycliste décodées à nouveau (riderglb.js, rechargerRider2) : remises dans les textures déjà en service, sans refaire les cyclistes
+export function renouvelerImages(neuves) {
+  const parId = new Map();
+  for (const [vieille, neuve] of neuves) { const id = imgId(vieille); IDS.set(neuve, id); parId.set(id, neuve); }
+  // dispose() : la place réservée sur la puce pour l'image vide n'a pas forcément la bonne taille
+  for (const [k, t] of TEXS) { const im = parId.get(parseInt(k, 10)); if (im) { t.dispose(); t.image = im; t.needsUpdate = true; } }
+  for (const t of TEXC.values()) { const { id, J, V0 } = t.userData.source, im = parId.get(id); if (im) { t.dispose(); peindre(t.image, im, J, V0); t.needsUpdate = true; } }
+  for (const im of neuves.keys()) im.close?.();
 }
 // « briko-bike.com » dans le dos, sur la poitrine et sur les côtés du cuissard (projection depuis la pose de repos)
 // backOnly : tenue d'origine de l'artiste, seulement l'inscription du dos.
