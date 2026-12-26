@@ -1669,8 +1669,8 @@ for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosA
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
 }
-// bouton SOS masquable (Réglages) : seuls les boutons disparaissent, « Contacts d'urgence » garde l'alerte
-$('sosBtn').addEventListener('change', () => { document.body.classList.toggle('sanssos', !$('sosBtn').checked); menuEtats(); });
+// bouton SOS masquable (case dans Contacts d'urgence) : seuls les boutons disparaissent, la page garde l'alerte
+$('sosBtn').addEventListener('change', () => { document.body.classList.toggle('sanssos', !$('sosBtn').checked); });
 // ---------- menu : 5 pages et leurs sous-pages (Patrick, 2026-12-26) ----------
 // Une page = <section class="tab" data-tab>, une sous-page a en plus data-parent. « Retour » (ou la touche Retour du téléphone)
 // ramène à la page d'où l'on vient. L'appli s'ouvre toujours sur « Rouler ».
@@ -1709,8 +1709,7 @@ function menuEtats() {
     vitesses: [t('Pentes ressenties') + ' : ' + choix('difficulty')],
     groupe: group.active && !group.openRoom ? ['✓ ' + $('mpGroup').value, true] : [t('Même nom de groupe, même parcours')],
     compte: jeton() ? ['✓ ' + ($('acctMail').textContent || t('Connecté')), true] : [t('Retrouver ses parcours partout')],
-    sosBtn: [t($('sosBtn').checked ? 'Dans le menu et pendant la sortie' : 'Masqué : l\'alerte reste dans « Contacts d\'urgence »')],
-    urgence: proche ? ['✓ ' + t('Proche enregistré'), true] : [t('Proche à prévenir, adresse')],
+    urgence: proche ? ['✓ ' + t('Proche enregistré'), true] : [t('Proche à prévenir, adresse, bouton SOS')],
   };
   for (const el of document.querySelectorAll('#menu [data-etat]')) { const e = E[el.dataset.etat]; if (!e) continue; if (el.textContent !== e[0]) el.textContent = e[0]; el.classList.toggle('ok', !!e[1]); }
   $('rowCompte').hidden = $('acctBox').hidden;
@@ -3907,8 +3906,7 @@ async function cafeGuet() {
     const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
     const s = r.ma_seance, n = r.copains_en_route || 0;
     // copains en route : pastille sur le bouton ☕ (on peut les suivre sans rouler soi-même)
-    $('cafeSt').textContent = n ? t('{n} copain(s) sur la route en ce moment', { n }) : t('Copains, messages, qui roule en ce moment');
-    $('cafeTab').classList.toggle('live', n > 0);
+    $('cafeSt').textContent = n; $('cafeSt').hidden = !n;
     $('cafeTab').title = n ? t('{n} copain(s) roulent en ce moment : suivez-les dans le Briko-ride café', { n }) : t('Briko-ride café : copains, messages, parcours');
     if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); allerCafe(true); }
   } catch (e) { if (e.status === 404) cafeOff = true; }

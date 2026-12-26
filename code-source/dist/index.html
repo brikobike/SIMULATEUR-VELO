@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.47">
+<link rel="icon" href="icon-192.png?v=12.48">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -307,8 +307,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .mrow i,.devcarte>i{flex:none;width:32px;text-align:center;font-style:normal;font-size:26px;line-height:1.1}
 .mrow .mt{flex:1;min-width:0;display:block}.mrow .mt b{display:block;font-size:17px;line-height:1.25}.mrow .mt small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:var(--mute);overflow-wrap:anywhere}.mrow .mt small:empty{display:none}
 .mrow .mt small.ok{color:#7fe08a}.mrow>em{flex:none;font-style:normal;font-size:24px;color:var(--mute)}
-.mrow[data-aller=urgence] b{color:#ff8b8b}.mrow.live b,.mrow.live small{color:#ffb066}.mlang select{width:auto;max-width:50%;margin:0}#menu .msosbtn input{flex:none;width:26px;height:26px;margin:0;accent-color:var(--acc)}
-/* bouton SOS masqué au choix (Réglages) : l'alerte reste dans Contacts d'urgence */
+.mrow[data-aller=urgence] b{color:#ff8b8b}.mlang select{width:auto;max-width:50%;margin:0}
+/* bouton SOS masqué au choix (Réglages > Contacts d'urgence, où l'alerte reste possible) */
 body.sanssos #sos,body.sanssos #menu .msos,body.sanssos #menu .mnav .navsos{display:none}
 #menu .mrow.dot>em{color:transparent;width:12px;height:12px;border-radius:50%;background:#ff8a2a;overflow:hidden}
 @media(hover:hover){#menu .mrow:hover{background:rgba(255,255,255,.1)}}
@@ -331,9 +331,11 @@ section.tab{padding-top:0}#menu .mbody section.tab .devs{margin:0 0 14px}
 #menu .mnav button{position:relative;flex:1 1 0;min-width:0;width:auto;min-height:56px;margin:0;padding:4px 1px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:none;color:#b4c1c6;font-size:13px;font-weight:600}
 .mnav i{font-style:normal;font-size:24px;line-height:1.1}.mnav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu .mnav button.on{color:var(--acc)}#menu .mnav .navsos{display:none}
 .mnav button.dot::after{content:'';position:absolute;top:4px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:#ff8a2a;box-shadow:0 0 0 2px #071014}
+#menu .mnav .navcafe{color:#ffc98a}.navcafe .long{display:none}.navcafe em{position:absolute;top:1px;left:calc(50% + 6px);min-width:19px;padding:0 5px;border-radius:10px;background:#ff8a2a;color:#1a0d00;font-weight:700;font-style:normal;font-size:12px;line-height:19px;text-align:center}.navcafe em[hidden]{display:none}
 body.kb .mnav{display:none!important}
 @media(max-width:560px){.keysbox{display:none}#menu .card.glass{padding:12px 14px 0}html.ios #menu .card.glass{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) 0 calc(14px + var(--sal))}.mnav{margin:0 -14px}#menu .mhead h1{font-size:23px!important}}
 @media(max-width:560px){html:lang(de) #menu .mnav button,html:lang(it) #menu .mnav button{font-size:10.5px;letter-spacing:-.3px}}
+@media(max-width:560px){#menu .mnav button{flex:1 1 auto}}/* 6 boutons : chacun la largeur de son nom */
 @media(max-width:350px){#menu .mnav button{font-size:11.5px}#menu .mhead h1{font-size:20px!important}#menu .mretour,#menu .msos{padding:0 10px;font-size:15px}}
 /* téléphone couché : barre étroite à gauche */
 @media(max-height:500px){
@@ -356,6 +358,7 @@ body.kb #menu .card.glass{grid-template-columns:0 minmax(0,1fr)}}
 #menu .mnav button:hover{background:rgba(255,255,255,.05)}#menu .mnav button.on{color:#fff;background:rgba(77,163,255,.16);border-left-color:#4da3ff}
 #menu .mnav .navsos{display:flex;margin-top:14px;color:#ff7b7b}#menu .mnav .navsos.on{background:rgba(208,24,24,.18);border-left-color:#d01818}
 .mnav button.dot::after{top:22px;right:14px}
+#menu .mnav .navcafe{background:rgba(255,160,70,.12)}#menu .mnav .navcafe:hover{background:rgba(255,160,70,.22)}.navcafe .court{display:none}.navcafe .long{display:inline}.navcafe em{top:5px;left:34px}
 #brikoFermer{top:auto!important;bottom:18px!important;left:118px!important}
 .mcols{display:grid;grid-template-columns:1fr 1fr;gap:28px}section.tab[data-tab=ensemble] .mrows,section.tab[data-tab=reglages] .mrows{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}
 section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!important;column-count:2;column-gap:28px}section.tab[data-tab=ambiance]>*{break-inside:avoid}
@@ -371,7 +374,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.47</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.48</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -424,7 +427,6 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     </section>
     <section class="tab" data-tab="ensemble" data-titre="Rouler ensemble" hidden>
       <div class="mrows">
-      <button type="button" id="cafeTab" class="mrow" title="Briko-ride café : copains, messages, parcours sur le téléphone"><i>☕</i><span class="mt"><b>Briko-ride café</b><small id="cafeSt">Copains, messages, qui roule en ce moment</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="invitation"><i>📨</i><span class="mt"><b>Inviter ou rejoindre</b><small>Avec un code, sur le même parcours</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="groupe"><i>👥</i><span class="mt"><b>Mon groupe</b><small data-etat="groupe">Même nom de groupe, même parcours</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="courses" id="crsRow"><i>🏁</i><span class="mt"><b>Courses en ligne</b><small>Les courses annoncées</small></span><em>›</em></button>
@@ -450,8 +452,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <button type="button" class="mrow" data-aller="compte" id="rowCompte"><i>👤</i><span class="mt"><b>Mon compte</b><small data-etat="compte"></small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="affichage"><i>🖥️</i><span class="mt"><b>Affichage</b><small>Qualité, compteurs, boutons photo</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="tele"><i>📺</i><span class="mt"><b>Télévision</b><small>Afficher la route sur la TV</small></span><em>›</em></button>
-      <button type="button" class="mrow" data-aller="urgence"><i>🆘</i><span class="mt"><b>Contacts d'urgence</b><small data-etat="urgence">Proche à prévenir, adresse</small></span><em>›</em></button>
-      <label class="mrow msosbtn"><i>🔴</i><span class="mt"><b>Bouton SOS à l'écran</b><small data-etat="sosBtn">Dans le menu et pendant la sortie</small></span><input id="sosBtn" type="checkbox" checked></label>
+      <button type="button" class="mrow" data-aller="urgence"><i>🆘</i><span class="mt"><b>Contacts d'urgence</b><small data-etat="urgence">Proche à prévenir, adresse, bouton SOS</small></span><em>›</em></button>
       <label class="mrow mlang"><i>🌐</i><span class="mt"><b>Langue</b></span><select id="lang"></select></label>
       <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
       </div>
@@ -624,7 +625,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="urgence" data-titre="Urgence" data-parent="reglages" hidden>
       <button type="button" id="sosOuvrir" class="sosouvrir">🚨 Ouvrir l'alerte SOS</button>
       <div class="devs">
-      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie, sauf si vous le masquez dans les Réglages. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
+      <label class="check"><input id="sosBtn" type="checkbox" checked> Afficher le bouton SOS dans le menu et pendant la sortie</label>
+      <span class="st">Si vous décochez, le bouton rouge disparaît aussi du Briko-ride café. L'alerte reste possible sur cette page.</span>
+      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie, sauf si vous décochez la case. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
       <div class="row">
         <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
         <label>Téléphone d'un proche (SMS ou WhatsApp)<input id="sosKin" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
@@ -669,10 +672,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <button id="go">Rouler</button>
     </div>
     <div class="mnav" role="tablist">
-      <button type="button" data-tab="rouler" role="tab"><i>🚴</i><span>Rouler</span></button>
       <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button>
-      <button type="button" data-tab="ensemble" role="tab"><i>👥</i><span>Ensemble</span></button>
       <button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button>
+      <button type="button" data-tab="rouler" role="tab"><i>🚴</i><span>Rouler</span></button>
+      <button type="button" data-tab="ensemble" role="tab"><i>👥</i><span>Ensemble</span></button>
+      <button type="button" id="cafeTab" class="navcafe" title="Briko-ride café : copains, messages, parcours sur le téléphone"><i>☕</i><span class="court">Café</span><span class="long">Briko-ride café</span><em id="cafeSt" hidden></em></button>
       <button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button>
       <button type="button" data-tab="urgence" role="tab" class="navsos"><i>🆘</i><span>Urgence</span></button>
     </div>
@@ -852,7 +856,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.47';
+  var V = '12.48';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -901,7 +905,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.47 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Bouton SOS à l'écran » dans Réglages, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste dans Contacts d'urgence
+// 12.48 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Afficher le bouton SOS » dans Contacts d'urgence, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste possible dans Contacts d'urgence
+// 12.47 (Patrick, « le Briko-ride café dans une icône à gauche, que pour lui ») : bouton ☕ dans la barre du menu, avec le nombre de copains sur la route ; plus dans « Ensemble » ; ordre choisi par Patrick : Parcours, Matériel, Rouler (page de départ), Ensemble, Café, Réglages
 // 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
 // 12.44 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
 // 12.42 (Patrick, « dissocier le son de la route et celui des oiseaux ») : Volume route et Volume nature séparés (onglet Ambiance > Son), court extrait quand on bouge un curseur hors sortie (audio.js)
@@ -973,8 +978,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.47"></script>
-<script src="data-ortho.js?v=12.47"></script>
-<script src="app.js?v=12.47"></script>
+<script src="data.js?v=12.48"></script>
+<script src="data-ortho.js?v=12.48"></script>
+<script src="app.js?v=12.48"></script>
 </body>
 </html>

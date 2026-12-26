@@ -1,4 +1,4 @@
-// 12.47 (Patrick) : la case « Bouton SOS à l'écran » (Réglages) masque SOS dans le menu, pendant la sortie et dans le café ; l'alerte reste dans Contacts d'urgence.
+// 12.48 (Patrick) : la case « Afficher le bouton SOS » (Réglages > Contacts d'urgence) masque SOS dans le menu, pendant la sortie et dans le café ; l'alerte reste dans Contacts d'urgence.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;
@@ -15,12 +15,12 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
     const p = await c.newPage(); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e))); p.on('dialog', d => d.accept());
     const pret = () => p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 });
     const rouler = async () => { await va(p, '.mnav [data-tab=rouler]'); await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(3000); };
-    await p.goto(URL0 + '?tod=noon'); await pret(); await va(p, '.mnav [data-tab=reglages]');
-    ok(nom + ' : cochée au départ, SOS dans le menu', await p.isChecked('#sosBtn') && await vu(p, sel)); await photo(p, nom + '-1-reglages-coche');
+    await p.goto(URL0 + '?tod=noon'); await pret(); await va(p, '.mnav [data-tab=reglages]'); await photo(p, nom + '-0-reglages'); await va(p, 'section.tab [data-aller=urgence]');
+    ok(nom + ' : case dans Contacts d\'urgence, cochée au départ, SOS dans le menu', await p.isChecked('#sosBtn') && await vu(p, sel)); await photo(p, nom + '-1-urgence-coche');
     await p.click('#sosBtn'); await p.waitForTimeout(300);
-    ok(nom + ' : décochée, SOS retiré du menu', !await vu(p, sel)); await photo(p, nom + '-2-reglages-decoche');
+    ok(nom + ' : décochée, SOS retiré du menu', !await vu(p, sel)); await photo(p, nom + '-2-urgence-decoche');
     await p.reload(); await pret(); ok(nom + ' : choix retenu', !await p.isChecked('#sosBtn') && !await vu(p, sel));
-    await va(p, '.mnav [data-tab=reglages]'); await va(p, '[data-aller=urgence]');
+    await va(p, '.mnav [data-tab=reglages]'); await va(p, 'section.tab [data-aller=urgence]');
     ok(nom + ' : page Urgence, onglet Réglages allumé', await p.evaluate(() => document.querySelector('.mnav button.on')?.dataset.tab) === 'reglages');
     await va(p, '#sosOuvrir'); ok(nom + " : alerte toujours possible depuis Contacts d'urgence", await vu(p, '#sosPanel') && await vu(p, '#sosNo')); await va(p, '#sosNo');
     await rouler(); ok(nom + ' : pas de SOS pendant la sortie', !await vu(p, '#sos') && await vu(p, '#hud')); await photo(p, nom + '-3-sortie-sans');
