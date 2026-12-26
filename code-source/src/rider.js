@@ -561,6 +561,9 @@ export function makeRider(jersey = 0, look = {}) {
   // salut : la main droite quitte le cintre quelques secondes (cycliste virtuel qui nous double)
   let waveT = 0, waveW = 0, waveA = 0;
   root.userData.wave = (sec = 2.6) => { waveT = sec; };
+  // petit signe de tête (deux hochements), l'autre façon de saluer
+  let nodT = 0;
+  root.userData.nod = (sec = 1.4) => { nodT = sec; };
   const tmp = new THREE.Vector3(), side = V(1, 0, 0), zAxis = V(0, 0, 1);
   const tubeBag = new THREE.Group(), bagGroups = [tubeBag];   // petite sacoche de tube horizontal ; groupes de sacoches à fusionner
   // ---------- bikepacking : sacoches de selle, de cadre, de cintre (visibles si chargées) ----------
@@ -739,7 +742,8 @@ export function makeRider(jersey = 0, look = {}) {
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
     headBone.rotateZ(-lean * 0.45);   // la tête se redresse vers l'horizon
-    headBone.rotateX(HEAD_UP - aw * 0.3 - (piste ? PQ[7] : 0));   // le cou se tend, la tête se relève : le regard porte loin devant
+    headBone.rotateX(HEAD_UP - aw * 0.3 - (piste ? PQ[7] : 0));
+    if (nodT > 0) { nodT = Math.max(0, nodT - dt); headBone.rotateX(0.3 * Math.sin(Math.PI * Math.min(1, nodT / 1.4) * 2) ** 2); }   // le cou se tend, la tête se relève : le regard porte loin devant
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   // fusion des pièces fixes (vélo, roues, cassette, plateaux, casque, lunettes) : mêmes matières, mêmes positions
