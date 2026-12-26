@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.46">
+<link rel="icon" href="icon-192.png?v=12.47">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -307,7 +307,9 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .mrow i,.devcarte>i{flex:none;width:32px;text-align:center;font-style:normal;font-size:26px;line-height:1.1}
 .mrow .mt{flex:1;min-width:0;display:block}.mrow .mt b{display:block;font-size:17px;line-height:1.25}.mrow .mt small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:var(--mute);overflow-wrap:anywhere}.mrow .mt small:empty{display:none}
 .mrow .mt small.ok{color:#7fe08a}.mrow>em{flex:none;font-style:normal;font-size:24px;color:var(--mute)}
-.mrow[data-aller=urgence] b{color:#ff8b8b}.mrow.live b,.mrow.live small{color:#ffb066}.mlang select{width:auto;max-width:50%;margin:0}
+.mrow[data-aller=urgence] b{color:#ff8b8b}.mrow.live b,.mrow.live small{color:#ffb066}.mlang select{width:auto;max-width:50%;margin:0}#menu .msosbtn input{flex:none;width:26px;height:26px;margin:0;accent-color:var(--acc)}
+/* bouton SOS masqué au choix (Réglages) : l'alerte reste dans Contacts d'urgence */
+body.sanssos #sos,body.sanssos #menu .msos,body.sanssos #menu .mnav .navsos{display:none}
 #menu .mrow.dot>em{color:transparent;width:12px;height:12px;border-radius:50%;background:#ff8a2a;overflow:hidden}
 @media(hover:hover){#menu .mrow:hover{background:rgba(255,255,255,.1)}}
 #menu button:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -369,7 +371,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.46</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.47</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -449,6 +451,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <button type="button" class="mrow" data-aller="affichage"><i>🖥️</i><span class="mt"><b>Affichage</b><small>Qualité, compteurs, boutons photo</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="tele"><i>📺</i><span class="mt"><b>Télévision</b><small>Afficher la route sur la TV</small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="urgence"><i>🆘</i><span class="mt"><b>Contacts d'urgence</b><small data-etat="urgence">Proche à prévenir, adresse</small></span><em>›</em></button>
+      <label class="mrow msosbtn"><i>🔴</i><span class="mt"><b>Bouton SOS à l'écran</b><small data-etat="sosBtn">Dans le menu et pendant la sortie</small></span><input id="sosBtn" type="checkbox" checked></label>
       <label class="mrow mlang"><i>🌐</i><span class="mt"><b>Langue</b></span><select id="lang"></select></label>
       <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
       </div>
@@ -621,7 +624,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="urgence" data-titre="Urgence" data-parent="reglages" hidden>
       <button type="button" id="sosOuvrir" class="sosouvrir">🚨 Ouvrir l'alerte SOS</button>
       <div class="devs">
-      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
+      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie, sauf si vous le masquez dans les Réglages. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
       <div class="row">
         <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
         <label>Téléphone d'un proche (SMS ou WhatsApp)<input id="sosKin" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
@@ -849,7 +852,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.46';
+  var V = '12.47';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -898,6 +901,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.47 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Bouton SOS à l'écran » dans Réglages, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste dans Contacts d'urgence
 // 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
 // 12.44 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
 // 12.42 (Patrick, « dissocier le son de la route et celui des oiseaux ») : Volume route et Volume nature séparés (onglet Ambiance > Son), court extrait quand on bouge un curseur hors sortie (audio.js)
@@ -969,8 +973,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.46"></script>
-<script src="data-ortho.js?v=12.46"></script>
-<script src="app.js?v=12.46"></script>
+<script src="data.js?v=12.47"></script>
+<script src="data-ortho.js?v=12.47"></script>
+<script src="app.js?v=12.47"></script>
 </body>
 </html>
