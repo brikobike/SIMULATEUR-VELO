@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.18">
+<link rel="icon" href="icon-192.png?v=12.21">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -313,7 +313,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .bvdev[data-etat=busy] .bvico{animation:bvp 1s ease-in-out infinite alternate}@keyframes bvp{to{opacity:.35}}
 .bvbig strong{font-size:21px;line-height:1.2}.bvst{font-size:15px;line-height:1.35;color:#cdd6d6;overflow-wrap:anywhere}.bvdev[data-etat=on] .bvst{color:#a9efb2;font-weight:600}.bvdev[data-etat=err] .bvst{color:#ffc0a3}
 .bvliens{display:flex;justify-content:center;flex-wrap:wrap;min-height:44px}.bvin .bvliens button{width:auto;margin:0;min-height:44px;padding:0 10px;border:0;background:none;color:#cdd6d6;font-size:15px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.bvbas{min-height:60px;display:grid;place-items:center}#bvSuivant{min-width:260px;min-height:60px;font-size:22px}
+.bvbas{min-height:60px;width:100%;display:grid;place-items:center;position:sticky;bottom:0;background:linear-gradient(transparent,#0c1418 35%)}#bvSuivant{min-width:260px;min-height:60px;font-size:22px}
 .bvin button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .bvpas{display:flex;justify-content:center;gap:8px}.bvpas i{width:28px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}.bvpas i.on{background:var(--acc)}
 @media(max-width:900px) and (min-height:521px){#bvDevs{grid-template-columns:repeat(3,1fr)}}
@@ -339,7 +339,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.18</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.21</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -755,7 +755,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.18';
+  var V = '12.21';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -779,6 +779,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
+// 12.21 (retour d'un utilisateur, Patrick) : page des appareils, bouton « Suivant » dès qu'un appareil est connecté, les autres restant facultatifs
 // 12.10 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal ; bouton 🎤 visible dans toute sortie, même sans compte connecté (il dit alors de se connecter)
 // 12.09 (Patrick, « énormément de déconnexion de Bluetooth et reboot de l'application » sur iPhone avec un NOZA S) : une coupure pendant la reconnexion ne laisse plus un home-trainer « connecté » mais muet ; iPhone/iPad : textures du cycliste et ombres plus légères, qualité propre à l'appareil, un cran de moins après un arrêt brutal
 // 12.08 (Patrick, « besoin de la cadence de pédalage pour le Noza S ») : bouton du capteur de cadence remis dans Matériel, en plus des pédales de puissance ; il se reconnecte tout seul s'il s'endort. Page de connexion : 5e icône (cadence), deux icônes par ligne sur téléphone, sans défiler
@@ -865,8 +866,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.18"></script>
-<script src="data-ortho.js?v=12.18"></script>
-<script src="app.js?v=12.18"></script>
+<script src="data.js?v=12.21"></script>
+<script src="data-ortho.js?v=12.21"></script>
+<script src="app.js?v=12.21"></script>
 </body>
 </html>
