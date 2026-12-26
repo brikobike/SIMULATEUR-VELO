@@ -8,7 +8,7 @@ const DRAW_R = 320;       // m : voies dessinées autour du cycliste
 const KEEP_R = 2500;      // m : voies gardées autour du parcours
 const GAUGE = 1.0;        // m : écartement des rails (voie métrique en Corse)
 let ACTIVE = null;
-export function railClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
+export function railClear(x, z, ground) { return ACTIVE ? ACTIVE.clearance(x, z, ground) : Infinity; }
 
 // texture du ballast : graviers + traverses + rails (vue de dessus), v = le long de la voie
 function ballastTex() {
@@ -105,11 +105,11 @@ export class Rails {
     this.chains.forEach((c, ci) => { for (let k = 0; k < c.X.length; k += 2) { if (c.H[k] === 1) continue; const g = Math.floor(c.X[k] / 40) * 100003 + Math.floor(c.Z[k] / 40); let a = this.grid.get(g); if (!a) this.grid.set(g, a = []); a.push(ci, k); } });
     if (this.chains.length) ACTIVE = this;
   }
-  clearance(x, z) {
+  clearance(x, z, ground = false) {   // ground : sans les ponts (la rivière passe dessous)
     const ci = Math.floor(x / 40), cj = Math.floor(z / 40); let best = Infinity;
     for (let a = ci - 1; a <= ci + 1; a++) for (let c = cj - 1; c <= cj + 1; c++) {
       const L = this.grid.get(a * 100003 + c); if (!L) continue;
-      for (let q = 0; q < L.length; q += 2) { const ch = this.chains[L[q]], k = L[q + 1]; best = Math.min(best, Math.hypot(ch.X[k] - x, ch.Z[k] - z) - 2.2); }
+      for (let q = 0; q < L.length; q += 2) { const ch = this.chains[L[q]], k = L[q + 1]; if (ground && ch.H[k] === 2) continue; best = Math.min(best, Math.hypot(ch.X[k] - x, ch.Z[k] - z) - 2.2); }
     }
     return best;
   }

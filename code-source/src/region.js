@@ -8,9 +8,9 @@ export const REGION_V = 1;
 const IGN = 'https://data.geopf.fr/wfs/ows';
 const OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const WD = 'https://query.wikidata.org/sparql';
-const KZ = 110540, kxAt = (la) => Math.cos(la * Math.PI / 180) * 111320;
-const FRANCE = [[41.2, -5.3, 51.2, 9.7], [15.7, -61.9, 18.2, -60.9], [14.3, -61.3, 15, -60.7], [2, -54.7, 6, -51.5], [-21.5, 55.1, -20.8, 55.9], [-13.1, 44.9, -12.6, 45.4]];
-const inFrance = (la, lo) => FRANCE.some(b => la > b[0] && la < b[2] && lo > b[1] && lo < b[3]);
+export const KZ = 110540, kxAt = (la) => Math.cos(la * Math.PI / 180) * 111320;
+export const FRANCE = [[41.2, -5.3, 51.2, 9.7], [15.7, -61.9, 18.2, -60.9], [14.3, -61.3, 15, -60.7], [2, -54.7, 6, -51.5], [-21.5, 55.1, -20.8, 55.9], [-13.1, 44.9, -12.6, 45.4]];
+export const inFrance = (la, lo) => FRANCE.some(b => la > b[0] && la < b[2] && lo > b[1] && lo < b[3]);
 
 // catégories : [intérêt de base, distance maximale à la route (m), importance Wikidata pleinement comptée]
 const cut = (n) => n.length <= 60 ? n : n.slice(0, 59).replace(/[\s,]+\S*$/, '') + '…';   // nom trop long : coupé entre deux mots
@@ -62,14 +62,14 @@ async function get(url, opt, ms, sig) {
   try { const r = await fetch(url, { ...opt, signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(tm); sig?.removeEventListener('abort', stop); }
 }
 async function pool(jobs, n) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < jobs.length) { const k = i++; out[k] = await jobs[k](); } })); return out; }
-async function wfs(type, cql, boxes, geo = 'geometrie') {
+export async function wfs(type, cql, boxes, geo = 'geometrie', props = '') {   // props : champs utiles seulement (réponse bien plus légère)
   const jobs = [];
   for (let i = 0; i < boxes.length; i += 8) {
     const bb = boxes.slice(i, i + 8).map(b => `BBOX(${geo},${b[1]},${b[0]},${b[3]},${b[2]},'EPSG:4326')`).join(' OR ');
     jobs.push(async () => {
       const all = [];
       for (let start = 0; start < 15000; start += 5000) {
-        const q = new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BDTOPO_V3:' + type, outputFormat: 'application/json', SRSNAME: 'EPSG:4326', COUNT: 5000, STARTINDEX: start, SORTBY: 'cleabs', CQL_FILTER: (cql ? cql + ' AND ' : '') + '(' + bb + ')' });
+        const q = new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BDTOPO_V3:' + type, outputFormat: 'application/json', SRSNAME: 'EPSG:4326', ...(props ? { PROPERTYNAME: 'cleabs,' + geo + ',' + props } : {}), COUNT: 5000, STARTINDEX: start, SORTBY: 'cleabs', CQL_FILTER: (cql ? cql + ' AND ' : '') + '(' + bb + ')' });
         const url = IGN + '?' + q; let j;
         try { j = await get(url, {}, 40000); } catch (e) { await new Promise(r => setTimeout(r, 1500)); j = await get(url, {}, 40000); }
         all.push(...j.features); if (j.features.length < 5000) break;
@@ -80,7 +80,7 @@ async function wfs(type, cql, boxes, geo = 'geometrie') {
   const seen = new Set(); return (await pool(jobs, 3)).flat().filter(f => f.geometry && !seen.has(f.properties.cleabs) && seen.add(f.properties.cleabs));
 }
 // serveurs publics partagés : une seule demande à la fois, et on attend quand ils disent « trop de demandes » (429)
-async function overpass(q) {
+export async function overpass(q) {
   let err;
   for (let k = 0; k < 2; k++) {
     for (const u of OSM) try { const j = await get(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 60000); if (j.remark && /error/i.test(j.remark)) throw new Error(j.remark); return j.elements || []; } catch (e) { err = e; }
@@ -91,7 +91,7 @@ async function overpass(q) {
 
 // ---------- géométrie ----------
 const rings = (g) => g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map(p => p[0]) : [];
-const lines = (g) => g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+export const lines = (g) => g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
 function center(g) { let c = g.coordinates; if (g.type === 'Point') return [c[1], c[0]]; c = rings(g)[0] || lines(g)[0] || c.flat(9); if (!Array.isArray(c[0])) return [c[1], c[0]]; let a = 0, b = 0; for (const p of c) { a += p[1]; b += p[0]; } return [a / c.length, b / c.length]; }
 // rectangle orienté le plus petit autour d'une emprise [[lon, lat]…] : centre, direction (repère x est, z sud), longueur, largeur, surface
 export function obb(ring) {
@@ -109,7 +109,7 @@ export function obb(ring) {
   return { la: la0 - z / KZ, lo: lo0 + x / kx, ang, L, W, area: Math.abs(area / 2) };
 }
 const R = (v, n) => +v.toFixed(n);
-function thin(p, tol) {   // Douglas-Peucker (points en mètres)
+export function thin(p, tol) {   // Douglas-Peucker (points en mètres)
   if (p.length < 3) return p; const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1; const st = [[0, p.length - 1]];
   while (st.length) { const [a, b] = st.pop(); let m = tol, k = -1; const vx = p[b][0] - p[a][0], vz = p[b][1] - p[a][1], L = Math.hypot(vx, vz);
     for (let i = a + 1; i < b; i++) { const d = L > 0.01 ? Math.abs((p[i][0] - p[a][0]) * vz - (p[i][1] - p[a][1]) * vx) / L : Math.hypot(p[i][0] - p[a][0], p[i][1] - p[a][1]); if (d > m) { m = d; k = i; } }

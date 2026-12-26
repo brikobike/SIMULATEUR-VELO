@@ -155,6 +155,19 @@ function drawNow() {
   const P = s.pts, sp = (i) => [(P[i][3] - s.cx) * k + W / 2, (P[i][4] - s.cy) * k + H / 2];
   // morceau i0..i1 sans trou (un tronçon absent de l'appareil laisse un trou) ; s.fait = partie déjà passée, en gris
   const line = (w, col, d0 = -1, d1 = Infinity) => { c.beginPath(); for (const [i0, i1] of s.pieces) { let last = null; for (let i = i0; i <= i1; i++) { if (P[i][5] < d0 || P[i][5] > d1) continue; const q = sp(i); if (last && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 1.2 && i < i1) continue; if (!last) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]); last = q; } } c.lineWidth = w; c.strokeStyle = col; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
+  // cours d'eau (12.59), sous le tracé : les rivières de loin, les ruisseaux de près
+  const lieuxEau = [], zoom = s.z;
+  if (s.eau) {
+    c.lineJoin = c.lineCap = 'round';
+    for (const l of s.eau.lignes) {
+      if (zoom < (l.w >= 15 ? 8 : l.w >= 9 ? 10.5 : l.name ? 12 : 13.5)) continue;
+      const X = (q) => (q[0] - s.cx) * k + W / 2, Y = (q) => (q[1] - s.cy) * k + H / 2; if (X(l.box) > W || X(l.box.slice(2)) < 0 || Y(l.box) > H || Y(l.box.slice(2)) < 0) continue;
+      c.beginPath(); let last = null, best = null;
+      l.p.forEach((q, i) => { const x = X(q), y = Y(q); if (last && i < l.p.length - 1 && Math.abs(x - last[0]) + Math.abs(y - last[1]) < 1.5) return; last ? c.lineTo(x, y) : c.moveTo(x, y); last = [x, y]; if (x > 60 && x < W - 60 && y > 20 && y < H - 20) { const d = Math.abs(x - W / 2) + Math.abs(y - H / 2); if (!best || d < best[2]) best = [x, y, d]; } });
+      c.lineWidth = Math.max(l.w >= 9 ? 2.5 : 1.6, l.w * k / s.mPerPx0); c.strokeStyle = 'rgba(46,134,199,.8)'; c.stroke();
+      if (best && l.name && zoom >= (l.w >= 15 ? 11 : 13)) lieuxEau.push([best[0], best[1], l.name]);
+    }
+  }
   line(8, 'rgba(255,255,255,.95)'); if (s.pos) line(4.5, '#5f6c78', -1, s.pos.d); line(4.5, '#e5321b', s.pos ? s.pos.d : -1);
   // flèches de sens
   c.fillStyle = '#fff';
@@ -166,6 +179,14 @@ function drawNow() {
     const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
     if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
     c.save(); c.translate(x, y); c.rotate(ang); c.beginPath(); c.moveTo(4, 0); c.lineTo(-3, -3.2); c.lineTo(-3, 3.2); c.closePath(); c.fill(); c.restore();
+  }
+  // ponts du parcours : deux parapets de chaque côté du tracé
+  if (s.eau && zoom >= 11.5) for (const b of s.eau.ponts) {
+    const E = (q) => [(q[0] - s.cx) * k + W / 2, (q[1] - s.cy) * k + H / 2], A = E(b.a), B = E(b.b), mxx = (A[0] + B[0]) / 2, my2 = (A[1] + B[1]) / 2; if (mxx < -20 || my2 < -20 || mxx > W + 20 || my2 > H + 20) continue;
+    if (zoom < 13 && b.L < 25) continue;
+    const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / l, uy = (B[1] - A[1]) / l, h = Math.max(6, l / 2);
+    for (const [w, col] of [[5, '#fff'], [2.6, '#1c2b33']]) { c.lineWidth = w; c.strokeStyle = col; c.lineCap = 'round'; for (const q of [-1, 1]) { const ox = -uy * 7 * q, oy = ux * 7 * q; c.beginPath(); c.moveTo(mxx - ux * (h + 3) + ox * 1.55, my2 - uy * (h + 3) + oy * 1.55); c.lineTo(mxx - ux * h + ox, my2 - uy * h + oy); c.lineTo(mxx + ux * h + ox, my2 + uy * h + oy); c.lineTo(mxx + ux * (h + 3) + ox * 1.55, my2 + uy * (h + 3) + oy * 1.55); c.stroke(); } }
+    if (b.name && zoom >= 14) lieuxEau.unshift([mxx, my2 - 24, t('Pont') + ' · ' + b.name]);
   }
   // repères kilométriques
   // bornes : pas plus d'une tous les ~90 px, et jamais l'une sur l'autre (route qui revient près d'elle-même)
@@ -202,6 +223,9 @@ function drawNow() {
     }
     c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
   }
+  // noms des cours d'eau et des ponts, là où il reste de la place
+  { c.font = 'italic 600 12px system-ui,sans-serif'; const vus = new Set();
+    for (const [x, y, n] of lieuxEau) { const w = c.measureText(n).width, bx = [x - w / 2 - 5, y - 10, x + w / 2 + 5, y + 10]; if (vus.has(n) || taken.some(r => bx[0] < r[2] && bx[2] > r[0] && bx[1] < r[3] && bx[3] > r[1])) continue; vus.add(n); taken.push(bx); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(n, x - w / 2, y); c.fillStyle = '#17598c'; c.fillText(n, x - w / 2, y); } }
   c.textAlign = 'center';
   // départ / arrivée
   const pin = (i, col, lab) => { const [x, y] = sp(i); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 12px system-ui,sans-serif'; c.fillText(lab, x, y + 0.5); };
@@ -256,12 +280,16 @@ function lire(pts) {
   if (P.length < 2) throw new Error(t('parcours introuvable'));
   return { pts: P, pieces, box, total: d, eMin, eMax, hasEle };
 }
+function eauPx(e) {
+  if (!e) return null; const Q = ([la, lo]) => [mx(lo), my(la)];
+  return { lignes: e.lignes.map(l => { const p = l.p.map(Q); return { w: l.w, name: l.name, p, box: [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))] }; }), ponts: e.ponts.map(b => ({ L: b.L, name: b.name, a: Q(b.a), b: Q(b.b) })) };
+}
 export function showRouteMap(pts, opts = {}) {
   if (!ui) build();
   const T = lire(pts), { box, eMax, hasEle, pts: P, total: d } = T, ride = opts.ride || null;
   const france = inFrance(box), lat0 = (box.n + box.s) / 2;
   ui.st = { ...T, ride, pos: null, follow: !!ride, depart: true, arrivee: true, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
-    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0 };
+    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0, eau: eauPx(opts.eau) };
   const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
   const km = opts.km || d / 1000; s.kmShown = km;
   ui.$('rmapName').textContent = opts.name || '';

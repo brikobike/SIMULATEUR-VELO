@@ -73,6 +73,8 @@ export function buildRoute(gpx) {
     Z[i] = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * t;
     E[i] = raw[j][2] + (raw[j + 1][2] - raw[j][2]) * t;
   }
+  const bridges = findBridges(X, Z, E, n, gpx.ponts, lat0, lon0, kx, kz), br = new Uint16Array(n);   // br[i] = 1 + n° du pont sous l'échantillon i
+  bridges.forEach((b, k) => { for (let i = Math.ceil(b.s0 / STEP); i <= b.s1 / STEP; i++) br[i] = k + 1; });
   // lissage : tracé léger (on garde les virages), altitude plus fort (bruit GPS/MNT)
   const xs = gaussSmooth(X, 2.4), zs = gaussSmooth(Z, 2.4);
   const es = gaussSmooth(E, 20 / STEP);
@@ -108,8 +110,72 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns, clip,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br,
   };
+}
+
+// Ponts empruntés par le parcours (12.59). Le relief IGN est celui du sol : au milieu d'un pont, l'altitude du parcours
+// plongeait dans la rivière. Les ponts connus (waterdata.js) sont retrouvés sur le tracé, et la chaussée y passe droit
+// d'une rive à l'autre (E corrigé sur place). list = { la0, lo0, B: [[largeur, z début, z fin, q…]…] }
+function findBridges(X, Z, E, n, list, lat0, lon0, kx, kz) {
+  if (!list || !list.B || !list.B.length) return [];
+  const C = 50, G = new Map(), key = (a, b) => a * 100003 + b, ox = (list.lo0 - lon0) * kx, oz = -(list.la0 - lat0) * kz, hits = [];
+  for (let i = 0; i < n; i++) { const k = key(Math.floor(X[i] / C), Math.floor(Z[i] / C)), a = G.get(k); a ? a.push(i) : G.set(k, [i]); }
+  const TOL = 9;
+  // point du parcours le plus proche de (x, z) parmi i0..i1, en mètres depuis le départ
+  const foot = (x, z, i0, i1) => {
+    let best = Infinity, s = 0;
+    for (let i = Math.max(0, i0); i < Math.min(n - 1, i1); i++) {
+      const vx = X[i + 1] - X[i], vz = Z[i + 1] - Z[i], ll = vx * vx + vz * vz, t = ll ? Math.max(0, Math.min(1, ((x - X[i]) * vx + (z - Z[i]) * vz) / ll)) : 0, d = Math.hypot(x - X[i] - vx * t, z - Z[i] - vz * t);
+      if (d < best) { best = d; s = (i + t) * STEP; }
+    }
+    return [s, best];
+  };
+  for (const b of list.B) {
+    const P = []; let x = 0, z = 0; for (let i = 3; i + 1 < b.length; i += 2) { x += b[i]; z += b[i + 1]; P.push([x / 4 + ox, z / 4 + oz]); }
+    if (P.length < 2) continue;
+    let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    if (L < 3 || L > 4000) continue;
+    const A = P[0], Q = P[P.length - 1], near = [];
+    for (let a = Math.floor(A[0] / C) - 1; a <= Math.floor(A[0] / C) + 1; a++) for (let c = Math.floor(A[1] / C) - 1; c <= Math.floor(A[1] / C) + 1; c++) for (const i of G.get(key(a, c)) || []) if (Math.hypot(X[i] - A[0], Z[i] - A[1]) < TOL + STEP) near.push(i);
+    near.sort((a, c) => a - c);
+    // chaque passage du parcours à l'entrée du pont (aller-retour : deux), puis l'autre bout, à la bonne distance
+    for (let k = 0; k < near.length;) {
+      let m = k; while (m + 1 < near.length && near[m + 1] - near[m] < 4) m++;
+      const [sa, da] = foot(A[0], A[1], near[k] - 1, near[m] + 2); k = m + 1; if (da > TOL) continue;
+      for (const dir of [1, -1]) {
+        const i = Math.round((sa + dir * L) / STEP), w = 2 + Math.ceil(L * 0.06 / STEP), [sb, db] = foot(Q[0], Q[1], i - w, i + w + 1);
+        if (db > TOL || Math.abs(Math.abs(sb - sa) - L) > 4 + L * 0.12) continue;
+        const mid = P[P.length >> 1]; if (P.length > 2 && foot(mid[0], mid[1], Math.floor(Math.min(sa, sb) / STEP) - 1, Math.ceil(Math.max(sa, sb) / STEP) + 1)[1] > TOL + 3) continue;
+        hits.push(sb > sa ? { s0: sa, s1: sb, w: b[0], z0: b[1], z1: b[2], d: da + db } : { s0: sb, s1: sa, w: b[0], z0: b[2], z1: b[1], d: da + db }); break;
+      }
+    }
+  }
+  // deux chaussées côte à côte, pont en plusieurs morceaux : un seul pont
+  const at = (s) => { const f = Math.max(0, Math.min(n - 1.001, s / STEP)), i = Math.floor(f); return E[i] + (E[i + 1] - E[i]) * (f - i); };
+  // un pont qui passe au-dessus du parcours et le longe n'est pas le sien : son tablier est bien plus haut que la route aux deux bouts
+  const ok = hits.filter(h => !(h.z0 != null && h.z1 != null && Math.min(h.z0 - at(h.s0 - 8), h.z1 - at(h.s1 + 8)) > 5)).sort((a, b) => a.s0 - b.s0), out = [];
+  for (const h of ok) {
+    const p = out[out.length - 1];
+    if (p && h.s0 < p.s1 + 8) { if (h.s1 > p.s1) { p.s1 = h.s1; p.z1 = h.z1; } p.w = Math.max(p.w, h.w); } else out.push({ ...h });
+  }
+  for (const h of out) {
+    h.s0 = Math.max(0, h.s0); h.s1 = Math.min((n - 1) * STEP, h.s1);
+    // altitude du tablier aux deux rives : mesure de l'IGN si elle concorde avec le parcours, sinon le parcours juste avant et juste après
+    const end = (s, dir, z) => { const e = Math.max(at(s), at(s + dir * 8)); return z != null && z > e - 1.5 && z < e + 8 ? z : e; };
+    const e0 = end(h.s0, -1, h.z0), e1 = end(h.s1, 1, h.z1), d0 = Math.max(0, e0 - at(h.s0)), d1 = Math.max(0, e1 - at(h.s1)), R = 60;
+    const i0 = Math.ceil(h.s0 / STEP), i1 = Math.floor(h.s1 / STEP), r0 = Math.max(10, Math.min(R, d0 * 15)), r1 = Math.max(10, Math.min(R, d1 * 15));
+    for (let i = Math.max(0, Math.floor((h.s0 - r0) / STEP)); i < i0; i++) E[i] += d0 * Math.max(0, 1 - (h.s0 - i * STEP) / r0);   // rampes d'accès
+    for (let i = i1 + 1; i < Math.min(n, (h.s1 + r1) / STEP); i++) E[i] += d1 * Math.max(0, 1 - (i * STEP - h.s1) / r1);
+    for (let i = i0; i <= i1; i++) E[i] = Math.max(E[i], e0 + (e1 - e0) * (i * STEP - h.s0) / (h.s1 - h.s0 || 1));
+  }
+  return out;
+}
+
+// endroit le plus proche (vers l'arrière) où l'on peut planter un panneau : pas sur un pont
+export function offBridge(r, s) {
+  for (const b of r.bridges || []) if (s > b.s0 - 4 && s < b.s1 + 4) return Math.max(0, b.s0 - 6);
+  return s;
 }
 
 // État interpolé à une distance s (m) du départ

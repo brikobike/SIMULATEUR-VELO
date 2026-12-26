@@ -27,12 +27,13 @@ export class Boars {
   spawn(route, terrain, s) {
     const r = this.r, at = s + 110 + r() * 80;
     if (at > route.length - 50 || !animalsReady()) return false;
+    if (route.br && route.br.subarray(Math.max(0, Math.floor(at / route.step) - 5), Math.floor(at / route.step) + 6).some(b => b)) return false;   // pas de traversée sur un pont
     const st = sampleAt(route, at), first = r() < 0.5 ? -1 : 1;
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 3 + r() * 6;
     let side = 0, cx = 0, cz = 0;
     for (const sd of [first, -first]) {                 // côté terre, à peu près au niveau de la route (visible)
       const x = st.x + rx * sd * off, z = st.z + rz * sd * off, h = terrain.sample(x, z).h;
-      if (h > 1.5 && Math.abs(h - st.e) < 4 && !inTown(terrain, this.towns, at, x, z)) { side = sd; cx = x; cz = z; break; }
+      if (h > 1.5 && Math.abs(h - st.e) < 4 && terrain.wet > 3 && !inTown(terrain, this.towns, at, x, z)) { side = sd; cx = x; cz = z; break; }
     }
     if (!side) return false;
     // espèce typique de la région (sanglier, vaches, chèvres, éléphants…) ; ?animal=xxx pour tester

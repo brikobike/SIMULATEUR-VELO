@@ -48,7 +48,7 @@ export class RouteIndex {
 
 export class Terrain {
   constructor(route, real, coast) {
-    this.r = route; this.real = real || null; this.coast = coast || null; this.shore = null; this.side = null;   // coast : vrai trait de côte (coast.js)
+    this.r = route; this.real = real || null; this.coast = coast || null; this.shore = null; this.side = null; this.rivers = null; this.wet = 99; this.onBr = 0;   // coast : vrai trait de côte (coast.js)
     this.fine = new RouteIndex(route, 40, 1);    // près de la route : tous les 5 m
     this.coarse = new RouteIndex(route, 500, 20); // loin : tous les 100 m
     this.meanE = (route.minE + route.maxE) / 2;
@@ -57,16 +57,20 @@ export class Terrain {
   // renvoie {h, d} : hauteur du sol et distance à la route ; side : terrassement des routes voisines raccordées (roads.js)
   sample(x, z) {
     const s = this.relief(x, z);
+    this.wet = 99;   // distance à l'eau d'une rivière (rivers.js), pour la couleur des rives
+    if (this.rivers) s.h = this.rivers.shape(x, z, s.h, s.d, this.onBr);
     if (this.side) s.h = this.side(x, z, s.h, s.d);
     return s;
   }
   relief(x, z) {
-    const r = this.r;
+    const r = this.r, br = r.bridges && r.bridges.length ? r.br : null;
+    let jm = -1, onB = false; this.onBr = 0;
     // 1) proche : altitude de la route (pondération forte), distance mini
     let dmin2 = Infinity, sw = 0, se = 0;
     for (const i of this.fine.near(x, z, 1)) {
       const dx = r.x[i] - x, dz = r.z[i] - z, d2 = dx * dx + dz * dz;
-      if (d2 < dmin2) dmin2 = d2;
+      if (d2 < dmin2) { dmin2 = d2; jm = i; }
+      if (br && br[i]) onB = true;
       const w = 1 / (d2 * d2 + 1);
       sw += w; se += w * r.e[i];
     }
@@ -92,7 +96,17 @@ export class Terrain {
       const d = Math.sqrt(dmin2), nearE = se / sw - 0.45;
       // route en bord de mer : le raccord finit au rivage, sinon la mer reculait sous un talus inventé
       const t = smooth(4.5, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
-      return { h: nearE + (far - nearE) * t, d };
+      let h = nearE + (far - nearE) * t;
+      if (onB) {
+        // sous un pont (12.59) : le vrai sol, et non plus un remblai à la hauteur de la chaussée ; il passe toujours sous le tablier
+        const s = jm * r.step + (x - r.x[jm]) * Math.sin(r.head[jm]) + (z - r.z[jm]) * Math.cos(r.head[jm]);
+        for (const b of r.bridges) {
+          if (s <= b.s0 || s >= b.s1) continue;
+          const g = smooth(0, Math.min(2.5, (b.s1 - b.s0) / 3), Math.min(s - b.s0, b.s1 - s)), low = Math.min(far, se / sw - (b.low || 1.1));
+          h += (low + (far - low) * smooth(6, 16, d) - h) * g; this.onBr = g; break;
+        }
+      }
+      return { h, d };
     }
     const base = fe / fw;
     const n = fbm(x / 900, z / 900, 5);
@@ -132,7 +146,7 @@ const COL = {
 export function buildTile(terrain, ox, oz, size, seg, ortho) {
   const N = seg + 1, st = size / seg, B = N + 2;
   const H = new Float32Array(B * B), D = new Float32Array(B * B);
-  const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null, SH = real && terrain.coast ? new Array(B * B) : null;
+  const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null, SH = real && terrain.coast ? new Array(B * B) : null, WT = real && terrain.rivers ? new Float32Array(B * B) : null;
   const tc = new THREE.Color();
   terrain.wantCol = real ? tc : null;
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
@@ -141,6 +155,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     // fond marin : le relief au ras de l'eau (0 à 0,6 m) est enfoncé sous la mer, sinon au loin la mer et le sol
     // se disputent la même profondeur à l'écran et l'arrière-plan clignote (packs dont la mer est à 0 m)
     if (SH) SH[q] = terrain.shore;
+    if (WT) WT[q] = terrain.wet;
     if (s.h < 0.6 && !(s.d < 12) && !(SH && SH[q])) { const k = Math.min(1, (0.6 - s.h) / 1.2); H[q] = s.h - 7 * k * k * (3 - 2 * k); }
     if (real) { RC[q * 3] = tc.r; RC[q * 3 + 1] = tc.g; RC[q * 3 + 2] = tc.b; V[q] = terrain.veg; }
   }
@@ -155,6 +170,13 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     const w = Math.max(smooth(0.25, 0.75, s.w), (1 - smooth(1.5, 6, s.d + fbm(x / 9, z / 9, 2) * 2.5)) * 0.85) * smooth(4, 7, dr); if (w <= 0) return 0;
     const wet = 1 - smooth(0.3, 3.2, s.d), g = 0.94 + 0.12 * hash2(Math.round(x * 2), Math.round(z * 2));
     c.copy(COL.shore).lerp(s.k === 2 ? COL.pebble : COL.beach, smooth(0.25, 0.75, s.w)).multiplyScalar((1 - 0.4 * wet) * g);
+    col[v * 3] += (c.r - col[v * 3]) * w; col[v * 3 + 1] += (c.g - col[v * 3 + 1]) * w; col[v * 3 + 2] += (c.b - col[v * 3 + 2]) * w;
+    return w;
+  };
+  // rive d'une rivière : terre humide et cailloux sur les premiers mètres, lit sombre
+  const bankColor = (v, d, dr, x, z) => {
+    const w = 0.8 * (1 - smooth(0.4, 3.5, d + fbm(x / 6, z / 6, 2) * 2)) * smooth(4, 7, dr); if (w <= 0) return 0;
+    c.copy(COL.shore).lerp(COL.pebble, 0.35 + 0.35 * hash2(Math.round(x * 2), Math.round(z * 2))).multiplyScalar(d < 0 ? 0.5 : 0.75);
     col[v * 3] += (c.r - col[v * 3]) * w; col[v * 3 + 1] += (c.g - col[v * 3 + 1]) * w; col[v * 3 + 2] += (c.b - col[v * 3 + 2]) * w;
     return w;
   };
@@ -178,6 +200,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope));
       if (SH && SH[q]) ow[v] *= 1 - shoreColor(v, SH[q], d, x, z);
+      if (WT && WT[q] < 6) ow[v] *= 1 - bankColor(v, WT[q], d, x, z);
       v++; return;
     }
     if (real) {
@@ -186,6 +209,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
       const k = 0.92 + 0.16 * hash2(Math.round(x), Math.round(z));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       if (SH && SH[q]) shoreColor(v, SH[q], d, x, z);
+      if (WT && WT[q] < 6) bankColor(v, WT[q], d, x, z);
       v++; return;
     }
     const m = fbm(x / 120, z / 120, 3);

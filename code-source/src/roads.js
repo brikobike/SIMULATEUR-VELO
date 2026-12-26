@@ -23,7 +23,9 @@ export function decodeRoads(rows) {
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
 const OLD_SIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldside');   // essais : routes voisines sans talus (avant 11.26)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
-export function sideRoadClear(x, z) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z) : Infinity, RAILS ? RAILS(x, z) : Infinity); }
+let RIVERS = null; export function setRiverClear(f) { RIVERS = f; }   // rivières : ni arbre ni herbe dans l'eau
+export function roadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
+export function sideRoadClear(x, z) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z) : Infinity, RAILS ? RAILS(x, z) : Infinity, RIVERS ? RIVERS(x, z) : Infinity); }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // 11.97 (Patrick, Alpe d'Huez km 13,47 : route transversale « comme un mur ») : raccord des routes voisines au parcours.
