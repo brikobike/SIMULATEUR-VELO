@@ -32,6 +32,7 @@ echo "== volumes route et nature séparés"; node tests/regression/volumes-son.c
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
+echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== Sacoches, TV, Votre sortie (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
