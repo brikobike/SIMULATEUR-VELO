@@ -1,0 +1,84 @@
+// Bandeau de données en haut au centre (Patrick, 2026-12-26) : choisi dans Réglages > Affichage, chaque place reçoit la donnée voulue
+// (un appui pendant la sortie), rien ne se recouvre, le choix est retenu, il se déplace, les moyennes sont celles du récapitulatif.
+// CAPT=dossier : enregistre aussi des captures.
+const { chromium } = require('playwright');
+(async () => {
+  const { lirePlaces, poser, valeur, DEPART, DONNEES } = await charger();
+  let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : d); };
+  const f = (x, n) => x.toFixed(n);
+  ok('choix illisible ou incomplet : places de départ', ['', 'a,b', 't,v,p,fc,cad,g,km,constructor'].every(s => lirePlaces(s).join() === DEPART.join()));
+  ok('donnée déjà ailleurs : les deux places échangent', poser(DEPART, 1, 'fc').join() === 't,fc,p,v,cad,g,km,up' && poser(DEPART, 1, 'alt').join() === 't,alt,p,fc,cad,g,km,up');
+  ok('aucune mesure : « – » partout, jamais NaN', Object.keys(DONNEES).every(k => valeur(k, {}, f).v === '–'), Object.keys(DONNEES).filter(k => valeur(k, {}, f).v !== '–').join());
+
+  const D = process.env.CAPT, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const formats = [['pc', 1280, 720, false], ['telephone', 390, 780, true], ['paysage', 780, 360, true]];
+  await Promise.all(formats.map(async ([nom, width, height, mob]) => {
+    const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: D ? 2 : 1, isMobile: mob, hasTouch: mob, locale: 'fr-FR' });
+    await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '250'); });
+    const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e)));
+    const ouvrir = async () => { await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); };
+    const rouler = async () => { await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { __dbg.src.power = 214; }); await p.waitForTimeout(6000); };
+    const style = (v) => p.evaluate((v) => { const e = document.getElementById('hudStyle'); e.value = v; e.dispatchEvent(new Event('change')); }, v);
+    const vu = (s) => p.evaluate((s) => document.querySelector(s).getClientRects().length > 0, s);
+    const places = () => p.evaluate(() => [...document.querySelectorAll('#bdo button')].map(b => b.dataset.k).join());
+    const image = async (n) => { if (!D) return; await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.waitForTimeout(800); await p.screenshot({ path: `${D}/${nom}-${n}.png` }); };
+    // recouvrements entre les fenêtres du haut, et contenu coupé dans une place
+    const range = () => p.evaluate(() => {
+      const R = ['#bdo', '#zbar', '#hud .mapbox', '#wk', '#mplist', '#raceHud', '#ctrls', '#hud .bottom', '#sos'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e.getClientRects().length).map(([s, e]) => [s, e.getBoundingClientRect()]), pb = [];
+      for (const [s, r] of R) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) pb.push(s + ' dehors');
+      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const [s, A] = R[i], [q, B] = R[j]; if (A.left < B.right - 1 && A.right > B.left + 1 && A.top < B.bottom - 1 && A.bottom > B.top + 1) pb.push(s + ' / ' + q); }
+      for (const e of document.querySelectorAll('#bdo button b')) if (e.scrollWidth > e.parentElement.clientWidth + 1) pb.push('coupé : ' + e.textContent);
+      return pb.join(', ');
+    });
+    await ouvrir(); await rouler();
+    ok(nom + ' : sans le choisir, compteurs habituels', await vu('#hud .meter') && await vu('#hud .stats') && !await vu('#bdo'));
+    await style('bandeau'); await p.waitForTimeout(1500);
+    ok(nom + ' : bandeau à la place des compteurs, carte gardée', !await vu('#hud .meter') && !await vu('#hud .stats') && await vu('#bdo') && await vu('#hud .mapbox') && await vu('#zbar'));
+    let r = await range(); ok(nom + ' : rien ne se recouvre', !r, r); await image('sortie');
+    ok(nom + ' : puissance au milieu', await p.evaluate(() => document.querySelectorAll('#bdo button')[2].firstChild.textContent === document.getElementById('pwr').textContent));
+    // séance puis groupe, avec le bandeau
+    const force = (css) => p.evaluate((css) => { let s = document.getElementById('force'); if (!s) { s = document.createElement('style'); s.id = 'force'; document.head.append(s); } s.textContent = css; document.getElementById('wkLabel').textContent = 'Sweet spot 2/3'; }, css);
+    await force('#wk[hidden]{display:block!important}'); await p.waitForTimeout(300); r = await range(); ok(nom + ' : séance dégagée', !r, r); await image('seance');
+    await p.evaluate(() => { document.getElementById('mplist').innerHTML = '<div><span>Patrick</span><span>km 1</span></div><div><span>Ami</span><span>km 2</span></div>'; });
+    await force('#mplist[hidden]{display:block!important}'); await p.waitForTimeout(300); r = await range(); ok(nom + ' : groupe dégagé', !r, r); await force('');
+    // choix : appui sur une place, puis une donnée ; échange ; place vide ; toutes les données tiennent partout
+    await p.locator('#bdo button').nth(4).click(); ok(nom + ' : un appui ouvre le choix, place retenue', await vu('#bdoPanel') && await p.evaluate(() => document.querySelectorAll('#bdoVue button')[4].classList.contains('choisie')));
+    await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,km,up', await places());
+    await p.evaluate(() => document.querySelectorAll('#bdoVue button')[1].click()); await p.evaluate(() => document.querySelector('#bdoListe [data-k=fc]').click()); ok(nom + ' : échange', await places() === 't,fc,p,v,alt,g,km,up', await places());
+    await p.evaluate(() => document.getElementById('bdoClose').click()); await p.waitForTimeout(300); ok(nom + ' : fenêtre fermée, la sortie continue', !await vu('#bdoPanel') && await vu('#bdo'));
+    const cles = Object.keys(DONNEES), pbs = [];
+    for (let i = 0; i < cles.length; i += 4) {
+      const l = [...cles, ...cles].slice(i, i + 8);
+      await p.evaluate((l) => { const e = document.getElementById('bdoCases'); e.value = l.join(','); e.dispatchEvent(new Event('change')); }, l); await p.waitForTimeout(500); const x = await range(); if (x) pbs.push(l.join() + ' → ' + x);
+    }
+    ok(nom + ' : toutes les données tiennent', !pbs.length, pbs.join(' | '));
+    await p.evaluate(() => { const e = document.getElementById('bdoCases'); e.value = '-,z,vm,pm,-,-,-,-'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(800);
+    ok(nom + ' : rangées vides cachées', await p.evaluate(() => !document.querySelector('#bdo .bdt').getClientRects().length && !document.querySelector('#bdo .bdp').getClientRects().length));
+    r = await range(); ok(nom + ' : bandeau réduit, rien ne se recouvre', !r, r); await image('reduit');
+    if (nom === 'pc') {
+      // moyennes : celles du récapitulatif
+      const { analyse } = await import('../../src/summary.js');
+      await p.waitForFunction(() => __dbg.rec.pts.length >= 32); const m = await p.evaluate(() => { document.getElementById('pausebtn').click(); return new Promise(z => setTimeout(() => z({ pts: __dbg.rec.pts, pm: +document.querySelectorAll('#bdo button')[3].firstChild.textContent, vm: document.querySelectorAll('#bdo button')[2].firstChild.textContent, ref: document.getElementById('vmoy').textContent }), 1500)); });
+      const a = analyse(m.pts, 250); ok('pc : moyennes du récapitulatif', Math.abs(a.avgP - m.pm) <= 1 && m.vm === m.ref, JSON.stringify([a.avgP, m.pm, m.vm, m.ref]));
+      const B = await p.locator('#bdo').boundingBox(), x = B.x + 60, y = B.y + 30;
+      await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y + 15); await p.mouse.move(x - 150, y + 250); await p.mouse.up(); await p.waitForTimeout(400);
+      const B2 = await p.locator('#bdo').boundingBox(); ok('pc : se déplace, sans ouvrir le choix', Math.abs(B2.y - B.y - 250) < 3 && Math.abs(B2.x - B.x + 150) < 3 && !await vu('#bdoPanel'), JSON.stringify([B, B2]));
+      await p.evaluate(() => document.getElementById('flReset').click()); await p.waitForTimeout(400); ok('pc : remis en place', Math.abs((await p.locator('#bdo').boundingBox()).y - B.y) < 2);
+    }
+    await p.evaluate(() => { const e = document.getElementById('bdoCases'); e.value = 't,v,p,cad,vm,pm,km,up'; e.dispatchEvent(new Event('change')); });
+    if (D) await p.evaluate(() => { if (!document.getElementById('pause').hidden) document.getElementById('pausebtn').click(); });
+    // photo : le bandeau y est écrit (fond jaune au centre, en haut)
+    const jaune = await p.evaluate(async () => { const s = document.createElement('canvas'); s.width = innerWidth; s.height = innerHeight; const o = document.createElement('canvas'); __captures.compose(s, o); const g = o.getContext('2d').getImageData(0, 0, o.width, o.height / 3 | 0).data; let n = 0; for (let i = 0; i < g.length; i += 4) if (g[i] > 235 && g[i + 1] > 200 && g[i + 2] < 110) n++; return n; });
+    ok(nom + ' : écrit sur les photos', jaune > 500, jaune);
+    if (D) require('fs').writeFileSync(`${D}/${nom}-photo.jpg`, Buffer.from(await p.evaluate(async () => { await __captures.photo({}); const l = await __captures.list(0, Date.now() + 1e4), u = await new Promise(z => { const r = new FileReader(); r.onload = () => z(r.result); r.readAsDataURL(l[l.length - 1].blob); }); return u.split(',')[1]; }), 'base64'));
+    await p.evaluate(() => { const e = document.getElementById('nohud'); e.checked = true; e.dispatchEvent(new Event('change')); }); ok(nom + ' : caché au feeling', !await vu('#bdo'));
+    await p.evaluate(() => { const e = document.getElementById('nohud'); e.checked = false; e.dispatchEvent(new Event('change')); });
+    await ouvrir(); ok(nom + ' : retenu après rechargement', await p.inputValue('#hudStyle') === 'bandeau' && await places() === 't,v,p,cad,vm,pm,km,up');
+    await p.evaluate(() => { document.querySelector('.mnav [data-tab=reglages]').click(); document.querySelector('[data-aller=affichage]').click(); }); await p.waitForTimeout(300); await image('reglage');
+    await p.locator('#bdoOuvrir').click(); ok(nom + ' : choix aussi depuis les réglages, avec des exemples', await vu('#bdoPanel') && await p.evaluate(() => document.querySelectorAll('#bdoVue button')[2].firstChild.textContent === '214'));
+    await p.evaluate(() => { document.getElementById('bdoDepart').click(); document.getElementById('bdoClose').click(); }); ok(nom + ' : remis comme au départ', await places() === DEPART.join());
+    await style('classique'); await c.close();
+  }));
+  await b.close(); process.exit(ko ? 1 : 0);
+})();
+async function charger() { globalThis.location ??= { search: '' }; globalThis.localStorage ??= { getItem: () => null }; return import('../../src/bandeau.js'); }

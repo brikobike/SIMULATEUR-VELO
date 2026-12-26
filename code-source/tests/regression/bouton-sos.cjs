@@ -24,6 +24,8 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
     ok(nom + ' : page Urgence, onglet Réglages allumé', await p.evaluate(() => document.querySelector('.mnav button.on')?.dataset.tab) === 'reglages');
     await va(p, '#sosOuvrir'); ok(nom + " : alerte toujours possible depuis Contacts d'urgence", await vu(p, '#sosPanel') && await vu(p, '#sosNo')); await va(p, '#sosNo');
     await rouler(); ok(nom + ' : pas de SOS pendant la sortie', !await vu(p, '#sos') && await vu(p, '#hud')); await photo(p, nom + '-3-sortie-sans');
+    await p.evaluate(() => document.querySelector('#hud .mapbox').click()); await p.waitForFunction(() => window.__rideMap?.state(), null, { timeout: 60000 });
+    ok(nom + ' : pas de SOS sur la grande carte', !await vu(p, '#sos') && await vu(p, '#rmapWrap')); await p.keyboard.press('Escape');
     await p.evaluate(() => { const e = document.getElementById('sosBtn'); e.checked = true; e.dispatchEvent(new Event('change')); });
     ok(nom + ' : recochée, SOS revient dans la sortie', await vu(p, '#sos')); await c.close();
   };

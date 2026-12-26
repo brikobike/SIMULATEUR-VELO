@@ -24,7 +24,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   // arrêté au milieu du tronçon 3
   await p.click('.trong[data-n="3"]'); await charge(3);
   await p.evaluate(() => { document.getElementById('startkm').value = 20; }); await rouler(); await p.keyboard.press('Digit3'); await p.waitForTimeout(7000); await menu();
-  await p.keyboard.press('Escape'); await liste(); await cap('1-liste');
+  await p.keyboard.press('Escape'); await liste(); await p.waitForFunction(() => /arrêté/.test(document.querySelector('.trong[data-n="3"]')?.textContent), null, { timeout: 15000 }).catch(() => {}); await cap('1-liste');
   ok('endroit du tronçon 3 affiché', /arrêté au km 12[23]/.test(await p.locator('.trong[data-n="3"]').textContent()), await p.locator('.trong[data-n="3"]').textContent());
   // refaire le 2
   await p.click('.trong[data-n="2"]'); await charge(2); let s = await serie();

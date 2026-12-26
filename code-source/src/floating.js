@@ -9,6 +9,7 @@ const PANELS = () => [
   ['meter', document.querySelector('#hud .meter')],
   ['stats', document.querySelector('#hud .stats')],
   ['map', document.querySelector('#hud .mapbox')],
+  ['band', $('bdo')],
   ['zones', $('zbar')],
   ['group', $('mplist')],
   ['wk', $('wk')],
@@ -22,7 +23,7 @@ const isBtns = (el) => el.id === 'ctrls';
 // 11.65 (Patrick : le graphique passait sur les boutons) : la barre de boutons et le graphique sont accrochés au bas de l'écran.
 // Leur place n'est retenue que si on les déplace eux-mêmes, et en distance depuis le bas (la hauteur de l'écran change avec
 // la barre Android, le plein écran ou la recopie TV). Les compteurs du haut se tiennent entre eux : ils sont figés ensemble.
-const TOP = ['meter', 'stats', 'map'];
+const TOP = ['meter', 'stats', 'map', 'band'];
 const GAP = 6;
 // endroits où l'on ne commence pas un déplacement : la courbe du profil, la liste du groupe qui défile
 const NODRAG = '#profile, #mplist .mpb';
@@ -60,25 +61,35 @@ function measure() {
   if (el && shown(el)) document.documentElement.style.setProperty('--proh', el.offsetHeight + 'px');
 }
 // 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
+// Avec le bandeau de données au centre, il se met juste dessous ; ce qui s'affiche au même endroit descend sous les deux (--zd)
+const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
 function placeZones() {
-  const z = $('zbar'), hud = $('hud'); if (!z) return;
-  const free = shown(z) && !z.classList.contains('fl');
-  hud.classList.remove('zbtop', 'zbas');
-  if (!free) return;
-  const small = innerWidth <= 520 || innerHeight <= 500, R = TOP.map(k => PANELS().find(p => p[0] === k)?.[1]).filter(e => e && shown(e)).map(e => e.getBoundingClientRect());
-  const H = z.offsetHeight, top = Math.max(small ? 6 : 14, parseFloat(getComputedStyle(document.querySelector('#hud .top')).marginTop) + (small ? 6 : 14));
+  const z = $('zbar'), hud = $('hud'), bd = $('bdo'), S = hud.style; if (!z) return;
+  const free = shown(z) && !z.classList.contains('fl'), haut = shown(bd) && !bd.classList.contains('fl');
+  hud.classList.remove('zbtop', 'zbas'); hud.classList.toggle('bdhaut', haut);
+  if (haut) S.setProperty('--bb', box(bd).bottom + 'px');
+  // carte déplacée avant de choisir le bandeau : elle ne reste pas dessous (sa place retenue ne change pas)
+  const map = document.querySelector('#hud .mapbox');
+  if (haut && shown(map) && map.classList.contains('fl') && !map.classList.contains('fldrag')) {
+    const m = box(map), b = box(bd); if (m.left < b.right && m.right > b.left && m.top < b.bottom && m.bottom > b.top) map.style.top = b.bottom + GAP + 'px';
+  }
+  if (!free && !haut) return;
+  const small = innerWidth <= 520 || innerHeight <= 500, base = Math.max(small ? 6 : 14, parseFloat(getComputedStyle(document.querySelector('#hud .top')).marginTop) + (small ? 6 : 14));
+  if (!free) { S.setProperty('--zd', box(bd).bottom + GAP - base + 'px'); hud.classList.add('zbtop'); return; }
+  const R = TOP.filter(k => k !== 'band' || !haut).map(k => PANELS().find(p => p[0] === k)?.[1]).filter(e => e && shown(e)).map(box);
+  const H = z.offsetHeight, top = haut ? box(bd).bottom + GAP : base;
   let a = GAP, b = innerWidth - GAP;
-  for (const r of R) if (r.top < top + H) { if (r.left + r.width / 2 < innerWidth / 2) a = Math.max(a, r.right + 12); else b = Math.min(b, r.left - 12); }
+  for (const r of R) if (r.top < top + H && r.bottom > top) { if (r.left + r.width / 2 < innerWidth / 2) a = Math.max(a, r.right + 12); else b = Math.min(b, r.left - 12); }
   let w = Math.min(small ? 260 : 380, b - a), x = Math.max(a, Math.min(b - w, (innerWidth - w) / 2)), y = top;
   const mid = w >= 170;
   if (!mid) {
-    const m = document.querySelector('#hud .meter').getBoundingClientRect(); x = m.left; y = m.bottom + GAP; b = innerWidth - GAP;
+    const c = [document.querySelector('#hud .meter'), bd].find(shown), m = c ? box(c) : { left: GAP, right: GAP, bottom: top, width: 0 }; x = m.left; y = m.bottom + GAP; b = innerWidth - GAP;
     for (const r of R) if (r.left > m.right && r.top < y + H && r.bottom > y) b = Math.min(b, r.left - GAP);
     w = Math.min(260, Math.max(m.width, b - x));
   }
   y = Math.max(0, Math.min(innerHeight - H, y));
-  const S = hud.style; S.setProperty('--zl', x + 'px'); S.setProperty('--zt', y + 'px'); S.setProperty('--zw', w + 'px');
-  S.setProperty('--zd', H + GAP + 'px'); S.setProperty('--zb', y + H + GAP + 'px');
+  S.setProperty('--zl', x + 'px'); S.setProperty('--zt', y + 'px'); S.setProperty('--zw', w + 'px');
+  S.setProperty('--zd', y + H + GAP - base + 'px'); S.setProperty('--zb', y + H + GAP + 'px');
   hud.classList.toggle('zbtop', mid); hud.classList.toggle('zbas', !mid);
 }
 // les boutons ne passent jamais sous le graphique : s'ils se touchent, ils se placent au-dessus (ou dessous, faute de place)

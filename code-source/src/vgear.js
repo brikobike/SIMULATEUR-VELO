@@ -23,6 +23,8 @@ export class VGear {
     if (this.mode === 'cog') return t('rapport {g}/{n} · {d} m', { g: this.cog + 1, n: COG.length, d: fmt(this.dev(), 1) });
     const C = this.C; return `${this.F[this.fi]}×${C[C.length - 1 - this.ri]} · ${fmt(this.dev(), 1)} m`;
   }
+  // le rapport seul, pour le bandeau de données : « 6/12 » ou « 50×17 »
+  court() { return this.label((v) => v, (s, o) => `${o.g}/${o.n} ·`).split(' ·')[0]; }
   // d = +1 plus dur, −1 plus facile ; front = changement de plateau
   shift(d, front = false) {
     if (this.mode === 'cog') this.cog += d;
