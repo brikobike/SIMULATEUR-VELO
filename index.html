@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.45">
+<link rel="icon" href="icon-192.png?v=12.46">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -68,7 +68,7 @@ h1 small{display:block;font-size:16px;color:var(--acc);font-weight:600;margin-bo
 .route{margin:18px 0;padding:14px 16px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
 .route b{font-size:20px;display:block}
 .route span{color:var(--mute)}
-.dev.strava{background:#fc4c02;border-color:#fc4c02;color:#fff;margin-right:8px}.langsel{position:absolute;top:16px;right:18px;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}.langsel select{width:auto;padding:4px 6px;margin:0}
+.dev.strava{background:#fc4c02;border-color:#fc4c02;color:#fff;margin-right:8px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:14px 0}
 label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#132127;border:1px solid #2b3d44;border-radius:8px;min-height:44px;padding:8px 10px}
@@ -138,16 +138,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #sos small{font-size:8px;font-weight:700;letter-spacing:.3px;margin-top:2px;opacity:.9}#sos.drag{cursor:grabbing;opacity:.75;transform:scale(1.08)}#sos.placed{transform:none}#sos.placed.drag{transform:scale(1.08)}
 .sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
 @media(max-height:500px){#sos{width:52px;height:52px;font-size:15px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
-.tabs{display:flex;gap:4px;overflow-x:auto;margin:10px 0 4px;border-bottom:1px solid var(--line);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:0 0 auto;width:auto;margin:0;padding:9px 13px;border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;color:var(--mute);font-size:15px;font-weight:600;cursor:pointer}
-.tabs .tabcafe{color:#e9b872}.tabs .tabcafe.live{color:#ff8a3d}.tabs .tabcafe.live i{animation:cafebip 1.6s infinite}@keyframes cafebip{50%{transform:scale(1.18)}}#cafeMsgs{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + var(--sat,0px));display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:5;max-width:min(560px,80vw)}.cafemsg{padding:8px 14px;font-size:16px;border-left:4px solid #e9b872;transition:opacity .6s,transform .6s;animation:cafein .35s ease-out}.cafemsg b{color:#e9b872}.cafemsg.out{opacity:0;transform:translateY(-8px)}@keyframes cafein{from{opacity:0;transform:translateY(-10px)}}
-.tabs button.on{color:inherit;border-bottom-color:#4da3ff;background:rgba(255,255,255,.06)}.tabs .tabsos{color:#ff7b7b}.tabs .tabsos.on{border-bottom-color:#d01818}
+@keyframes cafebip{50%{transform:scale(1.18)}}#cafeMsgs{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + var(--sat,0px));display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:5;max-width:min(560px,80vw)}.cafemsg{padding:8px 14px;font-size:16px;border-left:4px solid #e9b872;transition:opacity .6s,transform .6s;animation:cafein .35s ease-out}.cafemsg b{color:#e9b872}.cafemsg.out{opacity:0;transform:translateY(-8px)}@keyframes cafein{from{opacity:0;transform:translateY(-10px)}}
 section.tab{min-height:120px;padding-top:6px}section.tab .note{margin-top:10px}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2b3d44;background:#132127;color:var(--ink);font-size:16px;resize:vertical;margin-top:4px}
 .sosaddr{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.1)}.sosaddr b{display:block;font-size:22px;line-height:1.25;margin-top:2px;white-space:pre-line}
 .sossms{background:#1c6fd1!important}.soswa{background:#1f9d55!important}.sosno{margin-top:10px}
-@media(max-width:560px){.keys{display:none}.tabs{flex-wrap:wrap;overflow:visible}.tabs button{padding:7px 9px;font-size:14px}.langsel{position:static!important;justify-content:flex-end;margin:-6px 0 6px}}
-@media(max-height:500px){.sosaddr b{font-size:17px}.tabs button{padding:6px 10px;font-size:14px}}
+@media(max-width:560px){.keys{display:none}}
+@media(max-height:500px){.sosaddr b{font-size:17px}}
 .tvurl{font-size:20px;font-weight:700;word-break:break-all;margin:4px 0 8px;color:#9fd0ff}.tvcodeshow{font-size:54px;font-weight:800;letter-spacing:12px;margin:0 0 6px;text-align:center}
 .tvcodein{font-size:56px!important;text-align:center;letter-spacing:14px;width:7ch;margin:10px auto;display:block;font-weight:800}
 #tvBadge{position:fixed;left:50%;top:34%;text-align:center;max-width:70vw;transform:translate(-50%,-50%);padding:14px 20px;font-size:18px;font-weight:700;z-index:5}
@@ -164,25 +161,20 @@ body.tvmode #ctrls,body.tvmode #sos{display:none!important}
 @media(prefers-reduced-motion:reduce){#loadbar{transition:none}}
 .note.warn { background: rgba(242,194,48,.15); border: 1px solid rgba(242,194,48,.5); color: #f6d77a; padding: 8px 10px; border-radius: 8px; }
 
-/* menu : en-tête, onglets, contenu qui défile, bouton Rouler toujours visible */
+/* menu : en-tête, contenu qui défile, barre des 5 pages (voir « menu à 5 pages » à la fin) */
 #menu .card{width:min(700px,100%);display:flex;flex-direction:column;overflow:hidden;max-height:min(100%,900px);padding:22px 26px 16px}
-#menu h1{font-size:28px}#menu .route{margin:10px 0}
 #menu .card>*{flex-shrink:0}
 #menu .mbody{flex:1 1 auto;overflow:auto;min-height:0;margin:0 -6px;padding:0 6px}
 body.kb #menu .mbody{padding-bottom:var(--kbpad,55vh)}body.kb #menu .mfoot{display:none}
 .cred{margin:4px 0 0;font-size:11px;opacity:.6;text-align:right}.cred a{color:inherit}.copy{margin:16px 0 0;font-size:12px;opacity:.65;text-align:center}.copy a{color:inherit}.copy .nb{white-space:nowrap}.credl{font-size:13px;line-height:1.45;padding-left:18px;margin:6px 0 10px}.credl li{margin-bottom:6px}
 #menu .mfoot{flex:0 0 auto;padding-top:10px;border-top:1px solid var(--line)}#menu .mfoot #go{margin-top:6px}
-.tabs{gap:0!important;overflow:hidden!important}.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px!important;flex:1 1 0!important;min-width:0;font-size:13px!important}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-style:normal;font-size:19px;line-height:1}
 details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}details.keysbox .keys{margin-top:8px}
 .addfile{display:block;text-align:center;margin:8px 0 12px;padding:10px 14px;cursor:pointer;background:#1d2e35;color:var(--ink);border:1px solid #34474f;border-radius:10px}.addfile .lab{display:block;margin-top:3px}#convBox .bar{margin:6px 0}#convBox .st{display:block;margin-bottom:6px}#convBar{height:100%;width:0;background:var(--acc);transition:width .5s}
 @media(max-width:560px),(max-height:500px){
  #menu{padding:0;place-items:stretch}#menu .card{width:100%;max-height:none;height:100%;border-radius:0;padding:12px 14px calc(10px + env(safe-area-inset-bottom))}
- #menu h1{font-size:17px;margin:0}#menu h1 small{font-size:12px;margin-bottom:2px}#menu .route{margin:8px 0;padding:8px 10px}#menu .route b{font-size:16px}#menu .route span{font-size:13px}
- #menu .langsel{position:absolute!important;top:10px;right:12px;margin:0;font-size:0}#menu .langsel select{font-size:14px;padding:4px 6px}#menu h1{padding-right:110px}
- .tabs{flex-wrap:nowrap!important;overflow:hidden!important;margin:4px -10px 6px;padding:0 4px;gap:0}.tabs button{flex:1 1 0!important;min-width:0;padding:6px 1px!important;font-size:10px!important;letter-spacing:-.2px}.tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tabs button i{font-size:19px}
+ 
  #menu .mfoot{padding-top:6px}#menu #go{padding:12px;font-size:18px}
 }
-@media(max-height:500px){#menu .route{display:none}.tabs button i{font-size:15px}}
 #capFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40}#capFlash.go{animation:capfl .45s ease-out}@keyframes capfl{0%{opacity:.75}100%{opacity:0}}
 #ctrls #vidbtn{min-width:64px;font-variant-numeric:tabular-nums}#ctrls button.filming{background:#e0473f;border-color:#e0473f;color:#fff;font-weight:700}
 .capbox{margin:10px 0;text-align:left}.capn{font-weight:700;margin:4px 0}.capgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:260px;overflow:auto}
@@ -197,7 +189,6 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 
 /* courses en ligne */
 .crsban{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:linear-gradient(90deg,rgba(255,140,40,.28),rgba(255,200,60,.14));box-shadow:0 0 0 1px rgba(255,170,60,.55) inset;font-size:14px}.crsban .dev{flex:0 0 auto;width:auto;margin:0}
-.tabs button.dot{position:relative}.tabs button.dot::after{content:'';position:absolute;top:5px;right:calc(50% - 16px);width:8px;height:8px;border-radius:50%;background:#ff8a2a;box-shadow:0 0 0 2px rgba(10,18,22,.8)}
 .crcard{margin:8px 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06)}.crcard.mine{box-shadow:0 0 0 1px #f4d35e inset;background:rgba(244,211,94,.10)}
 .crh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.crh b{font-size:16px}
 .crchip{flex:0 0 auto;font-size:12px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.12)}.crchip.live{background:#d01818;color:#fff;animation:crpulse 1.4s infinite}
@@ -215,43 +206,6 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #crsAlert{position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:8;padding:10px 14px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-weight:700;box-shadow:0 0 0 2px #ff8a2a inset;max-width:94vw}#crsAlert .dev{width:auto;margin:0}#crsAlert .lab{font-weight:400;font-size:12px}
 @media(max-width:560px){#crsAlert{top:252px;font-size:13px}}
 @media(max-width:560px){#raceHud{top:252px;font-size:12px;padding:5px 12px;min-width:0;max-width:94vw}#raceHud .rcbig{font-size:22px}#raceHud .lab{display:none}#raceHud.go .rcbig{font-size:48px}}
-/* 10.94 et 10.96 (Patrick) : sur ordinateur (grand écran + souris), menu d'accueil en pleine page sur toute la largeur, textes plus grands */
-@media (min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine){
-#menu{padding:0!important;place-items:stretch!important}
-#menu .card{width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;border:0!important;background:rgba(10,16,20,.86)!important;padding:34px 56px 26px!important;font-size:17px}
-#menu h1{font-size:42px!important;margin:4px 0 6px}
-#menu .route{margin:18px 0!important;font-size:19px}
-#menu .tabs{margin:16px 0 8px!important;gap:6px!important;overflow:visible!important}
-#menu .tabs button{flex:1 1 0!important;padding:14px 6px!important;font-size:17px!important}
-#menu .tabs button i{font-size:30px!important}
-#menu .mbody{padding-bottom:24px!important;font-size:17px}
-#menu #go{padding:20px!important;font-size:24px!important}
-}
-/* 11.08 (Patrick, validé ; sélecteurs plus forts que le CSS injecté par les applis Windows/Mac) : sur ordinateur, menu latéral à gauche (icônes + noms), le contenu prend le reste de la page sans faire défiler toute la page */
-@media (min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine){
-#menu .card.glass{display:grid!important;grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto auto auto auto auto 1fr auto;column-gap:0;padding:0!important;overflow:hidden!important}
-#menu .card>*{grid-column:2;margin-left:48px!important;margin-right:48px!important;min-width:0}
-#menu .card>h1{grid-row:1;margin-top:26px!important;margin-right:330px!important;font-size:34px!important}
-#menu .card>.site{display:none}
-#menu .card>#sessBox{grid-row:2}#menu .card>#resume{grid-row:2}#menu .card>#crsBan{grid-row:3}
-#menu .card>.route{grid-row:4;margin:10px 48px 14px!important;padding:10px 18px!important}
-#brikoFermer{top:auto!important;bottom:18px!important;left:118px!important}
-#menu .card>.mbody{grid-row:6;margin-left:42px!important;margin-right:42px!important;padding:2px 6px 16px!important}
-#menu .card>.mfoot{grid-row:7;padding:0 0 22px}
-#menu .card>.tabs{grid-column:1;grid-row:1 / -1;margin:0!important;padding:22px 12px 18px!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;gap:4px!important;border:0!important;border-right:1px solid rgba(255,255,255,.08)!important;background:rgba(0,0,0,.32);overflow:auto!important}
-#menu .tabs::before{content:"";display:block;height:104px;margin:0 4px 16px;background:url(icon-192.png) center top/96px 96px no-repeat;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:10px;flex:0 0 auto}
-#menu .card>.tabs button{flex:0 0 auto!important;display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center;gap:14px;text-align:left;padding:12px 14px!important;font-size:17px!important;border:0!important;border-left:4px solid transparent!important;border-radius:10px!important}
-#menu .card>.tabs button i{font-size:26px!important;width:32px;text-align:center;font-style:normal}
-#menu .card>.tabs button span{max-width:none!important;overflow:visible!important;white-space:nowrap}
-#menu .card>.tabs button:hover{background:rgba(255,255,255,.05)}
-#menu .card>.tabs button.on{background:rgba(77,163,255,.16)!important;border-left-color:#4da3ff!important}
-#menu .card>.tabs .tabsos.on{background:rgba(208,24,24,.18)!important;border-left-color:#d01818!important}
-#menu .card>.langsel{grid-column:2;position:absolute!important;top:28px;right:48px;margin:0!important}
-#menu .mbody section.tab[data-tab=appareils],#menu .mbody section.tab[data-tab=ambiance],#menu .mbody section.tab[data-tab=reglages]{column-count:2;column-gap:28px}
-#menu .mbody section.tab[data-tab=appareils]>*,#menu .mbody section.tab[data-tab=ambiance]>*,#menu .mbody section.tab[data-tab=reglages]>*{break-inside:avoid}
-#menu .mbody section.tab .devs{margin-top:0;margin-bottom:16px}
-#menu .mfoot #go{padding:16px!important;font-size:22px!important}
-}
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
 #hud.feel #feelbtn{display:inline-block!important;font-size:20px;padding:6px 12px;opacity:.85}
@@ -266,7 +220,6 @@ html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px)
 .panel{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
 @media(max-width:560px),(max-height:500px){
  html.ios #menu .card{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) calc(10px + var(--sab)) calc(14px + var(--sal))}
- html.ios #menu .langsel{top:calc(10px + var(--sat));right:calc(12px + var(--sar))}
 }
 html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 /* 11.03 : fenêtres flottantes, toujours déplaçables (floating.js) */
@@ -339,44 +292,100 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 @media(prefers-reduced-motion:reduce){.bvdev[data-etat=busy] .bvico{animation:none}}
 @media(max-width:380px){.bvin button.bvbig{padding:8px 2px 7px;gap:2px}.bvbig strong{font-size:14px}.bvst{font-size:12px}.bvico svg{width:44px}.bvin h1{font-size:23px}.bvin header b{font-size:13px}.bvin main{gap:6px}#bvAide{font-size:13px}.bvliens,.bvin .bvliens button{min-height:32px}}
 @media(max-height:520px) and (min-width:641px){.bvin main>p{max-width:none!important;font-size:13px!important}.bvin main{gap:3px!important}.bvin .bvico svg{width:44px}.bvin button.bvbig{padding:7px 4px 6px!important;gap:1px!important}.bvbig strong{font-size:14px!important;line-height:1.15}.bvst{font-size:12px!important;line-height:1.2}.bvliens,.bvin .bvliens button{min-height:32px}.bvbas{min-height:40px}.bvbas button{min-height:40px!important}#bvDevs{gap:10px!important}.bvin header select{min-height:36px;padding-top:4px;padding-bottom:4px}}
+/* ---------- menu à 5 pages (Patrick, 2026-12-26 : « plus lisible et plus simple ») ----------
+   Téléphone et tablette : barre en bas. Ordinateur et téléphone couché : barre à gauche. */
+#menu .card.glass{display:flex;flex-direction:column;width:min(720px,100%);padding:18px 22px 0}
+.mhead{display:flex;align-items:center;gap:12px;min-height:48px;margin-bottom:8px}
+#menu .mhead h1{flex:1;min-width:0;margin:0;font-size:26px!important;line-height:1.15}#menu .mhead h1 small{font-size:12px;margin-bottom:3px}
+#menu:not([data-page=rouler]) .mhead h1 small{display:none}
+#menu .mretour,#menu .msos{width:auto;flex:none;margin:0;min-height:46px;padding:0 14px;border-radius:10px;font-size:17px;font-weight:700;color:#fff}
+#menu .mretour{background:#2a3d46}#menu .msos{background:#d01818;font-weight:800}#menu .sosouvrir{margin:0 0 14px;background:#d01818;color:#fff;font-weight:700;border-radius:14px}
+#menu [hidden]{display:none!important}
+.mrows,.mcols>div{display:flex;flex-direction:column;gap:10px}.mcols{display:flex;flex-direction:column;gap:18px}
+.mcols h2,.libt{margin:4px 0 0;font-size:15px;font-weight:600;color:var(--mute)}
+#menu .mrow{display:flex;align-items:center;gap:14px;width:100%;margin:0;min-height:66px;padding:9px 14px;text-align:left;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.06);color:var(--ink);font-weight:400;cursor:pointer}
+.mrow i,.devcarte>i{flex:none;width:32px;text-align:center;font-style:normal;font-size:26px;line-height:1.1}
+.mrow .mt{flex:1;min-width:0;display:block}.mrow .mt b{display:block;font-size:17px;line-height:1.25}.mrow .mt small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:var(--mute);overflow-wrap:anywhere}.mrow .mt small:empty{display:none}
+.mrow .mt small.ok{color:#7fe08a}.mrow>em{flex:none;font-style:normal;font-size:24px;color:var(--mute)}
+.mrow[data-aller=urgence] b{color:#ff8b8b}.mrow.live b,.mrow.live small{color:#ffb066}.mlang select{width:auto;max-width:50%;margin:0}
+#menu .mrow.dot>em{color:transparent;width:12px;height:12px;border-radius:50%;background:#ff8a2a;overflow:hidden}
+@media(hover:hover){#menu .mrow:hover{background:rgba(255,255,255,.1)}}
+#menu button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#menu .mroute{position:relative;margin:0 0 12px;padding:14px 16px;border:1px solid rgba(77,163,255,.45);border-radius:16px;background:rgba(77,163,255,.13);min-height:92px}
+.mroute small{display:block;padding-right:110px;font-size:14px;color:var(--mute)}#menu .mroute b{display:block;margin:3px 0;padding-right:104px;font-size:23px;line-height:1.2;overflow-wrap:anywhere}#menu .mroute span{display:block;font-size:15px;line-height:1.35}
+#menu .mroute button{position:absolute;top:10px;right:10px;width:auto;margin:0}
+#menu .devcarte{display:grid;grid-template-columns:32px minmax(0,1fr);gap:6px 14px;align-items:center;margin:0 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.06)}
+#menu .mcols .devcarte{margin:0}.devcarte>i{grid-row:1}#menu .devcarte>:not(i){grid-column:2;margin:0}#menu .devcarte>button{width:100%;min-height:46px}
+.devcarte .st{font-size:14px}#menu .devcarte .st.ok{color:#7fe08a}
+.autoBox:has(>#btAuto[hidden]){display:none}
+section.tab .libbox .offbox{margin:8px 0;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.06)}.offbox>summary{min-height:62px;display:flex;align-items:center;align-content:center;flex-wrap:wrap;gap:0 8px;margin:0!important;font-size:17px!important;color:var(--ink)!important}.offbox[open]{padding-bottom:12px!important}.offbox>summary::-webkit-details-marker{display:none}.offbox>summary .lab{flex-basis:100%;margin-top:-6px;padding-bottom:8px;font-size:14px;font-weight:400}.offbox>summary{position:relative;padding-right:28px}.offbox>summary::after{content:'›';position:absolute;right:2px;top:50%;font-size:24px;font-weight:400;color:var(--mute);transform:translateY(-50%) rotate(90deg)}.offbox[open]>summary::after{transform:translateY(-50%) rotate(-90deg)}
+.addfile{border:2px dashed var(--acc)!important;background:none!important}.addfile b{color:var(--acc)}
+.aidel a{color:#9fd0ff}
+section.tab{padding-top:0}#menu .mbody section.tab .devs{margin:0 0 14px}
+#menu:not([data-page=rouler]):not([data-page=reglages]):not([data-page=aide]) .copy{display:none}
+#menu:not([data-page=rouler]) #go,#menu:not([data-page=rouler]) #musBack{display:none}#menu:not([data-page=rouler]) .mfoot{padding:0;border:0}#menu #err:empty{display:none}
+#menu .mfoot #go{min-height:60px;margin:6px 0 10px;font-size:22px;font-weight:800;border-radius:14px}#menu .ride{margin:12px 0 0}
+.mnav{flex:none;display:flex;margin:0 -22px;padding:6px 4px max(8px,var(--sab),env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#071014}
+#menu .mnav button{position:relative;flex:1 1 0;min-width:0;width:auto;min-height:56px;margin:0;padding:4px 1px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:none;color:#b4c1c6;font-size:13px;font-weight:600}
+.mnav i{font-style:normal;font-size:24px;line-height:1.1}.mnav span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu .mnav button.on{color:var(--acc)}#menu .mnav .navsos{display:none}
+.mnav button.dot::after{content:'';position:absolute;top:4px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:#ff8a2a;box-shadow:0 0 0 2px #071014}
+body.kb .mnav{display:none!important}
+@media(max-width:560px){.keysbox{display:none}#menu .card.glass{padding:12px 14px 0}html.ios #menu .card.glass{padding:calc(12px + var(--sat)) calc(14px + var(--sar)) 0 calc(14px + var(--sal))}.mnav{margin:0 -14px}#menu .mhead h1{font-size:23px!important}}
+@media(max-width:560px){html:lang(de) #menu .mnav button,html:lang(it) #menu .mnav button{font-size:10.5px;letter-spacing:-.3px}}
+@media(max-width:350px){#menu .mnav button{font-size:11.5px}#menu .mhead h1{font-size:20px!important}#menu .mretour,#menu .msos{padding:0 10px;font-size:15px}}
+/* téléphone couché : barre étroite à gauche */
+@media(max-height:500px){
+#menu .card.glass{display:grid;grid-template-columns:86px minmax(0,1fr);grid-template-rows:auto 1fr auto;width:100%;padding:0}html.ios #menu .card.glass{padding:0 var(--sar) 0 var(--sal)}
+#menu .card>*{grid-column:2;margin-left:16px;margin-right:16px}.mhead{margin-top:6px;margin-bottom:4px;min-height:42px}#menu .mhead h1{font-size:20px!important}#menu .mhead h1 small{font-size:11px}
+#menu .card>.mnav{grid-column:1;grid-row:1/-1;flex-direction:column;justify-content:space-around;margin:0;padding:4px;border:0;border-right:1px solid var(--line)}#menu .mnav button{min-height:0;font-size:12px;gap:0}.mnav i{font-size:21px}
+#menu .mfoot #go{min-height:46px;padding:8px;margin:4px 0 6px;font-size:19px}#menu .mretour,#menu .msos{min-height:40px}#menu .mfoot{padding-top:2px}
+body.kb #menu .card.glass{grid-template-columns:0 minmax(0,1fr)}}
+/* ordinateur (Patrick, 11.08) : pleine page, menu à gauche. Sélecteurs plus forts que le CSS injecté par les applis Windows/Mac */
+@media (min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine){
+#menu{padding:0!important;place-items:stretch!important}
+#menu .card.glass{display:grid!important;grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto 1fr auto;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;padding:0!important;border:0!important;border-radius:0!important;background:rgba(10,16,20,.86)!important;font-size:17px}
+#menu .card>*{grid-column:2;margin-left:48px!important;margin-right:48px!important;min-width:0}
+#menu .mhead{margin-top:26px!important;margin-bottom:14px!important}#menu .mhead h1{font-size:34px!important}#menu .msos{display:none}
+#menu .card>.mbody{margin-left:42px!important;margin-right:42px!important;padding:2px 6px 16px!important;font-size:17px}
+#menu .card>.mfoot{padding:0 0 22px}#menu:not([data-page=rouler]) .card>.mfoot{padding:0}#menu .mfoot #go{padding:16px!important;margin:10px 0 0;font-size:24px!important}
+#menu .card>.mnav{grid-column:1;grid-row:1/-1;flex-direction:column;gap:6px;margin:0!important;padding:22px 12px 70px!important;border:0;border-right:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.32);overflow:auto}
+.mnav::before{content:"";flex:none;height:104px;margin:0 4px 12px;background:url(icon-192.png) center top/96px 96px no-repeat;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:10px}
+#menu .mnav button{flex:none;flex-direction:row;justify-content:flex-start;gap:14px;min-height:54px;padding:10px 14px;font-size:18px;text-align:left;border-left:4px solid transparent}.mnav i{width:32px;font-size:26px;text-align:center}
+#menu .mnav button:hover{background:rgba(255,255,255,.05)}#menu .mnav button.on{color:#fff;background:rgba(77,163,255,.16);border-left-color:#4da3ff}
+#menu .mnav .navsos{display:flex;margin-top:14px;color:#ff7b7b}#menu .mnav .navsos.on{background:rgba(208,24,24,.18);border-left-color:#d01818}
+.mnav button.dot::after{top:22px;right:14px}
+#brikoFermer{top:auto!important;bottom:18px!important;left:118px!important}
+.mcols{display:grid;grid-template-columns:1fr 1fr;gap:28px}section.tab[data-tab=ensemble] .mrows,section.tab[data-tab=reglages] .mrows{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}
+section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!important;column-count:2;column-gap:28px}section.tab[data-tab=ambiance]>*{break-inside:avoid}
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 <div id="boot" class="panel"><div class="card glass"><h1><small>BRIKO-RIDE ULTRA</small>Chargement en cours…</h1></div></div>
 
-<div id="menu" class="panel" hidden>
+<div id="menu" class="panel" hidden data-page="rouler">
+  <!-- 12.46 (Patrick, 2026-12-26) : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets.
+       Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.45</small>Rouler sur son parcours GPX</h1>
-    <label class="langsel">Langue<select id="lang"></select></label>
-    <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
-    <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
-    <div class="route"><b id="rname"></b><span id="rstats"></span></div>
-    <p id="resume" class="resume" hidden></p>
-    <div id="crsBan" class="crsban" hidden></div>
-    <div class="tabs" role="tablist">
-      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button><button type="button" data-tab="entrainement" role="tab"><i>🏋️</i><span>Entraînement</span></button><button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button><button type="button" data-tab="ambiance" role="tab"><i>☀️</i><span>Ambiance</span></button><button type="button" data-tab="groupe" role="tab"><i>👥</i><span>Groupe</span></button><button type="button" data-tab="courses" role="tab"><i>🏁</i><span>Courses</span></button><button type="button" id="cafeTab" class="tabcafe" title="Briko-ride café : copains, messages, parcours sur le téléphone"><i>☕</i><span>Café</span></button><button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button><button type="button" data-tab="urgence" role="tab" class="tabsos"><i>🆘</i><span>Urgence</span></button>
-    </div>
+    <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.46</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
-    <section class="tab" data-tab="parcours">
-      <div class="libbox"><div class="libt">Mes parcours <span class="lab">(gardés sur cet appareil)</span></div><div id="lib"></div></div>
-      <div id="shareBox" class="invbox sharebox" hidden><b><span>🎁 Partager avec des amis</span> : <span id="shName"></span></b>
-        <p class="note">⏳ Prêter 30 jours : votre ami tape le code et garde le parcours 30 jours (pas besoin de compte). 🎁 Donner pour de bon : votre ami, connecté à son compte, le garde pour toujours sur tous ses appareils. Pour partager, il faut être connecté à son compte.</p>
-        <div class="devrow"><button id="shPret" class="dev" type="button">⏳ Prêter 30 jours</button><button id="shDon" class="dev" type="button">🎁 Donner pour de bon</button><button id="shClose" class="dev" type="button">Fermer</button></div>
-        <div id="shOut" class="invout" hidden><span id="shMode"></span> · <span>Code à donner :</span> <b id="shCode" class="invcode"></b> <button id="shShare" class="dev" type="button">Envoyer à un ami</button></div>
-        <span id="shSt" class="st"></span>
+    <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
+      <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
+      <div id="crsBan" class="crsban" hidden></div>
+      <div class="route mroute"><small>Parcours choisi</small><b id="rname"></b><span id="rstats"></span><button type="button" class="dev" data-aller="parcours">Changer</button></div>
+      <p id="resume" class="resume" hidden></p>
+      <div class="mrows">
+      <button type="button" class="mrow" data-aller="appareils"><i>🚲</i><span class="mt"><b>Matériel</b><small data-etat="materiel"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="entrainement"><i>🏋️</i><span class="mt"><b>Séance</b><small data-etat="seance"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="ambiance"><i>☀️</i><span class="mt"><b>Décor et son</b><small data-etat="decor"></small></span><em>›</em></button>
       </div>
-      <details id="amiBox" class="libbox offbox"><summary class="libt">🎁 Parcours entre amis <span class="lab">(recevoir un code, mes partages)</span></summary>
-        <div class="row"><label>Code reçu d'un ami<input id="amiIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
-        <div class="devrow" style="align-self:end"><button id="amiGo" class="dev" type="button">Recevoir le parcours</button></div></div>
-        <span id="amiSt" class="st"></span>
-        <p class="note">Pour partager un de vos parcours : bouton 🎁 à côté de son nom dans Mes parcours.</p>
-        <div id="amiMine"></div>
-      </details>
-      <details id="offBox" class="libbox offbox"><summary class="libt">⭐ Parcours officiels <span class="lab">(gratuits pour tous, pour se retrouver)</span></summary>
-        <div id="offList"><p class="st">Chargement…</p></div>
-        <div id="offAdmin" class="devrow" hidden><button id="offPub" class="dev" type="button">Publier le parcours chargé comme parcours officiel</button></div>
-        <span id="offSt" class="st"></span></details>
+      <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg" class="lab" hidden></p></div></details></div>
+      <input id="startkm" type="number" min="0" step="0.1" value="0" hidden>
+    </section>
+    <section class="tab" data-tab="parcours" data-titre="Parcours" hidden>
       <label class="dev addfile" for="gpxfile"><b>＋ Ajouter un parcours (.gpx, .fit ou .simvelo)</b><span class="lab">Fichiers .fit des compteurs Garmin, Wahoo, COROS et Hammerhead acceptés. Un GPX ou un .fit est toujours converti avant de rouler : la conversion démarre toute seule.</span></label>
       <input id="gpxfile" type="file" multiple accept=".gpx,.simvelo,.fit,.tcx,.zip,.gz,application/gpx+xml,application/vnd.ant.fit,application/vnd.garmin.tcx+xml,application/zip,application/gzip,application/octet-stream" hidden>
       <div id="lienBox" class="devs" hidden><b class="mptitle" id="lienT"></b><p id="lienTxt" class="note" style="white-space:pre-line"></p>
@@ -388,13 +397,68 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <div id="convPc" class="devrow" hidden></div>
         <div class="devrow"><button id="convStop" class="dev" type="button">Arrêter de suivre</button></div>
       </div>
+      <div class="libbox"><div class="libt">Mes parcours</div><div id="lib"></div></div>
+      <div id="shareBox" class="invbox sharebox" hidden><b><span>🎁 Partager avec des amis</span> : <span id="shName"></span></b>
+        <p class="note">⏳ Prêter 30 jours : votre ami tape le code et garde le parcours 30 jours (pas besoin de compte). 🎁 Donner pour de bon : votre ami, connecté à son compte, le garde pour toujours sur tous ses appareils. Pour partager, il faut être connecté à son compte.</p>
+        <div class="devrow"><button id="shPret" class="dev" type="button">⏳ Prêter 30 jours</button><button id="shDon" class="dev" type="button">🎁 Donner pour de bon</button><button id="shClose" class="dev" type="button">Fermer</button></div>
+        <div id="shOut" class="invout" hidden><span id="shMode"></span> · <span>Code à donner :</span> <b id="shCode" class="invcode"></b> <button id="shShare" class="dev" type="button">Envoyer à un ami</button></div>
+        <span id="shSt" class="st"></span>
+      </div>
+      <div class="libbox"><div class="libt">Autres parcours</div>
+      <details id="offBox" class="libbox offbox"><summary class="libt">⭐ Parcours officiels <span class="lab">Gratuits pour tous, pour se retrouver</span></summary>
+        <div id="offList"><p class="st">Chargement…</p></div>
+        <div id="offAdmin" class="devrow" hidden><button id="offPub" class="dev" type="button">Publier le parcours chargé comme parcours officiel</button></div>
+        <span id="offSt" class="st"></span></details>
+      <details id="amiBox" class="libbox offbox"><summary class="libt">🎁 Parcours entre amis <span class="lab">Recevoir un code, mes partages</span></summary>
+        <div class="row"><label>Code reçu d'un ami<input id="amiIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
+        <div class="devrow" style="align-self:end"><button id="amiGo" class="dev" type="button">Recevoir le parcours</button></div></div>
+        <span id="amiSt" class="st"></span>
+        <p class="note">Pour partager un de vos parcours : bouton 🎁 à côté de son nom dans Mes parcours.</p>
+        <div id="amiMine"></div>
+      </details>
+      </div>
       <div class="devrow" id="packRow" hidden><span id="packSt" class="st ok"></span><button id="packReset" class="dev" type="button">Revenir au parcours Cap Corse</button></div>
-      <input id="startkm" type="number" min="0" step="0.1" value="0" hidden>
       <p class="cred"><a id="credLink" href="#" role="button">© IGN · OpenStreetMap · crédits</a></p>
     </section>
-    <section class="tab" data-tab="entrainement" hidden>
-      <div id="pisteBox" class="devs" hidden><b class="mptitle">Vélo de piste (essai, visible par toi seul)</b>
-        <div class="devrow"><button class="dev" type="button" onclick="location.href='piste.html'">Ouvrir le vélodrome de Saint-Quentin-en-Yvelines</button></div></div>
+    <section class="tab" data-tab="ensemble" data-titre="Rouler ensemble" hidden>
+      <div class="mrows">
+      <button type="button" id="cafeTab" class="mrow" title="Briko-ride café : copains, messages, parcours sur le téléphone"><i>☕</i><span class="mt"><b>Briko-ride café</b><small id="cafeSt">Copains, messages, qui roule en ce moment</small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="invitation"><i>📨</i><span class="mt"><b>Inviter ou rejoindre</b><small>Avec un code, sur le même parcours</small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="groupe"><i>👥</i><span class="mt"><b>Mon groupe</b><small data-etat="groupe">Même nom de groupe, même parcours</small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="courses" id="crsRow"><i>🏁</i><span class="mt"><b>Courses en ligne</b><small>Les courses annoncées</small></span><em>›</em></button>
+      </div>
+    </section>
+    <section class="tab" data-tab="appareils" data-titre="Matériel" hidden>
+      <div class="mcols"><div><h2>Mes appareils</h2>
+      <p id="btNote" class="note warn" hidden></p>
+      <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
+      <div class="devrow devcarte"><i>🚲</i><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
+      <div class="devrow devcarte"><i>❤️</i><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
+      <button type="button" class="mrow" data-aller="autres"><i>➕</i><span class="mt"><b>Autre appareil</b><small data-etat="autres"></small></span><em>›</em></button>
+      <details class="more autoBox"><summary>Reconnecter tout seul à l'ouverture</summary>
+      <p class="note" id="btAuto" hidden></p>
+      </details></div><div><h2>Mon vélo et moi</h2>
+      <button type="button" class="mrow" data-aller="poids"><i>⚖️</i><span class="mt"><b>Poids et sacoches</b><small data-etat="poids"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="vitesses"><i>🔀</i><span class="mt"><b>Vitesses et sensations</b><small data-etat="vitesses"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="tenue"><i>👕</i><span class="mt"><b>Tenue et couleurs</b><small>Vélo, maillot, logo du club</small></span><em>›</em></button>
+      </div></div>
+    </section>
+    <section class="tab" data-tab="reglages" data-titre="Réglages" hidden>
+      <div class="mrows">
+      <button type="button" class="mrow" data-aller="compte" id="rowCompte"><i>👤</i><span class="mt"><b>Mon compte</b><small data-etat="compte"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="affichage"><i>🖥️</i><span class="mt"><b>Affichage</b><small>Qualité, compteurs, boutons photo</small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="tele"><i>📺</i><span class="mt"><b>Télévision</b><small>Afficher la route sur la TV</small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="urgence"><i>🆘</i><span class="mt"><b>Contacts d'urgence</b><small data-etat="urgence">Proche à prévenir, adresse</small></span><em>›</em></button>
+      <label class="mrow mlang"><i>🌐</i><span class="mt"><b>Langue</b></span><select id="lang"></select></label>
+      <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
+      </div>
+      <div id="statsBox" class="devrow" hidden><button id="statsBtn" class="dev" type="button">📊 Cyclistes en ligne (statistiques)</button><button id="testeursBtn" class="dev" type="button">🔑 Codes testeurs</button><span id="statsMsg" class="note"></span></div>
+      <details id="convSrvBox" class="more" hidden><summary>Serveur de conversion en ligne</summary>
+        <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
+        <span class="st">Laisser vide pour le serveur habituel.</span>
+      </details>
+    </section>
+    <section class="tab sous" data-tab="entrainement" data-titre="Séance" data-parent="rouler" hidden>
       <div class="devs wkbox">
       <b class="mptitle">Programme</b>
       <div class="row">
@@ -406,60 +470,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <div id="trainBox" hidden><b class="mptitle">Parcours d'entraînement</b><div id="trainList"></div><span id="trainSt" class="st"></span></div>
       <span id="ftpHist" class="st"></span>
     </div>
+      <div id="pisteBox" class="devs" hidden><b class="mptitle">Vélo de piste (essai, visible par toi seul)</b>
+        <div class="devrow"><button class="dev" type="button" onclick="location.href='piste.html'">Ouvrir le vélodrome de Saint-Quentin-en-Yvelines</button></div></div>
     </section>
-    <section class="tab" data-tab="appareils" hidden>
-      <div class="devs"><b class="mptitle">Capteurs Bluetooth</b>
-      <div class="devrow"><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
-      <div class="devrow"><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
-      <div class="devrow"><button id="btPm" class="dev" type="button">Connecter les pédales de puissance</button><span id="stPm" class="st">Non connectées</span></div>
-      <div class="devrow"><button id="btCad" class="dev" type="button">Connecter un capteur de cadence</button><span id="stCad" class="st">Non connecté</span></div>
-      <p class="note" id="btAuto" hidden></p>
-      <p class="note">Pédales à capteur de puissance (Favero ASSIOMA, Garmin Rally, Wahoo POWRLINK…) : une fois connectées, la puissance et la cadence viennent des pédales, et le home-trainer garde la résistance. Elles marchent aussi seules, sur un home-trainer classique ou des rouleaux. Fermez l'appli du fabricant avant de les connecter.</p>
-      <p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…).</p>
-      <div class="devrow"><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span></div>
-      <div class="row"><label>Vitesses<select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
-      <div id="vgRealRow" hidden><label>Votre VRAI vélo sur le home-trainer<select id="vgRealKind"><option value="zr">Zwift Ride (42 × 14) : rien à régler</option><option value="cog">Zwift Cog 14 dents : choisir le plateau</option><option value="bike">Vélo à dérailleur : où est la chaîne</option></select></label><div class="row"><label id="vgRealFL">Vrai plateau (dents)<select id="vgRealF"></select></label><label id="vgRealCL">Vrai pignon (dents)<select id="vgRealC"></select></label></div><p class="note">Ce n'est pas la vitesse virtuelle : c'est la vraie chaîne, qui ne bouge plus pendant la sortie. Si elle est fausse, les vitesses virtuelles se sentent mal.</p></div>
-      <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
-      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : vitesse = cadence × développement, et le home-trainer donne la résistance de la route à cette vitesse. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
-      <details class="more"><summary>Boutons des manettes</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details>
-      <p id="btNote" class="note warn" hidden></p>
-      <p class="note" id="btBluefy" hidden><a href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noopener">Bluefy sur l'App Store</a></p>
-      <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
-      </div>
-      <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
-      <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
-      </div>
-      <div class="devs"><b class="mptitle">Le cycliste et son vélo</b>
-      <div class="row"><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label><label>Poids du cycliste (kg)<input id="mass" type="number" min="30" max="170" step="1" value="75"></label></div>
-      <div class="row"><label>Poids du vélo (kg)<input id="bmass" type="number" min="5" max="40" step="0.1" value="8.5"></label><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
-      <label class="check" hidden><input id="aero" type="checkbox"> Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l'air)</label>
-      <label class="check" hidden><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
-      <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
-      </div>
-      <div class="devs" id="tnBox"><b class="mptitle">Mon vélo et ma tenue</b>
-      <label class="check"><input id="tnOn" type="checkbox"> Vélo et tenue personnalisés (les autres vous voient comme ça en groupe et en course)</label>
-      <div id="tnForm" hidden>
-      <div class="row"><label>Modèle de vélo<select id="tnVelo"><option value="route">Route</option><option value="gravel">Gravel</option><option value="chrono">Contre-la-montre</option></select></label>
-        <label>Cadre<input id="tnCadre" type="color" value="#b00d26"></label><label>Inscriptions du cadre<input id="tnDeco" type="color" value="#ffffff"></label></div>
-      <div class="row"><label>Maillot<input id="tnMaillot" type="color" value="#0f4f86"></label><label>Bande du maillot<input id="tnBande" type="color" value="#f2c230"></label>
-        <label>Cuissard<input id="tnCuissard" type="color" value="#141518"></label><label>Casque<input id="tnCasque" type="color" value="#f3f3f1"></label></div>
-      <b class="tnsub">Logo du club</b>
-      <div class="devrow"><button id="tnLogoBtn" class="dev" type="button">Choisir le logo du club…</button><img id="tnLogoImg" class="tnlogo" alt="" hidden><button id="tnLogoDel" class="dev" type="button" hidden>Retirer le logo</button><input id="tnLogoFile" type="file" accept="image/*" hidden></div>
-      <div class="tnsur"><label class="check"><input id="tnSurM" type="checkbox" checked> sur le maillot (dos et poitrine)</label><label class="check"><input id="tnSurC" type="checkbox"> sur le cuissard</label><label class="check"><input id="tnSurV" type="checkbox"> sur le cadre</label></div>
-      <span id="tnLogoSt" class="st">Une image PNG ou JPG. Un fond blanc uni est retiré tout seul.</span>
-      <b class="tnsub">Couleurs d'après une photo de mon vélo</b>
-      <div class="devrow"><button id="tnPhotoBtn" class="dev" type="button">Choisir une photo du vélo…</button><input id="tnPhotoFile" type="file" accept="image/*" hidden></div>
-      <div id="tnPalRow" hidden><div class="row"><label>La couleur touchée va sur<select id="tnPalK"><option value="cadre">le cadre</option><option value="deco">les inscriptions du cadre</option><option value="maillot">le maillot</option><option value="bande">la bande du maillot</option><option value="cuissard">le cuissard</option><option value="casque">le casque</option></select></label></div>
-      <div id="tnPal" class="tnpal"></div></div>
-      <span id="tnPhotoSt" class="st">Le vélo bien en vue, de côté, sur un fond simple. L'appli lit les couleurs de la photo (rien n'est envoyé) ; choisissez vous-même le modèle de vélo.</span>
-      </div></div>
-    <div class="devs" id="jrnWrap"><b class="mptitle">📋 Journal de l'appli <span id="jrnN"></span></b>
-      <p class="note">Un souci (plantage, vitesses, Bluetooth) ? Appuyez sur « Envoyer le journal » et envoyez-le à Patrick (www.briko-bike.com) : il dit ce qui s'est passé.</p>
-      <div class="devrow"><button id="jrnSend" class="dev" type="button">📤 Envoyer le journal</button><button id="jrnDl" class="dev" type="button">💾 Télécharger</button><button id="jrnClr" class="dev" type="button">Effacer</button></div><p id="jrnSt" class="lab" hidden></p>
-      <details class="more" id="jrnBox"><summary>Voir le journal</summary><pre id="jrnTxt" class="st" style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px"></pre></details>
-    </div>
-    </section>
-    <section class="tab" data-tab="ambiance" hidden>
+    <section class="tab sous" data-tab="ambiance" data-titre="Décor et son" data-parent="rouler" hidden>
       <div class="devs"><b class="mptitle">Heure et météo</b>
         <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du téléphone)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
         <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option><option value="live">Météo du jour (là où vous êtes)</option></select></label></div>
@@ -489,19 +503,23 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <span class="st">Lancez la musique avant de rouler : elle continue pendant la sortie. La route et la nature se règlent par-dessus (Volume route, Volume nature), ou choisissez « Aucun son » pour n'entendre que votre musique.</span></div>
       </div>
     </section>
-    <section class="tab" data-tab="groupe" hidden>
-      <div class="devs mp">
-      <b class="mptitle">Rouler à plusieurs, en direct</b>
-      <div class="invbox">
-        <b>📨 Inviter sur mon parcours</b>
+    <section class="tab sous" data-tab="invitation" data-titre="Inviter ou rejoindre" data-parent="ensemble" hidden>
+      <div class="devs">
+        <b class="mptitle">Inviter sur mon parcours</b>
         <p class="note">Vos invités reçoivent votre parcours le temps de la sortie (24 h), sans qu'il aille dans leurs parcours. Il faut être connecté à son compte pour inviter, pas pour être invité.</p>
         <div class="devrow"><button id="mpInvite" class="dev" type="button">Créer une invitation pour le parcours chargé</button></div>
         <div id="mpInvOut" class="invout" hidden>Code à donner : <b id="mpInvCode" class="invcode"></b> <button id="mpInvShare" class="dev" type="button">Partager</button></div>
+        <b class="mptitle" style="margin-top:14px">Rejoindre une sortie</b>
         <div class="row"><label>Code d'invitation reçu<input id="mpInvIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
         <div class="devrow" style="align-self:end"><button id="mpInvGo" class="dev" type="button">Rejoindre l'invitation</button></div></div>
         <span id="mpInvSt" class="st"></span>
       </div>
-      <b class="mptitle" style="margin-top:8px">Ou bien : même nom de groupe, même parcours</b>
+    </section>
+    <section class="tab sous" data-tab="groupe" data-titre="Mon groupe" data-parent="ensemble" hidden>
+      <div class="devs mp">
+      
+      
+      <b class="mptitle">Même nom de groupe, même parcours</b>
       <div class="row">
         <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
         <label>Nom du groupe<input id="mpGroup" maxlength="40" placeholder="corse-samedi"></label>
@@ -517,33 +535,59 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <label class="check"><input id="mpAll" type="checkbox"> Me montrer aux autres cyclistes de ce parcours et les voir (même sans groupe) : pratique pour retrouver un ami</label>
     </div>
     </section>
-    <section class="tab" data-tab="courses" hidden>
+    <section class="tab sous" data-tab="courses" data-titre="Courses en ligne" data-parent="ensemble" hidden>
       <div class="devs crs">
-      <b class="mptitle">Courses en ligne</b>
+      
       <div class="row"><label>Votre pseudo de course<input id="crsName" maxlength="20" placeholder="Patrick"></label></div>
       <div id="crsBox"><p class="st">Chargement…</p></div>
       </div>
     </section>
-    <section class="tab" data-tab="reglages" hidden>
-      <div class="devs"><b class="mptitle">Affichage</b>
-      <div class="row"><label>Qualité graphique
-        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
-      </label></div>
-      <label class="check" hidden><input id="autoRes" type="checkbox" checked> Fluidité automatique : baisse un peu la netteté si l'image saccade</label>
-      <label class="check"><input id="zoneBar" type="checkbox" checked> Zones de puissance en haut de l'écran</label>
-      <span class="st">Un encart avec les six zones en couleur et un repère blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (onglet Entraînement).</span>
-      <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
-      <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
-      <label class="check"><input id="capBtns" type="checkbox" checked> Boutons photo 📷 et vidéo 🎥 pendant la sortie</label>
-      <label class="check"><input id="capHud" type="checkbox" checked> Écrire les compteurs (vitesse, puissance…) sur les photos et vidéos</label>
-      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
-      <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
+    <section class="tab sous" data-tab="autres" data-titre="Autre appareil" data-parent="appareils" hidden>
+      <div class="devrow devcarte"><i>🦶</i><button id="btPm" class="dev" type="button">Connecter les pédales de puissance</button><span id="stPm" class="st">Non connectées</span><details class="more"><summary>En savoir plus</summary><p class="note">Pédales à capteur de puissance (Favero ASSIOMA, Garmin Rally, Wahoo POWRLINK…) : une fois connectées, la puissance et la cadence viennent des pédales, et le home-trainer garde la résistance. Elles marchent aussi seules, sur un home-trainer classique ou des rouleaux. Fermez l'appli du fabricant avant de les connecter.</p></details></div>
+      <div class="devrow devcarte"><i>🔄</i><button id="btCad" class="dev" type="button">Connecter un capteur de cadence</button><span id="stCad" class="st">Non connecté</span><details class="more"><summary>En savoir plus</summary><p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…).</p></details></div>
+      <div class="devrow devcarte"><i>🎮</i><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span><details class="more"><summary>En savoir plus</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details></div>
+    </section>
+    <section class="tab sous" data-tab="poids" data-titre="Poids et sacoches" data-parent="appareils" hidden>
+      <div class="devs"><b class="mptitle">Le cycliste et son vélo</b>
+      <div class="row"><label>Cycliste<select id="sex"><option value="m">Homme</option><option value="f">Femme</option></select></label><label>Poids du cycliste (kg)<input id="mass" type="number" min="30" max="170" step="1" value="75"></label></div>
+      <div class="row"><label>Poids du vélo (kg)<input id="bmass" type="number" min="5" max="40" step="0.1" value="8.5"></label><label>Sacoches bikepacking (kg, 0 = sans)<input id="bags" type="number" min="0" max="40" step="0.5" value="0"></label></div>
+      <label class="check" hidden><input id="aero" type="checkbox"> Prolongateurs sur le cintre (position allongée sur le plat, moins de résistance de l'air)</label>
+      <label class="check" hidden><input id="frontal" type="checkbox" checked> Lampe frontale sur le casque la nuit</label>
+      <span class="st">Le poids des sacoches s'ajoute : les bosses sont plus dures, aussi sur le home-trainer.</span>
       </div>
-      <div class="devs"><b class="mptitle">Télévision</b>
-        <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
-        <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
+    </section>
+    <section class="tab sous" data-tab="vitesses" data-titre="Vitesses et sensations" data-parent="appareils" hidden>
+      <div class="devs"><b class="mptitle">Vitesses</b>
+      <div class="row"><label><select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
+      <div id="vgRealRow" hidden><label>Votre VRAI vélo sur le home-trainer<select id="vgRealKind"><option value="zr">Zwift Ride (42 × 14) : rien à régler</option><option value="cog">Zwift Cog 14 dents : choisir le plateau</option><option value="bike">Vélo à dérailleur : où est la chaîne</option></select></label><div class="row"><label id="vgRealFL">Vrai plateau (dents)<select id="vgRealF"></select></label><label id="vgRealCL">Vrai pignon (dents)<select id="vgRealC"></select></label></div><p class="note">Ce n'est pas la vitesse virtuelle : c'est la vraie chaîne, qui ne bouge plus pendant la sortie. Si elle est fausse, les vitesses virtuelles se sentent mal.</p></div>
+      <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
+      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : vitesse = cadence × développement, et le home-trainer donne la résistance de la route à cette vitesse. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
       </div>
-      <div id="acctBox" class="devs" hidden><b class="mptitle">Mon compte</b>
+      <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
+      <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
+      </div>
+    </section>
+    <section class="tab sous" data-tab="tenue" data-titre="Tenue et couleurs" data-parent="appareils" hidden>
+      <div class="devs" id="tnBox"><b class="mptitle">Mon vélo et ma tenue</b>
+      <label class="check"><input id="tnOn" type="checkbox"> Vélo et tenue personnalisés (les autres vous voient comme ça en groupe et en course)</label>
+      <div id="tnForm" hidden>
+      <div class="row"><label>Modèle de vélo<select id="tnVelo"><option value="route">Route</option><option value="gravel">Gravel</option><option value="chrono">Contre-la-montre</option></select></label>
+        <label>Cadre<input id="tnCadre" type="color" value="#b00d26"></label><label>Inscriptions du cadre<input id="tnDeco" type="color" value="#ffffff"></label></div>
+      <div class="row"><label>Maillot<input id="tnMaillot" type="color" value="#0f4f86"></label><label>Bande du maillot<input id="tnBande" type="color" value="#f2c230"></label>
+        <label>Cuissard<input id="tnCuissard" type="color" value="#141518"></label><label>Casque<input id="tnCasque" type="color" value="#f3f3f1"></label></div>
+      <b class="tnsub">Logo du club</b>
+      <div class="devrow"><button id="tnLogoBtn" class="dev" type="button">Choisir le logo du club…</button><img id="tnLogoImg" class="tnlogo" alt="" hidden><button id="tnLogoDel" class="dev" type="button" hidden>Retirer le logo</button><input id="tnLogoFile" type="file" accept="image/*" hidden></div>
+      <div class="tnsur"><label class="check"><input id="tnSurM" type="checkbox" checked> sur le maillot (dos et poitrine)</label><label class="check"><input id="tnSurC" type="checkbox"> sur le cuissard</label><label class="check"><input id="tnSurV" type="checkbox"> sur le cadre</label></div>
+      <span id="tnLogoSt" class="st">Une image PNG ou JPG. Un fond blanc uni est retiré tout seul.</span>
+      <b class="tnsub">Couleurs d'après une photo de mon vélo</b>
+      <div class="devrow"><button id="tnPhotoBtn" class="dev" type="button">Choisir une photo du vélo…</button><input id="tnPhotoFile" type="file" accept="image/*" hidden></div>
+      <div id="tnPalRow" hidden><div class="row"><label>La couleur touchée va sur<select id="tnPalK"><option value="cadre">le cadre</option><option value="deco">les inscriptions du cadre</option><option value="maillot">le maillot</option><option value="bande">la bande du maillot</option><option value="cuissard">le cuissard</option><option value="casque">le casque</option></select></label></div>
+      <div id="tnPal" class="tnpal"></div></div>
+      <span id="tnPhotoSt" class="st">Le vélo bien en vue, de côté, sur un fond simple. L'appli lit les couleurs de la photo (rien n'est envoyé) ; choisissez vous-même le modèle de vélo.</span>
+      </div></div>
+    </section>
+    <section class="tab sous" data-tab="compte" data-titre="Mon compte" data-parent="reglages" hidden>
+      <div id="acctBox" class="devs" hidden>
         <div id="acctOff"><span class="st">Retrouvez vos parcours et vos réglages sur PC, Android et iPhone. Pas de mot de passe : un code arrive par e-mail. L'appli marche aussi sans compte.</span>
           <div class="devrow"><button id="acctLogin" class="dev" type="button">Se connecter ou créer un compte</button></div></div>
         <div id="acctOn" hidden><span class="st ok">Connecté : <b id="acctMail"></b></span><span id="acctSt" class="st"></span>
@@ -551,14 +595,50 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
           <div id="droitBox" hidden><span id="droitSt" class="st"></span>
             <div id="droitRow" class="devrow"><input id="droitIn" type="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Code testeur" aria-label="Code testeur"><button id="droitBtn" class="dev" type="button">Valider le code testeur</button></div></div></div>
       </div>
-      <div id="statsBox" class="devrow" hidden><button id="statsBtn" class="dev" type="button">📊 Cyclistes en ligne (statistiques)</button><button id="testeursBtn" class="dev" type="button">🔑 Codes testeurs</button><span id="statsMsg" class="note"></span></div>
-      <details id="convSrvBox" class="more" hidden><summary>Serveur de conversion en ligne</summary>
-        <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
-        <span class="st">Laisser vide pour le serveur habituel.</span>
-      </details>
-      <details class="more"><summary>Confidentialité</summary>
-        <span class="st">Mesure de fréquentation anonyme : pendant une sortie, l'appli signale une fois par minute au serveur BRIKO-RIDE qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
-      </details>
+    </section>
+    <section class="tab sous" data-tab="affichage" data-titre="Affichage" data-parent="reglages" hidden>
+      <div class="devs">
+      <div class="row"><label>Qualité graphique
+        <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
+      </label></div>
+      <label class="check" hidden><input id="autoRes" type="checkbox" checked> Fluidité automatique : baisse un peu la netteté si l'image saccade</label>
+      <label class="check"><input id="zoneBar" type="checkbox" checked> Zones de puissance en haut de l'écran</label>
+      <span class="st">Un encart avec les six zones en couleur et un repère blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (Rouler > Séance).</span>
+      <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
+      <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <label class="check"><input id="capBtns" type="checkbox" checked> Boutons photo 📷 et vidéo 🎥 pendant la sortie</label>
+      <label class="check"><input id="capHud" type="checkbox" checked> Écrire les compteurs (vitesse, puissance…) sur les photos et vidéos</label>
+      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
+      </div>
+    </section>
+    <section class="tab sous" data-tab="tele" data-titre="Télévision" data-parent="reglages" hidden>
+      <div class="devs">
+        <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
+        <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
+      </div>
+    </section>
+    <section class="tab sous" data-tab="urgence" data-titre="Urgence" data-parent="reglages" hidden>
+      <button type="button" id="sosOuvrir" class="sosouvrir">🚨 Ouvrir l'alerte SOS</button>
+      <div class="devs">
+      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
+      <div class="row">
+        <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
+        <label>Téléphone d'un proche (SMS ou WhatsApp)<input id="sosKin" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
+        <div id="sosAuto" hidden><p class="lab" id="sosAutoSt"></p><button id="sosAutoBtn" type="button">Autoriser l'envoi automatique du SMS</button></div>
+      </div>
+      <label>Adresse où vous roulez (affichée en grand en cas d'urgence)<textarea id="sosAddr" rows="2" maxlength="200" placeholder="12 rue des Oliviers, 20200 Bastia"></textarea></label>
+      <label>E-mail d'un proche (alerte envoyée toute seule)<input id="sosMail" type="email" inputmode="email" autocomplete="off" maxlength="120" placeholder="proche@exemple.fr"></label>
+      <p class="lab">Sur ordinateur (PC, Mac), pas de SMS possible : « Alerter maintenant » ouvre WhatsApp avec le message et votre position déjà écrits (appuyez sur Envoyer), et l'e-mail part tout seul. Le café du téléphone a aussi son bouton URGENCE pendant une sortie sur l'ordinateur.</p>
+      <p class="lab">Ces informations restent sur cet appareil (et sur votre compte s'il est connecté). L'e-mail passe par le serveur BRIKO-RIDE au moment de l'alerte, sans y être gardé.</p>
+      </div>
+    </section>
+    <section class="tab sous" data-tab="aide" data-titre="Aide" data-parent="reglages" hidden>
+      <div class="devs" id="jrnWrap"><b class="mptitle">📋 Journal de l'appli <span id="jrnN"></span></b>
+      <p class="note">Un souci (plantage, vitesses, Bluetooth) ? Appuyez sur « Envoyer le journal » et envoyez-le à Patrick (www.briko-bike.com) : il dit ce qui s'est passé.</p>
+      <div class="devrow"><button id="jrnSend" class="dev" type="button">📤 Envoyer le journal</button><button id="jrnDl" class="dev" type="button">💾 Télécharger</button><button id="jrnClr" class="dev" type="button">Effacer</button></div><p id="jrnSt" class="lab" hidden></p>
+      <details class="more" id="jrnBox"><summary>Voir le journal</summary><pre id="jrnTxt" class="st" style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px"></pre></details>
+    </div>
       <details class="more keysbox"><summary>Touches du clavier (PC)</summary>
       <div class="keys">
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
@@ -570,27 +650,28 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <span><kbd>F</kbd> · <kbd>M</kbd></span><span>plein écran · retour au menu</span>
     </div>
       </details>
-    </section>
-    <section class="tab" data-tab="urgence" hidden>
-      <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
-      <div class="row">
-        <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
-        <label>Téléphone d'un proche (SMS ou WhatsApp)<input id="sosKin" type="tel" inputmode="tel" placeholder="06 12 34 56 78"></label>
-        <div id="sosAuto" hidden><p class="lab" id="sosAutoSt"></p><button id="sosAutoBtn" type="button">Autoriser l'envoi automatique du SMS</button></div>
-      </div>
-      <label>Adresse où vous roulez (affichée en grand en cas d'urgence)<textarea id="sosAddr" rows="2" maxlength="200" placeholder="12 rue des Oliviers, 20200 Bastia"></textarea></label>
-      <label>E-mail d'un proche (alerte envoyée toute seule)<input id="sosMail" type="email" inputmode="email" autocomplete="off" maxlength="120" placeholder="proche@exemple.fr"></label>
-      <p class="lab">Sur ordinateur (PC, Mac), pas de SMS possible : « Alerter maintenant » ouvre WhatsApp avec le message et votre position déjà écrits (appuyez sur Envoyer), et l'e-mail part tout seul. Le café du téléphone a aussi son bouton URGENCE pendant une sortie sur l'ordinateur.</p>
-      <p class="lab">Ces informations restent sur cet appareil (et sur votre compte s'il est connecté). L'e-mail passe par le serveur BRIKO-RIDE au moment de l'alerte, sans y être gardé.</p>
+      <details class="more"><summary>Confidentialité</summary>
+        <span class="st">Mesure de fréquentation anonyme : pendant une sortie, l'appli signale une fois par minute au serveur BRIKO-RIDE qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
+      </details>
+      <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
+      <p class="aidel"><a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a></p>
     </section>
     <p class="copy"><span>© 2026 BRIKO-RIDE ULTRA. Tous droits réservés.</span> · <span class="nb"><span>Réalisé par</span> <a href="https://ohmygrowth.fr/" target="_blank" rel="noopener">Oh My Growth</a></span></p>
     </div>
     <div class="mfoot">
     <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
     <div id="err"></div>
-    <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg" class="lab" hidden></p></div></details></div>
+    
     <div id="grpStart" class="sessbox" hidden><span id="grpStartTxt"></span><div id="grpStartBtns"></div></div>
     <button id="go">Rouler</button>
+    </div>
+    <div class="mnav" role="tablist">
+      <button type="button" data-tab="rouler" role="tab"><i>🚴</i><span>Rouler</span></button>
+      <button type="button" data-tab="parcours" role="tab"><i>🗺️</i><span>Parcours</span></button>
+      <button type="button" data-tab="ensemble" role="tab"><i>👥</i><span>Ensemble</span></button>
+      <button type="button" data-tab="appareils" role="tab"><i>🚲</i><span>Matériel</span></button>
+      <button type="button" data-tab="reglages" role="tab"><i>⚙️</i><span>Réglages</span></button>
+      <button type="button" data-tab="urgence" role="tab" class="navsos"><i>🆘</i><span>Urgence</span></button>
     </div>
   </div>
 </div>
@@ -768,7 +849,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.45';
+  var V = '12.46';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -817,6 +898,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
 // 12.44 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
 // 12.42 (Patrick, « dissocier le son de la route et celui des oiseaux ») : Volume route et Volume nature séparés (onglet Ambiance > Son), court extrait quand on bouge un curseur hors sortie (audio.js)
 // 12.40 (Patrick, « voix trop robotisées ») : plus aucune voix des cyclistes virtuels ; de temps en temps une main levée ou un signe de tête, en doublant comme en croisant
@@ -887,8 +969,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.45"></script>
-<script src="data-ortho.js?v=12.45"></script>
-<script src="app.js?v=12.45"></script>
+<script src="data.js?v=12.46"></script>
+<script src="data-ortho.js?v=12.46"></script>
+<script src="app.js?v=12.46"></script>
 </body>
 </html>
