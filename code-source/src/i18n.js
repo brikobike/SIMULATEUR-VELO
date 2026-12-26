@@ -691,6 +691,7 @@ const D = {
   "Voir le récapitulatif": ["See the summary", "Zusammenfassung ansehen", "Vedi il riepilogo", "Ver el resumen"],
   "distance": ["distance", "Distanz", "distanza", "distancia"],
   "durée": ["duration", "Dauer", "durata", "duración"],
+  "moy.": ["avg", "Ø", "media", "media"],
   "vitesse moyenne": ["average speed", "Durchschnittstempo", "velocità media", "velocidad media"],
   "dénivelé positif": ["elevation gain", "Höhenmeter", "dislivello positivo", "desnivel positivo"],
   "puissance moyenne": ["average power", "Durchschnittsleistung", "potenza media", "potencia media"],
