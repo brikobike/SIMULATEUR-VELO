@@ -7,6 +7,12 @@ import { ConversionSurPC, KM_MAX_EN_LIGNE } from './convertisseur-pc.js';
 // e = { etat: 'envoi'|'attente'|'encours'|'telechargement'|'fini', avancement: 0..1, texte, place }
 // L'identifiant du travail est gardé (localStorage) : si l'appli est fermée, reprendreConversion() le retrouve.
 export const SERVEUR_PAR_DEFAUT = 'https://convertir.briko-bike.com';
+// 12.52 : plus de champ « Adresse du serveur » dans Réglages. Une adresse enregistrée autrefois sur un appareil est ignorée
+// (plus rien ne permettrait de la corriger) ; seul un serveur local, celui des essais automatiques, est encore accepté.
+export const adresseServeur = () => {
+  try { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(v)) return v; } catch (e) {}
+  return SERVEUR_PAR_DEFAUT;
+};
 const CLE = 'simvelo-conversion-en-cours';
 
 // Le serveur refuse les fichiers de plus de 5 Mo (« fichier trop gros »). Une trace de compteur garde un point par seconde avec
