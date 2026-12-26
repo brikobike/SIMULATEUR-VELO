@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const c = await b.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR' });
-  await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); });
+  await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (!localStorage.getItem('simvelo:ui')) localStorage.setItem('simvelo:ui', '{"hudStyle":"classique","bandeauOffice":1}'); });   // on lit « Temps » et « Au km » des compteurs habituels
   const p = await c.newPage(); let ko = 0;
   const dit = (n, v, d = '') => { console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, d); if (!v) ko++; };
   p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
