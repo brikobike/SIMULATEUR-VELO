@@ -12,7 +12,8 @@ const { chromium } = require('playwright');
 
   const D = process.env.CAPT, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const formats = [['pc', 1280, 720, false], ['telephone', 390, 780, true], ['paysage', 780, 360, true]];
-  if (process.env.LOT !== 'patrick') await Promise.all(formats.map(async ([nom, width, height, mob]) => {
+  const LOT = process.env.LOT;   // LOT=pc|telephone|paysage|patrick : une seule partie
+  await Promise.all(formats.filter(f => !LOT || f[0] === LOT).map(async ([nom, width, height, mob]) => {
     const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: D ? 2 : 1, isMobile: mob, hasTouch: mob, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '250'); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e)));
@@ -31,7 +32,8 @@ const { chromium } = require('playwright');
       return pb.join(', ');
     });
     await ouvrir(); await rouler();
-    ok(nom + ' : sans le choisir, compteurs habituels', await vu('#hud .meter') && await vu('#hud .stats') && !await vu('#bdo'));
+    ok(nom + ' : bandeau d\'office au premier lancement', await vu('#bdo') && await p.inputValue('#hudStyle') === 'bandeau');
+    await style('classique'); await p.waitForTimeout(800); ok(nom + ' : compteurs habituels au choix', await vu('#hud .meter') && await vu('#hud .stats') && !await vu('#bdo'));
     await style('bandeau'); await p.waitForTimeout(1500);
     ok(nom + ' : bandeau à la place des compteurs, carte gardée, zones dans le bandeau', !await vu('#hud .meter') && !await vu('#hud .stats') && await vu('#bdo') && await vu('#hud .mapbox') && !await vu('#zbar'));
     let r = await range(); ok(nom + ' : rien ne se recouvre', !r, r); await image('sortie');
@@ -92,13 +94,15 @@ const { chromium } = require('playwright');
     await p.evaluate(() => { document.querySelector('.mnav [data-tab=reglages]').click(); document.querySelector('[data-aller=affichage]').click(); }); await p.waitForTimeout(300); await image('reglage');
     await p.locator('#bdoOuvrir').click(); ok(nom + ' : choix aussi depuis les réglages, avec des exemples', await vu('#bdoPanel') && await p.evaluate(() => document.querySelector('#bdoVue button[data-i="2"]').firstChild.textContent === '214'));
     await p.evaluate(() => { document.getElementById('bdoDepart').click(); document.getElementById('bdoClose').click(); }); ok(nom + ' : remis comme au départ', await places() === DEPART.join());
-    await style('classique'); await c.close();
+    await style('classique'); await ouvrir(); ok(nom + ' : retour aux compteurs habituels gardé', await p.inputValue('#hudStyle') === 'classique');
+    await p.evaluate(() => { const o = JSON.parse(localStorage.getItem('simvelo:ui')); delete o.bandeauOffice; o.mass = '71'; localStorage.setItem('simvelo:ui', JSON.stringify(o)); }); await ouvrir();
+    ok(nom + ' : réglages d\'avant la 12.59, bandeau mis une fois, le reste gardé', await p.inputValue('#hudStyle') === 'bandeau' && await p.inputValue('#mass') === '71' && await p.evaluate(() => document.getElementById('hud').classList.contains('bdon'))); await c.close();
   }));
-  { // téléphone de Patrick (12.55) : sortie en cours, bandeau choisi à la main dans les réglages, puis reprise ; liste du groupe déplacée autrefois
+  if (!LOT || LOT === 'patrick') { // téléphone de Patrick (12.55) : sortie en cours, bandeau choisi à la main dans les réglages, puis reprise ; liste du groupe déplacée autrefois
     const c = await b.newContext({ viewport: { width: 384, height: 744 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (localStorage.getItem('essai')) return; localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '230'); localStorage.setItem('simvelo:panels', JSON.stringify({ v: 2, port: { group: { x: 32 / 384, y: 8 / 744, w: 0 }, band: { x: 16 / 384, y: 33 / 744, w: 0 } } })); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok('Patrick : erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?tod=noon&p=150&test=1&mqtt=ws://localhost:9'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.waitForTimeout(2500);
+    await p.goto('http://localhost:8765/?tod=noon&p=150&test=1&mqtt=ws://localhost:9'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(2500);
     // vraie liste du groupe (relais local absent) : l'appli la redessine deux fois par seconde
     const rejoindre = () => p.evaluate(() => { document.getElementById('mpName').value = 'Patrick'; document.getElementById('mpGroup').value = 'essai'; document.getElementById('mpJoin').click(); });
     await rejoindre(); await p.waitForFunction(() => !document.getElementById('mplist').hidden); await p.waitForTimeout(1200);

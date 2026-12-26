@@ -7,6 +7,7 @@ const { chromium } = require('playwright');
   const p = await b.newPage({ viewport: { width: 640, height: 360 }, locale: 'fr-FR' }); let ko = 0;
   const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + n, d); };
   p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
+  await p.addInitScript(() => localStorage.setItem('simvelo:ui', '{"hudStyle":"classique","bandeauOffice":1}'));
   await p.goto('http://localhost:8765/?tod=noon&sea=summer&test=1&q=basse&p=0');
   await p.waitForFunction(() => window.__ready, null, { timeout: 90000 }); await p.waitForTimeout(3000);
   // angle réel de la caméra par rapport à la route (degrés, + = droite) et hauteur du regard

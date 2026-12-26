@@ -1033,7 +1033,8 @@ function bdoMesures(m) {
 $('bdoCases').addEventListener('change', bdoPlaces);
 $('bdoOuvrir').addEventListener('click', () => bdoOuvrir());
 { const b = document.createElement('button'); b.id = 'bdoDepart'; b.type = 'button'; b.className = 'dev'; b.textContent = t('Remettre comme au départ'); $('bdoListe').append(b); b.addEventListener('click', () => { $('bdoCases').value = DEPART.join(','); $('bdoCases').dispatchEvent(new Event('change')); }); }
-$('hudStyle').addEventListener('change', () => { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); });
+function hudStyleUi() { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); }
+$('hudStyle').addEventListener('change', hudStyleUi);
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
@@ -4104,12 +4105,14 @@ async function acctInit() {
 const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
-  o.cam = camMode;
+  o.cam = camMode; o.bandeauOffice = 1;
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 function restoreUI() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
-  if (!o) return;
+  if (!o) { hudStyleUi(); return; }
+  // 12.59 (Patrick : « le mettre par défaut pour tout le monde ») : réglages d'avant cette version → bandeau, une seule fois ; ensuite le choix de chacun est gardé
+  if (!o.bandeauOffice) o.hudStyle = 'bandeau';
   if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   // iPhone / iPad : la qualité est propre à l'appareil. Celle du compte peut venir du PC (Ultra) et saturer la mémoire du téléphone.
   if (IOS) { let ici = null; try { ici = localStorage.getItem('simvelo:qualiteIci'); } catch (e) {} o.quality = QUALITY[ici] ? ici : o.quality === 'basse' ? 'basse' : 'moyenne'; }

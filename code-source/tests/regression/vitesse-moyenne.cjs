@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
   const D = process.env.CAPT;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const c = await b.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: D ? 2 : 1, locale: 'fr-FR' });
-  await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); });
+  await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (!localStorage.getItem('simvelo:ui')) localStorage.setItem('simvelo:ui', '{"hudStyle":"classique","bandeauOffice":1}'); });
   const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
   const lire = () => p.evaluate(() => { const n = (i) => parseFloat(document.getElementById(i).textContent.replace(/\s/g, '').replace(',', '.')), h = document.getElementById('time').textContent.split(':'); return { v: n('spd'), moy: n('vmoy'), km: n('dist'), s: +h[0] * 3600 + +h[1] * 60 + +h[2] }; });
   const act = (a, n = 1) => p.evaluate(([a, n]) => { for (let i = 0; i < n; i++) document.querySelector(`#ctrls [data-act=${a}]`).click(); }, [a, n]);
