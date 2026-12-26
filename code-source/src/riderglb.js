@@ -14,6 +14,10 @@ async function reduite(blob) {
   const r = await createImageBitmap(cv); cv.width = cv.height = 0;   // Safari garde sinon la mémoire du canevas
   return r;
 }
+async function decoder(blob) {
+  if (self.createImageBitmap) return reduite(blob);
+  const im = new Image(); im.src = URL.createObjectURL(blob); await im.decode(); return im;
+}
 const DATA = { m: null, f: null }, PROMISE = {};
 export const rider2 = (fem = false) => DATA[fem ? 'f' : 'm'];
 export function loadRider2(url = 'rider2.bin?v=1', sex = 'm') {
@@ -31,12 +35,30 @@ export function loadRider2(url = 'rider2.bin?v=1', sex = 'm') {
       A[k] = new T(b, off, shape.reduce((x, y) => x * y, 1));
     }
     const homme = meta.tex.some(t => t[0] < 0) ? await PROMISE.m : null;
-    const imgs = await Promise.all(meta.tex.map(async ([off, len]) => {
-      if (off < 0) { if (!homme) throw new Error('textures communes absentes'); return homme.imgs[len]; }
-      const blob = new Blob([new Uint8Array(b, off, len)], { type: 'image/webp' });
-      if (self.createImageBitmap) return reduite(blob);
-      const im = new Image(); im.src = URL.createObjectURL(blob); await im.decode(); return im;
+    // images d'origine compressées (1 Mo environ), gardées pour refaire celles que l'appareil efface (rechargerRider2) ; nombre = image de l'homme
+    const src = meta.tex.map(([off, len]) => off < 0 ? len : new Blob([new Uint8Array(b, off, len)], { type: 'image/webp' }));
+    const imgs = await Promise.all(src.map(x => {
+      if (typeof x !== 'number') return decoder(x);
+      if (!homme) throw new Error('textures communes absentes'); return homme.imgs[x];
     }));
-    return DATA[sex] = { meta, A, imgs };
+    return DATA[sex] = { meta, A, imgs, src };
   })().catch(e => { console.warn('cycliste détaillé indisponible', e); return null; });
+}
+// iPad / iPhone : quand la mémoire graphique est reprise à la page, les images décodées du cycliste peuvent devenir vides
+// (corps gris-bleu, comme un miroir transparent). imagesVides() le vérifie ; rechargerRider2() les décode à nouveau
+// et renvoie la liste ancienne image → nouvelle.
+export function imagesVides() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 4;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  const vide = (im) => { c.clearRect(0, 0, 4, 4); try { c.drawImage(im, 0, 0, 4, 4); } catch (e) { return true; } return c.getImageData(0, 0, 4, 4).data.every(v => !v); };
+  return [DATA.m, DATA.f].some(D => D && D.imgs.some((im, i) => typeof D.src[i] !== 'number' && vide(im)));
+}
+export async function rechargerRider2() {
+  const neuves = new Map();
+  for (const D of [DATA.m, DATA.f]) if (D) {
+    const imgs = await Promise.all(D.src.map((x, i) => typeof x === 'number' ? DATA.m.imgs[x] : decoder(x)));
+    D.src.forEach((x, i) => { if (typeof x !== 'number') neuves.set(D.imgs[i], imgs[i]); });
+    D.imgs = imgs;
+  }
+  return neuves;
 }

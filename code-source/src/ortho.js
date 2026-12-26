@@ -28,6 +28,12 @@ export class Ortho {
   release(used) {
     for (const [k, e] of this.map) if (e.tex && !used.has(k)) { e.tex.image.close?.(); e.tex.dispose(); e.tex = null; e.loading = false; }
   }
+  // mémoire graphique reprise par l'appareil : les photos en service sont décodées à nouveau, dans les mêmes textures
+  recharger() {
+    for (const e of this.map.values()) if (e.tex) { const t = e.tex;
+      createImageBitmap(new Blob([this.u8.subarray(e.o, e.o + e.len)], { type: 'image/webp' })).then((bmp) => {
+        if (e.tex !== t) return bmp.close(); const v = t.image; t.dispose(); t.image = bmp; t.needsUpdate = true; v.close?.(); }, () => {}); }
+  }
   // lecteur de couleurs d'une photo chargée : (x, z) → [r, v, b] ou null hors de la photo (toits du bâti, 11.71)
   reader(tex) {
     const u = tex.userData, OT = this.OT;
