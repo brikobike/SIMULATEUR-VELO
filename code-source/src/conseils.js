@@ -31,10 +31,10 @@ const MIN = 12 * 60, MAX = 18 * 60, HEURE = 3600;
 export const ECART = 120;   // secondes au moins entre deux bulles du Coach, tous sujets confondus
 
 export class Conseils {
-  // montrer(phrase) : affiche la bulle ; actif() : case des réglages cochée et sortie en cours
+  // montrer(phrase, vars) : affiche la bulle ; actif() : case des réglages cochée et sortie en cours
   constructor({ montrer = () => {}, actif = () => true, hasard = Math.random } = {}) {
     this.montrer = montrer; this.actif = actif; this.h = hasard;
-    this.t = 0; this.sacs = new Map(); this.derniere = ''; this.bu = false; this.quand = -Infinity; this.prio = false; this.attendre();
+    this.t = 0; this.sacs = new Map(); this.derniere = ''; this.bu = false; this.quand = -Infinity; this.prio = 1; this.attendre();
   }
   attendre() { this.reste = MIN + this.h() * (MAX - MIN); }
   // à chaque pas de la simulation : t = temps roulé en secondes (la pause ne compte pas).
@@ -48,12 +48,13 @@ export class Conseils {
     this.bu = !this.bu; this.attendre();
   }
   // Seule porte d'entrée des bulles du Coach (rappels ci-dessus, conseils d'effort d'un autre module). phrases : textes français, traduits
-  // à l'affichage ; une est tirée au hasard. false si refusé : case décochée, ou bulle il y a moins de 2 min. priorite : passe devant un
-  // rappel récent (et le remplace à l'écran), mais pas devant un autre conseil prioritaire.
-  dire(phrases, { priorite = false } = {}) {
+  // à l'affichage ; une est tirée au hasard. vars : valeurs des {…} de la phrase.
+  // false si refusé : case décochée, ou bulle il y a moins de 2 min. prio : 0 encouragement, 1 normal (les rappels), 2 important ;
+  // 2 passe devant une bulle récente de priorité 0 ou 1 (et la remplace à l'écran), jamais devant un autre conseil important.
+  dire(phrases, { vars, prio = 1 } = {}) {
     if (!phrases?.length || !this.actif()) return false;
-    if (this.t - this.quand < ECART && !(priorite && !this.prio)) return false;
-    this.quand = this.t; this.prio = priorite; this.montrer(this.tirer(phrases)); return true;
+    if (this.t - this.quand < ECART && !(prio >= 2 && this.prio < 2)) return false;
+    this.quand = this.t; this.prio = prio; this.montrer(this.tirer(phrases), vars); return true;
   }
   // au hasard ; une phrase ne revient qu'une fois toutes celles de sa liste dites, et jamais deux fois de suite
   tirer(phrases) {

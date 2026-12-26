@@ -4051,10 +4051,10 @@ function cafeBulle(m) {
 const conseils = new Conseils({ montrer: coachBulle, actif: () => running && $('conseilsOn').checked });
 // à appeler pour tout conseil du Coach : une seule bulle à la fois, 2 min au moins entre deux ; false si refusé
 const coachDire = (phrases, opts) => conseils.dire(phrases, opts);
-function coachBulle(txt) {
+function coachBulle(txt, vars) {
   for (const e of document.querySelectorAll('#cafeMsgs .conseil')) e.remove();
   const d = document.createElement('div'); d.className = 'cafemsg conseil glass';
-  const b = document.createElement('b'); b.textContent = t('Coach') + ' '; d.append('🚴 ', b, t(txt)); bulleGauche(d, 12000);
+  const b = document.createElement('b'); b.textContent = t('Coach') + ' '; d.append('🚴 ', b, t(txt, vars)); bulleGauche(d, 12000);
 }
 function bulleGauche(d, ms) {
   const box = $('cafeMsgs'); box.append(d); box.hidden = false;

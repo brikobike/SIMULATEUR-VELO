@@ -13,7 +13,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   ok('boire une fois sur deux', Math.abs(L.filter(x => PHRASES.boire.includes(x[1])).length / L.length - .5) < .01);
   ok('manger : pas avant une heure', L.filter(x => PHRASES.manger.includes(x[1])).every(x => x[0] > 3600));
   const V = [], c1 = new Conseils({ montrer: m => V.push(m) }); c1.pas(1); c1.pas(7200); c1.pas(7201); ok('sortie reprise à 2 h : pas de bulle au départ', !V.length);
-  const r = [c1.dire(['a']), c1.dire(['b']), c1.dire(['c'], { priorite: true }), c1.dire(['d'], { priorite: true })]; for (let s = 7202; s < 7322; s++) c1.pas(s);
+  const r = [c1.dire(['a']), c1.dire(['b']), c1.dire(['c'], { prio: 2 }), c1.dire(['d'], { prio: 2 })]; for (let s = 7202; s < 7322; s++) c1.pas(s);
   ok('une bulle à la fois, 2 min entre deux, priorité devant un rappel', r.join() === 'true,false,true,false' && c1.dire(['e']) && V.join() === 'a,c,e', [r, V]);
   const i18n = require('fs').readFileSync(path.join(__dirname, '../../src/i18n.js'), 'utf8'); ok('phrases toutes traduites', tout.every(x => i18n.includes(JSON.stringify(x) + ': [')));
   // ---- dans l'appli
