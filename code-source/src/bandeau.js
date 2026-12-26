@@ -1,8 +1,10 @@
-// 12.55 : bandeau de données en haut au centre (Patrick, 2026-12-26) : le temps dans l'onglet, trois grandes valeurs (celle du milieu sur
-// fond jaune), quatre petites dessous. Chacun choisit la donnée de chaque place : un appui sur une place ouvre le choix.
-// Remplace les compteurs de gauche et de droite quand il est choisi (Réglages > Affichage).
+// 12.57 : bandeau de données en haut au centre (Patrick, 2026-12-26) ; forme demandée par Patrick : un rond au milieu, deux longs
+// côtés droits, arrondis au bout, une couleur par donnée, et le curseur des zones de puissance (Z1 à Z6) autour du rond, à place fixe.
+// Chacun choisit la donnée de chaque place : un appui sur une place ouvre le choix.
+// Remplace les compteurs de gauche et de droite et l'encart des zones quand il est choisi (Réglages > Affichage).
 import { t } from './i18n.js';
-import { zoneOf } from './workouts.js';
+import { zoneOf, ZONES } from './workouts.js';
+import { zonePos } from './zonebar.js';
 
 // dessins 24×24, au trait
 const I = {
@@ -40,7 +42,9 @@ export const DONNEES = {
   vent: ['Vent (+ de face, − de dos)', 'vent', 'km/h vent', (d, f) => (d.vent > 0 ? '+' : '') + f(d.vent)],
   kj: ['Énergie', 'feu', 'kJ', (d, f) => f(d.kj)],
 };
-// place 0 : onglet du haut ; 1 à 3 : grandes valeurs ; 4 à 7 : petites
+// couleur des chiffres, par famille (dessin)
+const TEINTE = { vitesse: '#6fd6ff', watt: '#ffd84d', zone: '#ffd84d', tour: '#74e58a', coeur: '#ff7f8f', pente: '#ffb057', route: '#c9b8ff', fin: '#c9b8ff', monte: '#5fe3c4', mont: '#5fe3c4', temps: '#ffffff', dent: '#ffffff', vent: '#a8e6ff', feu: '#ffb057' };
+// place 0 : en haut du rond ; 1 et 3 : grande valeur du côté gauche, du côté droit ; 2 : au milieu du rond ; 4, 5 et 6, 7 : petites, à gauche et à droite
 export const DEPART = ['t', 'v', 'p', 'fc', 'cad', 'g', 'km', 'up'];
 // valeurs montrées dans l'aperçu quand on ne roule pas
 export const EXEMPLE = { v: 31.4, vm: 28.6, p: 214, pm: 187, kg: 75, ftp: 250, cad: 88, cadm: 85, fc: 142, fcm: 136, g: 3.2, g1: 4.1, km: 24.6, fait: 24.6, rem: 41.8, up: 385, upr: 620, alt: 412, t: '0:51:36', h: '18:42', rap: '7/12', vent: 6, kj: 579 };
@@ -58,15 +62,37 @@ export function valeur(k, d, f) {
 }
 
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+
+// ---------- dessin, le même à l'écran et sur les photos : W = largeur, e = taille du texte (tout en découle) ----------
+const RAYON = 4.2, HAUT = RAYON * 2;   // rond, en tailles de texte ; la feuille de style (.bdo) suit les mêmes mesures
+const A0 = Math.PI * 0.72, A1 = Math.PI * 2.28;   // l'anneau des zones est ouvert en bas
+const pol = (x, y, r, a) => (x + r * Math.cos(a)).toFixed(2) + ' ' + (y + r * Math.sin(a)).toFixed(2);
+const arc = (x, y, r, a, b) => `M${pol(x, y, r, a)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${pol(x, y, r, b)}`;
+export function formes(W, e) {
+  const cx = W / 2, cy = RAYON * e, r = RAYON * e, ri = r + e * 0.32, an = 0.74, x0 = ri * Math.cos(an), y0 = ri * Math.sin(an), L = W / 2;
+  // côté : creux contre le rond, bords droits, bout en demi-cercle (Patrick : « droites, juste arrondies aux extrémités, sans effet bombé », sans cerclage, plus sobre)
+  const cote = (s) => { const X = (d) => (cx + s * d).toFixed(2), Y = (d) => (cy + d).toFixed(2), b = L - y0, w = s > 0 ? 1 : 0;
+    return `M${X(x0)} ${Y(-y0)}H${X(b)}A${y0} ${y0} 0 0 ${w} ${X(b)} ${Y(y0)}H${X(x0)}A${ri} ${ri} 0 0 ${1 - w} ${X(x0)} ${Y(-y0)}Z`; };
+  const ra = r - e * 0.42, n = ZONES.length, pas = (A1 - A0) / n, jeu = 0.035;
+  return { cx, cy, r, ra, gauche: cote(-1), droite: cote(1), ep: e * 0.5, zones: ZONES.map((z, i) => ({ d: arc(cx, cy, ra, A0 + i * pas + jeu, A0 + (i + 1) * pas - jeu), c: z.color })), anneau: arc(cx, cy, ra, A0 + jeu, A1 - jeu) };
+}
+const angle = (pct) => A0 + (A1 - A0) * zonePos(pct);
+// curseur : pointe blanche posée sur l'anneau, tournée vers le milieu
+const curseur = (F, e, a) => `M${pol(F.cx, F.cy, F.ra - e * 0.62, a)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a - 0.13)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a + 0.13)}Z`;
+const COULEURS = { cote: ['#182a33', '#0a1317'], rond: ['#1d333e', '#060c0f'] };
+
+let nFond = 0;
 // un bandeau (celui de la sortie, ou l'aperçu du choix) ; surPlace(i) : appui sur une place
 export class Bandeau {
   constructor(el, surPlace) {
-    this.el = el; this.places = [];
-    el.innerHTML = '<div class="bdt"></div><div class="bdg"></div><div class="bdp"></div>';
-    this.cases = DEPART.map((_, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => surPlace(i));
-      el.children[i === 0 ? 0 : i < 4 ? 1 : 2].append(b); return b;
-    });
+    this.el = el; this.places = []; this.pct = null;
+    el.innerHTML = '<div class="bda"><div></div></div><div class="bdr"></div><div class="bda"><div></div></div>';
+    const [G, M, D] = el.children;
+    this.cases = DEPART.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.addEventListener('click', () => surPlace(i)); return b; });
+    const c = this.cases; M.append(c[0], c[2]); G.prepend(c[1]); G.lastChild.append(c[4], c[5]); D.prepend(c[3]); D.lastChild.append(c[6], c[7]);
+    this.ailes = [G, D]; this.nz = document.createElement('em'); this.nz.className = 'bdz'; M.append(this.nz);
+    this.id = 'bdf' + nFond++; this.fond = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.fond.setAttribute('class', 'bdf'); this.fond.setAttribute('aria-hidden', 'true'); el.prepend(this.fond);
+    if (window.ResizeObserver) new ResizeObserver(() => this.habiller()).observe(el);
   }
   poser(places) {
     this.places = places;
@@ -74,15 +100,35 @@ export class Bandeau {
       const D = DONNEES[places[i]]; b.classList.toggle('vide', !D); b.dataset.k = places[i];
       b.setAttribute('aria-label', D ? t(D[0]) : t('Rien')); b.title = D ? t(D[0]) : '';
       b.innerHTML = D ? `<b></b><span>${svg(D[1])}<i></i></span>` : '<b></b>';
-      b._v = b._f = null; if (D) b.querySelector('i').textContent = t(D[2]);
+      b._v = b._f = null; if (D) { b.querySelector('i').textContent = t(D[2]); b.firstChild.style.color = TEINTE[D[1]]; }
     });
-    // une rangée sans aucune donnée disparaît (sauf dans l'aperçu, où l'on doit pouvoir la remplir)
-    [...this.el.children].forEach((r) => r.classList.toggle('vide', [...r.children].every(b => b.classList.contains('vide'))));
+    // un côté sans aucune donnée disparaît (sauf dans l'aperçu, où l'on doit pouvoir la remplir)
+    for (const A of this.ailes) { const v = [...A.querySelectorAll('button')].every(b => b.classList.contains('vide')), p = [...A.lastChild.children].every(b => b.classList.contains('vide')); A.classList.toggle('vide', v); A.lastChild.classList.toggle('vide', p); }
+    this.habiller();
+  }
+  habiller() {
+    const W = this.el.offsetWidth; if (!W) return;
+    const e = parseFloat(getComputedStyle(this.el).fontSize), F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity=".9"/><stop offset="1" stop-color="${b}" stop-opacity=".9"/></linearGradient>`;
+    const cache = (i) => !this.ailes[i].getClientRects().length;
+    const flanc = (n, i) => cache(i) ? '' : `<path d="${F[n]}" fill="url(#${id}cote)"/>`;
+    this.fond.innerHTML = '<defs>' + deg('cote', COULEURS.cote) + deg('rond', COULEURS.rond) + '</defs>' + flanc('gauche', 0) + flanc('droite', 1)
+      + `<circle cx="${F.cx}" cy="${F.cy}" r="${F.r}" fill="url(#${id}rond)"/><g fill="none" stroke-width="${F.ep}">` + F.zones.map(z => `<path class="z" d="${z.d}" stroke="${z.c}"/>`).join('') + `<path class="nu" d="${F.anneau}" stroke="#ffd84d" stroke-width="${F.ep * .5}"/></g><path class="cur" fill="#fff" stroke="#0b1418" stroke-width="1"/>`;
+    this.e = e; this.z = [...this.fond.querySelectorAll('.z')]; this.nu = this.fond.querySelector('.nu'); this.cur = this.fond.querySelector('.cur'); this.zone(this.pct);
+  }
+  // pct : puissance / FTP ; null : pas de FTP, ou zones masquées dans les réglages → simple anneau jaune
+  zone(pct) {
+    this.pct = pct; if (!this.F) return;
+    const sans = pct == null, k = !sans && pct > 0 ? ZONES.indexOf(zoneOf(pct)) : -1;
+    this.nu.style.display = sans ? '' : 'none'; this.cur.style.display = sans ? 'none' : '';
+    this.z.forEach((p, i) => { p.style.display = sans ? 'none' : ''; p.style.opacity = i === k ? 1 : 0.42; p.style.strokeWidth = i === k ? this.F.ep * 1.35 : this.F.ep; });
+    if (!sans) this.cur.setAttribute('d', curseur(this.F, this.e, angle(pct)));
+    const n = k < 0 ? '' : ZONES[k].name.slice(0, 2); if (this.nz.textContent !== n) { this.nz.textContent = n; this.nz.style.background = n ? ZONES[k].color : ''; }
   }
   montrer(d, f) {
+    this.zone(d.ftp == null || d.sansZones ? null : (d.p || 0) < 1 ? 0 : d.p / d.ftp);
     this.cases.forEach((b, i) => {
       const r = valeur(this.places[i], d, f); if (!r) return;
-      if (r.v !== b._v) { b.firstChild.textContent = b._v = r.v; b.classList.toggle('long', r.v.length > 5); }
+      if (r.v !== b._v) { b.firstChild.textContent = b._v = r.v; b.classList.toggle('long', r.v.length > 5); b.classList.toggle('moyen', r.v.length === 5 || r.v.length === 4); }
       if (r.fond !== b._f) { b._f = r.fond; b.firstChild.style.background = r.fond; b.classList.toggle('zone', !!r.fond); }
     });
   }
@@ -99,23 +145,36 @@ export class Moyennes {
 
 // le même bandeau, écrit sur les photos et les vidéos
 export function dessiner(ctx, W, k, places, d, f) {
-  const L = Math.min(W - 16 * k, 440 * k), x = (W - L) / 2, y = 12 * k, fam = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-  const boite = (X, Y, w, h, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(X, Y, w, h, r); ctx.fill(); };
-  const ecrit = (s, X, Y, px, c, g, w) => { ctx.fillStyle = c; ctx.font = `${g} ${px * k}px ${fam}`; const m = ctx.measureText(s).width; if (m > w) ctx.font = `${g} ${px * k * w / m}px ${fam}`; ctx.fillText(s, X, Y); };
-  const V = places.map(p => valeur(p, d, f)), nuit = 'rgba(10,18,22,.72)', gris = '#cfd6d8';
-  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  let Y = y;
-  if (V[0]) { boite(W / 2 - 74 * k, Y, 148 * k, 30 * k, [12 * k, 12 * k, 0, 0], nuit); ecrit(V[0].v + (V[0].u ? ' ' + V[0].u : ''), W / 2, Y + 23 * k, 20, '#fff', 700, 136 * k); Y += 30 * k; }
-  const G = [1, 2, 3].filter(i => V[i]), P = [4, 5, 6, 7].filter(i => V[i]);
-  if (G.length) {
-    boite(x, Y, L, 64 * k, 14 * k, nuit); const w = L / G.length;
-    G.forEach((i, n) => { const m = x + w * (n + .5), or = i === 2; if (or) boite(m - w / 2 + 4 * k, Y - 3 * k, w - 8 * k, 70 * k, 12 * k, '#f4d35e');
-      if (V[i].fond) boite(m - 34 * k, Y + 7 * k, 68 * k, 36 * k, 8 * k, V[i].fond);
-      ecrit(V[i].v, m, Y + 38 * k, or ? 40 : 32, or || V[i].fond ? '#14140c' : '#fff', 700, w - 16 * k); ecrit(V[i].u, m, Y + 56 * k, 13, or ? '#3a3416' : gris, 500, w - 16 * k); });
-    Y += 68 * k;
+  const e = 16 * k * Math.min(1, W / (380 * k)), L = Math.min(W - 16 * k, 30 * e), F = formes(L, e), fam = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const ecrit = (i, X, Y, px, larg, dy) => {
+    const r = valeur(places[i], d, f); if (!r) return; const D = DONNEES[places[i]];
+    const mot = (s, y, t, c, g) => { ctx.font = `${g} ${t}px ${fam}`; const m = ctx.measureText(s).width; if (m > larg) ctx.font = `${g} ${t * larg / m}px ${fam}`; ctx.fillStyle = c; ctx.fillText(s, X, y); return Math.min(m, larg); };
+    if (r.fond) { ctx.fillStyle = r.fond; ctx.beginPath(); ctx.roundRect(X - px * .85, Y - px * .86, px * 1.7, px * 1.06, px * .2); ctx.fill(); }
+    mot(r.v, Y, px, r.fond ? '#14140c' : TEINTE[D[1]], 'italic 800'); if (r.u && dy) mot(r.u, Y + dy, Math.max(e * .66, px * .3), '#d5dcde', '500');
+  };
+  ctx.save(); ctx.translate((W - L) / 2, 10 * k); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const deg = ([a, b]) => { const g = ctx.createLinearGradient(0, 0, 0, F.r * 2); g.addColorStop(0, a); g.addColorStop(1, b); return g; }, plein = (i) => places[i] !== RIEN;
+  ctx.globalAlpha = 0.88;
+  for (const [n, l] of [['gauche', [1, 4, 5]], ['droite', [3, 6, 7]]]) if (l.some(plein)) { ctx.fillStyle = deg(COULEURS.cote); ctx.fill(new Path2D(F[n])); }
+  ctx.fillStyle = deg(COULEURS.rond); ctx.beginPath(); ctx.arc(F.cx, F.cy, F.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  if (d.ftp == null || d.sansZones) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = F.ep * .5; ctx.stroke(new Path2D(F.anneau)); }
+  else {
+    const pct = d.p < 1 ? 0 : d.p / d.ftp, z = pct > 0 ? ZONES.indexOf(zoneOf(pct)) : -1;
+    F.zones.forEach((q, i) => { ctx.globalAlpha = i === z ? 1 : .42; ctx.strokeStyle = q.c; ctx.lineWidth = F.ep * (i === z ? 1.35 : 1); ctx.stroke(new Path2D(q.d)); }); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#fff'; ctx.fill(new Path2D(curseur(F, e, angle(pct))));
   }
-  if (P.length) { const X = x + 14 * k, w = (L - 28 * k) / P.length; boite(X, Y, L - 28 * k, 40 * k, 12 * k, nuit);
-    P.forEach((i, n) => { const m = X + w * (n + .5); if (V[i].fond) boite(m - 18 * k, Y + 4 * k, 36 * k, 19 * k, 5 * k, V[i].fond); ecrit(V[i].v, m, Y + 20 * k, 17, V[i].fond ? '#14140c' : '#fff', 700, w - 8 * k); ecrit(V[i].u, m, Y + 34 * k, 11, gris, 500, w - 8 * k); }); }
+  const aile = (F.cx - F.r) * .98, y = F.cy;
+  for (const [s, g, p, q] of [[-1, 1, 4, 5], [1, 3, 6, 7]]) {
+    const X = F.cx + s * (F.r + aile * .47), bas = plein(p) || plein(q);
+    ecrit(g, X, y + (bas ? -e * .72 : e * .45), e * 2.1, aile * .8, e * .95);
+    if (bas) { ecrit(p, X - aile * .2, y + e * 1.5, e * 1.12, aile * .38, e * .82); ecrit(q, X + aile * .2, y + e * 1.5, e * 1.12, aile * .38, e * .82); }
+  }
+  ecrit(0, F.cx, y - e * 1.75, e * 1.05, F.r * 1.2, 0); ecrit(2, F.cx, y + e * .8, e * 2.6, F.r * 1.5, e * 1.15);
+  if (d.ftp != null && !d.sansZones && d.p >= 1) {   // pastille de la zone, en bas du rond
+    const z = zoneOf(d.p / d.ftp), l = e * 1.9, h = e * 1.1, Y = y + F.r - h - e * .15;
+    ctx.fillStyle = z.color; ctx.beginPath(); ctx.roundRect(F.cx - l / 2, Y, l, h, h / 2); ctx.fill();
+    ctx.fillStyle = '#10181c'; ctx.font = `800 ${e * .85}px ${fam}`; ctx.fillText(z.name.slice(0, 2), F.cx, Y + h * .77);
+  }
   ctx.restore();
 }
 
