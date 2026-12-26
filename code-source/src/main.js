@@ -78,6 +78,7 @@ import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
 import { zoneBar } from './zonebar.js';
+import { CoachEffort } from './coach-effort.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
 import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
@@ -1051,6 +1052,22 @@ function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s
 let hudT = 0, startUp = 0;
 // 12.44 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
 const moy = { d: 0, t: 0 };
+// ---------- coach : conseils d'effort (Patrick, 2026-12-26), règles et phrases dans coach-effort.js ----------
+const coachE = new CoachEffort((phrases, o) => coachDire(phrases, o), monteeReste);
+function monteeReste() {   // km de montée devant soi : la bosse finit quand 400 m de suite ne montent plus vraiment
+  if (!route) return 0; const pas = 100; let fin = bike.s, e = sampleAt(route, bike.s).e;
+  for (let s = bike.s + pas; s <= route.length && s - fin <= 400; s += pas) { const e1 = sampleAt(route, s).e; if ((e1 - e) / pas > 0.02) fin = s; e = e1; }
+  return (fin - bike.s) / 1000;
+}
+const ftpDate = () => { const h = ftpHistory(); return h.length ? h[h.length - 1].date : null; };
+let coachS = 0;
+function coachTick(dt, pente) {
+  if (tvMode || (coachS += dt) < 1) return;
+  const d = coachS, sc = wk && !wk.done; coachS = 0;
+  coachE.tick(d, { p: src.power, reel: realPower(), ftp: ftpEnregistree() ? getFtp() : null, fc: hrm.value || (src === trainer ? trainer.hr : 0), fcMax: fcMax(), cad: src.noCad ? null : src.cadence, g: pente,
+    seance: !!sc, test: !!(sc && wk.step.test), course: !!race, ftpDate: coachE.t < 700 ? ftpDate() : null });
+}
+const fcMax = () => { const v = parseInt($('fcMax').value, 10); return v >= 100 && v <= 230 ? v : null; };
 // boutons −/+ : au clavier (puissance), ou en séance ERG (intensité ±2 %) ; cachés avec le home-trainer en sortie libre
 let pbKey = '';
 function powerBtns() {
@@ -1083,6 +1100,7 @@ $('bdoOuvrir').addEventListener('click', () => bdoOuvrir());
 function hudStyleUi() { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); }
 $('hudStyle').addEventListener('change', hudStyleUi);
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
+const ftpEnregistree = () => ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
@@ -1093,7 +1111,7 @@ function updateHUD(st) {
     const pAvg = P.reduce((a, x) => a + x[1], 0) / P.length;
     $('pwr').textContent = fmt(pAvg); pAff = pAvg;
     // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
-    const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
+    const pz = $('pzone'), hasFtp = ftpEnregistree();
     setZoneBar(hasFtp && $('zoneBar').checked && !bdoActif() ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
     if (!hasFtp || pAvg < 1) pz.hidden = true;
     else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
@@ -1268,6 +1286,7 @@ function simStep(dt, at = Date.now()) {
     else bike.step(dt, src.power, st0.grade);
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
+    coachTick(dt, st0.grade);
     if (chain) chainCheck();
     // distance vraiment faite pendant ce pas (0 si l'on attend au bout d'un tronçon ; changement de tronçon : autre repère)
     { const ds = route === r0 ? bike.s - s0 : bike.v * dt; if (ds > V_ARRET * dt) { moy.d += ds; moy.t += dt; } }
@@ -1430,7 +1449,7 @@ async function prepareAndStart(resume = null) {
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
   if (!race && !resume && !tvMode) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
-  rec.start(route);
+  rec.start(route); coachE.depart();
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
   if (resume) {
@@ -1438,7 +1457,7 @@ async function prepareAndStart(resume = null) {
     // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
     if ((!resume.dev || resume.dev === DEV_ID) && await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
     Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
-    elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
+    elapsed = resume.el || 0; coachE.depart(elapsed); startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
     $('sessBox').hidden = true;
   }
@@ -4037,6 +4056,12 @@ async function banPoste(p, v) {
   try { await cafeApi('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: MARQUE + v } }); voixFerme(); toast(t('📣 {n} le verra sur une prochaine banderole', { n: p }), 4); }
   catch (e) { voixMontre(t('Envoi impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Réessayer'), () => banPoste(p, v), 'ok'], [t('Fermer'), voixFerme]]); }
 }
+// PROVISOIRE : en attendant la bulle « Coach » du fil des conseils de sécurité (branche pas encore poussée)
+let coachVuA = -1e9;
+function coachDire(phrases, { vars = {}, prio = 1 } = {}) {
+  const now = performance.now(); if (now - coachVuA < 120000) return false;
+  coachVuA = now; cafeBulle({ de: t('Coach'), texte: t(phrases[Math.floor(Math.random() * phrases.length)], vars), coach: true }); return true;
+}
 function cafeBulle(m) {
   const box = $('cafeMsgs'); if (!box || !running) return;
   const d = document.createElement('div'); d.className = 'cafemsg glass';
@@ -4186,7 +4211,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = 1;
@@ -4211,7 +4236,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { coachE, sights, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

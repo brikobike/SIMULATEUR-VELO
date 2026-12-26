@@ -510,7 +510,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="row">
         <label>Séance<select id="prog"></select></label>
         <label>Votre FTP (W)<input id="ftp" type="number" min="50" max="600" step="1" value="200"></label>
+        <label>Fréquence cardiaque max (facultatif)<input id="fcMax" type="number" min="100" max="230" step="1" value=""></label>
       </div>
+      <span class="st">Le coach s'en sert pour vous prévenir quand votre cœur monte trop. Laissez vide si vous ne la connaissez pas.</span>
       <p id="progDesc" class="lab"></p>
       <canvas id="progChart" height="60"></canvas>
       <div id="trainBox" hidden><b class="mptitle">Parcours d'entraînement</b><div id="trainList"></div><span id="trainSt" class="st"></span></div>
