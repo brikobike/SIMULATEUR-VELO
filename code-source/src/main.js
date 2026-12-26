@@ -3,6 +3,7 @@ import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
+import { leafLight } from './leaflight.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
@@ -294,7 +295,7 @@ function addFade(mt, key) {
   return mt;
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
-treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
+treeMats.forEach((m, i) => addFade(leafLight(seasonize(m, SEA_KIND[i])), 't' + i));
 // 11.84 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
 // L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
 if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
@@ -322,8 +323,7 @@ const treeFarMats = FOL.map((t) => {
   mt.customProgramCacheKey = () => 'farTree';
   return mt;
 }).map((mt, i) => {
-  seasonize(mt, SEA_KIND[i]);
-  return mt;
+  return leafLight(seasonize(mt, SEA_KIND[i]));
 });
 function instTrees(lists, mats, shadow) {
   const out = [], col = new THREE.Color();
