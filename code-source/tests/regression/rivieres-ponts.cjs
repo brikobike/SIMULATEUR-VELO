@@ -31,6 +31,24 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'OK     ' : 'ÉCHEC  ') + m
     ok(a.noye === 0, `route jamais sous l'eau (${a.noye} points)`);
     ok(a.haut <= n.haut, `sol sous la chaussée (${a.haut} points au-dessus, ${n.haut} sans cours d'eau)`);
     ok(Math.abs(a.len - n.len) < 1 && Math.abs(a.up - n.up) < n.up * 0.02, `D+ ${Math.round(a.up)} m, ${Math.round(n.up)} m avant`);
+    // ponts pleins (12.64) : murs visibles des deux côtés, dessus visible, rien en travers de la chaussée
+    const m = await A.p.evaluate(() => {
+      const d = __dbg, r = d.route(); let nus = 0, travers = 0, vus = 0;
+      for (const b of d.bridges.list.slice(0, 60)) {
+        const g = d.bridges.build(b).children[0].geometry, P = g.attributes.position.array, N = g.attributes.normal.array; let dehors = 0, dedans = 0, dessus = 0;
+        const i0 = Math.max(0, Math.floor(b.s0 / r.step) - 2), i1 = Math.min(r.n - 1, Math.ceil(b.s1 / r.step) + 2);
+        for (let k = 0; k < P.length; k += 9) {
+          const x = (P[k] + P[k + 3] + P[k + 6]) / 3, y = (P[k + 1] + P[k + 4] + P[k + 7]) / 3, z = (P[k + 2] + P[k + 5] + P[k + 8]) / 3;
+          let q = i0, D = 1e9, X = 0, Z = 0, E = 0; for (let i = i0; i < i1; i++) { const dx = r.x[i + 1] - r.x[i], dz = r.z[i + 1] - r.z[i], t = Math.max(0, Math.min(1, ((x - r.x[i]) * dx + (z - r.z[i]) * dz) / (dx * dx + dz * dz))), px = r.x[i] + dx * t, pz = r.z[i] + dz * t, l = Math.hypot(x - px, z - pz); if (l < D) { D = l; X = px; Z = pz; E = r.e[i] + (r.e[i + 1] - r.e[i]) * t; } }
+          const ux = P[k + 3] - P[k], uy = P[k + 4] - P[k + 1], uz = P[k + 5] - P[k + 2], vx = P[k + 6] - P[k], vy = P[k + 7] - P[k + 1], vz = P[k + 8] - P[k + 2], S = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+          if (y > E + 0.02 && D < 2) travers++;
+          if (N[k + 1] > 0.9 && D > 3) dessus += S; else if (Math.abs(N[k + 1]) < 0.2) { const c = (N[k] * (x - X) + N[k + 2] * (z - Z)) / (D || 1); if (c > 0.7) dehors += S; else if (c < -0.7) dedans += S; }
+        }
+        vus++; if (!(dehors > 2 && dessus > 2 && dehors > dedans * 0.5)) nus++; g.dispose();
+      }
+      return { vus, nus, travers };
+    });
+    ok(m.vus > 0 && !m.nus && !m.travers, `ponts pleins : ${m.vus} regardés, ${m.nus} sans face extérieure, ${m.travers} morceaux en travers de la route`);
     // rouler jusqu'au premier pont : construit, et rien ne casse
     await A.p.evaluate(() => { const e = document.getElementById('startkm'), b = __dbg.bridges.list[1]; e.max = 1e4; e.step = 'any'; e.value = Math.max(0, b.s0 - 60) / 1000; document.getElementById('go').click(); });
     await A.p.waitForFunction(() => !document.getElementById('hud').hidden && __dbg.bridges.live.size > 0, null, { timeout: 120000 }).catch(() => {});

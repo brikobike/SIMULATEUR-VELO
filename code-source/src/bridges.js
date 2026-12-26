@@ -24,11 +24,12 @@ const concreteTex = () => canvasTex(256, 256, (g, W, H) => {
 
 class Part {   // faces planes, texture en mètres
   constructor() { this.pos = []; this.nor = []; this.uv = []; }
-  quad(a, b, c, d, su, sv, u0 = 0, v0 = null) {   // v0 : dessous de voûte, texture déroulée le long de l'arc
+  face(a, b, c, d, su, sv, u0 = 0, v0 = null, du) { this.quad(b, a, d, c, su, sv, u0, v0, du); }   // même face, vue de l'autre côté
+  quad(a, b, c, d, su, sv, u0 = 0, v0 = null, du) {   // v0 : dessous de voûte, texture déroulée le long de l'arc
       // a b en bas, d c en haut, vus de l'extérieur dans le sens inverse des aiguilles
     const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-6) return;
-    nx /= l; ny /= l; nz /= l; const flat = Math.abs(ny) > 0.7, L = Math.hypot(b[0] - a[0], b[2] - a[2]), W = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), T = (p, u) => v0 !== null ? [u / su, (v0 + (p === c || p === d ? W : 0)) / sv] : flat ? [u / su, Math.hypot(p[0] - a[0], p[2] - a[2]) / sv] : [u / su, p[1] / sv];
-    const U = [u0, u0 + L, u0 + L, u0], P = [a, b, c, d]; for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...P[i]); this.nor.push(nx, ny, nz); this.uv.push(...T(P[i], U[i])); }
+    nx /= l; ny /= l; nz /= l; const flat = Math.abs(ny) > 0.7, L = Math.hypot(b[0] - a[0], b[2] - a[2]), W = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]), T = (p, u) => v0 !== null ? [u / su, (v0 + (p === c || p === d ? W : 0)) / sv] : flat ? [u / su, (p === c || p === d ? W : 0) / sv] : [u / su, p[1] / sv];
+    const e = du ?? L, U = [u0, u0 + e, u0 + e, u0], P = [a, b, c, d]; for (const i of [0, 1, 2, 0, 2, 3]) { this.pos.push(...P[i]); this.nor.push(nx, ny, nz); this.uv.push(...T(P[i], U[i])); }
   }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.computeBoundingSphere(); return g; }
 }
@@ -70,7 +71,7 @@ export class Bridges {
   build(b) {
     const M = this.mats(), r = this.route, T = this.terrain, L = b.s1 - b.s0, main = new Part(), rail = new Part(), A = Math.max(0, b.s0 - 2.5), B = Math.min(r.length, b.s1 + 2.5);
     const H = Math.max(this.half(b.s0), this.half((b.s0 + b.s1) / 2), this.half(b.s1)), track = r.surf[Math.round((b.s0 + b.s1) / 2 / r.step)] > 0;
-    const I = H + 0.06, C = H + (track ? 0.35 : 0.85), O = C + (b.stone ? 0.38 : 0.28), top = b.stone ? 0.95 : 0.32, su = b.stone ? 4 : 3, sv = b.stone ? 2 : 3;
+    const I = H + 0.06, C = H + (track ? 0.35 : 0.85), O = C + (b.stone ? 0.45 : 0.3), top = b.stone ? 0.95 : 0.32, su = b.stone ? 4 : 3, sv = b.stone ? 2 : 3;
     // repère de la chaussée à l'abscisse s : direction prise sur le tracé, comme le ruban de la route
     const F = (s) => { const p = sampleAt(r, s), a = sampleAt(r, Math.max(0, s - 2.5)), c = sampleAt(r, Math.min(r.length, s + 2.5)), dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: p.x, z: p.z, e: p.e, nx: -dz / l, nz: dx / l }; };
     const ground = (s) => { const f = F(s); return Math.min(...[-O, 0, O].map(o => T.sample(f.x + f.nx * o, f.z + f.nz * o).h)) - 1; };
@@ -93,19 +94,20 @@ export class Bridges {
     for (const [s, y] of S) {
       const f = F(s), P = (o, h) => [f.x + f.nx * o, h, f.z + f.nz * o], e = f.e, c = { s, y, P: [-1, 1].map(q => { const k = libre(s, q), t = k ? top : -0.06; return { i0: P(I * q, e - 0.1), i1: P(I * q, e + (k ? 0.19 : -0.07)), c0: P(C * q, e + (k ? 0.21 : -0.065)), c1: P(C * q, e + t), o1: P(O * q, e + t), o0: P(O * q, y) }; }) };
       if (prev) {
-        const l = Math.hypot(f.x - prev.f.x, f.z - prev.f.z);
+        const l = Math.hypot(f.x - prev.f.x, f.z - prev.f.z), F0 = [f.x - prev.f.x, f.z - prev.f.z];
         [0, 1].forEach(q => {
-          const a = prev.P[q], d = c.P[q], Z = (p, a0, d0, d1, a1) => q ? p.quad(d0, a0, a1, d1, su, sv, u) : p.quad(a0, d0, d1, a1, su, sv, u);   // sens retourné d'un côté à l'autre
+          const a = prev.P[q], d = c.P[q], m = (x, y) => (x[0] - y[0]) * F0[0] + (x[2] - y[2]) * F0[1] > 0, Z = (p, a0, d0, d1, a1) => { const av = m(d0, a0), fw = av ? u : u + l, e = av ? l : -l; q ? p.quad(a0, d0, d1, a1, su, sv, fw, null, e) : p.quad(d0, a0, a1, d1, su, sv, av ? u + l : u, null, -e); };   // sens retourné d'un côté à l'autre
           if (s > prev.s) { Z(main, d.i0, a.i0, a.i1, d.i1); Z(main, d.i1, a.i1, a.c0, d.c0); Z(main, d.c0, a.c0, a.c1, d.c1); Z(main, d.c1, a.c1, a.o1, d.o1); Z(main, a.o0, d.o0, d.o1, a.o1); }
         });
         // dessous (voûte, dalle, côtés des piles)
-        main.quad(prev.P[0].o0, prev.P[1].o0, c.P[1].o0, c.P[0].o0, su, sv, 0, b.stone ? arc : null);
+        main.face(prev.P[0].o0, prev.P[1].o0, c.P[1].o0, c.P[0].o0, su, sv, 0, b.stone ? arc : null);
         u += l; arc += Math.hypot(l, y - prev.y);
-      } else main.quad(c.P[1].o0, c.P[0].o0, c.P[0].o1, c.P[1].o1, su, sv, 0);
+      } else main.face(c.P[1].o0, c.P[0].o0, P(-O, e - 0.12), P(O, e - 0.12), su, sv, 0);   // culées : fermées sous la chaussée, jamais en travers
       prev = { ...c, f };
     }
+    { const q = prev.P, f = prev.f, P = (o) => [f.x + f.nx * o, f.e - 0.12, f.z + f.nz * o]; main.quad(q[1].o0, q[0].o0, P(-O), P(O), su, sv, 0); }
     // bouts des parapets
-    for (const [s, w] of [[A, 0], [B, 1]]) { const f = F(s), P = (o, h) => [f.x + f.nx * o, f.e + h, f.z + f.nz * o]; for (const q of [-1, 1]) { if (!libre(s, q)) continue; const a = P(I * q, -0.1), c = P(O * q, -0.1), d = P(O * q, top), e = P(C * q, top), g = P(C * q, 0.2), h = P(I * q, 0.2); const fl = (q > 0) === (w > 0); const Z = (a, b, c, d) => fl ? main.quad(a, b, c, d, su, sv) : main.quad(b, a, d, c, su, sv); Z(a, c, P(O * q, 0.2), h); Z(g, P(O * q, 0.2), d, e); } }
+    for (const [s, w] of [[A, 0], [B, 1]]) { const f = F(s), P = (o, h) => [f.x + f.nx * o, f.e + h, f.z + f.nz * o]; for (const q of [-1, 1]) { if (!libre(s, q)) continue; const a = P(I * q, -0.1), c = P(O * q, -0.1), d = P(O * q, top), e = P(C * q, top), g = P(C * q, 0.2), h = P(I * q, 0.2); const fl = (q > 0) === (w > 0); const Z = (a, b, c, d) => fl ? main.face(a, b, c, d, su, sv) : main.quad(a, b, c, d, su, sv); Z(a, c, P(O * q, 0.2), h); Z(g, P(O * q, 0.2), d, e); } }
     const box = (part, p0, p1, w, h) => {   // barre horizontale p0 → p1
       const dx = p1[0] - p0[0], dz = p1[2] - p0[2], l = Math.hypot(dx, dz) || 1, x = -dz / l * w / 2, z = dx / l * w / 2, q = (p, a, b) => [p[0] + x * a, p[1] + h / 2 * b, p[2] + z * a];
       part.quad(q(p0, 1, -1), q(p1, 1, -1), q(p1, 1, 1), q(p0, 1, 1), 1, 1); part.quad(q(p1, -1, -1), q(p0, -1, -1), q(p0, -1, 1), q(p1, -1, 1), 1, 1); part.quad(q(p0, 1, 1), q(p1, 1, 1), q(p1, -1, 1), q(p0, -1, 1), 1, 1); part.quad(q(p0, -1, -1), q(p1, -1, -1), q(p1, 1, -1), q(p0, 1, -1), 1, 1);
@@ -119,6 +121,8 @@ export class Bridges {
       const D = (w, t, y) => [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [f.x + f.nz * a * w / 2 + f.nx * b * t / 2, y, f.z - f.nx * a * w / 2 + f.nz * b * t / 2]), a = D(w0, t0, y0), c = D(w1, t1, y1);
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; main.quad(a[i], a[j], c[j], c[i], 3, 3); } main.quad(c[0], c[1], c[2], c[3], 3, 3);
     };
+    // dés de pierre aux quatre coins : le mur finit dans le sol, pas en lame
+    if (b.stone) for (const s of [A + 0.3, B - 0.3]) for (const q of [-1, 1]) if (libre(s, q)) { const f = F(s), o = (C + O) / 2 * q; post(main, f.x + f.nx * o, ground(s), f.e + top + 0.14, f.z + f.nz * o, f, 0.75, O - C + 0.16); }
     if (!b.stone) {
       const n = Math.max(2, Math.round((B - A) / 2)), R = (C + O) / 2; let p = null;
       for (let i = 0; i <= n; i++) {
@@ -132,7 +136,7 @@ export class Bridges {
         let q = null; const n1 = Math.max(4, Math.ceil(L / n0)), I0 = O * 0.6, I1 = O * 0.42;
         for (let i = 0; i <= n1; i++) {
           const s = b.s0 + L * i / n1, f = F(s), P = (o, h) => [f.x + f.nx * o, f.e - h, f.z + f.nz * o], c = [P(-I0, 0.5), P(-I1, b.th), P(I1, b.th), P(I0, 0.5)];
-          if (q) { main.quad(q[1], c[1], c[0], q[0], 3, 3); main.quad(q[2], c[2], c[1], q[1], 3, 3); main.quad(c[2], q[2], q[3], c[3], 3, 3); }
+          if (q) { main.face(q[1], c[1], c[0], q[0], 3, 3); main.face(q[2], c[2], c[1], q[1], 3, 3); main.face(c[2], q[2], q[3], c[3], 3, 3); }
           q = c;
         }
         // piles : plus larges au pied, sur un socle ; travées d'autant plus longues que le viaduc est haut

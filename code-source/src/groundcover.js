@@ -50,11 +50,14 @@ export class GroundCover {
     let seed = (ci * 73856093) ^ (cj * 19349663);
     const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
     const tries = Math.floor(CELL * CELL / 3 * density), dist = buildingDist(terrain, ci * CELL, cj * CELL, CELL);
+    // points de la route sur un pont, dans cette case : rien ne pousse sur le trottoir ni dans le parapet
+    const R = terrain.r, sur = []; for (const b of R?.bridges || []) for (let i = Math.max(0, Math.floor((b.s0 - 3) / R.step)); i <= Math.min(R.n - 1, Math.ceil((b.s1 + 3) / R.step)); i++) if (Math.abs(R.x[i] - (ci + 0.5) * CELL) < CELL / 2 + 8 && Math.abs(R.z[i] - (cj + 0.5) * CELL) < CELL / 2 + 8) sur.push(R.x[i], R.z[i]);
+    const surPont = (x, z) => { for (let i = 0; i < sur.length; i += 2) if (Math.hypot(sur[i] - x, sur[i + 1] - z) < ROAD_HALF + 3.4) return true; return false; };
     for (let k = 0; k < tries; k++) {
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
       const s = terrain.sample(x, z); terrain.wantCol = null;
-      if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6) continue;
+      if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6 || (s.d < ROAD_HALF + 3 && surPont(x, z))) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }
       const veg = terrain.veg || 0;
