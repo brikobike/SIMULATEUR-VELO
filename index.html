@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.40">
+<link rel="icon" href="icon-192.png?v=12.42">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -341,7 +341,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.40</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.42</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -473,13 +473,14 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
         <span class="st">Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d'autres arrivent en face. Jamais pendant une course.</span>
       </div>
       <div class="devs"><b class="mptitle">Son</b>
-        <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Bruits de la nature</option><option value="music">Ma musique</option><option value="both">Ma musique + bruits de la nature</option><option value="off">Aucun son</option></select></label></div>
-        <div class="row"><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
+        <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Route et nature</option><option value="music">Ma musique</option><option value="both">Ma musique + route et nature</option><option value="off">Aucun son</option></select></label></div>
+        <div class="row"><label>Volume route<input id="sndRoad" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
+        <div class="row"><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
         <div class="devrow"><button id="sndPick" class="dev" type="button">Choisir mes musiques</button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
-        <span id="sndSt" class="st">Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
+        <span id="sndSt" class="st">Route : roulement et vent de la vitesse. Nature : oiseaux, animaux, vagues, pluie, feuillage. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
         <div class="mapps"><span class="lab">Ou ouvrir votre appli de musique, lancer une playlist, puis revenir ici :</span>
         <div class="devrow"><button class="dev mapp" type="button" data-app="spotify">Spotify</button><button class="dev mapp" type="button" data-app="deezer">Deezer</button><button class="dev mapp" type="button" data-app="ytm">YouTube Music</button><button class="dev mapp" type="button" data-app="apple">Apple Music</button></div>
-        <span class="st">Lancez la musique avant de rouler : elle continue pendant la sortie. Les bruits de la nature se règlent par-dessus (Volume nature), ou choisissez « Aucun son » pour n'entendre que votre musique.</span></div>
+        <span class="st">Lancez la musique avant de rouler : elle continue pendant la sortie. La route et la nature se règlent par-dessus (Volume route, Volume nature), ou choisissez « Aucun son » pour n'entendre que votre musique.</span></div>
       </div>
     </section>
     <section class="tab" data-tab="groupe" hidden>
@@ -759,7 +760,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.40';
+  var V = '12.42';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -808,6 +809,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.42 (Patrick, « dissocier le son de la route et celui des oiseaux ») : Volume route et Volume nature séparés (onglet Ambiance > Son), court extrait quand on bouge un curseur hors sortie (audio.js)
 // 12.40 (Patrick, « voix trop robotisées ») : plus aucune voix des cyclistes virtuels ; de temps en temps une main levée ou un signe de tête, en doublant comme en croisant
 // 12.36 (Patrick, « image détériorée ») : soleil bas de face, le feuillage des arbres et des buissons n'est plus moitié beige, moitié noir (leaflight.js)
 // 12.33 (Patrick, « pencher dans les virages comme dans la réalité ») : les cyclistes penchent dans les virages selon leur vitesse et le rayon (penche.js), 40° au plus ; pied extérieur en bas en roue libre, pédalage arrêté au-delà d'environ 28° ; vaut aussi pour les copains et les cyclistes virtuels
@@ -876,8 +878,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.40"></script>
-<script src="data-ortho.js?v=12.40"></script>
-<script src="app.js?v=12.40"></script>
+<script src="data.js?v=12.42"></script>
+<script src="data-ortho.js?v=12.42"></script>
+<script src="app.js?v=12.42"></script>
 </body>
 </html>
