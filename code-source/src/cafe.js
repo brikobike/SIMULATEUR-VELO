@@ -4,6 +4,7 @@
 //   Copains   : qui roule, qui a roulé, demandes, encourager, retirer / bloquer / signaler.
 //   Parcours  : les parcours du compte, conversion d'un GPX depuis le téléphone.
 //   Moi       : pseudo, mes sorties, bloqués, charte, déconnexion, suppression du compte.
+import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import { jeton, demanderCode, connexion, deconnexion, supprimerCompte } from './compte.js';
 import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';

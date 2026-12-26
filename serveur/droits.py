@@ -382,6 +382,9 @@ def action(form):
     a, code = form.get('action'), re.sub(r'[^A-Z0-9]', '', str(form.get('code') or ''))
     if a == 'creer':
         return _creer_code(form)
+    if str(a or '').startswith('demo-'):
+        import demo
+        return demo.action(a)
     if a == 'envoyer':
         return _envoyer(code)
     if a in ('annuler', 'retablir'):
@@ -402,8 +405,10 @@ def page(cle, info=''):
     pr = lambda act, txt, code='', cl='', conf='': (
         f'<form method=post action="testeurs?cle={e(cle)}"' + (f' data-sur="{e(conf)}"' if conf else '') + '>'
         f'<input type=hidden name=action value={act}><input type=hidden name=code value="{e(code)}"><button class="{cl}">{txt}</button></form>')
+    import demo
+    cache = (demo.lire() or {}).get('code_testeur')     # code du compte de démonstration : géré dans son encadré
     lignes = []
-    for k in c.execute('SELECT * FROM codes_testeur ORDER BY cree DESC').fetchall():
+    for k in c.execute('SELECT * FROM codes_testeur WHERE code IS NOT ? ORDER BY cree DESC', (cache,)).fetchall():
         gens = [r['email'] for r in c.execute('SELECT p.email FROM testeurs x JOIN comptes p ON p.id = x.compte WHERE x.code = ?', (k['code'],))]
         u = _utilises(c, k['code'])
         if not k['actif']:
@@ -443,7 +448,7 @@ def page(cle, info=''):
 .f{{display:grid;gap:12px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}.f label{{display:block;font-size:14px}}.f input{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
 .info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
 <p><a href="stats?cle={e(cle)}">← Statistiques</a></p><h1>Codes testeurs</h1>
-{f'<p class=info role=status>{e(info)}</p>' if info else ''}{verrou}
+{f'<p class=info role=status>{e(info)}</p>' if info else ''}{verrou}{demo.bloc(pr)}
 <h2>Nouveau code</h2><form method=post action="testeurs?cle={e(cle)}" class=c><input type=hidden name=action value=creer><div class=f>
 <label>Nom du testeur<input name=nom required maxlength=60></label>
 <label>E-mail (facultatif : le code part tout seul)<input name=email type=email></label>
