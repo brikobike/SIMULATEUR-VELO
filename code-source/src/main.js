@@ -1460,8 +1460,35 @@ function showSummary(el) {
   renderSummary(el, a, { t, fmt, hms, zoneName: (n) => t(n) });
   return !!a;
 }
-$('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
-$('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
+// Fenêtres à contenu long. Un utilisateur ne trouvait pas la sortie des Sacoches (« Fermer » était tout en bas de la liste) :
+// bouton du bas et ✕ toujours visibles, « la suite plus bas » tant qu'il en reste ; Retour du téléphone, Échap et appui à côté ferment aussi
+const fenetres = [];
+function fenetre(nom, liste) {
+  const p = $(nom + 'Panel'), l = $(liste), suite = $(nom + 'More'), x = $(nom + 'X');
+  const maj = () => {   // en bas, l'indication s'efface mais garde sa place : le contenu ne change pas de hauteur sous le doigt
+    if (p.hidden) return;
+    const reste = l.scrollHeight - l.clientHeight; if (reste < 12 !== suite.hidden) { suite.hidden = false; suite.hidden = l.scrollHeight - l.clientHeight < 12; }
+    suite.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
+  };
+  const taille = new ResizeObserver(maj);   // écran tourné, contenu qui change
+  const f = {
+    ouvrir() {
+      if (!p.hidden) return;
+      p.hidden = false; l.scrollTop = 0; suite.hidden = true; maj(); taille.disconnect(); taille.observe(l); for (const e of l.children) taille.observe(e);
+      try { history.pushState({ fen: nom }, ''); } catch (e) {}
+    },
+    fermer() { if (p.hidden) return false; const h = history.state?.fen === nom; p.hidden = true; taille.disconnect(); if (h) history.back(); return true; },
+  };
+  x.title = t('Fermer'); x.setAttribute('aria-label', t('Fermer'));
+  x.addEventListener('click', f.fermer); $(nom + 'Close').addEventListener('click', f.fermer);
+  p.addEventListener('click', (e) => { if (e.target === p) f.fermer(); });
+  suite.addEventListener('click', () => l.scrollBy({ top: l.clientHeight * 0.8, behavior: 'smooth' }));
+  l.addEventListener('scroll', maj, { passive: true });
+  addEventListener('popstate', () => { p.hidden = true; });   // bouton Retour du téléphone
+  fenetres.push(f); return f;
+}
+const sumF = fenetre('sum', 'sumMenu');
+$('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
@@ -1765,7 +1792,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1777,9 +1804,9 @@ $('ctrls').addEventListener('click', (e) => {
 });
 // le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
 const onKey = (e) => {
+  if (e.key === 'Escape' && fenetres.some((f) => f.fermer())) { e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
-  if (k === 'Escape' && !$('kitPanel').hidden) { kitClose(); e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
   else if (k === 'KeyS') ACT.snd();
@@ -2572,7 +2599,7 @@ async function crsJoin(c) {
   $('crsAlert').hidden = true; crsShown = null;
   // la sortie en cours est gardée : fichier .tcx pour Strava (si home-trainer), et « Reprendre la sortie » plus tard
   if (rec.trainerOK && rec.pts.length >= 30) { try { await exportRide(); } catch (e) {} }
-  ACT.menu(); $('sumPanel').hidden = true; showTab('courses');
+  ACT.menu(); sumF.fermer(); showTab('courses');
   try { await coursesUI.partir(c); } catch (e) { toast(t('Impossible de rejoindre la course : {m}', { m: e.message }), 5); }
 }
 $('crsAlertNo').addEventListener('click', () => { $('crsAlert').hidden = true; crsShown = null; });
@@ -2895,23 +2922,8 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
-// un utilisateur ne trouvait pas la sortie (« Fermer » était tout en bas de la liste) : Fermer et ✕ toujours visibles, Retour du téléphone, Échap, appui à côté
-function kitMore() {   // en bas de liste, l'indication s'efface mais garde sa place : la liste ne change pas de hauteur sous le doigt
-  const l = $('kitList'), b = $('kitMore'); b.hidden = false; b.hidden = l.scrollHeight - l.clientHeight < 12;
-  b.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
-}
-function kitOpen() {
-  if (!$('kitPanel').hidden) return;
-  kitUI(); $('kitPanel').hidden = false; $('kitList').scrollTop = 0; kitMore();
-  try { history.pushState({ kit: 1 }, ''); } catch (e) {}
-}
-function kitClose() { if ($('kitPanel').hidden) return; const h = history.state?.kit; $('kitPanel').hidden = true; if (h) history.back(); }
-$('kitX').title = t('Fermer'); $('kitX').setAttribute('aria-label', t('Fermer'));
-$('kitX').addEventListener('click', kitClose); $('kitClose').addEventListener('click', kitClose);
-$('kitPanel').addEventListener('click', (e) => { if (e.target === $('kitPanel')) kitClose(); });
-$('kitMore').addEventListener('click', () => $('kitList').scrollBy({ top: $('kitList').clientHeight * 0.8, behavior: 'smooth' }));
-$('kitList').addEventListener('scroll', kitMore, { passive: true }); addEventListener('resize', () => { if (!$('kitPanel').hidden) kitMore(); });
-addEventListener('popstate', () => { $('kitPanel').hidden = true; });   // bouton Retour du téléphone
+const kitF = fenetre('kit', 'kitList');
+function kitOpen() { kitUI(); kitF.ouvrir(); }
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
 const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
 function kitHints(night, W) {
@@ -2969,7 +2981,7 @@ function openTvPanel() {
   $('tvCastBox').hidden = !P?.castScreen; $('tvCastSt').textContent = '';
   for (const el of document.querySelectorAll('#tvPanel [data-os]')) el.hidden = el.dataset.os !== os;
   $('tvGuideT').textContent = P?.castScreen ? t('Si la liste ne s\'ouvre pas') : t('Recopie d\'écran (rien à installer sur la TV)');
-  $('tvPanel').hidden = false;
+  tvF.ouvrir();
 }
 async function tvCastGo(mode) {
   const P = window.Capacitor?.Plugins?.SimVelo; let r = {};
@@ -2980,7 +2992,7 @@ $('tvCast').addEventListener('click', () => tvCastGo('cast'));
 $('tvMirror').addEventListener('click', () => tvCastGo('mirror'));
 tvTx.onstatus = (m) => { if (m === 'echec') setSt('tvTxSt', t('Impossible de joindre le relais (réseau ?)'), 'err'); else tvTxStatus(); };
 $('tvOpen').addEventListener('click', openTvPanel);
-$('tvClose').addEventListener('click', () => { $('tvPanel').hidden = true; });
+const tvF = fenetre('tv', 'tvListe');
 $('tvTxGo').addEventListener('click', () => { if (tvTx.active) { tvTx.stop(); try { localStorage.removeItem('simvelo:tvon'); } catch (e) {} document.body.classList.remove('dash'); $('tvBadge').hidden = true; } else startTx(); tvTxStatus(); });
 try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; localStorage.removeItem('simvelo:tvon'); } catch (e) {}   // ancien mode Écran TV (relais public) retiré du menu
 $('tv3d').addEventListener('change', () => { try { localStorage.setItem('simvelo:tv3d', $('tv3d').checked ? '1' : '0'); } catch (e) {} });
