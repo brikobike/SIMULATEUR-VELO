@@ -19,11 +19,18 @@ const { chromium } = require('playwright');
   const glisse = async (dx) => { await p.mouse.move(320, 170); await p.mouse.down(); await p.mouse.move(320 + dx / 2, 170); await p.mouse.move(320 + dx, 170); };
   const cam = () => p.evaluate(() => document.getElementById('cam').click());
 
-  await glisse(-300); await p.waitForTimeout(1500);
-  dit('vue poursuite : glisser ne tourne rien', (await vue()).yaw === 0); await p.mouse.up();
-
+  // 12.15 (Patrick : « sur toutes les vues, avec un retour automatique au centre »)
+  const NOMS = ['poursuite', 'cycliste', 'drone', 'côté', 'maillot'];
+  const autres = async (i) => {
+    const z = await vue(); await glisse(-310); const la = await attend(() => __dbg.regard.yaw > 1.55), v = await vue();
+    const q = await p.evaluate(() => { let c; __scene.traverse(o => { if (o.isSpotLight && !c) { c = o; while (c.parent !== __scene) c = c.parent; } }); const n = c.position.clone().setY(c.position.y + 1).project(__cam); return { x: +n.x.toFixed(2), y: +n.y.toFixed(2), z: n.z }; });
+    dit(`vue ${NOMS[i]} : 90° à droite`, la && Math.abs(ecart(v, z) - 90) < 8, `${ecart(v, z)}°`);
+    dit(`vue ${NOMS[i]} : le cycliste reste à l'image`, Math.abs(q.x) < 0.9 && Math.abs(q.y) < 0.9 && q.z < 1, JSON.stringify(q));
+    await p.mouse.up(); dit(`vue ${NOMS[i]} : retour automatique au centre`, await attend(() => __dbg.regard.yaw === 0));
+  };
+  await autres(0);
   await cam(); await p.waitForTimeout(1500);
-  dit('aide affichée en vue cycliste', /tourner la tête/.test(await p.textContent('#toast')));
+  dit('aide affichée en vue cycliste', /regarder autour/.test(await p.textContent('#toast')));
   const z = await vue();
   await p.evaluate(() => { const gl = __renderer.getContext(), lp = gl.linkProgram.bind(gl); window.__links = 0; gl.linkProgram = (x) => { window.__links++; lp(x); }; });
   await glisse(-310); dit('tirer vers la gauche : regard à 90° à droite', await attend(() => __dbg.regard.yaw > 1.55), JSON.stringify(await vue()));
@@ -34,7 +41,8 @@ const { chromium } = require('playwright');
   await p.keyboard.up('ArrowRight'); dit('flèche lâchée : retour vers la route', await attend(() => __dbg.regard.yaw === 0));
   await p.keyboard.down('ArrowLeft'); dit('flèche ← : à gauche', await attend(() => __dbg.regard.yaw < -1));
   await cam(); await p.waitForTimeout(1000); dit('changer de vue remet le regard droit', (await vue()).yaw === 0); await p.keyboard.up('ArrowLeft');
-  for (let i = 0; i < 4; i++) await cam(); await p.waitForTimeout(1500);
+  await autres(2); await cam(); await p.waitForTimeout(1000); await autres(3); await cam(); await p.waitForTimeout(1000); await autres(4);
+  await cam(); await cam(); await p.waitForTimeout(1500);
   const r = await p.evaluate(() => { const e = document.querySelector('#hud .meter'), q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
   await p.mouse.move(r.x, r.y); await p.mouse.down(); await p.mouse.move(r.x + 60, r.y + 40, { steps: 4 }); await p.waitForTimeout(800);
   const f = await p.evaluate(() => ({ fl: document.querySelector('#hud .meter').classList.contains('fl'), y: __dbg.regard.yaw })); await p.mouse.up();
