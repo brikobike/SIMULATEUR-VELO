@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.speech.RecognizerIntent;
 import android.app.Activity;
 import androidx.activity.result.ActivityResult;
@@ -485,10 +486,21 @@ public class SimVeloPlugin extends Plugin {
         final String text = call.getString("text", "");
         final String lang = call.getString("lang", "fr-FR");
         final float pitch = call.getFloat("pitch", 1f), rate = call.getFloat("rate", 1f), volume = call.getFloat("volume", 0.8f);
+        final String gender = call.getString("gender", "");
+        final int seed = call.getInt("seed", 0);
         final Runnable speak = () -> {
             try {
-                tts.setLanguage(Locale.forLanguageTag(lang));
-                tts.setPitch(pitch); tts.setSpeechRate(rate);
+                Locale loc = Locale.forLanguageTag(lang);
+                tts.setLanguage(loc);
+                // voix d'homme pour un cycliste, de femme pour une cycliste (sinon la voix par défaut, souvent féminine)
+                float pt = pitch;
+                Voice v = gender.isEmpty() ? null : voiceFor(loc, gender, seed);
+                if (v != null) tts.setVoice(v);
+                else if (!gender.isEmpty()) {
+                    String g0 = tts.getVoice() != null ? genreVoix(tts.getVoice().getName()) : "f";
+                    if (!gender.equals(g0)) pt = gender.equals("m") ? Math.min(pitch, 0.7f) : Math.max(pitch, 1.3f);   // aucune voix du bon sexe : on force la hauteur
+                }
+                tts.setPitch(pt); tts.setSpeechRate(rate);
                 Bundle p = new Bundle(); p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "simvelo");
             } catch (Exception ignored) {}
@@ -529,6 +541,44 @@ public class SimVeloPlugin extends Plugin {
         }
         r.put("texte", texte);
         call.resolve(r);
+    }
+
+    // sexe d'une voix d'après son nom : Samsung (SMTf / SMTm), Google (fr-fr-x-frb-local…), noms courants
+    private static final String[][] GOOGLE = {
+        {"fra","f"},{"frb","m"},{"frc","f"},{"frd","m"},{"vlf","f"},
+        {"gba","f"},{"gbb","m"},{"gbc","f"},{"gbd","m"},{"gbg","f"},{"rjs","m"},
+        {"iob","f"},{"iog","f"},{"iol","m"},{"iom","m"},{"sfg","f"},{"tpc","f"},{"tpd","m"},{"tpf","f"},
+        {"dea","f"},{"deb","f"},{"dec","f"},{"ded","m"},{"dee","f"},{"deg","m"},{"nfh","f"},
+        {"ita","f"},{"itb","f"},{"itc","m"},{"itd","m"},
+        {"eea","f"},{"eec","f"},{"eed","m"},{"eef","m"}
+    };
+    static String genreVoix(String name) {
+        String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (n.contains("female") || n.contains("smtf") || n.contains("#female")) return "f";
+        if (n.contains("male") || n.contains("smtm")) return "m";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("-x-([a-z]{3})").matcher(n);
+        if (m.find()) { String c = m.group(1); for (String[] g : GOOGLE) if (g[0].equals(c)) return g[1]; }
+        if (n.endsWith("-language")) return "f";   // voix par défaut de Google : féminine
+        return "";
+    }
+    private Voice voiceFor(Locale loc, String gender, int seed) {
+        try {
+            java.util.Set<Voice> all = tts.getVoices(); if (all == null) return null;
+            ArrayList<Voice> ok = new ArrayList<>(), net = new ArrayList<>();
+            for (Voice v : all) {
+                Locale l = v.getLocale(); if (l == null || !l.getLanguage().equals(loc.getLanguage())) continue;
+                java.util.Set<String> f = v.getFeatures();
+                if (f != null && f.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                if (!gender.equals(genreVoix(v.getName()))) continue;
+                boolean sameCountry = loc.getCountry().isEmpty() || loc.getCountry().equalsIgnoreCase(l.getCountry());
+                if (!sameCountry) continue;
+                (v.isNetworkConnectionRequired() ? net : ok).add(v);
+            }
+            if (ok.isEmpty()) ok = net;
+            if (ok.isEmpty()) return null;
+            java.util.Collections.sort(ok, (a, b) -> a.getName().compareTo(b.getName()));
+            return ok.get(Math.abs(seed) % ok.size());
+        } catch (Exception e) { return null; }
     }
 
     @Override

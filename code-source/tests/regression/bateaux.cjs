@@ -1,4 +1,4 @@
-// 12.23 (Patrick, Cap Corse : « les voiles d'un bateau ont empiété sur les maisons et failli traverser la route ») :
+// 12.30 (Patrick, Cap Corse : « les voiles d'un bateau ont empiété sur les maisons et failli traverser la route ») :
 // tour complet du Cap Corse en accéléré, aucun bateau ne doit toucher la terre. Avant : 88 bateaux sur 266.
 const { chromium } = require('playwright');
 (async () => {

@@ -36,6 +36,7 @@ import { Banners } from './banners.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
+import { ouvrirCafe, cafeOuvert } from './cafe-cadre.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
 import { Bienvenue, bienvenueUtile } from './bienvenue.js';
@@ -44,7 +45,7 @@ import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
-import { Regard, tourne } from './regard.js';
+import { Regard, tourne, orbite } from './regard.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
@@ -1053,10 +1054,10 @@ const CAMS = [
   { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
   { name: 'Vue maillot', back: 1.55, up: 1.5, look: 2.2, lookUp: 1.2 },
 ];
-const tmpLook = new THREE.Vector3();
+const tmpLook = new THREE.Vector3(), tmpPos = new THREE.Vector3();
 const UP_Y = new THREE.Vector3(0, 1, 0);
 let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
-const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste seulement)
+const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste), caméra autour du cycliste (autres vues)
 function placeCamera(dt, snap) {
   const c = CAMS[camMode];
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
@@ -1075,10 +1076,15 @@ function placeCamera(dt, snap) {
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
   camera.position.copy(camPos).add(ref); 
-  if (camMode !== 1 || snap) regard.reset();
+  if (snap) regard.reset();
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
-  if (yaw) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
+  if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
+  else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
+    orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
+    camera.position.copy(tmpPos).add(ref);
+    camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
+  }
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1);
@@ -1237,7 +1243,7 @@ addEventListener('pagehide', saveSession);
 function frame(now) {
   requestAnimationFrame(frame); frameNo++;
   // menu ouvert : décor en fond redessiné 4 fois par seconde seulement (boutons réactifs sur téléphone, batterie)
-  if (!running && !tvMode && !$('menu').hidden) { if (typing || now - menuDraw < 250) return; menuDraw = now; }   // pendant la saisie : rien (le clavier du téléphone reste fluide)
+  if (!running && !tvMode && !$('menu').hidden) { if (typing || now - menuDraw < (cafeOuvert() ? 1000 : 250)) return; menuDraw = now; }   // pendant la saisie : rien (le clavier du téléphone reste fluide)
   const rdt = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(0.1, rdt); last = now;
   if (!route) return;
   if (tvMode) tvFrame(dt);
@@ -1291,7 +1297,7 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, regard.yaw);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
@@ -1771,17 +1777,17 @@ const onKey = (e) => {
 addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; if (e.code === 'ArrowLeft') regard.left = false; if (e.code === 'ArrowRight') regard.right = false; });
-// 12.14 : tourner la tête en vue cycliste. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
-const canLook = () => running && camMode === 1 && !tvMode && $('menu').hidden;
+// 12.14 : tourner la tête en vue cycliste ; 12.29 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
+const canLook = () => running && !tvMode && $('menu').hidden;
 canvas.addEventListener('pointerdown', (e) => { if (e.button > 0 || !e.isPrimary || !canLook()) return; regard.start(e.pointerId, e.clientX, innerWidth); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
-canvas.addEventListener('pointermove', (e) => regard.move(e.pointerId, e.clientX));
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) regard.end(e.pointerId); else regard.move(e.pointerId, e.clientX); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, (e) => regard.end(e.pointerId));
 addEventListener('blur', () => regard.release());
-// le geste est expliqué les 3 premières fois qu'on passe en vue cycliste
+// le geste est expliqué les 3 premières fois qu'on change de vue
 function lookHint() {
-  if (camMode !== 1 || !running) return;
-  try { const n = +localStorage.getItem('simvelo:regardAide') || 0; if (n >= 3) return; localStorage.setItem('simvelo:regardAide', n + 1); } catch (e) { return; }
-  toast(t(matchMedia('(pointer:coarse)').matches ? 'Glissez le doigt sur l\'image pour tourner la tête' : 'Glissez l\'image à la souris, ou touches ← →, pour tourner la tête'), 5);
+  if (!running) return;
+  try { const n = +localStorage.getItem('simvelo:regardAide2') || 0; if (n >= 3) return; localStorage.setItem('simvelo:regardAide2', n + 1); } catch (e) { return; }
+  toast(t(matchMedia('(pointer:coarse)').matches ? 'Glissez le doigt sur l\'image pour regarder autour de vous' : 'Glissez l\'image à la souris, ou touches ← →, pour regarder autour de vous'), 5);
 }
 
 // en groupe : au départ, rejoindre directement un copain qui roule déjà sur ce parcours, ou partir du km choisi
@@ -2040,7 +2046,7 @@ bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 bots.onGreet = (b, me) => { if (amb.natureOn && !document.hidden) dire(motSympa(me.grade), { id: b.id, f: b.f, vol: amb.natureVol }); };
 bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
-window.__bots = bots;
+window.__bots = bots; window.__dire = dire;
 $('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
@@ -2733,7 +2739,7 @@ function shift(d, front = false) {
   toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
 }
 zr.onpress = (k) => {
-  if (tvMode) return;
+  if (tvMode || cafeOuvert()) return;
   if (bienvenue.ouvert) { if (k === 'a' && bienvenue.etape === 2 && bienvenue.pret) bienvenue.fermer(); return; }   // l'appui qui réveille les manettes ne lance pas la sortie
   if (!running || !$('menu').hidden) { if (k === 'a') ($('grpStart').hidden ? $('go') : $('grpStartBtns').firstChild).click(); return; }
   switch (k) {
@@ -3572,8 +3578,8 @@ async function acctSync(manual = false) {
       }
     }
     // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || zr.count || bienvenue.occupe)) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
-    if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => location.reload(), 900); }
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => { if (cafeOuvert()) restoreUI(); else location.reload(); }, 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
     $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) }) : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
@@ -3801,7 +3807,7 @@ async function voixEnvoie(texte) {
 let cafeOff = false;
 const resterIci = () => { try { return sessionStorage.getItem('simvelo:resterIci') === '1' || new URLSearchParams(location.search).has('nocafe'); } catch (e) { return false; } };
 async function cafeGuet() {
-  if (cafeOff || tvMode || running || !jeton() || document.hidden || $('menu').hidden) return;
+  if (cafeOff || cafeOuvert() || tvMode || running || !jeton() || document.hidden || $('menu').hidden) return;
   try {
     const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
     const s = r.ma_seance, n = r.copains_en_route || 0;
@@ -3809,17 +3815,32 @@ async function cafeGuet() {
     $('cafeTab').querySelector('span').textContent = n ? t('Café') + ' · ' + n : t('Café');
     $('cafeTab').classList.toggle('live', n > 0);
     $('cafeTab').title = n ? t('{n} copain(s) roulent en ce moment : suivez-les dans le Briko-ride café', { n }) : t('Briko-ride café : copains, messages, parcours');
-    if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); location.href = 'cafe.html?auto=1'; }
+    if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); allerCafe(true); }
   } catch (e) { if (e.status === 404) cafeOff = true; }
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
-$('cafeTab').addEventListener('click', () => { location.href = 'cafe.html'; });
+$('cafeTab').addEventListener('click', () => allerCafe());
+// 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
+// ce que le rechargement de la page faisait : compte, parcours convertis ou ajoutés au café, « Rejoindre » un copain.
+function allerCafe(auto = false) {
+  const avant = jeton();
+  if (conversionEnCours()) convCtl?.abort();   // le café suit la même conversion ; reprise au retour
+  jlog('CAFÉ', 'ouvert depuis le menu');
+  ouvrirCafe({ auto, echec: () => toast(t('Impossible : {m}', { m: t('serveur injoignable pour le moment, réessayez plus tard') }), 5), retour: () => {
+    try { sessionStorage.setItem('simvelo:resterIci', '1'); } catch (e) {}
+    jlog('CAFÉ', 'retour au menu' + (trainer.connected ? ', home-trainer toujours connecté' : ''));
+    if (jeton() !== avant) { resetSync(); coursesUI.charger(); cafeGuetter(); }
+    acctUi(); convResume(); acctSync(); cafeRejoindreBoot();
+  } });
+}
+let guetT = 0;
+function cafeGuetter() { cafeGuet(); if (!guetT) guetT = setInterval(cafeGuet, 20000); }
 async function acctInit() {
   if (tvMode || new URLSearchParams(location.search).has('test')) return;
   try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); noterVerrou(j); verrouOn = !!j.verrou; } catch (e) { acctReady = false; }
   acctUi(); if (!acctReady) { if (bienvenue.etape === 1) bienvenue.appareils(); return; }   // serveur injoignable : pas de page compte cette fois
   let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
-  if (jeton()) { acctSync(); cafeGuet(); setInterval(cafeGuet, 20000); }
+  if (jeton()) { acctSync(); cafeGuetter(); }
   else if (!skip && !bienvenue.ouvert) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
 }
 

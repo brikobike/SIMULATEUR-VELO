@@ -1,4 +1,4 @@
-// 12.23 (vidéo d'un utilisateur : « un panneau noir qui se promène sur le parcours ») : en qualité Cinéma, un seul point d'image
+// 12.30 (vidéo d'un utilisateur : « un panneau noir qui se promène sur le parcours ») : en qualité Cinéma, un seul point d'image
 // invalide (NaN ou infini) était étalé par le halo lumineux en un grand rectangle noir. Il doit rester invisible.
 const { chromium } = require('playwright');
 (async () => {
