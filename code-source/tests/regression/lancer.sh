@@ -29,6 +29,7 @@ echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs ||
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
+echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1

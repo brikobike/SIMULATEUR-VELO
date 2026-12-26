@@ -44,8 +44,8 @@ export const presence = {
     const corps = JSON.stringify({ id: idAppli(), s: this._s, p: plateforme(), v: this.version, ...extra });
     const url = this.serveur.replace(/\/$/, '') + '/api/presence';
     try {
-      if (extra.fin && navigator.sendBeacon) navigator.sendBeacon(url, new Blob([corps], { type: 'text/plain' }));
-      else fetch(url, { method: 'POST', body: corps, headers: { 'Content-Type': 'text/plain' }, keepalive: true }).catch(() => {});
+      if (extra.fin && navigator.sendBeacon?.(url, new Blob([corps], { type: 'text/plain' }))) return;
+      fetch(url, { method: 'POST', body: corps, headers: { 'Content-Type': 'text/plain' }, keepalive: true }).catch(() => {});
     } catch (e) {}
   },
   debut() {

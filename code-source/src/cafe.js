@@ -4,6 +4,7 @@
 //   Copains   : qui roule, qui a roulé, demandes, encourager, retirer / bloquer / signaler.
 //   Parcours  : les parcours du compte, conversion d'un GPX depuis le téléphone.
 //   Moi       : pseudo, mes sorties, bloqués, charte, déconnexion, suppression du compte.
+import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import { jeton, demanderCode, connexion, deconnexion, supprimerCompte } from './compte.js';
 import { api, serveur, appareil, NOM_PLATEFORME, estTelephone } from './cafe-api.js';
 import { convertirEnLigne, reprendreConversion, conversionEnCours } from './convert.js';
@@ -85,7 +86,7 @@ function ecranConnexion() {
     h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
 }
 
-// 12.19 (Patrick : « une petite bulle indiquant que le nom n'est pas disponible, qu'il faut rajouter quelque chose
+// 12.25 (Patrick : « une petite bulle indiquant que le nom n'est pas disponible, qu'il faut rajouter quelque chose
 // derrière ») : pseudo déjà pris → bulle sous la case, curseur placé à la fin du pseudo pour compléter.
 function pseudoPris(ps, x) {
   const ancre = ps.closest('.row') || ps; ancre.parentNode?.querySelector('.bullePris')?.remove();
