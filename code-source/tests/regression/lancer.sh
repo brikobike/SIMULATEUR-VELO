@@ -4,7 +4,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 D=$(mktemp -d); (cd .. && tar cf - --exclude=.git --exclude=code-source --exclude=android-app --exclude=serveur .) | (cd "$D" && tar xf -)
-cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/piste.js "$D"/
+cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/piste.js dist/calanques.bin "$D"/
 python3 -m http.server 8765 --directory "$D" >/tmp/regr-http.log 2>&1 & SRV=$!; sleep 2
 ok=0
 echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/regr-ep.txt; grep -q "R=4 écart=8 pente=10% : demi-tours aux s = \[\]" /tmp/regr-ep.txt && echo "OK     épingle non prise pour un demi-tour" || { echo "ÉCHEC  épingles"; ok=1; }
@@ -29,6 +29,7 @@ echo "== étiquette du graphique (position visible)"; node tests/regression/bull
 echo "== curseur du graphique (glisser, pause)"; node tests/regression/curseur-profil.cjs || ok=1
 echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-lourd.cjs || ok=1
 echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compteurs.cjs || ok=1
+echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
