@@ -48,6 +48,14 @@ const { chromium } = require('playwright');
     await force('#wk[hidden]{display:block!important}'); await p.waitForTimeout(300); r = await range(); ok(nom + ' : séance dégagée', !r, r); await image('seance');
     await p.evaluate(() => { document.getElementById('mplist').innerHTML = '<div><span>Patrick</span><span>km 1</span></div><div><span>Ami</span><span>km 2</span></div>'; });
     await force('#mplist[hidden]{display:block!important}'); await p.waitForTimeout(300); r = await range(); ok(nom + ' : groupe dégagé', !r, r); await force('');
+    // bulles de conversation : à gauche, sans toucher ni une fenêtre ni le cycliste, avec le bandeau comme avec les compteurs habituels
+    const bulles = () => p.evaluate(() => { const m = document.getElementById('cafeMsgs').getBoundingClientRect(), n = [...document.querySelectorAll('.cafemsg')].filter(e => e.getClientRects().length).length, pb = [];
+      for (const q of ['#bdo', '#zbar', '#hud .meter', '#hud .stats', '#hud .mapbox', '#wk', '#mplist', '#turn', '#ctrls', '#hud .bottom', '#sos']) { const r = document.querySelector(q).getBoundingClientRect(); if (r.width && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1) pb.push(q); }
+      if (!n || m.right > innerWidth * .43 || m.left < 0 || m.top < 0 || m.bottom > innerHeight) pb.push('place ' + JSON.stringify([n, m])); return pb.join(); });
+    const parle = async () => { await p.evaluate(() => { __dbg.bulle({ de: 'Thierry', texte: 'Belle montée, tu tiens un bon rythme !' }); __dbg.bulle({ de: 'Marie', texte: 'On se retrouve au col ?' }); }); await p.waitForTimeout(700); };
+    await parle(); r = await bulles(); ok(nom + ' : bulles à gauche', !r, r); await image('bulles');
+    await force('#mplist[hidden],#wk[hidden]{display:block!important}#turn[hidden]{display:flex!important}'); await parle(); r = await bulles(); ok(nom + ' : bulles à gauche avec groupe, séance et virage', !r, r); await image('bulles-tout'); await force('');
+    await style('classique'); await p.waitForTimeout(900); await parle(); r = await bulles(); ok(nom + ' : bulles à gauche avec les compteurs habituels', !r, r); await image('bulles-classique'); await style('bandeau'); await p.waitForTimeout(700);
     // choix : appui sur une place, puis une donnée ; échange ; place vide ; toutes les données tiennent partout
     await p.locator('#bdo button[data-i="4"]').click(); ok(nom + ' : un appui ouvre le choix, place retenue', await vu('#bdoPanel') && await p.evaluate(() => document.querySelector('#bdoVue button[data-i="4"]').classList.contains('choisie')));
     await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,km,up', await places());

@@ -1,5 +1,5 @@
-// 12.57 : bandeau de données en haut au centre (Patrick, 2026-12-26) ; forme demandée par Patrick : un rond au milieu, deux longues
-// demi-lunes de part et d'autre, une couleur par donnée, et le curseur des zones de puissance (Z1 à Z6) autour du rond, à place fixe.
+// 12.57 : bandeau de données en haut au centre (Patrick, 2026-12-26) ; forme demandée par Patrick : un rond au milieu, deux longs
+// côtés droits, arrondis au bout, une couleur par donnée, et le curseur des zones de puissance (Z1 à Z6) autour du rond, à place fixe.
 // Chacun choisit la donnée de chaque place : un appui sur une place ouvre le choix.
 // Remplace les compteurs de gauche et de droite et l'encart des zones quand il est choisi (Réglages > Affichage).
 import { t } from './i18n.js';
@@ -44,7 +44,7 @@ export const DONNEES = {
 };
 // couleur des chiffres, par famille (dessin)
 const TEINTE = { vitesse: '#6fd6ff', watt: '#ffd84d', zone: '#ffd84d', tour: '#74e58a', coeur: '#ff7f8f', pente: '#ffb057', route: '#c9b8ff', fin: '#c9b8ff', monte: '#5fe3c4', mont: '#5fe3c4', temps: '#ffffff', dent: '#ffffff', vent: '#a8e6ff', feu: '#ffb057' };
-// place 0 : en haut du rond ; 1 et 3 : grande valeur de la demi-lune gauche, droite ; 2 : au milieu du rond ; 4, 5 et 6, 7 : petites, à gauche et à droite
+// place 0 : en haut du rond ; 1 et 3 : grande valeur du côté gauche, du côté droit ; 2 : au milieu du rond ; 4, 5 et 6, 7 : petites, à gauche et à droite
 export const DEPART = ['t', 'v', 'p', 'fc', 'cad', 'g', 'km', 'up'];
 // valeurs montrées dans l'aperçu quand on ne roule pas
 export const EXEMPLE = { v: 31.4, vm: 28.6, p: 214, pm: 187, kg: 75, ftp: 250, cad: 88, cadm: 85, fc: 142, fcm: 136, g: 3.2, g1: 4.1, km: 24.6, fait: 24.6, rem: 41.8, up: 385, upr: 620, alt: 412, t: '0:51:36', h: '18:42', rap: '7/12', vent: 6, kj: 579 };
@@ -70,17 +70,16 @@ const pol = (x, y, r, a) => (x + r * Math.cos(a)).toFixed(2) + ' ' + (y + r * Ma
 const arc = (x, y, r, a, b) => `M${pol(x, y, r, a)}A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${pol(x, y, r, b)}`;
 export function formes(W, e) {
   const cx = W / 2, cy = RAYON * e, r = RAYON * e, ri = r + e * 0.32, an = 0.74, x0 = ri * Math.cos(an), y0 = ri * Math.sin(an), L = W / 2;
-  // demi-lune : creuse du côté du rond, longue et ronde vers l'extérieur
-  const lune = (s) => { const X = (d) => (cx + s * d).toFixed(2), Y = (d) => (cy + d).toFixed(2), k = (L - x0);
-    const haut = `C${X(x0 + k * .5)} ${Y(-y0 * 1.12)} ${X(L)} ${Y(-y0 * 1.12)} ${X(L)} ${Y(0)}`, bas = `C${X(L)} ${Y(y0 * 1.12)} ${X(x0 + k * .5)} ${Y(y0 * 1.12)} ${X(x0)} ${Y(y0)}`;
-    return { plein: `M${X(x0)} ${Y(-y0)}${haut}${bas}A${ri} ${ri} 0 0 ${s > 0 ? 0 : 1} ${X(x0)} ${Y(-y0)}Z`, bord: `M${X(x0)} ${Y(-y0)}${haut}${bas}` }; };
+  // côté : creux contre le rond, bords droits, bout en demi-cercle (Patrick : « droites, juste arrondies aux extrémités, sans effet bombé », sans cerclage, plus sobre)
+  const cote = (s) => { const X = (d) => (cx + s * d).toFixed(2), Y = (d) => (cy + d).toFixed(2), b = L - y0, w = s > 0 ? 1 : 0;
+    return `M${X(x0)} ${Y(-y0)}H${X(b)}A${y0} ${y0} 0 0 ${w} ${X(b)} ${Y(y0)}H${X(x0)}A${ri} ${ri} 0 0 ${1 - w} ${X(x0)} ${Y(-y0)}Z`; };
   const ra = r - e * 0.42, n = ZONES.length, pas = (A1 - A0) / n, jeu = 0.035;
-  return { cx, cy, r, ra, gauche: lune(-1), droite: lune(1), ep: e * 0.5, zones: ZONES.map((z, i) => ({ d: arc(cx, cy, ra, A0 + i * pas + jeu, A0 + (i + 1) * pas - jeu), c: z.color })), anneau: arc(cx, cy, ra, A0 + jeu, A1 - jeu) };
+  return { cx, cy, r, ra, gauche: cote(-1), droite: cote(1), ep: e * 0.5, zones: ZONES.map((z, i) => ({ d: arc(cx, cy, ra, A0 + i * pas + jeu, A0 + (i + 1) * pas - jeu), c: z.color })), anneau: arc(cx, cy, ra, A0 + jeu, A1 - jeu) };
 }
 const angle = (pct) => A0 + (A1 - A0) * zonePos(pct);
 // curseur : pointe blanche posée sur l'anneau, tournée vers le milieu
 const curseur = (F, e, a) => `M${pol(F.cx, F.cy, F.ra - e * 0.62, a)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a - 0.13)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a + 0.13)}Z`;
-const COULEURS = { gauche: ['#123a52', '#0a161d', '#4cc3f5'], droite: ['#4a2032', '#170d14', '#ff7d92'], rond: ['#1d333e', '#060c0f'] };
+const COULEURS = { cote: ['#182a33', '#0a1317'], rond: ['#1d333e', '#060c0f'] };
 
 let nFond = 0;
 // un bandeau (celui de la sortie, ou l'aperçu du choix) ; surPlace(i) : appui sur une place
@@ -103,7 +102,7 @@ export class Bandeau {
       b.innerHTML = D ? `<b></b><span>${svg(D[1])}<i></i></span>` : '<b></b>';
       b._v = b._f = null; if (D) { b.querySelector('i').textContent = t(D[2]); b.firstChild.style.color = TEINTE[D[1]]; }
     });
-    // une demi-lune sans aucune donnée disparaît (sauf dans l'aperçu, où l'on doit pouvoir la remplir)
+    // un côté sans aucune donnée disparaît (sauf dans l'aperçu, où l'on doit pouvoir la remplir)
     for (const A of this.ailes) { const v = [...A.querySelectorAll('button')].every(b => b.classList.contains('vide')), p = [...A.lastChild.children].every(b => b.classList.contains('vide')); A.classList.toggle('vide', v); A.lastChild.classList.toggle('vide', p); }
     this.habiller();
   }
@@ -111,8 +110,8 @@ export class Bandeau {
     const W = this.el.offsetWidth; if (!W) return;
     const e = parseFloat(getComputedStyle(this.el).fontSize), F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity=".9"/><stop offset="1" stop-color="${b}" stop-opacity=".9"/></linearGradient>`;
     const cache = (i) => !this.ailes[i].getClientRects().length;
-    const lune = (n, i) => cache(i) ? '' : `<path d="${F[n].plein}" fill="url(#${id}${n})"/><path d="${F[n].bord}" fill="none" stroke="${COULEURS[n][2]}" stroke-width="2"/>`;
-    this.fond.innerHTML = '<defs>' + deg('gauche', COULEURS.gauche) + deg('droite', COULEURS.droite) + deg('rond', COULEURS.rond) + '</defs>' + lune('gauche', 0) + lune('droite', 1)
+    const flanc = (n, i) => cache(i) ? '' : `<path d="${F[n]}" fill="url(#${id}cote)"/>`;
+    this.fond.innerHTML = '<defs>' + deg('cote', COULEURS.cote) + deg('rond', COULEURS.rond) + '</defs>' + flanc('gauche', 0) + flanc('droite', 1)
       + `<circle cx="${F.cx}" cy="${F.cy}" r="${F.r}" fill="url(#${id}rond)"/><g fill="none" stroke-width="${F.ep}">` + F.zones.map(z => `<path class="z" d="${z.d}" stroke="${z.c}"/>`).join('') + `<path class="nu" d="${F.anneau}" stroke="#ffd84d" stroke-width="${F.ep * .5}"/></g><path class="cur" fill="#fff" stroke="#0b1418" stroke-width="1"/>`;
     this.e = e; this.z = [...this.fond.querySelectorAll('.z')]; this.nu = this.fond.querySelector('.nu'); this.cur = this.fond.querySelector('.cur'); this.zone(this.pct);
   }
@@ -156,7 +155,7 @@ export function dessiner(ctx, W, k, places, d, f) {
   ctx.save(); ctx.translate((W - L) / 2, 10 * k); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   const deg = ([a, b]) => { const g = ctx.createLinearGradient(0, 0, 0, F.r * 2); g.addColorStop(0, a); g.addColorStop(1, b); return g; }, plein = (i) => places[i] !== RIEN;
   ctx.globalAlpha = 0.88;
-  for (const [n, l] of [['gauche', [1, 4, 5]], ['droite', [3, 6, 7]]]) if (l.some(plein)) { ctx.fillStyle = deg(COULEURS[n]); ctx.fill(new Path2D(F[n].plein)); ctx.strokeStyle = COULEURS[n][2]; ctx.lineWidth = 2 * k; ctx.stroke(new Path2D(F[n].bord)); }
+  for (const [n, l] of [['gauche', [1, 4, 5]], ['droite', [3, 6, 7]]]) if (l.some(plein)) { ctx.fillStyle = deg(COULEURS.cote); ctx.fill(new Path2D(F[n])); }
   ctx.fillStyle = deg(COULEURS.rond); ctx.beginPath(); ctx.arc(F.cx, F.cy, F.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   if (d.ftp == null || d.sansZones) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = F.ep * .5; ctx.stroke(new Path2D(F.anneau)); }
   else {

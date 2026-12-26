@@ -63,7 +63,24 @@ function measure() {
 // 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
 // Avec le bandeau de données au centre, il se met juste dessous ; ce qui s'affiche au même endroit descend sous les deux (--zd)
 const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
-function placeZones() { placeHaut(); degageGroupe(); }
+function placeZones() { placeHaut(); degageGroupe(); placeBulles(); }
+// bulles de conversation (Patrick : « en latéral à gauche ») : colonne de gauche, dans le premier espace libre assez haut entre les fenêtres
+// présentes, sinon dans le plus grand ; s'il est trop petit, les plus anciennes se cachent
+const AUTOUR = ['#hud .meter', '#hud .stats', '#hud .mapbox', '#bdo', '#zbar', '#mplist', '#wk', '#turn', '#raceHud', '#chainBan', '#crsAlert', '#toast', '#ctrls', '#hud .bottom', '#sos', '#voixBox'];
+export function placeBulles() {
+  const m = $('cafeMsgs'); if (!m || !shown(m)) return;
+  const L = [...m.children]; for (const d of L) d.style.display = '';
+  const M = box(m), libres = []; let y = GAP;
+  for (const r of AUTOUR.map(q => document.querySelector(q)).filter(e => e && shown(e)).map(box).filter(r => r.left < M.right + GAP && r.right > M.left - GAP).sort((a, b) => a.top - b.top)) {
+    if (r.top - GAP > y) libres.push([y, r.top - GAP]);
+    y = Math.max(y, r.bottom + GAP);
+  }
+  if (innerHeight - GAP > y) libres.push([y, innerHeight - GAP]);
+  if (!libres.length) return;
+  const H = m.offsetHeight, [a, b] = libres.find(l => l[1] - l[0] >= H) || libres.reduce((p, l) => (l[1] - l[0] > p[1] - p[0] ? l : p));
+  for (const d of L.slice(0, -1)) { if (m.offsetHeight <= b - a) break; d.style.display = 'none'; }
+  m.style.top = Math.max(a, Math.min(innerHeight * .2, b - m.offsetHeight)) + 'px';
+}
 // liste du groupe déplacée autrefois : les compteurs ont grandi et les zones sont arrivées depuis ; elle passe dessous (place retenue inchangée)
 function degageGroupe() {
   const g = $('mplist'); if (!g || !shown(g) || !g.classList.contains('fl') || g.classList.contains('fldrag')) return;

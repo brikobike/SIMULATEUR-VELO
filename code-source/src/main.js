@@ -73,7 +73,7 @@ import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
 import { zoneBar } from './zonebar.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
-import { initPanels, resetPanels, applyPanels } from './floating.js';
+import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
@@ -3961,6 +3961,7 @@ function cafeBulle(m) {
   d.append('☕ ', b, s); box.append(d); box.hidden = false;
   if (!m.moi && !$('voixbtn').hidden) { const v = $('voixbtn'); v.classList.add('bip'); clearTimeout(v.bipT); v.bipT = setTimeout(() => v.classList.remove('bip'), 15000); voixAstuce(); }
   while (box.children.length > 3) box.firstChild.remove();
+  placeBulles(); clearInterval(cafeBulle.t); cafeBulle.t = setInterval(() => (box.hidden ? clearInterval(cafeBulle.t) : placeBulles()), 500);   // un virage annoncé, la séance ou le groupe peut arriver au même endroit
   setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.children.length) box.hidden = true; }, 600); }, 14000);
 }
 // ---------- 🎤 répondre aux copains du café en parlant (11.84, demande Patrick) ----------
@@ -4123,7 +4124,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
