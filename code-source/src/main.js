@@ -43,6 +43,7 @@ import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
+import { Regard, tourne } from './regard.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
@@ -1052,6 +1053,9 @@ const CAMS = [
   { name: 'Vue maillot', back: 1.55, up: 1.5, look: 2.2, lookUp: 1.2 },
 ];
 const tmpLook = new THREE.Vector3();
+const UP_Y = new THREE.Vector3(0, 1, 0);
+let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
+const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste seulement)
 function placeCamera(dt, snap) {
   const c = CAMS[camMode];
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
@@ -1069,7 +1073,13 @@ function placeCamera(dt, snap) {
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : camMode === 4 ? 9 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
-  camera.position.copy(camPos).add(ref); camera.lookAt(tmpLook.copy(camLook).add(ref));
+  camera.position.copy(camPos).add(ref); 
+  if (camMode !== 1 || snap) regard.reset();
+  const yaw = regard.update(dt);
+  tmpLook.copy(camLook);
+  if (yaw) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
+  camera.lookAt(tmpLook.add(ref));
+  if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1);
 }
 // 11.82 (Patrick : « l'image se fige quelques secondes » en passant en vue cycliste) : rider.visible = false retirait aussi
@@ -1280,7 +1290,7 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, regard.yaw);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
@@ -1339,6 +1349,7 @@ async function prepareAndStart(resume = null) {
   }
   botsApply(); bots.reset();
   boars.enabled = $('boarsOn').checked; boars.reset(bike.s); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
@@ -1723,9 +1734,9 @@ const ACT = {
   pause() {
     if (jump) { jump.was = !jump.was; $('pause').hidden = !jump.was; $('pausebtn').textContent = t(jump.was ? 'Reprendre' : 'Pause'); return; }   // pendant un saut : appliqué à la fin du chargement
     paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); if (paused) { saveSession(); if (acctReady) pushSettings(convSrv(), true); } },
-  cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
+  cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); lookHint(); saveUI(); },
   stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished); },
-  camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); saveUI(); },
+  camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); lookHint(); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
@@ -1748,6 +1759,7 @@ const onKey = (e) => {
   else if (k === 'KeyS') ACT.snd();
   else if (k === 'ArrowUp') { ACT.up(e.shiftKey); e.preventDefault(); }
   else if (k === 'ArrowDown') { ACT.down(e.shiftKey); e.preventDefault(); }
+  else if ((k === 'ArrowLeft' || k === 'ArrowRight') && canLook() && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { regard[k === 'ArrowLeft' ? 'left' : 'right'] = true; e.preventDefault(); }
   else if (k === 'KeyB') bike.brake = true;
   else if (k === 'KeyH') ACT.feel();
   else if (k === 'KeyF') document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1757,7 +1769,19 @@ const onKey = (e) => {
 };
 addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
-addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; });
+addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; if (e.code === 'ArrowLeft') regard.left = false; if (e.code === 'ArrowRight') regard.right = false; });
+// 12.14 : tourner la tête en vue cycliste. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
+const canLook = () => running && camMode === 1 && !tvMode && $('menu').hidden;
+canvas.addEventListener('pointerdown', (e) => { if (e.button > 0 || !e.isPrimary || !canLook()) return; regard.start(e.pointerId, e.clientX, innerWidth); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
+canvas.addEventListener('pointermove', (e) => regard.move(e.pointerId, e.clientX));
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, (e) => regard.end(e.pointerId));
+addEventListener('blur', () => regard.release());
+// le geste est expliqué les 3 premières fois qu'on passe en vue cycliste
+function lookHint() {
+  if (camMode !== 1 || !running) return;
+  try { const n = +localStorage.getItem('simvelo:regardAide') || 0; if (n >= 3) return; localStorage.setItem('simvelo:regardAide', n + 1); } catch (e) { return; }
+  toast(t(matchMedia('(pointer:coarse)').matches ? 'Glissez le doigt sur l\'image pour tourner la tête' : 'Glissez l\'image à la souris, ou touches ← →, pour tourner la tête'), 5);
+}
 
 // en groupe : au départ, rejoindre directement un copain qui roule déjà sur ce parcours, ou partir du km choisi
 function groupStartChoices() {
@@ -3820,7 +3844,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

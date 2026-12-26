@@ -28,7 +28,7 @@ export function bikeLights(rider, withLights) {
     head = new THREE.SpotLight(0xf4f6ff, 0, 60, 0.3, 0.6, 1.4); head.position.set(0, 0, 0.02);
     head.target.position.set(0, -0.15, 10); hl.anchor.add(head, head.target);
   }
-  return (night, t, frontal = true, frontOn = true) => {
+  return (night, t, frontal = true, frontOn = true, yaw = 0) => {   // yaw : tête tournée (regard.js, + = droite)
     const on = night > 0.3 ? 1 : night / 0.3, fo = frontOn ? on : 0;   // frontOn : feu avant pris dans les sacoches 🎒
     front.emissiveIntensity = 3 * fo; rear.emissiveIntensity = 2 * on;
     f.visible = frontOn;
@@ -36,7 +36,7 @@ export function bikeLights(rider, withLights) {
     if (spot) { spot.intensity = 900 * fo; red.intensity = 1.5 * on; }
     const h = frontal ? on : 0;
     if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }
-    if (head) head.intensity = 500 * h;
+    if (head) { head.intensity = 500 * h; head.target.position.set(-Math.sin(yaw) * 10, -0.15, Math.cos(yaw) * 10); }
   };
 }
 
