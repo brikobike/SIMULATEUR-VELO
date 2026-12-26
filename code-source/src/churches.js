@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
+import { churchMaterial, toCell, BLANK } from './churchart.js';
 
-const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xc08262, slate: 0x565c66, dark: 0x1d1a17, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f };
+const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xc08262, slate: 0x565c66, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f, art: 0xffffff };
 const MAT = { slate: 'tile', ochre: 'plaster', cream: 'plaster', rose: 'plaster', stone: 'stone', tile: 'tile' };
 const WALLS = ['ochre', 'cream', 'rose', 'stone', 'cream', 'ochre'];
 function plaster(kind) {   // enduit patiné, ou moellons
@@ -24,7 +25,20 @@ class Kit {
   add(k, g) { if (k === 'tile' && this.roof) k = this.roof; (this.g[k] ||= []).push(g.index ? g.toNonIndexed() : g); }
   box(k, x, y, z, w, h, d) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); this.add(k, g); }
   extr(k, pts, depth, z, x = 0, y = 0, turn = 0) { const g = new THREE.ExtrudeGeometry(pts, { depth, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, z); if (turn) g.rotateY(turn); g.translate(x, y, 0); this.add(k, g); }
-  cross(x, y, z, s = 1) { this.box('iron', x, y, z, 0.09 * s, 1.3 * s, 0.09 * s); this.box('iron', x, y + 0.8 * s, z, 0.7 * s, 0.09 * s, 0.09 * s); }
+  // croix de fer forgé sur son dé de pierre (12.65, Patrick : « et une croix sur le toit » : l'ancienne, trop fine, ne se voyait pas)
+  cross(x, y, z, s = 1) {
+    const t = 0.15 * s; this.box('trim', x, y - 0.12, z, 0.5 * s, 0.34, 0.5 * s); this.box('iron', x, y + 0.2, z, t, 1.75 * s, t); this.box('iron', x, y + 0.2 + 1.08 * s, z, 1.05 * s, t, t * 0.98);
+    for (const [a, b] of [[-0.52, 1.155], [0.52, 1.155], [0, 1.75]]) this.box('iron', x + a * s, y + 0.2 + b * s - t * 0.75, z, t * 1.5, t * 1.5, t * 1.5);
+  }
+  art(cell, g, crop) { g = toCell(g, cell, crop).toNonIndexed(); this.add('art', g); return g; }
+  // fenêtre : encadrement en relief, vitrail (ou abat-son) en retrait ; posée sur un mur tourné de turn, à la distance d de l'axe (x, z)
+  window(cell, w, h, y, d, turn, x = 0, z = 0) {
+    const e = Math.min(0.16, w * 0.2), s = arch(w + 2 * e, h + 2 * e), hole = arch(w, h); s.holes.push(new THREE.Path(hole.getPoints(6).map(p => p.setY(p.y + e))));
+    const f = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: false, curveSegments: 6 }); f.translate(0, y - e, d - 0.04);
+    const v = new THREE.ShapeGeometry(hole, 6); v.translate(0, y, d + 0.05);
+    const put = q => { q.rotateY(turn); q.translate(x, 0, z); };
+    put(f); this.add('trim', f); put(this.art(cell, v, true));
+  }
   bell(x, y, z, s) { const g = new THREE.CylinderGeometry(0.16 * s, 0.42 * s, 0.7 * s, 10); g.translate(x, y, z); this.add('bell', g); }
 }
 const arch = (w, h) => { const s = new THREE.Shape(), r = w / 2; s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r); s.absarc(0, h - r, r, 0, Math.PI, false); s.lineTo(-r, 0); return s; };
@@ -38,8 +52,15 @@ function nave(K, wall, W, L, H, rise, base) {
     K.box('trim', s * (W / 2 + 0.08), H - 0.4, -L / 2, 0.22, 0.3, L);   // corniche
   }
 }
-function door(K, w, h, z) { K.extr('trim', arch(w + 0.6, h + 0.35), 0.14, z); K.extr('wood', arch(w, h), 0.2, z); K.box('stone', 0, -2.6, z + 0.35, w + 1, 2.72, 1.1); }
-function oculus(K, r, y, z) { for (const [k, q, d] of [['trim', r + 0.2, 0.1], ['dark', r, 0.16]]) { const g = new THREE.CylinderGeometry(q, q, d, 18); g.rotateX(Math.PI / 2); g.translate(0, y, z + d / 2); K.add(k, g); } }
+function door(K, w, h, z) { K.extr('trim', arch(w + 0.6, h + 0.35), 0.14, z); { const g = new THREE.ShapeGeometry(arch(w, h), 10); g.translate(0, 0, z + 0.19); K.art('door', g); K.extr('wood', arch(w, h), 0.18, z); } K.box('stone', 0, -2.6, z + 0.35, w + 1, 2.72, 1.1); }
+function oculus(K, r, y, z) {   // rosace
+  const o = new THREE.Shape(), h = new THREE.Path(); o.absarc(0, 0, r + 0.2, 0, Math.PI * 2, false); h.absarc(0, 0, r, 0, Math.PI * 2, true); o.holes.push(h);
+  K.extr('trim', o, 0.18, z, 0, y); const g = new THREE.CircleGeometry(r, 20); g.translate(0, y, z + 0.06); K.art('rose', g);
+}
+function apseWindows(K, r, y, h, L, seg) {   // trois vitraux autour du chevet, un seul s'il est étroit
+  const w = Math.min(0.9, r * 0.36), a = seg === 10 ? Math.PI / 4 : Math.PI * 9 / 32;
+  (r < 2 ? [0] : [-a, 0, a]).forEach((q, k) => K.window('glass' + (k + 1) % 3, w, h, y, r * (q ? Math.cos(Math.PI / seg / 2) : 1), Math.PI + q, 0, -L + 0.05));
+}
 
 // clocher carré : étages séparés par des corniches, chambre des cloches ouverte, coiffe en dôme ou en pyramide
 function belfry(K, wall, x, z, w, H, base, dome) {
@@ -51,8 +72,7 @@ function belfry(K, wall, x, z, w, H, base, dome) {
   K.box(wall, x, H - step * 0.2, z, w, step * 0.2, w);
   K.bell(x, y + step * 0.55, z, w / 3.2); K.box('wood', x, y + step * 0.7, z, w * 0.8, 0.16, 0.16);
   for (let i = 1; i < n - 1; i++) for (let f = 0; f < 4; f++) {       // fenêtres en plein cintre des étages
-    const g = new THREE.ExtrudeGeometry(arch(w * 0.2, step * 0.42), { depth: 0.08, bevelEnabled: false, curveSegments: 6 });
-    g.translate(0, i * step + step * 0.3, w / 2 - 0.02); g.rotateY(f * Math.PI / 2); g.translate(x, 0, z); K.add('dark', g);
+    K.window('glass' + (i + f) % 3, w * 0.2, step * 0.42, i * step + step * 0.3, w / 2, f * Math.PI / 2, x, z);
   }
   if (dome) { const g = new THREE.SphereGeometry(w * 0.46, 14, 7, 0, 7, 0, Math.PI / 2); g.scale(1, 1.15, 1); g.translate(x, H + 0.1, z); K.add('tile', g); K.cross(x, H + w * 0.5, z); }
   else { const g = new THREE.ConeGeometry(w * 0.72, w * 0.6, 4); g.rotateY(Math.PI / 4); g.translate(x, H + w * 0.3 + 0.1, z); K.add('tile', g); K.cross(x, H + w * 0.55, z); }
@@ -68,8 +88,8 @@ function church(K, o) {
   for (const x of [-f + 0.35, -f * 0.55, f * 0.55, f - 0.35]) K.box('trim', x, 0, 0.72, 0.55, H * 0.62, 0.26);
   K.box('trim', 0, H * 0.62, 0.72, f * 2 + 0.3, 0.42, 0.5); K.box('trim', 0, F - W * 0.1 - 0.3, 0.72, f * 1.2 + 0.3, 0.3, 0.4);
   door(K, Math.min(2.4, W * 0.22), Math.min(4, H * 0.42), 0.7); oculus(K, Math.min(1, W * 0.08), H * 0.84, 0.7); K.cross(0, F + W * 0.08, 0.35);
-  for (const q of [-1, 1]) for (let k = 1; k <= Math.max(2, Math.round(L / 7)); k++) {   // fenêtres hautes de la nef
-    const g = new THREE.ExtrudeGeometry(arch(0.9, 1.9), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(0, H * 0.58, W / 2 - 0.02); g.rotateY(q * Math.PI / 2); g.translate(0, 0, -L * k / (Math.max(2, Math.round(L / 7)) + 1)); K.add('dark', g); }
+  for (const q of [-1, 1]) for (let k = 1; k <= Math.max(2, Math.round(L / 7)); k++) K.window('glass' + k % 3, 0.9, 1.9, H * 0.58, W / 2, q * Math.PI / 2, 0, -L * k / (Math.max(2, Math.round(L / 7)) + 1));   // fenêtres hautes de la nef
+  apseWindows(K, W * 0.34, H * 0.42, Math.min(1.9, H * 0.3), L, 16); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85);
   if (o.tower) belfry(K, wall, o.tower * (W / 2 + o.tw / 2 - 0.2), -L * 0.72, o.tw, o.th, base, o.dome);
 }
 // hors de Corse (11.72) : église de pierre à pignon, contreforts, porche en arc, rosace, clocher-porche à flèche ; deux tours pour les plus grandes
@@ -82,10 +102,11 @@ function stoneChurch(K, o) {
   const n = Math.max(2, Math.round(L / 6));
   for (const q of [-1, 1]) for (let k = 0; k <= n; k++) {   // contreforts et fenêtres entre eux
     const z = -L * k / n; K.box(wall, q * (W / 2 + 0.45), -base, z, 1, H * 0.78 + base, 0.8); if (k === n) continue;
-    const g = new THREE.ExtrudeGeometry(arch(1, H * 0.42), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(0, H * 0.34, W / 2 - 0.02); g.rotateY(q * Math.PI / 2); g.translate(0, 0, z - L / n / 2); K.add('dark', g); }
+    K.window('glass' + k % 3, 1, H * 0.42, H * 0.34, W / 2, q * Math.PI / 2, 0, z - L / n / 2); }
+  apseWindows(K, W * 0.36, H * 0.34, H * 0.34, L, 10); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85); K.cross(0, H + rise + 0.6, 0.3);
   door(K, Math.min(2.6, W * 0.24), Math.min(4.4, H * 0.45), 0.6);
   const spire = (x, z, w, h) => { K.box(wall, x, -base, z, w, h + base, w); K.box(wall, x, h - 0.35, z, w + 0.5, 0.35, w + 0.5);
-    for (let f = 0; f < 4; f++) for (const u of [-0.2, 0.2]) { const g = new THREE.ExtrudeGeometry(arch(w * 0.2, w * 0.55), { depth: 0.08, bevelEnabled: false, curveSegments: 6 }); g.translate(u * w, h - w * 0.8, w / 2 - 0.02); g.rotateY(f * Math.PI / 2); g.translate(x, 0, z); K.add('dark', g); }
+    for (let f = 0; f < 4; f++) for (const u of [-0.2, 0.2]) K.window('louvre', w * 0.2, w * 0.55, h - w * 0.95, w / 2, f * Math.PI / 2, x + Math.cos(f * Math.PI / 2) * u * w, z - Math.sin(f * Math.PI / 2) * u * w);
     const t = o.pointed ? w * 1.9 : w * 0.55, c = new THREE.ConeGeometry(w * 0.76, t, 4); c.rotateY(Math.PI / 4); c.translate(x, h + t / 2, z); K.add('tile', c); K.cross(x, h + t - 0.1, z); };
   if (two) for (const q of [-1, 1]) spire(q * W * 0.36, -W * 0.13, W * 0.26, Math.max(H * 1.7, o.th * 1.2));
   else { oculus(K, Math.min(1.5, W * 0.1), H * 0.85, 0.6); if (o.tower) spire(o.tower * (W / 2 + o.tw / 2 - 0.2), -L * 0.3, o.tw, o.th); else spire(0, -o.tw / 2, o.tw, Math.max(o.th, H + rise + 4)); }
@@ -101,7 +122,8 @@ function chapel(K, o) {
   K.extr(wall, poly([-W / 2 - 0.12, -base], [W / 2 + 0.12, -base], [W / 2 + 0.12, H + 0.15], [0, T + 0.4], [-W / 2 - 0.12, H + 0.15]), 0.45, 0);
   door(K, Math.min(1.4, W * 0.3), Math.min(2.5, H * 0.62), 0.45); if (H > 3.4) oculus(K, 0.3, H * 0.86, 0.45);
   const b = Math.min(1.7, W * 0.32), s = arch(b, 2.1), hole = new THREE.Path(); { const r = b * 0.27; hole.moveTo(-r, 0.45); hole.lineTo(r, 0.45); hole.lineTo(r, 1.2); hole.absarc(0, 1.2, r, 0, Math.PI, false); hole.lineTo(-r, 0.45); } s.holes.push(hole);
-  K.extr(wall, s, 0.45, 0, 0, T); K.bell(0, T + 1.05, 0.22, b * 0.42); K.cross(0, T + 2.05, 0.22, 0.6);   // clocher-mur
+  K.extr(wall, s, 0.45, 0, 0, T); K.bell(0, T + 1.05, 0.22, b * 0.42); K.cross(0, T + 2.05, 0.22, 0.75);   // clocher-mur
+  if (L > 7 && H > 3.2) for (const q of [-1, 1]) K.window('glass' + (q + 1) / 2, 0.55, 1.2, H * 0.48, W / 2, q * Math.PI / 2, 0, -L * 0.55);
 }
 
 let CLEAR = new Map();
@@ -143,7 +165,7 @@ export class Churches {
     if (this.group) { this.scene.remove(this.group); this.group.traverse(m => m.geometry?.dispose()); this.group = null; }
     if (!this.list.length) return;
     // quatre matières seulement (couleurs portées par les sommets) : peu de dessins par image
-    this.mats ||= Object.fromEntries(['plaster', 'stone', 'tile', 'flat'].map(k => [k, new THREE.MeshStandardMaterial({ vertexColors: true, map: k === 'flat' ? null : plaster(k), roughness: 0.92, metalness: 0, side: k === 'tile' ? THREE.DoubleSide : THREE.FrontSide })]));
+    this.mats ||= Object.fromEntries(['plaster', 'stone', 'tile', 'flat'].map(k => [k, k === 'flat' ? churchMaterial() : new THREE.MeshStandardMaterial({ vertexColors: true, map: plaster(k), roughness: 0.92, metalness: 0, side: k === 'tile' ? THREE.DoubleSide : THREE.FrontSide })]));
     const cells = new Map();   // regroupées par case de 1,5 km : hors champ, rien n'est dessiné
     this.list.forEach((o, n) => {
       const seed = Math.abs(Math.round(o.x * 7 + o.z * 13)), st = this.style, K = new Kit(st?.roof), big = o.k === 1;
@@ -166,7 +188,7 @@ export class Churches {
       const M = new THREE.Matrix4().makeRotationY(ry).setPosition(fx, y, fz);
       for (const k in K.g) for (const g of K.g[k]) { const roofed = k === 'tile' || k === 'slate';
         const p = g.attributes.position, nn = g.attributes.normal, uv = g.attributes.uv;   // texture en mètres : 3 m par motif
-        for (let i = 0; i < p.count; i++) { const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)); uv.setXY(i, (roofed ? p.getZ(i) : ax > 0.7 ? p.getZ(i) : p.getX(i)) / 3, (roofed ? p.getX(i) : ay > 0.7 ? p.getZ(i) : p.getY(i)) / 3); }
+        if (k !== 'art') for (let i = 0; i < p.count; i++) { if (!MAT[k]) { uv.setXY(i, ...BLANK); continue; } const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)); uv.setXY(i, (roofed ? p.getZ(i) : ax > 0.7 ? p.getZ(i) : p.getX(i)) / 3, (roofed ? p.getX(i) : ay > 0.7 ? p.getZ(i) : p.getY(i)) / 3); }
         const q = new THREE.Color(COLORS[k]), col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) q.toArray(col, i * 3);
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         g.applyMatrix4(M); (C[MAT[k] || 'flat'] ||= []).push(g);
