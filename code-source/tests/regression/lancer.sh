@@ -10,6 +10,7 @@ ok=0
 echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/regr-ep.txt; grep -q "R=4 écart=8 pente=10% : demi-tours aux s = \[\]" /tmp/regr-ep.txt && echo "OK     épingle non prise pour un demi-tour" || { echo "ÉCHEC  épingles"; ok=1; }
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
+echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1

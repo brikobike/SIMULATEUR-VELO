@@ -1,6 +1,6 @@
 // Lieux connus autour du parcours (11.72, Patrick : « dans le Cap Corse il y a le moulin Mattei, que beaucoup de gens vont
 // visiter, et il n'apparaît pas »). Liste : region.js (ou sightsCorse.js). Ce fichier dessine les moulins à vent, forts
-// et mégalithes, pose un panneau touristique brun avant chaque lieu connu et l'annonce au passage.
+// et mégalithes, pose un panneau touristique brun avant chaque lieu connu (aucun message à l'écran : Patrick, 12.60).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sampleAt } from './route.js';
@@ -77,7 +77,7 @@ function signTex(b, dist) {
   if (b.side > 0) { g.moveTo(X + 90, y); g.lineTo(X + 8, y); g.moveTo(X + 40, y - 34); g.lineTo(X + 6, y); g.lineTo(X + 40, y + 34); } else { g.moveTo(X + 6, y); g.lineTo(X + 90, y); g.moveTo(X + 56, y - 34); g.lineTo(X + 92, y); g.lineTo(X + 56, y + 34); } g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export const roundDist = (d) => d < 1000 ? Math.max(50, Math.round(d / 50) * 50) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
+const roundDist = (d) => d < 1000 ? Math.max(50, Math.round(d / 50) * 50) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
 
 // moulins, forts et mégalithes : pas d'arbre dessus, et le moulin dégagé pour qu'on le voie de la route
 let CLEAR = [];
@@ -118,7 +118,7 @@ export class Sights {
     return keep.sort((a, b) => a.s - b.s);
   }
   setRoute(list, route, terrain, shadows) {
-    this.route = route; this.terrain = terrain; this.list = this.local(list, route); this.pass = this.passages(this.list, route); this.built = -1e9; this.told = null; this.signs.clear();
+    this.route = route; this.terrain = terrain; this.list = this.local(list, route); this.pass = this.passages(this.list, route); this.built = -1e9; this.signs.clear();
     for (const m of this.tex.values()) { m.map.dispose(); m.dispose(); } this.tex.clear();
     for (const m of this.models.children.slice()) { this.models.remove(m); m.geometry.dispose(); }
     VIEW = this.pass.filter(p => SEEN[p.k] && p.d > 15 && p.d < 450).map(p => { const a = sampleAt(route, Math.max(0, p.s - 240)), b = sampleAt(route, Math.min(route.length - 1, p.s + 40)), T = [[a.x, a.z], [b.x, b.z], [p.x, p.z]], X = T.map(q => q[0]), Z = T.map(q => q[1]); return { p: T, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
@@ -143,14 +143,12 @@ export class Sights {
     }
   }
   setShadows(on) { for (const m of this.models.children) m.castShadow = on; }
-  // panneaux près du cycliste, modèles proches ; rend le lieu à annoncer (une fois) quand on arrive à sa hauteur
+  // panneaux près du cycliste, modèles proches
   update(s, x, z, visible = true) {
-    if (!this.route) return null;
+    if (!this.route) return;
     this.signs.visible = this.models.visible = visible;
     for (const m of this.models.children) m.visible = Math.hypot(m.position.x - x, m.position.z - z) < m.userData.R;
     if (Math.abs(s - this.built) > 500) { this.built = s; this.signs.clear(); for (const p of this.pass) { const a = this.signAt(p); if (a > s - 300 && a < s + 1600) this.signs.add(this.sign(p, a)); } }
-    for (const p of this.pass) if (p.s - s < 140 && p.s - s > 20 && this.told !== p) { this.told = p; return p; }
-    return null;
   }
   signAt(p) { return Math.max(25, p.s - 160); }
   sign(p, a) {
