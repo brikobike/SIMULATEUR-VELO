@@ -19,6 +19,12 @@ APP=ios/App/App
 grep -q BrikoViewController $APP/AppDelegate.swift || cat scripts/BrikoViewController.swift >> $APP/AppDelegate.swift
 sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="BrikoViewController" customModule="App" customModuleProvider="target"/' $APP/Base.lproj/Main.storyboard
 grep -q BrikoViewController $APP/Base.lproj/Main.storyboard
+# Capacitor 8 : c'est SceneDelegate.swift qui crée le contrôleur (le storyboard n'est pas utilisé) ;
+# sans ce remplacement, le pont Bluetooth n'est jamais injecté et la page demande Bluefy
+if [ -f $APP/SceneDelegate.swift ]; then
+  sed -i '' 's/rootViewController = CAPBridgeViewController()/rootViewController = BrikoViewController()/' $APP/SceneDelegate.swift
+  grep -q "BrikoViewController()" $APP/SceneDelegate.swift
+fi
 
 PL=$APP/Info.plist
 pb() { /usr/libexec/PlistBuddy -c "$1" "$PL" 2>/dev/null || true; }
