@@ -15,6 +15,17 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- encouragements sur les banderoles ----
+  "Encourager un copain": ["Cheer on a friend", "Einen Freund anfeuern", "Incita un amico", "Animar a un amigo"],
+  "Encourager un copain sur une banderole de sa route": ["Cheer on a friend on a banner along their road", "Einen Freund auf einem Banner an seiner Strecke anfeuern", "Incita un amico su uno striscione lungo la sua strada", "Animar a un amigo en una pancarta de su carretera"],
+  "Connectez-vous à votre compte BRIKO-RIDE pour encourager vos copains.": ["Sign in to your BRIKO-RIDE account to cheer on your friends.", "Melden Sie sich bei Ihrem BRIKO-RIDE-Konto an, um Ihre Freunde anzufeuern.", "Accedi al tuo account BRIKO-RIDE per incitare i tuoi amici.", "Inicie sesión en su cuenta BRIKO-RIDE para animar a sus amigos."],
+  "📣 Qui roule en ce moment ?": ["📣 Who is riding right now?", "📣 Wer fährt gerade?", "📣 Chi sta pedalando adesso?", "📣 ¿Quién rueda ahora mismo?"],
+  "Aucun de vos copains du café ne roule en ce moment.": ["None of your café friends is riding right now.", "Keiner Ihrer Café-Freunde fährt gerade.", "Nessuno dei tuoi amici del caffè sta pedalando adesso.", "Ninguno de sus amigos del café rueda ahora mismo."],
+  "📣 Encourager qui ?": ["📣 Cheer on who?", "📣 Wen anfeuern?", "📣 Chi vuoi incitare?", "📣 ¿A quién animar?"],
+  "📣 Une banderole pour {n}": ["📣 A banner for {n}", "📣 Ein Banner für {n}", "📣 Uno striscione per {n}", "📣 Una pancarta para {n}"],
+  "Touchez un mot tout prêt, ou écrivez le vôtre.": ["Tap a ready-made message, or write your own.", "Tippen Sie auf einen fertigen Text oder schreiben Sie Ihren eigenen.", "Tocca un messaggio pronto o scrivi il tuo.", "Toque un mensaje listo o escriba el suyo."],
+  "Votre encouragement": ["Your message", "Ihr Anfeuerungstext", "Il tuo incitamento", "Su mensaje de ánimo"],
+  "📣 {n} le verra sur une prochaine banderole": ["📣 {n} will see it on an upcoming banner", "📣 {n} sieht es auf einem der nächsten Banner", "📣 {n} lo vedrà su uno dei prossimi striscioni", "📣 {n} lo verá en una próxima pancarta"],
   // ---- parcours trop long pour le serveur : convertisseur sur ordinateur (11.67) ----
   "Ce parcours fait {km} km : la conversion en ligne s'arrête à {max} km.": ["This route is {km} km long: online conversion stops at {max} km.", "Diese Strecke ist {km} km lang: Die Online-Umwandlung geht nur bis {max} km.", "Questo percorso è di {km} km: la conversione online si ferma a {max} km.", "Este recorrido tiene {km} km: la conversión en línea llega hasta {max} km."],
   "Ce parcours est trop long pour la conversion en ligne ({max} km maximum).": ["This route is too long for online conversion ({max} km maximum).", "Diese Strecke ist zu lang für die Online-Umwandlung (höchstens {max} km).", "Questo percorso è troppo lungo per la conversione online (massimo {max} km).", "Este recorrido es demasiado largo para la conversión en línea (máximo {max} km)."],

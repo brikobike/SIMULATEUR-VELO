@@ -35,6 +35,7 @@ import { forestNear } from './crickets.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps } from './nightlights.js';
 import { Banners } from './banners.js';
+import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements } from './banderole.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
@@ -365,7 +366,7 @@ const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, s
 const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
-const banners = new Banners(scene);
+const banners = new Banners(scene); banners.sansPlace = (m) => cafeBulle({ de: m.de, texte: m.txt });
 const towns = new TownSigns(scene); let curTown = null;
 const kmPosts = new KmPosts(scene);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
@@ -1396,7 +1397,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
@@ -1425,6 +1426,7 @@ async function prepareAndStart(resume = null) {
   if (chain && chain.state !== 'missing') chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
+  if (!resume) banners.videMots(); banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
   if (!race && !resume && !tvMode) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
@@ -1914,6 +1916,7 @@ const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   voix() { cafeVoix(); },
+  ban() { banEnvoi(); },
   kit() { kitOpen(); },
   photo() { capPhoto(); },
   video() { capVideo(); },
@@ -3133,7 +3136,7 @@ function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
     p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), z: paused ? 1 : 0, f: finished ? 1 : 0,
-    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey });
+    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, bn: banOrdre || 0 });
   const now = performance.now();
   if (now - tvUiT > 500) {
     tvUiT = now;
@@ -3182,6 +3185,7 @@ function tvFrame(dt) {
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
   remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
   paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0;
+  if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; banners.encourage(pourBanderole(m.bn[1]), String(m.bn[2] || '').slice(0, 20)); }
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;
   else bike.s = Math.max(0, Math.min(route.length, bike.s + (paused ? 0 : (m.v || 0) * dt) + (target - bike.s) * Math.min(1, dt * 2)));
@@ -3987,7 +3991,9 @@ const cafeRide = new CafeRide({
     const out = []; for (let i = 0; i < P.length; i++) if (k[i]) { const [lat, lon] = routeLatLon(P[i][0], P[i][1]); out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Math.round(P[i][2]) / 1000]); }
     return out; },
   cleTrace: () => route,   // l'objet parcours change à chaque chargement : le tracé envoyé suit
-  onMessages: (list) => { for (const m of list) {
+  onMessages: (list, anciens) => { for (const m of list) {
+    const ban = lireBanderole(m.texte);   // encouragement à écrire sur une banderole de la route (pas de bulle)
+    if (ban) { if (!anciens) banderoleRecue(ban, m.moi ? cafeMoi || t('Vous') : m.de); continue; }
     // 11.44 : URGENCE lancée depuis le café du téléphone (même compte) → pause et plus de résistance ici aussi
     if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
     cafeBulle(m); } },
@@ -3998,6 +4004,38 @@ function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.leng
 function cafeResume() {
   try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
   catch (e) { return null; }
+}
+// ---------- 📣 encouragements écrits sur les banderoles (demande Patrick, 2026-12-26) ----------
+let banOrdre = null, banVu = null, banN = 0, cafeMoi = '';   // banOrdre : dernier mot, transmis à l'écran TV
+function banderoleRecue(txt, de) {
+  jlog('CAFÉ', 'encouragement reçu sur une banderole');
+  banOrdre = [Date.now() % 1e9 * 10 + (banN++ % 10), txt, de];
+  if (!document.body.classList.contains('dash')) banners.encourage(txt, de);   // sinon l'image est sur la TV, qui reçoit banOrdre
+}
+// envoyer depuis la sortie : on choisit le copain qui roule, puis un mot tout prêt ou écrit
+async function banEnvoi() {
+  if (!jeton()) { voixMontre(t('Connectez-vous à votre compte BRIKO-RIDE pour encourager vos copains.'), [[t('Fermer'), voixFerme]]); return; }
+  voixMontre(t('📣 Qui roule en ce moment ?'), [[t('Annuler'), voixFerme]]);
+  const vue = banEnvoi.n = (banEnvoi.n || 0) + 1, encore = () => vue === banEnvoi.n && !$('voixBox').hidden;
+  let L;
+  try { const d = await cafeApi('/direct?appareil=' + cafeAppareil()); cafeMoi = d.pseudo || ''; L = (d.copains || []).filter((c) => c.seance?.en_cours).map((c) => c.pseudo); }
+  catch (e) { if (encore()) voixMontre(t('Impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Fermer'), voixFerme]]); return; }
+  if (!encore()) return;
+  if (!L.length) { voixMontre(t('Aucun de vos copains du café ne roule en ce moment.'), [[t('Fermer'), voixFerme]]); return; }
+  if (L.length === 1) return banMot(L[0]);
+  voixMontre(t('📣 Encourager qui ?'), [...L.slice(0, 8).map((p) => [p, () => banMot(p)]), [t('Annuler'), voixFerme]]);
+}
+function banMot(p) {
+  const envoyer = (v) => { v = pourBanderole(v); if (v) banPoste(p, v); };
+  voixMontre(`${t('📣 Une banderole pour {n}', { n: voixEsc(p) })}<small>${t('Touchez un mot tout prêt, ou écrivez le vôtre.')}</small><input maxlength="${BAN_MAX}" enterkeyhint="send">`,
+    [...encouragements(p).map((x) => [x, () => envoyer(x)]), [t('Envoyer'), () => envoyer($('voixBox').querySelector('input').value), 'ok'], [t('Annuler'), voixFerme]]);
+  const i = $('voixBox').querySelector('input'); i.placeholder = t('Votre encouragement');
+  i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') envoyer(i.value); });
+}
+async function banPoste(p, v) {
+  voixMontre(t('Envoi…'), []);
+  try { await cafeApi('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: MARQUE + v } }); voixFerme(); toast(t('📣 {n} le verra sur une prochaine banderole', { n: p }), 4); }
+  catch (e) { voixMontre(t('Envoi impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Réessayer'), () => banPoste(p, v), 'ok'], [t('Fermer'), voixFerme]]); }
 }
 function cafeBulle(m) {
   const box = $('cafeMsgs'); if (!box || !running) return;

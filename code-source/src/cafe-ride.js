@@ -29,7 +29,7 @@ export class CafeRide {
       if (m.length) {
         this.depuis = m[m.length - 1].id;
         // au premier envoi (reprise de sortie) : pas de rafale d'anciens messages, seulement le dernier
-        this.onMessages(this.premier ? m.slice(-1) : m);
+        this.onMessages(this.premier ? m.slice(-1) : m, this.premier);
       }
       this.premier = false;
     } catch (err) { if (err.status === 404) this.off = true, this.arret(); }   // serveur trop ancien : on n'insiste pas
