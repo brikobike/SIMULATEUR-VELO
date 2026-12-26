@@ -92,6 +92,10 @@ public class SimVeloPlugin extends Plugin {
             i.putExtra("simveloLu", true);
             new Thread(() -> {
                 JSObject r = lienSortie(texte.length() > 4000 ? texte.substring(0, 4000) : texte);
+                // 12.13 (Patrick : « beaucoup trop de manipulations ») : le navigateur s'ouvre tout de suite sur l'export de la sortie partagée ;
+                // le cycliste y touche « Ouvrir » à la fin du téléchargement et le fichier arrive ici (filtre VIEW)
+                String id = r.getString("id", "");
+                if ("strava".equals(r.getString("site")) && id.matches("\\d+")) r.put("ouvert", ouvrir("https://www.strava.com/activities/" + id + "/export_gpx"));
                 synchronized (this) { recu = r; }
                 notifyListeners("fichier", new JSObject());
             }).start();
@@ -185,15 +189,19 @@ public class SimVeloPlugin extends Plugin {
     public void ouvrirWeb(PluginCall call) {
         String url = call.getString("url", "");
         if (!url.startsWith("https://") || !hoteDe(url, "strava.com", "strava.app.link", "connect.garmin.com")) { call.reject("adresse refusée"); return; }
+        if (ouvrir(url)) call.resolve(); else call.reject("aucun navigateur");
+    }
+
+    private boolean ouvrir(String url) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PackageManager pm = getContext().getPackageManager();
         android.content.pm.ResolveInfo nav = pm.resolveActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE), PackageManager.MATCH_DEFAULT_ONLY);
         String pkg = nav == null || nav.activityInfo == null || "android".equals(nav.activityInfo.packageName) ? "com.android.chrome" : nav.activityInfo.packageName;
         try { getContext().startActivity(new Intent(i).setPackage(pkg)); }
         catch (ActivityNotFoundException e) {
-            try { getContext().startActivity(i); } catch (Exception x) { call.reject("aucun navigateur"); return; }
+            try { getContext().startActivity(i); } catch (Exception x) { return false; }
         }
-        call.resolve();
+        return true;
     }
 
     private String nomFichier(Uri uri) {
