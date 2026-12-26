@@ -63,7 +63,16 @@ function measure() {
 // 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
 // Avec le bandeau de données au centre, il se met juste dessous ; ce qui s'affiche au même endroit descend sous les deux (--zd)
 const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
-function placeZones() {
+function placeZones() { placeHaut(); degageGroupe(); }
+// liste du groupe déplacée autrefois : les compteurs ont grandi et les zones sont arrivées depuis ; elle passe dessous (place retenue inchangée)
+function degageGroupe() {
+  const g = $('mplist'); if (!g || !shown(g) || !g.classList.contains('fl') || g.classList.contains('fldrag')) return;
+  const L = [document.querySelector('#hud .meter'), document.querySelector('#hud .stats'), $('bdo'), $('zbar')].filter(e => e && shown(e) && !e.classList.contains('fldrag')).map(box).sort((a, b) => a.top - b.top);
+  let y = Math.max(0, Math.min(innerHeight - 40, g._fy)); const x = box(g), h = g.getBoundingClientRect().height;
+  for (const r of L) if (x.left < r.right && x.right > r.left && y < r.bottom && y + h > r.top) y = r.bottom + GAP;
+  g.style.top = Math.max(0, Math.min(innerHeight - h, y)) + 'px';
+}
+function placeHaut() {
   const z = $('zbar'), hud = $('hud'), bd = $('bdo'), S = hud.style; if (!z) return;
   const free = shown(z) && !z.classList.contains('fl'), haut = shown(bd) && !bd.classList.contains('fl');
   hud.classList.remove('zbtop', 'zbas'); hud.classList.toggle('bdhaut', haut);
