@@ -6,7 +6,7 @@ import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -83,7 +83,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
-import { showRouteMap } from './routemap.js';
+import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts } from './routemap.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
 const $ = (id) => document.getElementById(id);
@@ -695,7 +695,7 @@ async function regionFor(pts, ms) {
 function regionLate(pts, r) {
   if (!r || regPts !== pts || r === region || real === defaultReal) return;
   region = r;
-  if (!running && !$('menu').hidden) { const km = $('startkm').value; loadRoute(curGpx); $('startkm').value = km; } else { placeSights(); drawProfile(true); }
+  if (!running && !$('menu').hidden) { const km = $('startkm').value, S = route.serie; loadRoute(curGpx); route.serie = S; $('startkm').value = km; }   // sans S : parcours en tronçons oublié, pas d'enchaînement else { placeSights(); drawProfile(true); }
 }
 function placeSights() {
   sights.setRoute(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route, terrain, q.shadows);
@@ -1325,13 +1325,14 @@ function frame(now) {
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
-  if (dash) {}
+  const carte = rideMapOpen() && !captures.pending && !captures.rec;   // grande carte par-dessus : inutile de dessiner le décor caché
+  if (dash || carte) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
   if (captures.pending || captures.rec) captures.afterRender(canvas);
   hudT += dt; fpsN++; fpsT += dt;
-  dynRes.tick(rdt, (running && !paused && !finished && !document.hidden) || tvMode);
-  if (hudT > 0.12) { hudT = 0; updateHUD(st); drawProfile(false); drawMap(false); }
+  dynRes.tick(rdt, (running && !paused && !finished && !document.hidden && !carte) || tvMode);
+  if (hudT > 0.12) { hudT = 0; rideMapSuit(); updateHUD(st); drawProfile(false); drawMap(false); }
   if (fpsT > 1) { window.__fps = fpsN / fpsT; fpsN = 0; fpsT = 0; }
 }
 
@@ -1496,6 +1497,7 @@ function fenetre(nom, liste) {
 const sumF = fenetre('sum', 'sumMenu');
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
 function showFinish(manual = false) {
+  if (rideMapOpen()) closeRouteMap();
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
@@ -1850,6 +1852,7 @@ $('ctrls').addEventListener('click', (e) => {
 // le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
 const onKey = (e) => {
   if (e.key === 'Escape' && fenetres.some((f) => f.fermer())) { e.preventDefault(); return; }   // avant : Échap quittait la sortie
+  if (routeMapOpen() && (e.key === 'Escape' || (e.code === 'KeyM' && rideMapOpen()))) { closeRouteMap(); e.preventDefault(); return; }
   if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
@@ -3346,6 +3349,79 @@ async function libMapPts(e) {
   if (mapPts.size > 6) mapPts.delete(mapPts.keys().next().value);
   mapPts.set(key, pts); return pts;
 }
+// ---------- grande carte pendant la sortie (Patrick, « zoomer sur la petite carte pour voir le parcours intégral ») ----------
+// Appui sur la mini-carte. Le tronçon en cours s'affiche tout de suite ; les autres sont lus un par un en roulant.
+// Tracé allégé : 3 m d'écart au plus, un point tous les 100 m au moins (profil). pts = [lat, lon, alt, m depuis le début]
+function allegeTrace(pts) {
+  if (pts.length < 3) return pts;
+  const kx = Math.cos(pts[0][0] * Math.PI / 180) * 111320, X = (p) => p[1] * kx, Y = (p) => p[0] * 110540, keep = new Uint8Array(pts.length), pile = [];
+  let a = 0; keep[0] = keep[pts.length - 1] = 1;
+  for (let i = 1; i < pts.length; i++) if (pts[i][3] - pts[a][3] >= 100 || i === pts.length - 1) { keep[i] = 1; pile.push([a, i]); a = i; }
+  while (pile.length) {
+    const [i, j] = pile.pop(); if (j - i < 2) continue;
+    const ax = X(pts[i]), ay = Y(pts[i]), dx = X(pts[j]) - ax, dy = Y(pts[j]) - ay, L = dx * dx + dy * dy; let bd = 9, b = -1;
+    for (let m = i + 1; m < j; m++) { const px = X(pts[m]) - ax, py = Y(pts[m]) - ay, f = L ? Math.max(0, Math.min(1, (px * dx + py * dy) / L)) : 0, d = (px - f * dx) ** 2 + (py - f * dy) ** 2; if (d > bd) { bd = d; b = m; } }
+    if (b > 0) { keep[b] = 1; pile.push([i, b], [b, j]); }
+  }
+  return pts.filter((p, i) => keep[i]);
+}
+function traceEnCours() { const P = []; for (let i = 0; i < route.n; i++) { const [la, lo] = routeLatLon(route.x[i], route.z[i]); P.push([la, lo, sampleAt(route, i * 5).e, i * 5]); } return allegeTrace(P); }
+// tronçon n° n d'un pack de Mes parcours : { n, km0, pts }
+async function traceTroncon(e) {
+  const deja = await traceGet(e); if (deja) return deja;
+  const b = await libGet(e.id); if (!b) return null;
+  const p = parsePack(await unwrapPack(b)), S = p.header.serie || e.serie; let d = 0;
+  const pts = p.route.pts.map((q, i, A) => { if (i) { const a = A[i - 1]; d += Math.hypot((q[0] - a[0]) * 110540, (q[1] - a[1]) * 111320 * Math.cos(q[0] * Math.PI / 180)); } return [q[0], q[1], q[2], d]; });
+  const r = { n: +S.n, km0: S.km0 || 0, pts: allegeTrace(pts) };
+  if (!e.pretFin) await tracePut(e, r);
+  return r;
+}
+let rideMap = null;   // { route, legs: Map n° → tracé }
+function rideMapSuit() {
+  if (!rideMapOpen()) return;
+  const now = performance.now(); if (now - (rideMap?.vu || 0) < 500) return; rideMap.vu = now;
+  if (rideMap.route !== route) rideMapCharge(false); else rideMapTick();   // tronçon suivant : la carte continue
+}
+function rideMapInfos() {
+  const S = route.serie, L = [...rideMap.legs.values()].sort((a, b) => a.n - b.n), pts = [];
+  L.forEach((l, i) => {
+    // fin d'un tronçon = début du suivant (ils se recouvrent d'environ 1 km)
+    const nx = L[i + 1]?.n === l.n + 1 ? L[i + 1] : null, fin = nx && nx.km0 > l.km0 ? (nx.km0 - l.km0) * 1000 : Infinity;
+    let n = 0; for (const p of l.pts) if (p[3] < fin) { pts.push([p[0], p[1], p[2], l.km0 * 1000 + p[3], l.n]); n++; }
+    if (nx && n) pts.push([nx.pts[0][0], nx.pts[0][1], nx.pts[0][2], nx.km0 * 1000, l.n]);   // raccord sans trou
+  });
+  const total = S?.km_total ? S.km_total * 1000 : route.length, { manque } = rideMap;
+  return [pts, { total, premier: !S || L[0].n === 1, dernier: !S || L[L.length - 1].n >= S.total, boite: rideMap.boite,
+    pos: () => {
+      const st = sampleAt(route, bike.s), [lat, lon] = routeLatLon(st.x, st.z), d = K0() * 1000 + bike.s;
+      const suite = rideMap.lit ? ' · ' + t('lecture des tronçons {a}/{b}', { a: rideMap.legs.size, b: S.total }) : manque ? ' · ' + t('{a}/{b} tronçons', { a: S.total - manque, b: S.total }) : '';
+      return { lat, lon, d, e: st.e, txt: t('km {a} / {b}', { a: fmt(d / 1000, 1), b: fmt(total / 1000, 1) }) + ' · ' + fmt(bike.v * 3.6, 1) + ' km/h' + suite };
+    } }];
+}
+async function rideMapCharge(ouvrir) {
+  const S = route.serie, m = rideMap = { route, legs: new Map(), boite: [], lit: false, manque: 0, vu: performance.now() };
+  m.legs.set(S?.n || 1, { n: S?.n || 1, km0: K0(), pts: traceEnCours() });
+  let autres = [];
+  if (S) {
+    const vus = new Set([S.n]);
+    autres = (await libList()).filter(e => e.serie?.id === S.id && e.kind === 'pack' && !vus.has(e.serie.n) && vus.add(e.serie.n)).sort((a, b) => a.serie.n - b.serie.n);
+    if (rideMap !== m) return;
+    m.boite = autres.map(e => e.p0).filter(Boolean); m.manque = S.total - 1 - autres.length; m.lit = autres.length > 0;
+  }
+  if (ouvrir) {
+    if (!running || finished) return;
+    const [pts, ride] = rideMapInfos(), sg = curLib === 'corse' ? CORSE_SIGHTS : region?.sights;
+    showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), current: true, ride });
+  } else if (!autres.length) rideMapPts(...rideMapInfos());
+  let dessin = performance.now();
+  for (const e of autres) {
+    try { const l = await traceTroncon(e); if (l) m.legs.set(e.serie.n, { ...l, n: e.serie.n }); else m.manque++; } catch (err) { console.warn('tronçon illisible pour la carte', err); m.manque++; }
+    if (rideMap !== m || !rideMapOpen()) return;   // fermée : on reprendra à la prochaine ouverture (tracés déjà lus gardés)
+    if (performance.now() - dessin > 700) { rideMapPts(...rideMapInfos()); await new Promise(r => setTimeout(r, 30)); dessin = performance.now(); }
+  }
+  if (autres.length) { m.lit = false; rideMapPts(...rideMapInfos()); }
+}
+document.querySelector('#hud .mapbox').addEventListener('click', (e) => { if (!e.defaultPrevented && running && !finished && route && !routeMapOpen()) rideMapCharge(true); });
 async function libMap(e, btn) {
   if (btn.dataset.busy) return; btn.dataset.busy = '1'; const old = btn.textContent;
   if (btn.tagName === 'BUTTON') btn.textContent = '…';
