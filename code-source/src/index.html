@@ -21,6 +21,11 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--ink);font:16px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* Sacoches : seule la liste défile ; titre, ✕ et « Fermer » restent visibles, chacun à sa place (rien ne recouvre le texte) */
+#kitPanel .card{display:flex;flex-direction:column;overflow:hidden;padding:20px}#kitPanel .card>*{flex:none}#kitPanel .kitlist{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content;margin:10px 0 0}
+#kitPanel .kititem em{min-width:80px;box-sizing:border-box;text-align:center}.kithead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kithead h1{margin:0}#kitX{flex:none;width:48px;min-height:48px;padding:0;font-size:22px}.kitfoot{padding-top:8px}#kitMore{display:block;margin:0 0 8px;min-height:40px;font-size:16px;background:rgba(244,211,94,.12);border:1px solid rgba(244,211,94,.6);color:var(--acc)}
+@media(max-width:520px){.kithead h1{font-size:28px}}
+@media(max-height:500px){#kitPanel .card{padding:10px 16px}.kithead h1{font-size:22px}.kithead h1 small,#kitPanel .card>.lab{display:none}#kitX{width:40px;min-height:40px}#kitPanel .kitlist{margin-top:6px}.kitfoot{display:flex;gap:10px;align-items:center}.kitfoot #kitMore,.kitfoot #kitClose{flex:1;min-height:42px;margin:0}}
 [hidden]{display:none!important}.kitlist{display:grid;gap:8px;margin:10px 0}.kititem{color:#eef3f6;display:flex;align-items:center;gap:12px;text-align:left;margin:0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}.kititem i{font-style:normal;font-size:28px}.kititem span{flex:1}.kititem small{display:block;opacity:.75;font-weight:400}.kititem em{font-style:normal;font-size:13px;padding:4px 10px;border-radius:20px;background:rgba(255,255,255,.12)}.kititem small.kitw{opacity:1;color:#ffd166;font-size:12px;margin-top:2px}.kititem.on{border-color:#62d26f;background:rgba(98,210,111,.14)}.kititem.on em{background:#62d26f;color:#0c1418;font-weight:700}
 
 .glass{background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px}
@@ -717,10 +722,10 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
 <div id="kitPanel" class="panel" hidden style="z-index:25"><div class="card glass">
-  <h1><small>Équipement</small>🎒 Sacoches</h1>
+  <div class="kithead"><h1><small>Équipement</small>🎒 Sacoches</h1><button id="kitX" class="dev" type="button">✕</button></div>
   <p class="lab">Touchez un objet pour le prendre ou le ranger. Il se voit sur le cycliste.</p>
   <div id="kitList" class="kitlist"></div>
-  <button id="kitClose" type="button">Fermer</button>
+  <div class="kitfoot"><button id="kitMore" type="button" hidden>▼ D'autres options plus bas</button><button id="kitClose" type="button">Fermer</button></div>
 </div></div>
 <div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
   <h1><small>Télévision</small>Afficher sur la TV</h1>
