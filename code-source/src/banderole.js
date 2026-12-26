@@ -24,11 +24,11 @@ function lignes(g, txt, larg, haut) {
   g.font = police(n); return { L: best, n };
 }
 export function dessineBanderole(g, txt, de) {
-  const W = BAN_W, H = BAN_H, bande = 20, signe = de ? 52 : 0;
+  const W = BAN_W, H = BAN_H, bande = 20, signe = de ? 60 : 0;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#d7262e'; g.fillRect(0, 0, W, bande); g.fillRect(0, H - bande, W, bande);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const h = H - 2 * bande - 12 - signe, { L, n } = lignes(g, txt, W - 70, h), y0 = bande + 6 + h / 2;
   g.fillStyle = '#12233f'; L.forEach((l, i) => g.fillText(l, W / 2, y0 + (i - (L.length - 1) / 2) * n * 1.08 + n * 0.04));
-  if (de) { g.fillStyle = '#d7262e'; g.font = 'bold 42px Arial, Helvetica, sans-serif'; g.fillText('— ' + propre(de, 20) + ' —', W / 2, H - bande - 6 - signe / 2); }
+  if (de) { g.fillStyle = '#d7262e'; g.font = 'bold 52px Arial, Helvetica, sans-serif'; g.fillText('— ' + propre(de, 20) + ' —', W / 2, H - bande - 6 - signe / 2); }
 }
