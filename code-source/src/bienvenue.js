@@ -1,8 +1,9 @@
 // 11.86 (Patrick) : première connexion guidée, avant le menu.
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
-//             capteur de cadence et pédales à capteur de puissance en plus (12.03, 12.08), facultatifs : ils ne retiennent pas « Suivant » ;
-//             « Suivant » apparaît quand chaque appareil est connecté ou marqué « Je n'en ai pas ».
+//             capteur de cadence et pédales à capteur de puissance en plus (12.03, 12.08), facultatifs : jamais demandés ;
+//             « Suivant » apparaît dès qu'UN appareil est connecté (12.21, retour d'un utilisateur : home-trainer au vert mais pas de
+//             ceinture ni de manettes = aucun bouton), ou quand tous sont marqués « Je n'en ai pas ».
 // L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
 // Les connexions passent par les boutons de l'onglet Matériel : mêmes recherches, mêmes messages, un seul code.
 import { t } from './i18n.js';
@@ -76,9 +77,9 @@ export class Bienvenue {
       if (a.non) { a.non.hidden = on || etat === 'busy'; const nt = t(non ? 'Finalement, j\'en ai' : "Je n'en ai pas"); if (a.non.textContent !== nt) a.non.textContent = nt; }
       if (a.plus) a.plus.hidden = etat !== 'err';
     }
-    const pret = this.pret, tous = this.app.some(a => a.connecte());
-    $('bvSuivant').hidden = !pret; $('bvPasser').hidden = pret;
+    const pret = this.pret, un = this.app.some(a => a.connecte());
+    $('bvSuivant').hidden = !pret && !un; $('bvPasser').hidden = pret || un;
     $('bvBt').hidden = bt; $('bvAide').style.visibility = pret ? 'hidden' : '';
-    const titre = t(pret && tous ? 'Tout est prêt !' : 'Connectez vos appareils'); if ($('bvTitre').textContent !== titre) $('bvTitre').textContent = titre;
+    const titre = t(pret && un ? 'Tout est prêt !' : 'Connectez vos appareils'); if ($('bvTitre').textContent !== titre) $('bvTitre').textContent = titre;
   }
 }
