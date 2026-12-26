@@ -1,3 +1,4 @@
+import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';

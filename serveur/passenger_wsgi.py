@@ -28,7 +28,7 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.13.4'
+VERSION = '1.13.6'
 
 
 def _ip(environ):
@@ -40,7 +40,7 @@ def _cors(environ):
     o = environ.get('HTTP_ORIGIN', '')
     if o and (o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
         return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
-                ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
+                ('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS'),
                 ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
                 ('Access-Control-Max-Age', '86400')]
     return []
@@ -220,6 +220,10 @@ def _api_compte(environ, start, parts, meth):
         email = K.email_valide(b.get('email'))
         if not email:
             return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
+        import demo
+        if demo.concerne(email):       # compte de démonstration de Google Play : code fixe, aucun e-mail
+            err = demo.demander()
+            return _json(start, environ, '400 Bad Request', {'erreur': err}) if err else _json(start, environ, '200 OK', {'ok': True})
         code, err = K.demander_code(email, _ip(environ))
         if err:
             return _json(start, environ, '429 Too Many Requests', {'erreur': err})
@@ -241,7 +245,8 @@ def _api_compte(environ, start, parts, meth):
         email = K.email_valide(b.get('email'))
         if not email:
             return _json(start, environ, '400 Bad Request', {'erreur': 'adresse e-mail invalide'})
-        jeton, r = K.verifier_code(email, str(b.get('code') or ''))
+        import demo
+        jeton, r = demo.connecter(b.get('code'), _ip(environ)) if demo.concerne(email) else K.verifier_code(email, str(b.get('code') or ''))
         if not jeton:
             return _json(start, environ, '400 Bad Request', {'erreur': r})
         return _json(start, environ, '200 OK', {'jeton': jeton, 'compte': _vue_compte(r)})
@@ -578,6 +583,8 @@ def application(environ, start):
     if meth == 'OPTIONS':
         start('204 No Content', _cors(environ))
         return [b'']
+    if meth == 'PUT':          # 1.13.6 : la protection de l'hébergeur renvoie un 307 sans CORS aux POST venant d'un navigateur ;
+        meth = environ['REQUEST_METHOD'] = 'POST'      # l'appli envoie donc en PUT (annoncé par « put » dans /api/sante), traité comme un POST
     parts = [p for p in path.split('/') if p]
     try:
         if parts == ['api', 'sante']:
@@ -587,7 +594,7 @@ def application(environ, start):
                                                     'verrou': droits.exige(), 'verrou_depuis': droits.depuis(),
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True})
+                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True})
         if parts == ['api', 'sos'] and meth == 'POST':
             import sos
             code, obj = sos.alerter(_corps_json(environ, 4000), _ip(environ), _compte(environ))

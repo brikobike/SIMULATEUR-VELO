@@ -1,5 +1,6 @@
 // Section vélo de piste (essai réservé à l'administrateur, demande de Patrick du 2026-12-23). Page à part : piste.html.
 // Elle partage avec l'appli le cycliste, la tenue, les réglages (poids, FTP) et les liaisons Bluetooth, sans rien changer aux parcours.
+import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { Anneau, CyclistePiste, Chrono, EPREUVES, PISTES, allure, vitesseMoyenne, H_CG } from './piste-physique.js';
 import { makeDerny } from './piste-derny.js';
