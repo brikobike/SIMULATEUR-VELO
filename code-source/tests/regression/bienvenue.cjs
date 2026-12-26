@@ -60,7 +60,8 @@ const pret = (p) => p.waitForFunction(() => document.getElementById('boot').hidd
   await p.click('[data-dev=trainer] .bvbig'); await p.waitForTimeout(250);
   ok('recherche en cours affichée', /^busy/.test(await etats(p)));
   await p.waitForFunction(() => __bienvenue.app[0].connecte()); await p.waitForTimeout(700);
-  await p.evaluate(() => { window.__refus = true; }); await p.click('[data-dev=hr] .bvbig'); await p.waitForTimeout(900);
+  await p.evaluate(() => { window.__refus = true; }); await p.click('[data-dev=hr] .bvbig');
+  await p.waitForFunction(() => document.querySelector('[data-dev=hr]').dataset.etat === 'err', null, { timeout: 15000 }).catch(() => {});   // pas un délai fixe : machine chargée
   ok('fenêtre fermée sans choisir : signalé, on peut recommencer', await etats(p) === 'on,err,off,off,off');
   await p.evaluate(() => { window.__refus = false; }); await p.click('[data-dev=hr] .bvbig'); await p.waitForFunction(() => __bienvenue.app[1].connecte()); await p.waitForTimeout(600);
   ok('deux appareils au vert, manettes sans réponse : Suivant est là (12.17)', await etats(p) === 'on,on,off,off,off' && await vu(p, 'bvSuivant') && !await vu(p, 'bvPasser')); await photo(p, 'pc-3-deux-connectes');
