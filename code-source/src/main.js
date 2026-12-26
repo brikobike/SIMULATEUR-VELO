@@ -954,8 +954,18 @@ const posKey = () => 'simvelo:pos:' + route.name + ':' + Math.round(route.length
 let lastSave = 0;
 function savePos(force) {
   const now = performance.now(); if (!force && now - lastSave < 5000) return; lastSave = now;
-  try { localStorage.setItem(posKey(), String(Math.round(bike.s))); } catch (e) {}
+  try { localStorage.setItem(posKey(), String(Math.round(bike.s))); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
 }
+// Tronçon refait depuis un endroit plus tôt (tronçon choisi dans la liste, ou enchaîné depuis le précédent) : l'endroit où l'on
+// s'était arrêté reste proposé dans la liste des tronçons, jusqu'à ce qu'on le dépasse.
+const repKey = () => posKey().replace(':pos:', ':repere:');
+const lireM = (k) => { try { return parseFloat(localStorage.getItem(k)) || 0; } catch (e) { return 0; } };
+function garderRepere(s) {
+  if (!route.serie) return;
+  const m = Math.max(lireM(posKey()), lireM(repKey()));
+  if (m > s + 300 && m < route.length - 300) try { localStorage.setItem(repKey(), String(m)); } catch (e) {}
+}
+function oublierPos() { try { localStorage.removeItem(posKey()); localStorage.removeItem(repKey()); } catch (e) {} }
 function restorePos() {
   let s = 0; try { s = parseFloat(localStorage.getItem(posKey())) || 0; } catch (e) {}
   const el = $('resume');
@@ -1345,6 +1355,7 @@ async function prepareAndStart(resume = null) {
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
+  if (!race && !resume && !tvMode) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
@@ -1690,12 +1701,15 @@ function showTab(name) {
   try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
   menuEtats();
   if (name === 'courses') coursesUI?.charger();
+  if (name === 'parcours' && avant !== name) drawLib();   // endroit où l'on s'est arrêté dans chaque tronçon
 }
 function menuRetour() { const sec = document.querySelector(`section.tab[data-tab="${pageCur}"]`); if (sec?.dataset.parent) showTab(pageAvant || sec.dataset.parent); }
 // après un choix fait dans « Parcours » : retour à la page de départ, où attend le bouton Rouler
 const parcoursChoisi = () => { if (!running && pageCur === 'parcours') showTab('rouler'); };
 // deuxième ligne des boutons du menu : ce qui est réglé en ce moment
 function menuEtats() {
+  { const S = route?.serie, el = $('rtronc'); el.hidden = !S;   // parcours en tronçons : lequel, et d'où l'on part
+    if (S) el.textContent = t('Tronçon {n}/{tot} · départ au km {k}', { n: S.n, tot: S.total, k: fmt((S.km0 || 0) + (parseFloat($('startkm').value) || 0), 1) }); }
   if ($('menu').hidden) return;
   const choix = (id) => ($(id).selectedOptions[0]?.textContent || '').replace(/\s*\(.*\)/, '').trim(), kg = (id) => fmt(parseFloat($(id).value) || 0, (parseFloat($(id).value) || 0) % 1 ? 1 : 0) + ' kg';
   const app = [[trainer, 'Home-trainer'], [hrm, 'Ceinture cardio']], plus = [[pm, 'Pédales'], [cadS, 'Cadence'], [{ connected: zr.count > 0 }, 'Manettes']];
@@ -3173,12 +3187,13 @@ async function chainSwap() {
   const { p, r, o, g, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
+  oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
   installPack(p, r, o, g);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
   rec.setRoute(route); rec.jump(ns - oldS);
-  setCur(id); libTouch(id); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
+  setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   chainBan(t('Tronçon {n}/{tot} : chargement du décor…', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }));
@@ -3310,7 +3325,60 @@ async function drawLib() {
       row.append(del);
     }
     box.append(row);
+    if (e.members && e.serie.total > 1) box.append(ligneTroncons(e));
   }
+}
+// ---------- choisir le tronçon à rouler (Patrick, « comment recommencer le tronçon 2 quand je suis dans le 3 ») ----------
+let troncOuvert = null, troncChoix = null, troncOccupe = false;   // série dépliée, tronçon dont on choisit le départ
+// endroits gardés pour un tronçon qui n'est pas chargé : même nom, longueur la plus proche (celle du tracé recalculé, à 2 % près)
+function posTroncon(e) {
+  const L = (e.km || 0) * 1000, lit = (type) => {
+    const deb = `simvelo:${type}:${e.name}:`; let v = 0, ec = L * 0.02 + 50, fin = L;
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith(deb)) continue; const l = +k.slice(deb.length), d = Math.abs(l - L); if (d < ec) { ec = d; v = lireM(k); fin = l; } } } catch (err) {}
+    return v > 300 && v < fin - 300 ? v : 0;
+  };
+  const s = lit('pos'), r = lit('repere');
+  return r > s + 300 ? [r, s] : [s];   // le plus loin d'abord
+}
+function ligneTroncons(g) {
+  const S = g.serie, ouvert = troncOuvert === S.id, bloc = document.createElement('div'); bloc.className = 'troncs';
+  const par = new Map(); for (const m of g.members) if (!par.has(m.serie.n) || m.id === curLib) par.set(m.serie.n, m);
+  const tete = document.createElement('button'); tete.type = 'button'; tete.className = 'dev trtete'; tete.setAttribute('aria-expanded', ouvert);
+  tete.textContent = (ouvert ? '▾ ' : '▸ ') + t('Choisir le tronçon à rouler');
+  tete.onclick = () => { troncOuvert = ouvert ? null : S.id; troncChoix = null; drawLib().then(() => troncOuvert && document.querySelector('.trliste')?.scrollIntoView({ block: 'nearest' })); };
+  bloc.append(tete); if (!ouvert) return bloc;
+  const liste = document.createElement('div'); liste.className = 'trliste'; bloc.append(liste);
+  for (let n = 1; n <= S.total; n++) {
+    const m = par.get(n), b = document.createElement('button'), nom = document.createElement('b'), det = document.createElement('small');
+    b.type = 'button'; b.className = 'trong' + (m?.id === curLib ? ' cur' : ''); b.dataset.n = n;
+    nom.textContent = t('Tronçon {n}', { n }); b.append(nom, det); liste.append(b);
+    if (!m) { b.disabled = true; det.textContent = t('pas encore sur cet appareil'); continue; }
+    const k0 = m.serie.km0 || 0, pos = posTroncon(m).filter(Boolean), km = (s) => fmt(k0 + s / 1000, 1);
+    det.textContent = t('km {a} à {b}', { a: fmt(k0), b: fmt(par.get(n + 1)?.serie.km0 ?? k0 + (m.km || 0)) }) + (m.dplus ? ' · ' + fmt(m.dplus) + ' m D+' : '') + (pos.length ? ' · ' + t('arrêté au km {k}', { k: km(pos[0]) }) : '');
+    if (m.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = t('chargé'); b.append(c); }
+    b.onclick = () => { if (!pos.length) return roulerTroncon(m, 0, b); troncChoix = troncChoix === m.id ? null : m.id; drawLib(); };
+    if (troncChoix !== m.id || !pos.length) continue;
+    const ch = document.createElement('div'); ch.className = 'trchoix';
+    for (const s of [...pos, 0]) {
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'dev'; c.dataset.s = Math.round(s);
+      c.textContent = s ? t('▶ Reprendre au km {k}', { k: km(s) }) : t('↺ Recommencer au début (km {k})', { k: km(0) });
+      c.onclick = () => roulerTroncon(m, s, c); ch.append(c);
+    }
+    liste.append(ch);
+  }
+  // le tronçon ouvert ou chargé reste visible (parcours de 50 tronçons)
+  requestAnimationFrame(() => { const v = liste.querySelector('.trchoix') || liste.querySelector('.cur'); if (v) liste.scrollTop = Math.max(0, v.offsetTop + v.offsetHeight / 2 - liste.clientHeight / 2); });
+  return bloc;
+}
+async function roulerTroncon(e, s, btn) {
+  if (troncOccupe) return; troncOccupe = true; btn.textContent = t('Chargement…');
+  try {
+    if (e.id !== curLib) await openLib(e.id);
+    $('startkm').value = (s / 1000).toFixed(3); troncChoix = null; menuEtats();
+    jlog('TRONÇON', `n° ${e.serie.n} choisi, départ au km ${fmt((e.serie.km0 || 0) + s / 1000, 1)}`);
+    parcoursChoisi();
+  } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
+  troncOccupe = false; drawLib();
 }
 // carte plein écran d'un parcours de la liste, avant de le choisir (Patrick, 10.93)
 const mapPts = new Map(), OLD_MAPLEGS = /[?&]oldmaplegs\b/.test(location.search);
