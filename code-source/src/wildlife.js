@@ -39,6 +39,14 @@ export function waterAt(terrain, lakes, x, z, depth = 2) {
   const h = terrain.sample(x, z).h;
   return h < SEA_Y - depth ? { y: SEA_Y, lake: null } : null;
 }
+// place libre pour un bateau de longueur L : de l'eau tout autour de lui, quel que soit son cap (coque, voiles et bôme)
+const BOAT_GAP = 9;                     // m entre le bout du bateau et le rivage
+export function boatFits(terrain, lakes, x, z, L, lake = null) {
+  const gap = lake ? 3 : BOAT_GAP, R = L / 2 + gap;   // barque de lac : elle peut s'approcher du bord
+  if (!waterAt(terrain, lakes, x, z, 1.2)) return false;
+  for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; if (!waterAt(terrain, lakes, x + Math.cos(a) * R, z + Math.sin(a) * R, 0.8)) return false; }
+  return true;
+}
 // part d'eau autour d'un point (0 à 1), pour le son des vagues et les mouettes
 export function waterNear(terrain, lakes, x, z) {
   let w = 0, n = 0;
@@ -190,23 +198,30 @@ export class Boats {
       if (w.lake) kind = w.lake.area > 4e6 && r() < 0.5 ? (r() < 0.6 ? 'sail' : 'motor') : 'row';
       else { const q = r(), far = off > 600; kind = far && q < 0.15 ? 'yacht' : q < 0.55 ? 'sail' : q < 0.8 ? 'motor' : 'fish'; }
       const obj = makeBoat(kind, r);
-      // la coque entière doit tenir dans l'eau
       const L = obj.userData.len, dir = r() * TAU;
-      if (!waterAt(terrain, this.lakes, x + Math.sin(dir) * L, z + Math.cos(dir) * L, 1) || !waterAt(terrain, this.lakes, x - Math.sin(dir) * L, z - Math.cos(dir) * L, 1)) continue;
+      if (!boatFits(terrain, this.lakes, x, z, L, w.lake)) { obj.traverse(o => o.geometry?.dispose()); continue; }
       this.scene.add(obj);
-      this.list.push({ obj, x, z, y: w.y, dir, speed: obj.userData.speed, lake: w.lake, t: 0, turn: 0 });
+      this.list.push({ obj, x, z, y: w.y, dir, speed: obj.userData.speed, lake: w.lake, t: 0, turn: 0, chk: 0, hold: false });
     }
     const tt = performance.now() / 1000;
     this.list = this.list.filter(b => {
       b.t += dt;
+      // toutes les 0,4 s (moins de 6 m parcourus) : le rivage. Avant la 12.23, un bateau qui virait trop tard continuait
+      // sur la terre, voiles dans les maisons et jusqu'à la route (vu par Patrick au Cap Corse)
+      if ((b.chk -= dt) <= 0) {
+        b.chk = 0.4; const L = b.obj.userData.len, ok = (d, dir) => boatFits(terrain, this.lakes, b.x + Math.sin(dir) * d, b.z + Math.cos(dir) * d, L, b.lake);
+        if (!ok(0, 0)) { this.scene.remove(b.obj); b.obj.traverse(o => o.geometry?.dispose()); return false; }   // rivage précisé après coup : plus de place ici
+        if (b.speed > 0) {
+          // regarde devant : si la côte approche, vire de bord du côté dégagé ; plus de place juste devant : pivote sur place
+          const look = b.speed * 6 + L, free = (dir) => { let n = 0; for (let k = 1; k <= 4 && ok(look * k / 4, dir); k++) n = k; return n; };
+          b.hold = !ok(b.speed * 0.5 + 0.5, b.dir);
+          if (free(b.dir) < 4) { if (!b.turn) { const p = free(b.dir + 0.9), q = free(b.dir - 0.9); b.turn = p === q ? (r() < 0.5 ? -1 : 1) : p > q ? 1 : -1; } }
+          else b.turn = 0;
+        }
+      }
       if (b.speed > 0) {
-        // regarde devant : si la côte approche, vire de bord
-        const look = b.speed * 6 + b.obj.userData.len;
-        const nx = b.x + Math.sin(b.dir) * look, nz = b.z + Math.cos(b.dir) * look;
-        if (!waterAt(terrain, this.lakes, nx, nz, 1.5)) b.turn = b.turn || (r() < 0.5 ? -1 : 1);
-        else if (b.turn && b.t > 3) b.turn = 0;
         b.dir += b.turn * dt * 0.5;
-        const step = b.speed * dt * (b.turn ? 0.5 : 1);
+        const step = b.hold ? 0 : b.speed * dt * (b.turn ? 0.5 : 1);
         b.x += Math.sin(b.dir) * step; b.z += Math.cos(b.dir) * step;
       }
       const u = b.obj.userData, w = b.lake ? 0.3 : 1;
