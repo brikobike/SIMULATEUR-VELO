@@ -791,8 +791,6 @@ const D = {
   'À gauche': ['Turn left', 'Links abbiegen', 'Gira a sinistra', 'Gira a la izquierda'],
   'À droite': ['Turn right', 'Rechts abbiegen', 'Gira a destra', 'Gira a la derecha'],
   'maintenant': ['now', 'jetzt', 'ora', 'ahora'],
-  'À gauche : {n} ({d})': ['On the left: {n} ({d})', 'Links: {n} ({d})', 'A sinistra: {n} ({d})', 'A la izquierda: {n} ({d})'],
-  'À droite : {n} ({d})': ['On the right: {n} ({d})', 'Rechts: {n} ({d})', 'A destra: {n} ({d})', 'A la derecha: {n} ({d})'],
   'dans {d} m': ['in {d} m', 'in {d} m', 'tra {d} m', 'en {d} m'],
   '🗺️ Voir': ['🗺️ View', '🗺️ Ansehen', '🗺️ Vedi', '🗺️ Ver'],
   'Voir le parcours sur la carte': ['Show the route on the map', 'Strecke auf der Karte zeigen', 'Mostra il percorso sulla mappa', 'Ver el recorrido en el mapa'],
