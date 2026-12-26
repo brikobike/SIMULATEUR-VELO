@@ -1,4 +1,4 @@
-// Cours d'eau et ponts autour du parcours (12.59, Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo »).
+// Cours d'eau et ponts autour du parcours (12.60, Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo »).
 // Cherchés à l'ouverture du parcours, même converti il y a longtemps : IGN BD TOPO en France, OpenStreetMap ailleurs.
 // Ce fichier ne dépend ni du moteur 3D ni de la page (essais dans node). Le résultat est gardé sur l'appareil.
 import { Trace, wfs, overpass, lines, chain, thin, inFrance, KZ, get, pool, IGN } from './region.js';

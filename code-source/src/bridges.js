@@ -1,4 +1,4 @@
-// Ponts empruntés par le parcours (12.59) : tablier, trottoirs, parapets, piles ou arches. Positions : route.bridges (route.js).
+// Ponts empruntés par le parcours (12.60) : tablier, trottoirs, parapets, piles ou arches. Positions : route.bridges (route.js).
 // Petit pont assez haut au-dessus de l'eau : pierre, à arches ; pont bas ou long : dalle de béton, garde-corps en métal, piles.
 import * as THREE from 'three';
 import { sampleAt } from './route.js';

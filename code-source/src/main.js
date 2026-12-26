@@ -683,7 +683,7 @@ const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // ess
 // 11.72 : décor de la région (lieux connus, églises, tours, rivage) cherché en ligne pour tous les parcours, même convertis il y a longtemps
 const NO_REGION = new URLSearchParams(location.search).has('noregion');   // essais : sans recherche de la région
 let region = null, regPts = null, curGpx = null;
-// 12.59 : cours d'eau et ponts du parcours, cherchés et gardés de la même façon, à part (une mise à jour n'oblige pas à tout redemander)
+// 12.60 : cours d'eau et ponts du parcours, cherchés et gardés de la même façon, à part (une mise à jour n'oblige pas à tout redemander)
 const NO_WATER = NO_REGION || new URLSearchParams(location.search).has('norivers');
 let eau = null; const eauJobs = new Map();
 async function eauFor(pts, ms) {
@@ -1028,7 +1028,7 @@ function drawMap(rebuild) {
     mapCache = document.createElement("canvas"); mapCache.width = mapCache.height = S; mapCache.route = route;
     const c = mapCache.getContext('2d');
     if (realOn) { c.globalAlpha = 0.9; c.drawImage(real.mapImage(b.minX - pad / (S - 2 * pad) * span, b.minZ - pad / (S - 2 * pad) * span, span * S / (S - 2 * pad), Math.min(S, 360)), 0, 0, S, S); c.globalAlpha = 1; }
-    // cours d'eau (12.59) : les rivières, et les ruisseaux quand la carte est assez grande pour eux
+    // cours d'eau (12.60) : les rivières, et les ruisseaux quand la carte est assez grande pour eux
     const mpp = span / (S - 2 * pad), kd = devicePixelRatio, serre = mpp * kd > 60; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#5fb4e6';
     for (const l of rivers.map.lines || []) { if (serre && l.w < 9 && !(l.name && l.p.length > 60)) continue; c.lineWidth = Math.max((l.w < 9 ? 0.9 : 1.6) * kd, Math.min(12 * kd, l.w / mpp)); c.beginPath(); l.p.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? c.lineTo(u, v) : c.moveTo(u, v); }); c.stroke(); }
     c.lineCap = 'butt';
