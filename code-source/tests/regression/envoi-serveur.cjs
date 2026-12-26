@@ -17,7 +17,8 @@ async function essai(b, nom, port, ancien) {
     const code = (await attendre(() => (lu('mails.jsonl').match(/: (\d{6})"/) || [])[1])); ok(nom + ' : code de connexion envoyé par e-mail', !!code);
     if (code) { await p.fill('#bvCode', code); await p.press('#bvCode', 'Enter'); }
     ok(nom + ' : compte créé, connecté', !!await attendre(() => p.evaluate(() => !!localStorage.getItem('simvelo:jeton')).catch(() => false)));
-    await attendre(() => p.locator('#bvPasser').isVisible().catch(() => false)); await p.click('#bvPasser'); await p.click('#go');
+    await attendre(() => p.locator('#bvPasser').isVisible().catch(() => false)); await p.click('#bvPasser'); await p.evaluate(() => document.getElementById('go').click());   // pas p.click : sur une machine lente, le départ 3D dépasse son délai de 30 s
+   
     const jour = await attendre(() => { const f = fs.existsSync(D + '/stats') && fs.readdirSync(D + '/stats').find(x => x.startsWith('jour-')); return f && lu('stats/' + f).includes('"pc"') && JSON.parse(lu('stats/' + f)); }, 60000);
     ok(nom + ' : le cycliste qui roule est compté', jour && Object.keys(jour.ids).length === 1 && jour.sorties.length === 1);
     ok(nom + ' : en ligne maintenant', Object.keys(JSON.parse(lu('stats/en-ligne.json') || '{}')).length === 1);

@@ -1855,16 +1855,16 @@ $('sessNo').addEventListener('click', () => { if (confirm(t('Oublier la sortie e
 // ---------- son : nature et musique ----------
 function sndUi() {
   $('sndbtn').textContent = amb.muted || amb.mode === 'off' ? '🔇' : '🔊';
-  $('sndMode').value = amb.mode; $('sndNat').value = amb.natureVol; $('sndMus').value = amb.musicVol;
+  $('sndMode').value = amb.mode; $('sndNat').value = amb.natureVol; $('sndRoad').value = amb.roadVol; $('sndMus').value = amb.musicVol;
   const n = amb.tracks.length;
   $('sndNext').hidden = $('sndClear').hidden = !n;
   $('sndSt').textContent = n ? t('{n} morceau(x) enregistré(s) dans ce navigateur.', { n }) + (amb.current ? ' ' + t('En cours : {m}', { m: amb.current }) : '')
-    : t('Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.');
+    : t('Route : roulement et vent de la vitesse. Nature : oiseaux, animaux, vagues, pluie, feuillage. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.');
 }
 amb.onTracks = sndUi;
 amb.onPlay = (name) => { if (running) toast('♪ ' + name, 3); };
 $('sndMode').addEventListener('change', () => { amb.unlock(); amb.mode = $('sndMode').value; amb.muted = false; amb.save(); sndUi(); if ((amb.mode === 'music' || amb.mode === 'both') && !amb.tracks.length) $('sndFiles').click(); });
-$('sndNat').addEventListener('input', () => { amb.natureVol = +$('sndNat').value; amb.save(); });
+for (const [id, k, v] of [['sndNat', 'nature', 'natureVol'], ['sndRoad', 'route', 'roadVol']]) $(id).addEventListener('input', () => { amb[v] = +$(id).value; amb.save(); if (!running || paused) amb.tryVol(k); });
 $('sndMus').addEventListener('input', () => { amb.musicVol = +$('sndMus').value; amb.save(); });
 $('sndPick').addEventListener('click', () => { amb.unlock(); $('sndFiles').click(); });
 // applis de musique installées : Android = intent (paquet), iPhone = lien de l'appli, PC = lecteur web
