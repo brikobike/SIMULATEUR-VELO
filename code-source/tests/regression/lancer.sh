@@ -26,6 +26,7 @@ echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compt
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
+echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
