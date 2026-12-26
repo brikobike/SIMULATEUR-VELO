@@ -3378,18 +3378,19 @@ async function ajouterFichiers(files) {
 }
 // 12.12 (Patrick : partager directement une sortie Strava) : Strava et Garmin Connect n'envoient qu'un lien. Le cycliste télécharge
 // lui-même son fichier sur le site de la marque, où il est connecté, puis le choisit ici.
-async function lienRecu({ site, id, lien }) {
+async function lienRecu({ site, id, lien, ouvert }) {
   if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);
   while (running || $('menu').hidden) await new Promise((ok) => setTimeout(ok, 1500));
   document.querySelector('.tabs [data-tab="parcours"]').click();
   if (!site) { $('err').textContent = t('Ce partage ne contient pas de sortie Strava ou Garmin.'); return; }
   const st = site === 'strava', direct = st && /^\d+$/.test(id || '');
   $('lienT').textContent = st ? t('Sortie Strava reçue') : t('Sortie Garmin reçue');
-  $('lienTxt').textContent = direct ? t('1. Téléchargez le tracé : le navigateur s\'ouvre sur strava.com (si on vous demande de vous connecter, faites-le puis touchez de nouveau ce bouton). 2. Revenez ici et choisissez le fichier téléchargé.')
+  $('lienTxt').textContent = direct && ouvert ? t('Le navigateur télécharge le tracé sur strava.com. À la fin du téléchargement, touchez « Ouvrir » : la conversion démarre toute seule. La première fois, connectez-vous à Strava dans le navigateur, puis partagez la sortie de nouveau.')
+    : direct ? t('1. Téléchargez le tracé : le navigateur s\'ouvre sur strava.com (si on vous demande de vous connecter, faites-le puis touchez de nouveau ce bouton). 2. Revenez ici et choisissez le fichier téléchargé.')
     : st ? t('1. Ouvrez la sortie sur strava.com, puis menu « … » et « Exporter GPX » (version pour ordinateur). 2. Revenez ici et choisissez le fichier téléchargé.')
     : t('1. Ouvrez la sortie sur le site Garmin Connect, puis menu en haut à droite et « Exporter l\'original ». 2. Revenez ici et choisissez le fichier téléchargé.');
   $('lienTxt').textContent = $('lienTxt').textContent.replace(' 2. ', '\n2. ');
-  $('lienWeb').textContent = direct ? t('Télécharger le tracé') : t('Ouvrir la sortie');
+  $('lienWeb').textContent = direct ? t(ouvert ? 'Télécharger de nouveau' : 'Télécharger le tracé') : t('Ouvrir la sortie');
   $('lienWeb').onclick = () => window.Capacitor.Plugins.SimVelo.ouvrirWeb({ url: direct ? `https://www.strava.com/activities/${id}/export_gpx` : lien }).catch((e) => { $('err').textContent = e.message; });
   $('lienBox').hidden = false; $('lienBox').scrollIntoView({ block: 'center' });
 }

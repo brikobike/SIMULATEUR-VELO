@@ -8,7 +8,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode = Integer.parseInt((project.findProperty("versionCodeCi") ?: "1").toString())
-        versionName "1.7-test"
+        versionName "1.8-test"
         // icône sur l'accueil des box TV : APK de test seulement (Google Play demande une validation TV à part)
         manifestPlaceholders = [lanceurTv: 'android.intent.category.LEANBACK_LAUNCHER']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

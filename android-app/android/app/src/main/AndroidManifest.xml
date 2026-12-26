@@ -60,6 +60,12 @@
                 <data android:mimeType="application/gpx" />
                 <data android:mimeType="application/vnd.garmin.tcx+xml" />
             </intent-filter>
+            <!-- « Ouvrir » à la fin du téléchargement : selon le navigateur, un .gpx ou un .fit est annoncé sans type précis -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+            </intent-filter>
 
         </activity>
 

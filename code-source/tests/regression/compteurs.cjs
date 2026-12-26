@@ -89,6 +89,8 @@ const CAS = [   // fichier, contenu, part des points attendue, nom attendu
     let u = await ouvrir(); voir('lien Strava : export GPX de la sortie', u === 'https://www.strava.com/activities/123456/export_gpx', u);
     u = await ouvrir({ site: 'strava', id: '', lien: 'https://strava.app.link/abc' }); voir('lien Strava court non suivi : page de la sortie', u === 'https://strava.app.link/abc', u);
     u = await ouvrir({ site: 'garmin', id: '9', lien: 'https://connect.garmin.com/modern/activity/9' }); voir('lien Garmin : page de la sortie', u === 'https://connect.garmin.com/modern/activity/9' && /Garmin/.test(await p.textContent('#lienT')), u);
+    u = await ouvrir({ site: 'strava', id: '77', lien: 'https://strava.app.link/abc', ouvert: true }); voir('navigateur déjà ouvert par l\'APK 1.8 : « Ouvrir » expliqué', /touchez « Ouvrir »/.test(await p.textContent('#lienTxt')) && /77\/export_gpx/.test(u), u);
+    if (process.env.PHOTO) await p.screenshot({ path: process.env.PHOTO });
     await p.evaluate(() => { __f.push({ site: '' }); __recu(); }); await p.waitForTimeout(500); voir('autre texte partagé : expliqué', /ne contient pas/.test(await p.textContent('#err')));
   };
   await formats(); await Promise.all([appli(), partage(), liens()]);
