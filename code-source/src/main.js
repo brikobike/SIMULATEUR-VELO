@@ -65,6 +65,7 @@ import { CORSE_SIGHTS } from './sightsCorse.js';
 import { fetchRegion, REGION_V } from './region.js';
 import { fetchWater, WATER_V } from './waterdata.js';
 import { Rivers } from './rivers.js';
+import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
 import { Bridges } from './bridges.js';
 import { CORSE_WATER } from './waterCorse.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
@@ -472,6 +473,7 @@ let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
 const sights = new Sights(scene);
+const calanques = new Calanques(scene, SPL);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
@@ -736,8 +738,12 @@ function regionLate(pts, r) {
   region = r;
   if (!recharger()) { placeSights(); drawProfile(true); }
 }
+// roches des calanques autour de la caméra ; grille large seulement en qualité basse
+function calanquesNear(budget) { return calanques.update(camera.position.x, camera.position.z, { fine: q !== QUALITY.basse, far: Math.min(3200, q.far * 0.5), shadows: q.shadows, budget }) || 0; }
 function placeSights() {
-  sights.setRoute(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route, terrain, q.shadows);
+  let L = !realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights;
+  if (calanques.on) L = (L || []).filter(s => !/calan\S* .*piana/i.test(s.n || '')).concat(PIANA_SIGHT);
+  sights.setRoute(L, route, terrain, q.shadows);
   const base = route.places.filter(p => p.typ !== 4), nn = (x) => x.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
   route.places = base.concat(sights.pass.filter(p => !base.some(b => Math.abs(b.s - p.s) < 1500 && nn(b.name) === nn(p.name))).map(p => ({ s: p.s, name: p.name, imp: p.sc >= 80 ? 1 : p.sc >= 58 ? 1.5 : 4, typ: 4, x: p.x, z: p.z }))).sort((a, b) => a.s - b.s);
 }
@@ -748,6 +754,7 @@ function loadRoute(gpx) {
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   terrain = new Terrain(route, realOn ? real : null, !realOn || OLD_COAST ? null : real === defaultReal ? new Coast(CORSE_COAST, route) : region?.co ? new Coast(region.co, route, (x, z) => real.sample(x, z, false)) : null);
+  calanques.setRoute(route, realOn ? terrain : null);
   $('realnote').textContent = realOn
     ? t(real.coverage > 0.9 ? 'Décor réel : relief IGN, photo aérienne, forêts et bâtiments autour du parcours.' : 'Décor réel partiel : ce parcours sort en partie de la zone téléchargée ; le relief y est moins précis.')
     : t(real ? 'Ce parcours est hors de la zone téléchargée : décor généré (relief inventé).' : 'Décor généré (relief inventé).');
@@ -978,7 +985,7 @@ async function jumpTo(s, friend) {
   const tj = performance.now();
   for (let k = 0; k < 600; k++) {
     bornAt = -100; setAhead();
-    const r = updateTiles(st.x, st.z, 40), rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0;
+    const r = updateTiles(st.x, st.z, 40), rc = (cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0) + calanquesNear(25);
     r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
     if (startReady(r, rc, tj)) break;
@@ -1384,7 +1391,7 @@ function frame(now) {
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
     boats.enabled = birds.enabled = $('lifeOn').checked;
-    churches.update(camera.position.x, camera.position.z);
+    churches.update(camera.position.x, camera.position.z); calanquesNear(4);
     sights.update(bike.s, camera.position.x, camera.position.z);   // Patrick (12.60) : plus de message à l'écran au passage d'un lieu, les panneaux du bord de route suffisent
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
@@ -1451,7 +1458,7 @@ async function prepareAndStart(resume = null) {
   for (;;) {
     bornAt = -100; setAhead();
     const r = updateTiles(st.x, st.z, 40);
-    const rc = cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0; r.pending += rc; r.total += rc;
+    const rc = (cover.update(terrain, st.x, st.z, q.cover, q.coverD, 12) || 0) + calanquesNear(25); r.pending += rc; r.total += rc;
     $('loadbar').style.width = Math.round(100 * (1 - r.pending / r.total)) + '%';
     if (startReady(r, rc, ts)) break;
     await new Promise(requestAnimationFrame);
@@ -3287,7 +3294,7 @@ async function chainSwap() {
 }
 async function readPack(buf, wait = 6000) {
   const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait);
-  const r = await loadRealData(p.terrain);
+  const [r] = await Promise.all([loadRealData(p.terrain), Promise.race([loadCalanques(p.route.pts), new Promise(res => setTimeout(res, 15000))])]);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
   return { p, r, o, g: await rg, w: await rw };
 }
@@ -4211,7 +4218,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, calanques, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

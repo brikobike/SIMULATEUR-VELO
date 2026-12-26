@@ -1,6 +1,7 @@
 // Couvert végétal au sol autour du cycliste : touffes d'herbe sèche, cistes en fleurs, cailloux.
 // Généré par cases de 32 m, seulement près de la caméra (la quantité dépend du réglage de qualité).
 import * as THREE from 'three';
+import { inRock } from './calanques.js';
 import { ROAD_HALF } from './road.js';
 import { sideRoadClear } from './roads.js';
 import { bareRock, buildingDist } from './terrain.js';
@@ -53,7 +54,7 @@ export class GroundCover {
     for (let k = 0; k < tries; k++) {
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
-      const s = terrain.sample(x, z); terrain.wantCol = null;
+      const s = terrain.sample(x, z); terrain.wantCol = null; if (inRock(x, z)) continue;
       if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }
