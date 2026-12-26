@@ -46,6 +46,8 @@ const fauxBt = () => {
   await clic('btTrainer', 'trainer'); e = await lu(); ok('avec le home-trainer : ce sont les pédales qui comptent', e.w === 240 && Math.abs(e.c - 90) <= 1, JSON.stringify(e));
   if (D) { await p.evaluate(() => document.querySelector('[data-tab=appareils]').click()); await p.waitForTimeout(600); await p.screenshot({ path: D + '/2-materiel.png' }); }
   await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(6000);
+  // machine d'essai lente : on laisse au compteur (moyenne glissante) le temps d'arriver à sa valeur, 30 s au plus
+  await p.waitForFunction(() => document.getElementById('pwr').textContent === '240' && /puissance des pédales/.test(document.getElementById('src').textContent), null, { timeout: 30000 }).catch(() => {});
   e = await lu(); const pwr = await p.textContent('#pwr'); ok('en sortie : compteur sur les pédales', pwr === '240' && /puissance des pédales/.test(e.src), pwr + ' · ' + e.src);
   ok('la pente part toujours au home-trainer', await p.evaluate(() => __bt.ecrits.some(x => x[0] === 0x11)));
   if (D) { await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.screenshot({ path: D + '/3-sortie.png' }); }
