@@ -1,6 +1,6 @@
 // 12.14 (idée de Patrick) : en vue cycliste, tourner la tête pour regarder le paysage, 90° de chaque côté.
 // On fait glisser l'image (doigt ou souris), ou on maintient ← / →. Dès qu'on lâche, le regard revient vers la route.
-// 12.24 : dans les autres vues, le même geste fait tourner la caméra autour du cycliste ; retour au centre plus rapide.
+// 12.27 : dans les autres vues, le même geste fait tourner la caméra autour du cycliste ; retour au centre plus rapide.
 // Angles en radians, positifs vers la droite.
 export const MAX = Math.PI / 2;
 const KEY_SPEED = 1.9;     // vitesse aux flèches (rad/s)
