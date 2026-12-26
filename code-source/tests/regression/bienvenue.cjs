@@ -43,7 +43,7 @@ const large = (p) => p.evaluate(() => { const e = document.getElementById('bienv
 const pret = (p) => p.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 120000 });
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const nouveau = async (o, { mort, sansBt } = {}) => { const c = await b.newContext({ locale: 'fr-FR', deviceScaleFactor: S, ...o }); await serveur(c, mort); if (!sansBt) await c.addInitScript(fauxBt); const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(String(e))); return p; };
+  const nouveau = async (o, { mort, sansBt } = {}) => { const c = await b.newContext({ locale: 'fr-FR', deviceScaleFactor: S, ...o }); await serveur(c, mort); await c.addInitScript(() => localStorage.setItem('simvelo:secu', '1')); if (!sansBt) await c.addInitScript(fauxBt); const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(String(e))); return p; };
   const photo = (p, n) => p.screenshot({ path: `${OUT}/bienvenue-${n}.png` });
   let p;
   // ---- PC, tout neuf

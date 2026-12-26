@@ -112,4 +112,9 @@ Les imports non utilisés peuvent toutefois être remboursés sur simple demande
 automatiquement au compte. Les données cartographiques dépendent de fournisseurs publics : leur précision peut varier selon les lieux.</p>
 <h2>7. Réclamations et médiation</h2><p>Contact : {_v(E.get("email"))}. En cas de litige non résolu, vous pouvez recourir gratuitement au médiateur
 de la consommation : {_v(E.get("mediateur"))}.</p>
-<h2>8. Droit applicable</h2><p>Droit français.</p>''')
+<h2>8. Santé et sécurité</h2><p>L'application accompagne un effort physique réel. En cas de problème de santé, de reprise du sport ou de doute,
+demandez l'avis de votre médecin avant de l'utiliser. Buvez régulièrement, aérez la pièce, et arrêtez-vous en cas de douleur, de vertige ou de malaise.
+Les conseils affichés pendant une sortie sont généraux et ne remplacent pas un avis médical.</p>
+<p>Le bouton SOS est une aide facultative pour prévenir un proche. Il ne remplace pas les services d'urgence (15 ou 112) : son fonctionnement dépend
+de votre appareil, de votre réseau et des autorisations données, et l'envoi de l'alerte ne peut pas être garanti.</p>
+<h2>9. Droit applicable</h2><p>Droit français.</p>''')

@@ -33,11 +33,12 @@ echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
-echo "== coach (conseils d'effort)"; node tests/regression/coach-effort.mjs || ok=1
+echo "== coach (conseils d'effort)"; node tests/regression/coach-effort.mjs || ok=1; node tests/regression/coach.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
 echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
+echo "== conseils de santé (avant de rouler, bulles)"; node tests/regression/conseils.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== Sacoches, TV, Votre sortie (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
