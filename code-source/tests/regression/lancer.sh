@@ -15,6 +15,7 @@ echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
 echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
