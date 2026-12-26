@@ -30,50 +30,59 @@ function build() {
 #rmapMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,18,22,.85);padding:10px 16px;border-radius:10px;font-size:16px}
 #rmapProf{position:relative;height:110px;flex:none;background:#101c21;border-top:1px solid rgba(255,255,255,.12);touch-action:none}#rmapPcv{width:100%;height:100%;display:block}
 #rmapFoot{display:flex;gap:10px;padding:10px 12px;background:rgba(10,18,22,.92)}#rmapFoot button{flex:1;min-height:52px}#rmapGo[disabled]{opacity:.6}
+/* pendant la sortie : sous le bouton SOS (z 20) et ses fenêtres ; commandes à gauche, SOS est à droite */
+#rmap.sortie{z-index:19}#rmap.sortie #rmapCtl{right:auto;left:10px}#rmap.sortie #rmapGo,#rmap:not(.sortie) #rmapMe{display:none}#rmap.sortie #rmapStats{font-size:15px;color:#f3f5f2;font-variant-numeric:tabular-nums}#rmapMe.on{border-color:#ff4f6d}
+#rmap.sortie #rmapClose{min-width:52px;min-height:48px;font-size:22px}
+@media (max-height:500px){#rmap.sortie #rmapCtl{flex-direction:row}#rmap.sortie #rmapFoot{display:none}}
 @media (max-width:520px){#rmapFoot button{font-size:16px}}@media (max-height:500px){#rmapProf{height:80px}#rmapFoot{padding:6px 12px}#rmapFoot button{min-height:44px}}`;
   document.head.append(st);
   const d = document.createElement('div'); d.id = 'rmap'; d.hidden = true; d.setAttribute('role', 'dialog');
   d.innerHTML = `<div id="rmapHead"><div id="rmapTitle"><div id="rmapName"></div><div id="rmapStats"></div></div><button type="button" class="dev" id="rmapClose">✕</button></div>
-<div id="rmapWrap"><canvas id="rmapCv"></canvas><div id="rmapCtl"><button type="button" class="dev" id="rmapIn">+</button><button type="button" class="dev" id="rmapOut">−</button><button type="button" class="dev" id="rmapFit">⤢</button><button type="button" class="dev" id="rmapLay"></button></div><div id="rmapAtt"></div><div id="rmapMsg" hidden></div></div>
+<div id="rmapWrap"><canvas id="rmapCv"></canvas><div id="rmapCtl"><button type="button" class="dev" id="rmapIn">+</button><button type="button" class="dev" id="rmapOut">−</button><button type="button" class="dev" id="rmapFit">⤢</button><button type="button" class="dev" id="rmapMe">🎯</button><button type="button" class="dev" id="rmapLay"></button></div><div id="rmapAtt"></div><div id="rmapMsg" hidden></div></div>
 <div id="rmapProf"><canvas id="rmapPcv"></canvas></div>
 <div id="rmapFoot"><button type="button" class="dev" id="rmapBack"></button><button type="button" id="rmapGo"></button></div>`;
   document.body.append(d);
   const $ = (id) => d.querySelector('#' + id);
   ui = { d, $, cv: $('rmapCv'), pcv: $('rmapPcv'), wrap: $('rmapWrap'), tiles: new Map(), st: null };
-  $('rmapClose').title = t('Fermer'); $('rmapIn').title = t('Zoomer'); $('rmapOut').title = t('Dézoomer'); $('rmapFit').title = t('Voir tout le parcours');
-  const close = () => { const h = history.state?.rmap; hide(); if (h) history.back(); };
-  $('rmapClose').onclick = close; $('rmapBack').onclick = close;
+  $('rmapClose').title = t('Fermer'); $('rmapIn').title = t('Zoomer'); $('rmapOut').title = t('Dézoomer'); $('rmapFit').title = t('Voir tout le parcours'); $('rmapMe').title = t('Me suivre sur la carte');
+  $('rmapClose').onclick = closeRouteMap; $('rmapBack').onclick = closeRouteMap;
   addEventListener('popstate', hide);   // bouton Retour du téléphone
-  addEventListener('keydown', (e) => { if (!d.hidden && e.key === 'Escape') close(); });
+  addEventListener('keydown', (e) => { if (!d.hidden && e.key === 'Escape') closeRouteMap(); });
   $('rmapIn').onclick = () => zoomAt(1, ui.W / 2, ui.H / 2);
   $('rmapOut').onclick = () => zoomAt(-1, ui.W / 2, ui.H / 2);
-  $('rmapFit').onclick = () => { fit(); draw(); };
+  $('rmapFit').onclick = () => { anim++; fit(); if (ui.st.ride) suivre(true); draw(); };
+  $('rmapMe').onclick = () => { const s = ui.st; if (!s?.pos) return; suivre(true); zoomAt(Math.max(s.z, s.fz + 1, 14) - s.z, ui.W / 2, ui.H / 2); };
   $('rmapLay').onclick = () => { const s = ui.st; s.layer = s.layer === 'plan' ? 'photo' : 'plan'; layBtn(); draw(); };
-  $('rmapGo').onclick = async () => { const s = ui.st; if (!s?.onGo) return; const b = $('rmapGo'); b.disabled = true; b.textContent = t('Chargement…'); try { await s.onGo(); close(); } catch (e) { msg(e.message); b.disabled = false; b.textContent = s.goTxt; } };
+  $('rmapGo').onclick = async () => { const s = ui.st; if (!s?.onGo) return; const b = $('rmapGo'); b.disabled = true; b.textContent = t('Chargement…'); try { await s.onGo(); closeRouteMap(); } catch (e) { msg(e.message); b.disabled = false; b.textContent = s.goTxt; } };
   // déplacement / zoom à la souris et aux doigts
   const pts = new Map(); let pinch = null, moved = 0, lastTap = 0;
   ui.wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; ui.wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; ui.wrap.classList.add('drag');
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: ui.st.z }; } });
   ui.wrap.addEventListener('pointermove', (e) => {
     const p = pts.get(e.pointerId); if (!p) return; const s = ui.st, dx = e.clientX - p[0], dy = e.clientY - p[1];
-    if (pts.size === 1) { const k = 2 ** s.z; s.cx -= dx / k; s.cy -= dy / k; moved += Math.abs(dx) + Math.abs(dy); }
+    if (pts.size === 1) { if (moved > 6) suivre(false); const k = 2 ** s.z; s.cx -= dx / k; s.cy -= dy / k; moved += Math.abs(dx) + Math.abs(dy); }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], r = ui.wrap.getBoundingClientRect(); const nd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], r = ui.wrap.getBoundingClientRect(); const nd = Math.hypot(a[0] - b[0], a[1] - b[1]); suivre(false);
       setZoom(pinch.z + Math.log2(nd / pinch.d), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); moved = 99; }
     draw();
   });
   const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) ui.wrap.classList.remove('drag');
-    if (e.type === 'pointerup' && moved < 6 && !e.target.closest('button')) { const now = Date.now(); if (now - lastTap < 350) { const r = ui.wrap.getBoundingClientRect(); zoomAt(1, e.clientX - r.left, e.clientY - r.top); lastTap = 0; } else lastTap = now; } };
+    if (e.type === 'pointerup' && moved < 6 && !e.target.closest('button')) { const now = Date.now(); if (now - lastTap < 350) { suivre(false); const r = ui.wrap.getBoundingClientRect(); zoomAt(1, e.clientX - r.left, e.clientY - r.top); lastTap = 0; } else lastTap = now; } };
   ui.wrap.addEventListener('pointerup', up); ui.wrap.addEventListener('pointercancel', up);
-  ui.wrap.addEventListener('wheel', (e) => { e.preventDefault(); const r = ui.wrap.getBoundingClientRect(); setZoom(ui.st.z - e.deltaY * 0.0025, e.clientX - r.left, e.clientY - r.top); draw(); }, { passive: false });
+  ui.wrap.addEventListener('wheel', (e) => { e.preventDefault(); suivre(false); const r = ui.wrap.getBoundingClientRect(); setZoom(ui.st.z - e.deltaY * 0.0025, e.clientX - r.left, e.clientY - r.top); draw(); }, { passive: false });
   // profil : le doigt sur le profil montre l'endroit sur la carte
   const prof = (e) => { const s = ui.st; if (!s) return; const r = ui.pcv.getBoundingClientRect(); s.hover = Math.max(0, Math.min(1, (e.clientX - r.left - 6) / (r.width - 12))) * s.total; draw(); };
   $('rmapProf').addEventListener('pointerdown', (e) => { $('rmapProf').setPointerCapture(e.pointerId); prof(e); });
   $('rmapProf').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') prof(e); });
   $('rmapProf').addEventListener('pointerleave', () => { if (ui.st) { ui.st.hover = null; draw(); } });
-  addEventListener('resize', () => { if (!d.hidden && ui.st) { size(); fit(); draw(); } });
+  addEventListener('resize', () => { if (!d.hidden && ui.st) { size(); refit(); draw(); } });
 }
 function msg(s) { const m = ui.$('rmapMsg'); m.textContent = s || ''; m.hidden = !s; }
+// carte ouverte pendant la sortie : elle reste centrée sur le cycliste tant qu'on ne la déplace pas au doigt
+function suivre(on) { const s = ui.st; if (!s?.ride) return; s.follow = on; ui.$('rmapMe').classList.toggle('on', on); }
+// vue entière : centre du parcours ; en zoomant, la carte glisse vers le cycliste
+function centrer(s) { if (!s.follow || !s.pos) return; const f = Math.max(0, Math.min(1, s.z - s.fz)); s.cx = s.fcx + (s.pos.x - s.fcx) * f; s.cy = s.fcy + (s.pos.y - s.fcy) * f; }
+function refit() { const s = ui.st, z = s.z, cx = s.cx, cy = s.cy, zoome = s.ride && z > s.fz + 0.01; fit(); if (zoome && z > s.fz) { s.z = z; s.cx = cx; s.cy = cy; } }
 function layBtn() { const s = ui.st, b = ui.$('rmapLay'); b.hidden = !s.france; b.textContent = s.layer === 'plan' ? '🛰️' : '🗺️'; b.title = s.layer === 'plan' ? t('Vue photo') : t('Vue plan'); }
 function size() {
   const dpr = Math.min(devicePixelRatio || 1, 2.5);
@@ -90,7 +99,7 @@ function setZoom(z, px, py) {   // zoom autour du point écran (px, py)
 }
 let anim = 0;
 function zoomAt(dz, px, py) {
-  const s = ui.st, z0 = s.z, z1 = Math.max(1, Math.round(z0 + dz)), t0 = performance.now(), id = ++anim, base = { z: s.z, cx: s.cx, cy: s.cy };
+  const s = ui.st, z0 = s.z, z1 = Math.max(1, dz % 1 ? z0 + dz : Math.round(z0 + dz)), t0 = performance.now(), id = ++anim, base = { z: s.z, cx: s.cx, cy: s.cy };
   // setZoom part de l'état de départ à chaque image (zoom absolu)
   const run = (now) => { if (id !== anim || !ui.st) return; const f = Math.min(1, (now - t0) / 220), e = f * (2 - f); Object.assign(s, base); setZoom(z0 + (z1 - z0) * e, px, py); draw(); if (f < 1) requestAnimationFrame(run); };
   requestAnimationFrame(run);
@@ -117,7 +126,7 @@ let raf = 0;
 function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawNow(); }); }
 function drawNow() {
   const s = ui.st; if (!s || ui.d.hidden) return;
-  const c = ui.cv.getContext('2d'), dpr = ui.dpr, W = ui.W, H = ui.H, k = 2 ** s.z;
+  const c = ui.cv.getContext('2d'), dpr = ui.dpr, W = ui.W, H = ui.H, k = (centrer(s), 2 ** s.z);
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#a9d3e9'; c.fillRect(0, 0, W, H);   // bleu mer : le Plan IGN est transparent hors de sa zone
   const src = s.src(), zt = Math.max(1, Math.min(src.max, Math.round(s.z + (dpr > 1.4 ? 0.6 : 0)))), n = 2 ** zt, ts = 256 * k / n;
   const x0 = (s.cx - W / 2 / k) * n / 256, y0 = (s.cy - H / 2 / k) * n / 256;
@@ -132,9 +141,11 @@ function drawNow() {
       let im = osm && !osm.bad ? osm : ign;
       if (im === osm && !osm.ok) { if (ign.ok) im = ign; }
       if (im.ok) c.drawImage(im, sx, sy, ts + 0.5, ts + 0.5);
-      else { if (im.bad) fails++; // en attendant : la tuile du niveau au-dessus, agrandie
-        const p = ui.tiles.get(s.layer + s.fb + '/' + (zt - 1) + '/' + (wx >> 1) + '/' + (ty >> 1));
-        if (p?.ok) c.drawImage(p, (wx & 1) * 128, (ty & 1) * 128, 128, 128, sx, sy, ts + 0.5, ts + 0.5); }
+      else { if (im.bad) fails++; // en attendant : la tuile d'un niveau au-dessus, agrandie
+        for (let u = 1; u <= 6; u++) {
+          const p = ui.tiles.get(s.layer + s.fb + '/' + (zt - u) + '/' + (wx >> u) + '/' + (ty >> u)), m = 2 ** u, q = 256 / m;
+          if (p?.ok) { c.drawImage(p, (wx % m) * q, (ty % m) * q, q, q, sx, sy, ts + 0.5, ts + 0.5); break; }
+        } }
     }
   }
   ui.$('rmapAtt').textContent = s.france && s.layer === 'plan' && zt <= 9 ? SRC.osm.att + ' · ' + src.att : src.att;
@@ -142,13 +153,15 @@ function drawNow() {
   msg(all && fails === all ? t('Fond de carte indisponible (pas de réseau ?) : le tracé reste affiché.') : '');
   // tracé
   const P = s.pts, sp = (i) => [(P[i][3] - s.cx) * k + W / 2, (P[i][4] - s.cy) * k + H / 2];
-  const line = (w, col) => { c.beginPath(); let last = null; for (let i = 0; i < P.length; i++) { const q = sp(i); if (last && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 1.2 && i < P.length - 1) continue; if (!last) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]); last = q; } c.lineWidth = w; c.strokeStyle = col; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
-  line(8, 'rgba(255,255,255,.95)'); line(4.5, '#e5321b');
+  // morceau i0..i1 sans trou (un tronçon absent de l'appareil laisse un trou) ; s.fait = partie déjà passée, en gris
+  const line = (w, col, d0 = -1, d1 = Infinity) => { c.beginPath(); for (const [i0, i1] of s.pieces) { let last = null; for (let i = i0; i <= i1; i++) { if (P[i][5] < d0 || P[i][5] > d1) continue; const q = sp(i); if (last && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 1.2 && i < i1) continue; if (!last) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]); last = q; } } c.lineWidth = w; c.strokeStyle = col; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
+  line(8, 'rgba(255,255,255,.95)'); if (s.pos) line(4.5, '#5f6c78', -1, s.pos.d); line(4.5, '#e5321b', s.pos ? s.pos.d : -1);
   // flèches de sens
   c.fillStyle = '#fff';
   const every = Math.max(s.total / 60, 170 * s.mPerPx0 / k);   // une flèche tous les ~170 px à l'écran
   for (let d = every / 2, i = 1; d < s.total; d += every) {
     while (i < P.length - 1 && P[i][5] < d) i++;
+    if (P[i][6] !== P[i - 1][6]) continue;
     const a = sp(i - 1), b = sp(i), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), f = (d - P[i - 1][5]) / Math.max(1e-6, P[i][5] - P[i - 1][5]);
     const x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
     if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
@@ -162,6 +175,7 @@ function drawNow() {
   const taken = [sp(0), sp(P.length - 1)].map(([x, y]) => [x - 14, y - 14, x + 14, y + 14]);
   for (let km = kmStep, i = 1; km * 1000 * mk < s.total - kmStep * 300 * mk; km += kmStep) {
     while (i < P.length - 1 && P[i][5] < km * 1000 * mk) i++;
+    if (P[i][6] !== P[i - 1][6] && P[i][5] - km * 1000 * mk > 500) continue;   // borne dans un tronçon absent
     const [x, y] = sp(i); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const txt = fmt(km), w = c.measureText(txt).width + 10, bx = [x - w / 2 - 3, y - 12, x + w / 2 + 3, y + 12];
     if (taken.some(r => bx[0] < r[2] && bx[2] > r[0] && bx[1] < r[3] && bx[3] > r[1])) continue;
@@ -171,12 +185,15 @@ function drawNow() {
   }
   // lieux connus (11.72) : les plus importants d'abord, le nom seulement s'il ne recouvre rien
   c.font = '600 12px system-ui,sans-serif'; c.textAlign = 'left';
+  // pendant la sortie : rien d'écrit sous les boutons ni sous SOS ; sur petit écran, parcours entier = points seuls, sans noms par-dessus le tracé
+  const noms = !s.ride || s.z > s.fz + 0.7 || Math.min(W, H) > 450;
+  if (s.ride) { const w0 = ui.wrap.getBoundingClientRect(); for (const e of [ui.$('rmapCtl'), document.getElementById('sos')]) { const r = e?.getBoundingClientRect(); if (r?.width) taken.push([r.left - w0.left - 4, r.top - w0.top - 4, r.right - w0.left + 4, r.bottom - w0.top + 4]); } }
   const dots = s.sights.map(q => [(q.x - s.cx) * k + W / 2, (q.y - s.cy) * k + H / 2]), over = (l, u, w, x, y) => dots.some(([a, b]) => (a !== x || b !== y) && a > l - 4 && a < l + w + 4 && b > u - 4 && b < u + 22);
   for (const q of s.sights) {
     const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
     const w = c.measureText(q.n).width + 22;
     // à droite du point, sinon à gauche ou en biais, sans couvrir les autres points (le Moulin Mattei tombe sur la borne du km 40)
-    const at = [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
+    const at = noms && [[x - 7, y - 9, 9], [x - w + 7, y - 9, 0], [x + 10, y - 27, 0], [x + 10, y + 9, 0], [x - w - 10, y - 27, 0], [x - w - 10, y + 9, 0]]
       .find(([l, u]) => l > 0 && l + w < W && !over(l, u, w, x, y) && !taken.some(r => l < r[2] && l + w > r[0] && u < r[3] && u + 18 > r[1]));
     if (at) {
       const [l, u] = at; taken.push([l, u, l + w, u + 18]);
@@ -188,7 +205,8 @@ function drawNow() {
   c.textAlign = 'center';
   // départ / arrivée
   const pin = (i, col, lab) => { const [x, y] = sp(i); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.font = '700 12px system-ui,sans-serif'; c.fillText(lab, x, y + 0.5); };
-  if (s.loop) pin(0, '#1f8a3a', '⟳'); else { pin(P.length - 1, '#111', '🏁'); pin(0, '#1f8a3a', t('D')); }
+  if (s.loop) pin(0, '#1f8a3a', '⟳'); else { if (s.arrivee) pin(P.length - 1, '#111', '🏁'); if (s.depart) pin(0, '#1f8a3a', t('D')); }
+  if (s.pos) { const x = (s.pos.x - s.cx) * k + W / 2, y = (s.pos.y - s.cy) * k + H / 2; c.beginPath(); c.arc(x, y, 17, 0, 7); c.fillStyle = 'rgba(255,79,109,.3)'; c.fill(); c.beginPath(); c.arc(x, y, 9, 0, 7); c.fillStyle = '#ff4f6d'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); c.beginPath(); c.arc(x, y, 11, 0, 7); c.lineWidth = 1.5; c.strokeStyle = '#111'; c.stroke(); }
   // point montré depuis le profil
   if (s.hover != null) {
     let i = 1; while (i < P.length - 1 && P[i][5] < s.hover) i++;
@@ -203,11 +221,14 @@ function drawProfile() {
   const L = 6, Rr = 6, T = 18, B = 16, lo = s.eMin - 10, hi = Math.max(s.eMax + 10, lo + 60);
   const X = (d) => L + d / s.total * (W - L - Rr), Y = (e) => T + (1 - (e - lo) / (hi - lo)) * (H - T - B);
   const g = c.createLinearGradient(0, T, 0, H - B); g.addColorStop(0, 'rgba(229,50,27,.75)'); g.addColorStop(1, 'rgba(229,50,27,.12)');
-  c.beginPath(); c.moveTo(X(0), H - B);
   const st = Math.max(1, Math.floor(P.length / (W * 1.5)));
-  for (let i = 0; i < P.length; i += st) c.lineTo(X(P[i][5]), Y(P[i][2]));
-  c.lineTo(X(s.total), Y(P[P.length - 1][2])); c.lineTo(X(s.total), H - B); c.closePath(); c.fillStyle = g; c.fill();
-  c.beginPath(); for (let i = 0; i < P.length; i += st) { const x = X(P[i][5]), y = Y(P[i][2]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.strokeStyle = '#ff6a4d'; c.lineWidth = 1.5; c.stroke();
+  const courbe = (i0, i1, first) => { for (let i = i0; i < i1; i += st) { const x = X(P[i][5]), y = Y(P[i][2]); i === i0 && first ? c.moveTo(x, y) : c.lineTo(x, y); } c.lineTo(X(P[i1][5]), Y(P[i1][2])); };
+  c.fillStyle = g; c.strokeStyle = '#ff6a4d'; c.lineWidth = 1.5;
+  for (const [i0, i1] of s.pieces) {
+    c.beginPath(); c.moveTo(X(P[i0][5]), H - B); courbe(i0, i1, false); c.lineTo(X(P[i1][5]), H - B); c.closePath(); c.fill();
+    c.beginPath(); courbe(i0, i1, true); c.stroke();
+  }
+  if (s.pos) { const x = X(s.pos.d); c.fillStyle = 'rgba(12,20,24,.5)'; c.fillRect(X(0), T, x - X(0), H - B - T); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, T - 2); c.lineTo(x, H - B); c.stroke(); c.fillStyle = '#ff4f6d'; c.beginPath(); c.arc(x, Math.max(T, Math.min(H - B, Y(s.pos.e))), 5, 0, 7); c.fill(); c.stroke(); }
   c.fillStyle = '#a9b6b8'; c.font = '11px system-ui,sans-serif'; c.textBaseline = 'alphabetic';
   c.textAlign = 'left'; c.fillText(t('{a} m → {b} m', { a: fmt(s.eMin), b: fmt(s.eMax) }), L, 12);
   c.textAlign = 'right'; c.fillText(fmt(s.kmShown, 1) + ' km', W - Rr, H - 3); c.textAlign = 'left'; c.fillText('0', L, H - 3);
@@ -220,20 +241,26 @@ function drawProfile() {
     c.fillStyle = 'rgba(244,211,94,.95)'; c.fillRect(bx, 1, w, 16); c.fillStyle = '#1b1a10'; c.textAlign = 'left'; c.fillText(txt, bx + 6, 13);
   }
 }
-// pts : [[lat, lon, ele?], …] ; opts : { name, km, dplus, current, onGo }
-export function showRouteMap(pts, opts = {}) {
-  if (!ui) build();
-  const P = [], box = { n: -90, s: 90, e: -180, w: 180 }; let d = 0, eMin = 1e9, eMax = -1e9, hasEle = false;
+// pts : [[lat, lon, ele?, d?, morceau?], …] ; opts : { name, km, dplus, current, onGo, ride }
+// d (m depuis le départ du parcours entier) et morceau (n° du tronçon) : seulement pour la carte ouverte pendant la sortie
+function lire(pts) {
+  const P = [], box = { n: -90, s: 90, e: -180, w: 180 }; let d = 0, eMin = 1e9, eMax = -1e9, hasEle = false; const pieces = [];
   for (let i = 0; i < pts.length; i++) {
     const [la, lo, e] = pts[i]; if (!isFinite(la) || !isFinite(lo)) continue;
-    if (P.length) d += hav(P[P.length - 1], pts[i]);
+    if (pts[i][3] != null) d = pts[i][3]; else if (P.length) d += hav(P[P.length - 1], pts[i]);
     const el = isFinite(e) ? (hasEle = true, e) : 0; if (isFinite(e)) { eMin = Math.min(eMin, e); eMax = Math.max(eMax, e); }
-    P.push([la, lo, el, mx(lo), my(la), d]);
+    P.push([la, lo, el, mx(lo), my(la), d, pts[i][4] || 0]);
+    if (P.length < 2 || P[P.length - 1][6] !== P[P.length - 2][6]) pieces.push([P.length - 1, P.length - 1]); else pieces[pieces.length - 1][1] = P.length - 1;
     box.n = Math.max(box.n, la); box.s = Math.min(box.s, la); box.e = Math.max(box.e, lo); box.w = Math.min(box.w, lo);
   }
   if (P.length < 2) throw new Error(t('parcours introuvable'));
+  return { pts: P, pieces, box, total: d, eMin, eMax, hasEle };
+}
+export function showRouteMap(pts, opts = {}) {
+  if (!ui) build();
+  const T = lire(pts), { box, eMax, hasEle, pts: P, total: d } = T, ride = opts.ride || null;
   const france = inFrance(box), lat0 = (box.n + box.s) / 2;
-  ui.st = { pts: P, box, total: d, eMin, eMax, hasEle, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
+  ui.st = { ...T, ride, pos: null, follow: !!ride, depart: true, arrivee: true, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
     mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0 };
   const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
   const km = opts.km || d / 1000; s.kmShown = km;
@@ -243,11 +270,25 @@ export function showRouteMap(pts, opts = {}) {
   const go = ui.$('rmapGo'); s.goTxt = opts.current ? t('Parcours déjà chargé') : t('✓ Choisir ce parcours');
   go.textContent = s.goTxt; go.disabled = !!opts.current || !opts.onGo;
   layBtn(); msg('');
+  ui.d.classList.toggle('sortie', !!ride); ui.$('rmapMe').classList.toggle('on', !!ride);
+  if (ride) { ui.$('rmapBack').textContent = t('Retour à la sortie'); Object.assign(s, bornes(ride, T)); placer(); }
   ui.d.hidden = false;
   try { if (!history.state?.rmap) history.pushState({ rmap: 1 }, ''); } catch (e) {}
   size(); fit(); drawNow();
-  (opts.current ? ui.$('rmapClose') : go).focus?.({ preventScroll: true });
+  if (ride) document.activeElement?.blur?.();   // Espace reste la pause
+  else (opts.current ? ui.$('rmapClose') : go).focus?.({ preventScroll: true });
 }
+// ---------- pendant la sortie : ride = { total, premier, dernier, boite, pos() → { lat, lon, d, e, txt } } ----------
+const bornes = (r, T) => {
+  const b = { ...T.box }; for (const [la, lo] of r.boite || []) { b.n = Math.max(b.n, la); b.s = Math.min(b.s, la); b.e = Math.max(b.e, lo); b.w = Math.min(b.w, lo); }
+  return { box: b, total: Math.max(r.total, T.total), kmShown: Math.max(r.total, T.total) / 1000, depart: r.premier, arrivee: r.dernier, loop: r.premier && r.dernier && hav(T.pts[0], T.pts[T.pts.length - 1]) < 200 };
+};
+function placer() { const s = ui.st, p = s.ride.pos(); s.pos = { x: mx(p.lon), y: my(p.lat), d: p.d, e: p.e }; ui.$('rmapStats').textContent = p.txt; }
+export function rideMapTick() { if (routeMapOpen() && ui.st?.ride) { placer(); draw(); } }
+// d'autres tronçons viennent d'être lus : même vue, tracé complété
+export function rideMapPts(pts, ride) { const s = ui?.st; if (!s?.ride) return; const T = lire(pts); Object.assign(s, T, { ride }, bornes(ride, T)); placer(); refit(); draw(); }
+export const rideMapOpen = () => routeMapOpen() && !!ui.st?.ride;
+export function closeRouteMap() { if (!ui || ui.d.hidden) return false; const h = history.state?.rmap; hide(); if (h) history.back(); return true; }
 function hide() { if (ui && !ui.d.hidden) { ui.d.hidden = true; ui.st = null; anim++; } }
 export const routeMapOpen = () => !!ui && !ui.d.hidden;
-window.__routeMap = showRouteMap;   // essais
+window.__rideMap = { state: () => (ui && !ui.d.hidden ? ui.st : null) }; window.__routeMap = showRouteMap;   // essais

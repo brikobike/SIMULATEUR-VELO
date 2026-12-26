@@ -4,14 +4,10 @@
 // codes de connexion jamais envoyés… Les PUT passent. Le serveur (≥ 1.13.6) les traite comme des POST et l'annonce par
 // « put: true » dans /api/sante ; avec un serveur plus ancien, ou injoignable, rien ne change.
 // À importer en premier dans chaque page : fetch, XMLHttpRequest et sendBeacon sont adaptés pour cette seule adresse.
-import { SERVEUR_PAR_DEFAUT } from './convert.js';
+import { SERVEUR_PAR_DEFAUT, adresseServeur } from './convert.js';
 
 const CLE = 'simvelo:envoiPut';
-const base = () => {
-  try { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); if (/^https?:\/\//.test(v)) return v; } catch (e) {}
-  return SERVEUR_PAR_DEFAUT;
-};
-const pourServeur = (u) => { const s = String(u); return s.startsWith(base() + '/api/') || s.startsWith(SERVEUR_PAR_DEFAUT + '/api/'); };
+const pourServeur = (u) => { const s = String(u); return s.startsWith(adresseServeur() + '/api/') || s.startsWith(SERVEUR_PAR_DEFAUT + '/api/'); };
 const origine = (u) => new URL(String(u)).origin;
 const estPost = (m) => String(m || '').toUpperCase() === 'POST';
 
@@ -51,4 +47,4 @@ if (navigator.sendBeacon) {
   navigator.sendBeacon = (url, corps) => pourServeur(url) && accepte(origine(url)) ? false : balise(url, corps);
 }
 
-verifier(origine(base()));      // dès l'ouverture, pour que la réponse soit prête au premier envoi
+verifier(origine(adresseServeur()));      // dès l'ouverture, pour que la réponse soit prête au premier envoi

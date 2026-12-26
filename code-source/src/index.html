@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.50">
+<link rel="icon" href="icon-192.png?v=12.54">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -52,7 +52,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 #map{width:170px;height:170px;display:block}
-.mapbox{padding:4px}
+.mapbox{padding:4px;position:relative;cursor:pointer}.mapzoom{position:absolute;right:5px;bottom:5px;width:22px;height:22px;border-radius:6px;background:rgba(12,20,24,.8);color:#fff;font-size:15px;line-height:22px;text-align:center;pointer-events:none}
 #hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
 .brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
 .brow strong{color:var(--ink);font-weight:600}
@@ -386,7 +386,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.50</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.54</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -469,10 +469,6 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
       </div>
       <div id="statsBox" class="mrows" style="margin-top:10px" hidden><button id="statsBtn" class="mrow act" type="button"><i>📊</i><span class="mt"><b>Cyclistes en ligne (statistiques)</b></span></button><button id="testeursBtn" class="mrow act" type="button"><i>🔑</i><span class="mt"><b>Codes testeurs</b></span></button><span id="statsMsg" class="note"></span></div>
-      <details id="convSrvBox" class="more" hidden><summary>Serveur de conversion en ligne</summary>
-        <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
-        <span class="st">Laisser vide pour le serveur habituel.</span>
-      </details>
     </section>
     <section class="tab sous" data-tab="entrainement" data-titre="Séance" data-parent="rouler" hidden>
       <div class="devs wkbox">
@@ -729,7 +725,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <span class="lab">D+</span><b><span id="dplus">0</span><small id="dplusT" class="u"></small><span class="u">m</span></b>
         <span class="lab">Temps</span><b id="time">0:00:00</b>
       </div>
-      <div class="glass mapbox"><canvas id="map"></canvas></div>
+      <div class="glass mapbox" role="button" title="Agrandir la carte" aria-label="Agrandir la carte"><canvas id="map"></canvas><span class="mapzoom" aria-hidden="true">⤢</span></div>
     </div>
   </div>
   <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="photo" aria-label="Photo" title="Prendre une photo">📷</button><button data-act="video" id="vidbtn" aria-label="Vidéo" title="Filmer (30 s au plus)">🎥</button><button data-act="voix" id="voixbtn" hidden aria-label="Répondre en parlant" title="Répondre aux copains en parlant">🎤</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
@@ -866,7 +862,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.50';
+  var V = '12.54';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -915,7 +911,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.50 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Afficher le bouton SOS » dans Contacts d'urgence, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste possible dans Contacts d'urgence
+// 12.54 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Afficher le bouton SOS » dans Contacts d'urgence, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste possible dans Contacts d'urgence
+// 12.53 (Patrick, « zoomer sur la petite carte pour voir le parcours intégral ») : appui sur la mini-carte = grande carte avec position, zoom, tous les tronçons (routemap.js, rideMap… dans main.js) ; tronçons plus oubliés quand les lieux de la région arrivent en retard
+// 12.52 (Patrick, « est-on obligé de laisser l'adresse du serveur ») : bloc retiré de Réglages, toujours le serveur habituel (adresseServeur, convert.js)
 // 12.49 (Patrick, « revoir cette présentation avec de beaux boutons ») : sous-pages avec de grands boutons (.mrow.act : icône, nom, explication), cases à cocher en interrupteurs
 // 12.47 (Patrick, « le Briko-ride café dans une icône à gauche, que pour lui ») : bouton ☕ dans la barre du menu, avec le nombre de copains sur la route ; plus dans « Ensemble » ; ordre choisi par Patrick : Parcours, Matériel, Rouler (page de départ), Ensemble, Café, Réglages
 // 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
@@ -989,8 +987,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.50"></script>
-<script src="data-ortho.js?v=12.50"></script>
-<script src="app.js?v=12.50"></script>
+<script src="data.js?v=12.54"></script>
+<script src="data-ortho.js?v=12.54"></script>
+<script src="app.js?v=12.54"></script>
 </body>
 </html>

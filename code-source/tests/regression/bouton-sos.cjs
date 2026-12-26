@@ -1,4 +1,4 @@
-// 12.50 (Patrick) : la case « Afficher le bouton SOS » (Réglages > Contacts d'urgence) masque SOS dans le menu, pendant la sortie et dans le café ; l'alerte reste dans Contacts d'urgence.
+// 12.54 (Patrick) : la case « Afficher le bouton SOS » (Réglages > Contacts d'urgence) masque SOS dans le menu, pendant la sortie et dans le café ; l'alerte reste dans Contacts d'urgence.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;

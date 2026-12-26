@@ -121,7 +121,12 @@ async function _libAdd(name, kind, data, km, extra = null) {
   return id;
 }
 export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
-async function _libDel(id) { try { await idbDel('lib:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
+// tracé allégé de chaque tronçon, gardé à côté du pack : la grande carte de la sortie montre un parcours de 50 tronçons sans
+// rouvrir tous les packs à chaque fois (refait si le pack change)
+const sigTrace = (e) => (e.size || 0) + ':' + (e.date || 0);
+export async function traceGet(e) { try { const r = await idbGet('trace:' + e.id); return r && r.sig === sigTrace(e) ? r : null; } catch (err) { return null; } }
+export async function tracePut(e, r) { try { await idbPut('trace:' + e.id, { ...r, sig: sigTrace(e) }); } catch (err) {} }
+async function _libDel(id) { try { await idbDel('lib:' + id); await idbDel('trace:' + id); await idbPut('libindex', (await libList()).filter(e => e.id !== id)); } catch (e) {} }
 // renommer (Patrick, 10.79) : pour un parcours en tronçons, le nom de la série change sur tous les tronçons
 async function _libRename(ids, name) {
   const list = await libList();
