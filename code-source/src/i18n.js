@@ -1149,8 +1149,6 @@ const D = {
   "Rouler ensemble": ["Ride together", "Gemeinsam fahren", "Pedalare insieme", "Rodar juntos"],
   "Autres parcours": ["Other routes", "Weitere Strecken", "Altri percorsi", "Otras rutas"],
   "Briko-ride café": ["Briko-ride café", "Briko-ride café", "Briko-ride café", "Briko-ride café"],
-  "Copains, messages, qui roule en ce moment": ["Friends, messages, who is riding now", "Freunde, Nachrichten, wer gerade fährt", "Amici, messaggi, chi sta pedalando", "Amigos, mensajes, quién rueda ahora"],
-  "{n} copain(s) sur la route en ce moment": ["{n} friend(s) on the road right now", "{n} Freund(e) gerade unterwegs", "{n} amico/i in strada adesso", "{n} amigo(s) en ruta ahora"],
   "Inviter ou rejoindre": ["Invite or join", "Einladen oder beitreten", "Invita o unisciti", "Invitar o unirse"],
   "Inviter sur mon parcours": ["Invite to my route", "Auf meine Strecke einladen", "Invita sul mio percorso", "Invitar a mi ruta"],
   "Rejoindre une sortie": ["Join a ride", "Einer Fahrt beitreten", "Unisciti a un'uscita", "Unirse a una salida"],
