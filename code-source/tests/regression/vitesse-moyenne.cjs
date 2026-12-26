@@ -1,4 +1,4 @@
-// 12.41 (Patrick) : vitesse moyenne dans l'encart de gauche, sans les arrêts ni les pauses, gardée à la reprise, même calcul dans le récapitulatif.
+// 12.44 (Patrick) : vitesse moyenne dans l'encart de gauche, sans les arrêts ni les pauses, gardée à la reprise, même calcul dans le récapitulatif.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');
 (async () => {

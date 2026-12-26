@@ -25,9 +25,11 @@ echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-l
 echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compteurs.cjs || ok=1
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
+echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
+echo "== Sacoches (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1

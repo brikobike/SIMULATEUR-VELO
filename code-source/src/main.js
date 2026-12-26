@@ -991,7 +991,7 @@ function drawMap(rebuild) {
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;
-// 12.41 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
+// 12.44 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
 const moy = { d: 0, t: 0 };
 // boutons −/+ : au clavier (puissance), ou en séance ERG (intensité ±2 %) ; cachés avec le home-trainer en sortie libre
 let pbKey = '';
@@ -1352,7 +1352,7 @@ async function prepareAndStart(resume = null) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
     // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
     if ((!resume.dev || resume.dev === DEV_ID) && await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
-    Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.41 : d'après ses points
+    Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
     elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
     $('sessBox').hidden = true;
@@ -1758,7 +1758,7 @@ const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   voix() { cafeVoix(); },
-  kit() { kitUI(); $('kitPanel').hidden = false; },
+  kit() { kitOpen(); },
   photo() { capPhoto(); },
   video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
@@ -1785,6 +1785,7 @@ $('ctrls').addEventListener('click', (e) => {
 const onKey = (e) => {
   if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
+  if (k === 'Escape' && !$('kitPanel').hidden) { kitClose(); e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
   else if (k === 'KeyS') ACT.snd();
@@ -1860,16 +1861,16 @@ $('sessNo').addEventListener('click', () => { if (confirm(t('Oublier la sortie e
 // ---------- son : nature et musique ----------
 function sndUi() {
   $('sndbtn').textContent = amb.muted || amb.mode === 'off' ? '🔇' : '🔊';
-  $('sndMode').value = amb.mode; $('sndNat').value = amb.natureVol; $('sndMus').value = amb.musicVol;
+  $('sndMode').value = amb.mode; $('sndNat').value = amb.natureVol; $('sndRoad').value = amb.roadVol; $('sndMus').value = amb.musicVol;
   const n = amb.tracks.length;
   $('sndNext').hidden = $('sndClear').hidden = !n;
   $('sndSt').textContent = n ? t('{n} morceau(x) enregistré(s) dans ce navigateur.', { n }) + (amb.current ? ' ' + t('En cours : {m}', { m: amb.current }) : '')
-    : t('Nature : vent, oiseaux, vagues près de la mer. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.');
+    : t('Route : roulement et vent de la vitesse. Nature : oiseaux, animaux, vagues, pluie, feuillage. Vos musiques restent dans ce navigateur, rien n\'est envoyé sur Internet.');
 }
 amb.onTracks = sndUi;
 amb.onPlay = (name) => { if (running) toast('♪ ' + name, 3); };
 $('sndMode').addEventListener('change', () => { amb.unlock(); amb.mode = $('sndMode').value; amb.muted = false; amb.save(); sndUi(); if ((amb.mode === 'music' || amb.mode === 'both') && !amb.tracks.length) $('sndFiles').click(); });
-$('sndNat').addEventListener('input', () => { amb.natureVol = +$('sndNat').value; amb.save(); });
+for (const [id, k, v] of [['sndNat', 'nature', 'natureVol'], ['sndRoad', 'route', 'roadVol']]) $(id).addEventListener('input', () => { amb[v] = +$(id).value; amb.save(); if (!running || paused) amb.tryVol(k); });
 $('sndMus').addEventListener('input', () => { amb.musicVol = +$('sndMus').value; amb.save(); });
 $('sndPick').addEventListener('click', () => { amb.unlock(); $('sndFiles').click(); });
 // applis de musique installées : Android = intent (paquet), iPhone = lien de l'appli, PC = lecteur web
@@ -2885,7 +2886,9 @@ const KIT_ITEMS = [
 ];
 const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
-  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  const l = $('kitList'), haut = l.scrollTop;
+  l.innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  l.scrollTop = haut;   // la liste reste où elle était
 }
 function kitToggle(k) {
   if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
@@ -2898,7 +2901,23 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
-$('kitClose').addEventListener('click', () => { $('kitPanel').hidden = true; });
+// un utilisateur ne trouvait pas la sortie (« Fermer » était tout en bas de la liste) : Fermer et ✕ toujours visibles, Retour du téléphone, Échap, appui à côté
+function kitMore() {   // en bas de liste, l'indication s'efface mais garde sa place : la liste ne change pas de hauteur sous le doigt
+  const l = $('kitList'), b = $('kitMore'); b.hidden = false; b.hidden = l.scrollHeight - l.clientHeight < 12;
+  b.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
+}
+function kitOpen() {
+  if (!$('kitPanel').hidden) return;
+  kitUI(); $('kitPanel').hidden = false; $('kitList').scrollTop = 0; kitMore();
+  try { history.pushState({ kit: 1 }, ''); } catch (e) {}
+}
+function kitClose() { if ($('kitPanel').hidden) return; const h = history.state?.kit; $('kitPanel').hidden = true; if (h) history.back(); }
+$('kitX').title = t('Fermer'); $('kitX').setAttribute('aria-label', t('Fermer'));
+$('kitX').addEventListener('click', kitClose); $('kitClose').addEventListener('click', kitClose);
+$('kitPanel').addEventListener('click', (e) => { if (e.target === $('kitPanel')) kitClose(); });
+$('kitMore').addEventListener('click', () => $('kitList').scrollBy({ top: $('kitList').clientHeight * 0.8, behavior: 'smooth' }));
+$('kitList').addEventListener('scroll', kitMore, { passive: true }); addEventListener('resize', () => { if (!$('kitPanel').hidden) kitMore(); });
+addEventListener('popstate', () => { $('kitPanel').hidden = true; });   // bouton Retour du téléphone
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
 const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
 function kitHints(night, W) {
