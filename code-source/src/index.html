@@ -294,6 +294,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 #voixTip::after{content:"";position:absolute;top:100%;left:calc(var(--fx) - 10px);border:10px solid transparent;border-top-color:#e0701f}
 #voixBox input{width:100%;font-size:17px;padding:10px;margin-bottom:10px;box-sizing:border-box}
 /* 11.86 : première connexion guidée (bienvenue.js) */
+/* café par-dessus le menu (cafe-cadre.js) ; scroll-margin ne sert qu'à mesurer l'encoche */
+#cafeVue{position:fixed;inset:0;z-index:38;background:#7a5030;scroll-margin:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}#cafeVue[hidden]{display:none}#cafeVue iframe{display:block;width:100%;height:100%;border:0}
 #bienvenue{position:fixed;inset:0;z-index:25;overflow:auto;background:radial-gradient(ellipse at 50% 0,#1b3a44,#0c1418 65%)}
 .bvin{min-height:100%;display:flex;flex-direction:column;gap:20px;padding:calc(18px + var(--sat)) calc(22px + var(--sar)) calc(18px + var(--sab)) calc(22px + var(--sal))}
 .bvin header{display:flex;align-items:center;gap:12px}.bvin header img{width:44px;height:44px;border-radius:10px}.bvin header b{flex:1;font-size:17px}
@@ -339,7 +341,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.14</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.20</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -709,6 +711,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <div id="sumMenu" class="sum"></div>
   <button id="sumClose" type="button">Continuer</button>
 </div></div>
+<div id="cafeVue" hidden></div>
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
   <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
@@ -802,6 +805,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.20 (Patrick, « il retourne sur le menu de départ et le Home Trainer est déconnecté ») : le café s'ouvre par-dessus le menu (cafe-cadre.js), la page n'est plus quittée et le Bluetooth reste connecté
 // 11.97 (Patrick, Alpe d'Huez km 13,47) : routes transversales raccordées au parcours : elles partent de la chaussée, à son niveau, avec une pente douce ; le sol est creusé ou remblayé autour (roads.js)
 // 11.95 (Patrick) : nouvelle cycliste femme détaillée (modèle acheté, rider2f.bin), mêmes réglages de ventre et d'ourlet que l'homme ; aussi pour les cyclistes virtuels et les copines
 // 11.94 (Patrick) : « © 2026 BRIKO-RIDE ULTRA. Tous droits réservés. · Réalisé par Oh My Growth » en bas du menu, dans les crédits et en bas du café
@@ -867,6 +871,6 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 </script>
 <script src="data.js?v=12.10"></script>
 <script src="data-ortho.js?v=12.10"></script>
-<script src="app.js?v=12.10"></script>
+<script src="app.js?v=12.20"></script>
 </body>
 </html>

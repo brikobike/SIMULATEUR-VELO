@@ -40,6 +40,9 @@ const initiale = (p) => (p || '?').trim().charAt(0).toUpperCase();
 let toastT = 0;
 function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast' }, m); document.body.append(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), sec * 1000); }
 const auto = new URLSearchParams(location.search).has('auto');
+// 12.20 : ouvert depuis le menu, le café est dans un cadre par-dessus l'appli (cafe-cadre.js) ; ouvert seul, c'est une page normale
+const DANS_APPLI = (() => { try { return window.parent !== window && !!window.parent.__fermerCafe; } catch (e) { return false; } })();
+if (DANS_APPLI) try { if (window.parent.Capacitor) window.Capacitor = window.parent.Capacitor; } catch (e) {}   // appli Android : les fonctions du téléphone (SMS, position) ne répondent qu'à la page principale
 // ordinateur (Windows, Mac, navigateur) branché sur un grand écran : le café s'ouvre aussi, le bouton ramène au simulateur
 const TEL = estTelephone();
 const RETOUR = TEL ? '🚲 Rouler sur ce téléphone' : '🚲 Retour au simulateur';
@@ -55,6 +58,7 @@ let filQui = null, filDernier = 0, filSeance = null;   // fil ouvert : 'moi' ou 
 
 function allerRouler() {
   try { sessionStorage.setItem('simvelo:resterIci', '1'); } catch (e) {}
+  if (DANS_APPLI) { window.parent.__fermerCafe(); return; }   // le menu est resté derrière : Bluetooth toujours connecté
   location.href = 'index.html?nocafe=1';
 }
 
@@ -440,9 +444,10 @@ function monParcours(p, s) {
   if ((/corse/i.test(s.parcours) || s.parcours === '1-BMC_2026_start_CP1') && s.km_total > 150) return 'corse';
   return null;
 }
-function rejoindre(p, lib) {
+async function rejoindre(p, lib) {
   try { localStorage.setItem('simvelo:rejoindre', JSON.stringify({ pseudo: p, lib, t: Date.now() })); } catch (e) {}
-  api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: `🚴 ${D?.pseudo || 'Un copain'} vous rejoint !` } }).catch(() => {});
+  const envoi = api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: `🚴 ${D?.pseudo || 'Un copain'} vous rejoint !` } }).catch(() => {});
+  await Promise.race([envoi, new Promise(ok => setTimeout(ok, 1500))]);   // fermer le café tout de suite annulerait l'envoi
   allerRouler();
 }
 
@@ -628,7 +633,7 @@ $('csosGo').addEventListener('click', async () => {
   if (kin) { $('csosSms').href = lienSms(kin, texte); $('csosSms').hidden = false; }
   fait.textContent = kin ? `Appel du ${n}… Ensuite : « SMS à un proche » (message déjà écrit).` : `Appel du ${n}…`;
   finMail(mail ? await Promise.race([mailP, new Promise((ok) => setTimeout(ok, 2500))]) : null);
-  location.href = 'tel:' + n;
+  (DANS_APPLI ? window.parent : window).location.href = 'tel:' + n;
 });
 
 initComptoir({ h, feuille, fermerFeuille, toast, quand, fmt, hm, D: () => D, redessiner: () => { if (vue === 'comptoir') dessiner(true); } });
