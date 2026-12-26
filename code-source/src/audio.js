@@ -18,12 +18,13 @@ function noiseBuffer(ctx, sec, brown) {
 
 export class Ambience {
   constructor() {
-    this.ctx = null; this.mode = 'nature'; this.natureVol = 0.6; this.musicVol = 0.6; this.muted = false;
+    this.ctx = null; this.mode = 'nature'; this.natureVol = 0.6; this.roadVol = 0.6; this.musicVol = 0.6; this.muted = false;
     this.tracks = []; this.ti = -1; this.audio = null; this.url = null; this.active = false;
     this.nextSong = 25; this.picker = new BirdPicker(); this.singers = []; this.nextGull = 60; this.wavePh = 0; this.onTracks = null;
-    try { const s = JSON.parse(localStorage.getItem('simvelo:snd') || '{}'); if (s.mode) this.mode = s.mode; if (s.nv != null) this.natureVol = s.nv; if (s.mv != null) this.musicVol = s.mv; if (s.mute) this.muted = true; } catch (e) {}
+    this.tryK = ''; this.tryT = 0; this.env = {};   // essai d'un volume depuis le menu
+    try { const s = JSON.parse(localStorage.getItem('simvelo:snd') || '{}'); if (s.mode) this.mode = s.mode; if (s.nv != null) this.natureVol = this.roadVol = s.nv; if (s.rv != null) this.roadVol = s.rv; if (s.mv != null) this.musicVol = s.mv; if (s.mute) this.muted = true; } catch (e) {}
   }
-  save() { try { localStorage.setItem('simvelo:snd', JSON.stringify({ mode: this.mode, nv: this.natureVol, mv: this.musicVol, mute: this.muted })); } catch (e) {} }
+  save() { try { localStorage.setItem('simvelo:snd', JSON.stringify({ mode: this.mode, nv: this.natureVol, rv: this.roadVol, mv: this.musicVol, mute: this.muted })); } catch (e) {} }
   get natureOn() { return !this.muted && (this.mode === 'nature' || this.mode === 'both' || (this.mode === 'music' && !this.tracks.length)); }
   get musicOn() { return !this.muted && (this.mode === 'music' || this.mode === 'both') && this.tracks.length > 0; }
 
@@ -34,12 +35,13 @@ export class Ambience {
       const c = this.ctx = new AC();
       this.master = c.createGain(); this.master.connect(c.destination);
       this.nat = c.createGain(); this.nat.gain.value = 0; this.nat.connect(this.master);
+      this.road = c.createGain(); this.road.gain.value = 0; this.road.connect(this.master);   // la route a son propre volume
       const white = noiseBuffer(c, 4, false), brown = noiseBuffer(c, 6, true);
-      // vent : bruit blanc filtré, plus fort et plus aigu avec la vitesse
+      // route (roulement et vent de la vitesse) : bruit blanc filtré, plus fort et plus aigu avec la vitesse
       this.wind = c.createBufferSource(); this.wind.buffer = white; this.wind.loop = true;
       this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.frequency.value = 400; this.windF.Q.value = 0.6;
       this.windG = c.createGain(); this.windG.gain.value = 0;
-      this.wind.connect(this.windF).connect(this.windG).connect(this.nat); this.wind.start();
+      this.wind.connect(this.windF).connect(this.windG).connect(this.road); this.wind.start();
       // brise dans les feuilles : souffle doux, toujours un peu présent
       this.leaf = c.createBufferSource(); this.leaf.buffer = white; this.leaf.loop = true; this.leaf.playbackRate.value = 0.7;
       this.leafF = c.createBiquadFilter(); this.leafF.type = 'highpass'; this.leafF.frequency.value = 2500;
@@ -66,7 +68,11 @@ export class Ambience {
   update(dt, { v = 0, sea = 0, night = 0, winter = 0, alt = 200, forest = 0, going = false, nature = true, music = true }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, natOn = nature && this.natureOn && going;
-    this.nat.gain.setTargetAtTime(natOn ? this.natureVol : 0, t, 0.6);
+    this.env = { night, winter, alt };
+    const essai = !going && this.natureOn && t < this.tryT ? this.tryK : '', tc = going ? 0.6 : 0.12;
+    this.nat.gain.setTargetAtTime(natOn || essai === 'nature' ? this.natureVol : 0, t, tc);
+    this.road.gain.setTargetAtTime(natOn || essai === 'route' ? this.roadVol : 0, t, tc);
+    if (essai === 'route') { this.windG.gain.setTargetAtTime(0.08, t, 0.1); this.windF.frequency.setTargetAtTime(670, t, 0.1); }   // comme à 30 km/h
     if (natOn) {
       const sp = Math.min(1, v / 14);
       this.windG.gain.setTargetAtTime(0.015 + 0.18 * sp * sp, t, 0.4);   // Patrick (10.77) : bruit du roulage plus discret pour mieux entendre la nature
@@ -96,7 +102,14 @@ export class Ambience {
       this.audio.volume = Math.max(0, Math.min(1, this.musicVol));
     }
   }
-  stopAll() { if (this.ctx) this.nat.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); if (this.audio) this.audio.pause(); }
+  // curseur de volume bougé dans le menu : court extrait (route à 30 km/h, ou un oiseau) pour régler à l'oreille
+  tryVol(k) {
+    this.unlock(); if (!this.ctx || !this.natureOn) return;
+    const t = this.ctx.currentTime, again = this.tryK === k && t < this.tryT;
+    this.tryK = k; if (k === 'route' || !again) this.tryT = t + (k === 'route' ? 2.5 : 5);
+    if (k === 'nature' && !again) { const n = this.singers.length; this.song(null, this.env); this.singers.length = n; }
+  }
+  stopAll() { if (this.ctx) for (const g of [this.nat, this.road]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); if (this.audio) this.audio.pause(); }
 
   // ---- petits sons fabriqués ----
   pan(p) { const n = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : this.ctx.createGain(); if (n.pan) n.pan.value = p; n.connect(this.nat); return n; }
