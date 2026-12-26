@@ -1,7 +1,7 @@
 // Banderoles « www.briko-bike.com » au bord de la route : arche au départ et aux cols,
 // banderole avant les villages et de temps en temps (tous les ~7 km). Construites seulement près du cycliste.
 import * as THREE from 'three';
-import { sampleAt } from './route.js';
+import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 
 export const SITE = 'www.briko-bike.com';
@@ -32,7 +32,7 @@ export class Banners {
   setRoute(route, terrain) {
     this.route = route; this.terrain = terrain; this.clear(); this.built = -1e9;
     const L = route.length, out = [];
-    const add = (s, kind) => { if (s > 60 && s < L - 30 && !out.some(o => Math.abs(o.s - s) < 1600)) out.push({ s, kind }); };
+    const add = (s, kind) => { s = offBridge(route, s); if (s > 60 && s < L - 30 && !out.some(o => Math.abs(o.s - s) < 1600)) out.push({ s, kind }); };
     add(Math.min(160, L / 2), 'arch');
     for (const p of route.places || []) if (p.typ === 1) add(p.s, 'arch');
     for (const p of route.places || []) if (p.typ === 0 && p.imp <= 2) add(p.s - 220, 'side');
@@ -43,7 +43,7 @@ export class Banners {
   // départ en cours de parcours (reprise, saut) : une arche juste devant, sauf s'il y a déjà une banderole tout près
   addStart(s0) {
     if (!this.route) return;
-    const s = s0 + 140;
+    const s = offBridge(this.route, s0 + 140);
     if (s > this.route.length - 30 || this.list.some(o => o.s > s0 && o.s - s0 < 1200)) return;
     this.list = this.list.filter(o => !o.start).concat([{ s, kind: 'arch', start: 1 }]).sort((a, b) => a.s - b.s);
     this.built = -1e9;

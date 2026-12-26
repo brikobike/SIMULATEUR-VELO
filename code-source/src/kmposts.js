@@ -2,7 +2,7 @@
 // une borne chaque kilomètre dans les montées d'au moins 300 m de dénivelé : distance jusqu'au sommet,
 // altitude et pente moyenne du kilomètre suivant. À droite, face aux cyclistes qui montent. Construites près du cycliste.
 import * as THREE from 'three';
-import { sampleAt } from './route.js';
+import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 
 const MIN_GAIN = 300, DIP = 80, STEP = 25;
@@ -63,7 +63,7 @@ export class KmPosts {
     for (const c of findClimbs(route)) {
       for (let k = 1; c.b - k * 1000 > c.a + 150; k++) {
         const s = c.b - k * 1000, e0 = sampleAt(route, s).e, e1 = sampleAt(route, s + 1000).e;
-        out.push({ s, km: k, alt: Math.round(e0), pct: Math.max(0, (e1 - e0) / 10) });
+        out.push({ s: offBridge(route, s), km: k, alt: Math.round(e0), pct: Math.max(0, (e1 - e0) / 10) });
       }
     }
     this.list = out.sort((a, b) => a.s - b.s); this.climbs = out.length;

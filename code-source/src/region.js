@@ -5,7 +5,7 @@
 // ailleurs (forme exacte des bâtiments, rivage).
 // Ce fichier ne dépend ni du moteur 3D ni de la page (essais dans node). Le résultat est gardé sur l'appareil.
 export const REGION_V = 1;
-const IGN = 'https://data.geopf.fr/wfs/ows';
+export const IGN = 'https://data.geopf.fr/wfs/ows';
 const OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const WD = 'https://query.wikidata.org/sparql';
 export const KZ = 110540, kxAt = (la) => Math.cos(la * Math.PI / 180) * 111320;
@@ -57,11 +57,11 @@ export class Trace {
 }
 
 // ---------- lecture en ligne ----------
-async function get(url, opt, ms, sig) {
+export async function get(url, opt, ms, sig) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms); const stop = () => ctl.abort(); sig?.addEventListener('abort', stop);
   try { const r = await fetch(url, { ...opt, signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(tm); sig?.removeEventListener('abort', stop); }
 }
-async function pool(jobs, n) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < jobs.length) { const k = i++; out[k] = await jobs[k](); } })); return out; }
+export async function pool(jobs, n) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < jobs.length) { const k = i++; out[k] = await jobs[k](); } })); return out; }
 export async function wfs(type, cql, boxes, geo = 'geometrie', props = '') {   // props : champs utiles seulement (réponse bien plus légère)
   const jobs = [];
   for (let i = 0; i < boxes.length; i += 8) {

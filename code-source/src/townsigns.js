@@ -2,7 +2,7 @@
 // Placés d'après les lieux habités du parcours (route.places, typ 0) : entrée avant le centre, sortie après,
 // distance selon l'importance du lieu. Construits seulement près du cycliste.
 import * as THREE from 'three';
-import { sampleAt } from './route.js';
+import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldsigns');   // essais : anciens panneaux (trop grands)
@@ -51,6 +51,7 @@ export class TownSigns {
       if (t.a > 40 && t.a < L - 20) out.push({ s: t.a, name: t.name, exit: false });
       if (t.b > 40 && t.b < L - 20) out.push({ s: t.b, name: t.name, exit: true });
     }
+    for (const o of out) o.s = offBridge(route, o.s);
     this.list = out.sort((a, b) => a.s - b.s); this.towns = towns;
   }
   // lieu dans lequel on roule (entre l'entrée et la sortie), sinon null

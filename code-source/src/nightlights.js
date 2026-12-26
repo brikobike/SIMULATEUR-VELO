@@ -2,7 +2,7 @@
 // (fenêtres allumées des maisons : batitex.js). Les lumières existent toujours (pas de recompilation des
 // matériaux) ; seule leur intensité suit la nuit.
 import * as THREE from 'three';
-import { sampleAt } from './route.js';
+import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { NIGHT } from './daylight.js';
 
@@ -64,7 +64,7 @@ export class StreetLamps {
     const s0 = Math.max(0, s - 400), s1 = Math.min(R.length, s + 2200);
     let side = 1;
     for (let at = Math.ceil(s0 / 32) * 32; at < s1; at += 32) {
-      if (!this.inVillage(at)) continue;
+      if (!this.inVillage(at) || offBridge(R, at) !== at) continue;
       const st = sampleAt(R, at); side = -side;
       const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 1.3;
       const x = st.x + rx * side * off, z = st.z + rz * side * off;

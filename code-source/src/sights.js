@@ -3,7 +3,7 @@
 // et mégalithes, pose un panneau touristique brun avant chaque lieu connu et l'annonce au passage.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sampleAt } from './route.js';
+import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { SIGHT_MIN } from './region.js';
 import { stoneTex } from './landmarks.js';
@@ -152,7 +152,7 @@ export class Sights {
     for (const p of this.pass) if (p.s - s < 140 && p.s - s > 20 && this.told !== p) { this.told = p; return p; }
     return null;
   }
-  signAt(p) { return Math.max(25, p.s - 160); }
+  signAt(p) { return offBridge(this.route, Math.max(25, p.s - 160)); }
   sign(p, a) {
     const st = sampleAt(this.route, a), g = new THREE.Group(), rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head), off = ROAD_HALF + 1.25;
     const x = st.x + rx * off, z = st.z + rz * off, t = 0.35, key = p.name + p.side + roundDist(p.d); let m = this.tex.get(key);

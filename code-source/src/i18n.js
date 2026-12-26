@@ -707,6 +707,7 @@ const D = {
   'tr/min': ['rpm', 'U/min', 'giri/min', 'rpm'],
   'Au km': ['At km', 'Bei km', 'Al km', 'En el km'],
   'Reste': ['Left', 'Rest', 'Restano', 'Quedan'],
+  'Pont': ['Bridge', 'Brücke', 'Ponte', 'Puente'],
   'Altitude': ['Altitude', 'Höhe', 'Altitudine', 'Altitud'],
   'Temps': ['Time', 'Zeit', 'Tempo', 'Tiempo'],
   'Moins de puissance': ['Less power', 'Weniger Leistung', 'Meno potenza', 'Menos potencia'],

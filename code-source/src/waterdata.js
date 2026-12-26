@@ -1,7 +1,7 @@
 // Cours d'eau et ponts autour du parcours (12.59, Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo »).
 // Cherchés à l'ouverture du parcours, même converti il y a longtemps : IGN BD TOPO en France, OpenStreetMap ailleurs.
 // Ce fichier ne dépend ni du moteur 3D ni de la page (essais dans node). Le résultat est gardé sur l'appareil.
-import { Trace, wfs, overpass, lines, chain, thin, inFrance, KZ } from './region.js';
+import { Trace, wfs, overpass, lines, chain, thin, inFrance, KZ, get, pool, IGN } from './region.js';
 export const WATER_V = 1;
 const NEAR = 450, WIDE = 1800;     // m autour de la route : ruisseaux ; rives des larges cours d'eau
 const CLASSES = { 'Entre 0 et 5 m': 3, 'Entre 5 et 15 m': 9, 'Entre 15 et 50 m': 28, 'Entre 50 et 250 m': 110, 'Plus de 250 m': 300 };
@@ -85,12 +85,24 @@ async function osm(T) {
   return { L, P, B };
 }
 
+// Le rectangle « France » déborde sur les voisins, où l'IGN n'a presque rien : hors des zones sûres, quelques points du parcours
+// sont cherchés dans les communes françaises. Un seul à l'étranger → OpenStreetMap pour tout le parcours.
+const SURE = [[43.45, -5.3, 49.4, 5.8], [42.9, 3.2, 45.9, 6.6], [41.3, 8.5, 43.1, 9.6]];
+async function abroad(pts) {
+  const out = pts.filter(p => !SURE.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3])); if (!out.length) return false;
+  if (out.some(p => !inFrance(p[0], p[1]))) return true;
+  const n = Math.min(12, out.length), P = Array.from({ length: n }, (_, i) => out[Math.floor(i * (out.length - 1) / Math.max(1, n - 1))]);
+  const r = await pool(P.map(p => async () => (await get(IGN + '?' + new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BDTOPO_V3:commune', outputFormat: 'application/json', PROPERTYNAME: 'code_insee', CQL_FILTER: `INTERSECTS(geometrie,POINT(${p[0].toFixed(5)} ${p[1].toFixed(5)}))` }), {}, 20000)).features.length), 4);
+  return r.some(k => !k);
+}
+
 // pts : [[lat, lon, …]…]. Rend { v, ok, la0, lo0, L: [[largeur, nom, q…]…], P: [q…] rives (eau à gauche), B: [[largeur, z début, z fin, q…]…] }, q en quarts de mètre
 export async function fetchWater(pts, { log = () => {} } = {}) {
   const T = new Trace(pts), fr = pts.some((p, i) => i % 50 === 0 && inFrance(p[0], p[1])); let R = null, ok = true;
   const vide = (r) => !r || !(r.L.length + r.P.length + r.B.length);
-  if (fr) try { R = await ign(T); } catch (e) { ok = false; log('IGN : ' + (e?.message || e)); }
-  if (ok && vide(R)) try { R = await osm(T); } catch (e) { ok = false; log('OpenStreetMap : ' + (e?.message || e)); }   // hors de France (ou IGN vide de l'autre côté d'une frontière)
+  const hors = !fr || await abroad(pts).catch(() => false);
+  if (hors) try { R = await osm(T); } catch (e) { ok = false; log('OpenStreetMap : ' + (e?.message || e)); }
+  if (fr && vide(R)) try { R = await ign(T); } catch (e) { ok = false; log('IGN : ' + (e?.message || e)); }
   if (!R) return null;
   const L = []; for (const l of R.L) for (const c of near(T, l.c, l.w >= 15 ? WIDE : NEAR)) L.push([l.w, l.name, ...enc(thin(c, 0.6))]);
   const B = []; for (const b of R.B) { const c = b.c.map(q => T.xz(q[1], q[0])); if (c.some(p => dist(T, p, 30) < 30)) B.push([b.w, b.za, b.zb, ...enc(thin(c, 0.4))]); }
