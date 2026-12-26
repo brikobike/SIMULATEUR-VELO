@@ -1,4 +1,4 @@
-// 12.20 (Patrick : « il va dans le café, il retourne au menu et le home-trainer est déconnecté ») :
+// 12.26 (Patrick : « il va dans le café, il retourne au menu et le home-trainer est déconnecté ») :
 // menu → café → menu sans perdre le Bluetooth, sur PC et téléphone ; nouvelles du compte reprises au retour ; cafe.html seul inchangé.
 const { chromium, devices } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, OUT = process.env.OUT || '/tmp';

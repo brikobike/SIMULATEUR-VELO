@@ -1,4 +1,4 @@
-// 12.20 (Patrick, « il va dans le café, il revient au menu et le home-trainer est déconnecté ») : le café s'ouvre dans un cadre
+// 12.26 (Patrick, « il va dans le café, il revient au menu et le home-trainer est déconnecté ») : le café s'ouvre dans un cadre
 // PAR-DESSUS le menu. Avant, cafe.html remplaçait l'appli : quitter la page coupait le Bluetooth de tous les appareils.
 // cafe.html reste une page normale quand on l'ouvre seule (téléphone pendant une sortie sur la TV, lien direct).
 const $ = (id) => document.getElementById(id);

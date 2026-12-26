@@ -3815,7 +3815,7 @@ async function cafeGuet() {
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => allerCafe());
-// 12.20 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
+// 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
 // ce que le rechargement de la page faisait : compte, parcours convertis ou ajoutés au café, « Rejoindre » un copain.
 function allerCafe(auto = false) {
   const avant = jeton();

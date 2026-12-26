@@ -41,7 +41,7 @@ const initiale = (p) => (p || '?').trim().charAt(0).toUpperCase();
 let toastT = 0;
 function toast(m, sec = 3) { document.querySelector('.toast')?.remove(); const e = h('div', { class: 'toast' }, m); document.body.append(e); clearTimeout(toastT); toastT = setTimeout(() => e.remove(), sec * 1000); }
 const auto = new URLSearchParams(location.search).has('auto');
-// 12.20 : ouvert depuis le menu, le café est dans un cadre par-dessus l'appli (cafe-cadre.js) ; ouvert seul, c'est une page normale
+// 12.26 : ouvert depuis le menu, le café est dans un cadre par-dessus l'appli (cafe-cadre.js) ; ouvert seul, c'est une page normale
 const DANS_APPLI = (() => { try { return window.parent !== window && !!window.parent.__fermerCafe; } catch (e) { return false; } })();
 if (DANS_APPLI) try { if (window.parent.Capacitor) window.Capacitor = window.parent.Capacitor; } catch (e) {}   // appli Android : les fonctions du téléphone (SMS, position) ne répondent qu'à la page principale
 // ordinateur (Windows, Mac, navigateur) branché sur un grand écran : le café s'ouvre aussi, le bouton ramène au simulateur
