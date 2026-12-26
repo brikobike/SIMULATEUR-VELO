@@ -3,6 +3,7 @@ import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
+import { leafLight } from './leaflight.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
@@ -12,7 +13,6 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
-import { motSympa, dire } from './salut.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { Group } from './multiplayer.js';
@@ -295,7 +295,7 @@ function addFade(mt, key) {
   return mt;
 }
 const SEA_KIND = ['pine', 'broad', 'bush'];
-treeMats.forEach((m, i) => addFade(seasonize(m, SEA_KIND[i]), 't' + i));
+treeMats.forEach((m, i) => addFade(leafLight(seasonize(m, SEA_KIND[i])), 't' + i));
 // 11.84 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
 // L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
 if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
@@ -323,8 +323,7 @@ const treeFarMats = FOL.map((t) => {
   mt.customProgramCacheKey = () => 'farTree';
   return mt;
 }).map((mt, i) => {
-  seasonize(mt, SEA_KIND[i]);
-  return mt;
+  return leafLight(seasonize(mt, SEA_KIND[i]));
 });
 function instTrees(lists, mats, shadow) {
   const out = [], col = new THREE.Color();
@@ -2062,11 +2061,9 @@ function botInView(obj) {
   botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
 }
 bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-// celui qui nous double lève la main et dit un petit mot (à voix haute seulement, selon le réglage du son)
-bots.onGreet = (b, me) => { if (amb.natureOn && !document.hidden) dire(motSympa(me.grade), { id: b.id, f: b.f, vol: amb.natureVol }); };
 bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
-window.__bots = bots; window.__dire = dire;
+window.__bots = bots;
 $('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local

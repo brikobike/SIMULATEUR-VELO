@@ -25,10 +25,10 @@ function steadySpeed(P, m, cda, crr, grade) {
 // deps : { scene, makeRider, nJerseys, route(), sampleAt, laneInfo(s) -> {base, half, track}, seat(obj, st, s, lane, dir) }
 export function createBots(deps) {
   const bots = [];            // pool réutilisé : un cycliste 3D ne se construit qu'une fois
-  let poolMax = 0, built = 0, buildT = 0, seq = 0, greetT = 3, talkT = 10;
+  let poolMax = 0, built = 0, buildT = 0, seq = 0, greetT = 3;
   const api = {
     enabled: true, density: 1, mobile: false,
-    greet: true, onGreet: null,   // salut des cyclistes qui nous doublent (voix : main.js)
+    greet: true,   // salut des cyclistes : main levée ou signe de tête, sans voix (Patrick 12/2026 : voix trop robotisées)
     peloton: 0,   // essais de fluidité (?peloton=N) : N cyclistes groupés autour de nous, qui roulent à notre vitesse
     get list() { return bots; },
   };
@@ -121,7 +121,7 @@ export function createBots(deps) {
     let act = 0;
     for (const b of bots) if (b.active) act++;
     const go = me.running && !me.paused ? Math.min(1, me.rdt ?? dt) : 0;
-    greetT -= go; talkT -= go;
+    greetT -= go;
     dt = Math.min(0.1, dt);
     const order = bots.map((b, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [order[i], order[k]] = [order[k], order[i]]; }   // cyclistes libres pris au hasard
@@ -151,14 +151,12 @@ export function createBots(deps) {
         b.pw = P; b.coast = g < -0.05 && b.v > 9;
       }
       const d = b.s - me.s;
-      // salut : celui qui nous double lève la main et dit un petit mot ; en face, parfois un signe de la main
+      // salut (sans voix) : celui qui nous double lève la main ou fait un signe de tête ; en face, parfois aussi
       if (go && b.pd != null && me.running && !me.paused && api.greet) {
-        // Patrick : pas tous, seulement un de temps en temps → environ un dépassement sur deux lève la main,
-        // un sur cinq dit un petit mot, et au moins 45 s entre deux mots
+        // Patrick : pas tous, seulement un de temps en temps, et sans voix → un dépassement sur deux, main levée ou signe de tête
         if (b.dir > 0 && b.pd < -3 && d >= -3 && b.v > me.v + 0.3 && Math.abs(b.lane - me.lane) < 2.2 && greetT <= 0 && Math.random() < 0.5) {
-          greetT = 12; b.obj.userData.wave?.(2.8);
-          if (talkT <= 0 && Math.random() < 0.4) { talkT = 45; api.onGreet?.(b, me); }
-        } else if (b.dir < 0 && b.pd > 35 && d <= 35 && Math.random() < 0.3) b.obj.userData.wave?.(2);
+          greetT = 12; Math.random() < 0.6 ? b.obj.userData.wave?.(2.8) : b.obj.userData.nod?.(1.4);
+        } else if (b.dir < 0 && b.pd > 35 && d <= 35 && Math.random() < 0.3) Math.random() < 0.6 ? b.obj.userData.wave?.(2) : b.obj.userData.nod?.(1.4);
       }
       b.pd = d;
       if (b.s < 2 || b.s > r.length - 2 || d < (b.dir > 0 ? -450 : -160) || d > 2200) { b.active = false; b.obj.visible = false; b.wait = rnd(2, 14) / Math.max(0.5, api.density); act--; continue; }
