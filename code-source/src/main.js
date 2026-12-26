@@ -1230,7 +1230,7 @@ function showSessBox() {
   $('sessBox').hidden = !o; if (!o) return; $('resume').hidden = true;
   $('sessTxt').textContent = t('Sortie en cours : km {km} · {t} de roulage', { km: fmt(o.s / 1000, 1), t: hms(o.el) })
     + (sessSameRoute(o) ? '' : ' · ' + (nomChoisi(sessLib(o)) || o.rn))
-    + (trainer.connected || pm.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (onglet Appareils)'));
+    + (trainer.connected || pm.connected || !rec.pts.some(q => q[9] === 1) ? '' : ' · ' + t('reconnectez d\'abord le home-trainer (page Matériel)'));
 }
 function bgTick() {
   if (!document.hidden || tvMode || !running || paused || finished || !route) { bgLast = 0; return; }
@@ -1636,16 +1636,55 @@ for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosA
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
 }
-// ---------- menu en onglets ----------
+// ---------- menu : 5 pages et leurs sous-pages (Patrick, 2026-12-26) ----------
+// Une page = <section class="tab" data-tab>, une sous-page a en plus data-parent. « Retour » (ou la touche Retour du téléphone)
+// ramène à la page d'où l'on vient. L'appli s'ouvre toujours sur « Rouler ».
+let pageAvant = null, pageCur = null;
 function showTab(name) {
-  if (!document.querySelector(`section.tab[data-tab="${name}"]`)) name = 'parcours';
-  for (const b of document.querySelectorAll('.tabs button')) { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
-  for (const sec of document.querySelectorAll('section.tab')) sec.hidden = sec.dataset.tab !== name;
-  try { localStorage.setItem('simvelo:tab', name); } catch (e) {}
+  const sec = document.querySelector(`section.tab[data-tab="${name}"]`);
+  if (!sec) return name === 'rouler' ? undefined : showTab('rouler');
+  const parent = sec.dataset.parent, avant = pageCur;
+  if (parent && avant && avant !== name) { if (!document.querySelector(`section.tab[data-tab="${avant}"]`).dataset.parent) pageAvant = avant; } else if (!parent) pageAvant = null;
+  pageCur = name; $('menu').dataset.page = name;
+  for (const x of document.querySelectorAll('section.tab')) x.hidden = x !== sec;
+  const barre = matchMedia('(min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine)').matches;   // « Urgence » n'est dans la barre que sur ordinateur
+  const on = name === 'urgence' && barre ? name : parent || name;
+  for (const b of document.querySelectorAll('.mnav button')) { const o = b.dataset.tab === on; b.classList.toggle('on', o); b.setAttribute('aria-selected', o); }
+  $('mTitre').textContent = t(sec.dataset.titre); $('mRetour').hidden = !parent;
+  document.querySelector('#menu .mbody').scrollTop = 0;
+  try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
+  menuEtats();
   if (name === 'courses') coursesUI?.charger();
 }
-for (const b of document.querySelectorAll('.tabs button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
-{ let t0 = new URLSearchParams(location.search).get('tab'); try { t0 = t0 || localStorage.getItem('simvelo:tab'); } catch (e) {} showTab(t0 || 'parcours'); }
+function menuRetour() { const sec = document.querySelector(`section.tab[data-tab="${pageCur}"]`); if (sec?.dataset.parent) showTab(pageAvant || sec.dataset.parent); }
+// après un choix fait dans « Parcours » : retour à la page de départ, où attend le bouton Rouler
+const parcoursChoisi = () => { if (!running && pageCur === 'parcours') showTab('rouler'); };
+// deuxième ligne des boutons du menu : ce qui est réglé en ce moment
+function menuEtats() {
+  if ($('menu').hidden) return;
+  const choix = (id) => ($(id).selectedOptions[0]?.textContent || '').replace(/\s*\(.*\)/, '').trim(), kg = (id) => fmt(parseFloat($(id).value) || 0, (parseFloat($(id).value) || 0) % 1 ? 1 : 0) + ' kg';
+  const app = [[trainer, 'Home-trainer'], [hrm, 'Ceinture cardio']], plus = [[pm, 'Pédales'], [cadS, 'Cadence'], [{ connected: zr.count > 0 }, 'Manettes']];
+  const lies = (l) => l.filter(([a]) => a.connected).map(([, n]) => t(n)).join(' · '), tous = lies([...app, ...plus]), autres = lies(plus);
+  let proche = false; try { proche = !!($('sosKin').value.trim() || $('sosMail').value.trim()); } catch (e) {}
+  const E = {
+    materiel: [tous ? '✓ ' + tous : t('Aucun appareil connecté'), !!tous],
+    autres: [autres ? '✓ ' + autres : t('Pédales, cadence, manettes'), !!autres],
+    seance: [choix('prog')], decor: [[choix('tod'), choix('wx'), choix('sndMode')].join(' · ')],
+    poids: [t('Vous : {c}, vélo : {v}', { c: kg('mass'), v: kg('bmass') }) + (parseFloat($('bags').value) > 0 ? ' · ' + t('sacoches : {s}', { s: kg('bags') }) : '')],
+    vitesses: [t('Pentes ressenties') + ' : ' + choix('difficulty')],
+    groupe: group.active && !group.openRoom ? ['✓ ' + $('mpGroup').value, true] : [t('Même nom de groupe, même parcours')],
+    compte: jeton() ? ['✓ ' + ($('acctMail').textContent || t('Connecté')), true] : [t('Retrouver ses parcours partout')],
+    urgence: proche ? ['✓ ' + t('Proche enregistré'), true] : [t('Proche à prévenir, adresse')],
+  };
+  for (const el of document.querySelectorAll('#menu [data-etat]')) { const e = E[el.dataset.etat]; if (!e) continue; if (el.textContent !== e[0]) el.textContent = e[0]; el.classList.toggle('ok', !!e[1]); }
+  $('rowCompte').hidden = $('acctBox').hidden;
+}
+for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
+$('mRetour').addEventListener('click', menuRetour);
+for (const b of [document.querySelector('.msos'), $('sosOuvrir')]) b.addEventListener('click', () => $('sos').click());   // même alerte en 2 appuis que pendant la sortie
+addEventListener('popstate', () => { if (!history.state?.sous) menuRetour(); });
+queueMicrotask(() => { showTab(new URLSearchParams(location.search).get('tab') || 'rouler'); setInterval(menuEtats, 1000); });   // après la création des appareils et du groupe
 $('sosNo').addEventListener('click', () => { $('sosPanel').hidden = true; });
 // rouler au feeling : tous les compteurs cachés (réglage #nohud retenu, bouton 👁 ou touche H pendant la sortie)
 function feelApply(msg) {
@@ -1765,7 +1804,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1834,7 +1873,7 @@ function showGroupStart(list) {
   b.textContent = km0 > 0 ? t('Partir du km {k}', { k: fmt(km0, 1) }) : t('Partir du début');
   b.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
   btns.appendChild(b);
-  box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+  showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
 }
 $('go').addEventListener('click', () => {
   const list = $('grpStart').hidden ? groupStartChoices() : [];
@@ -1879,7 +1918,7 @@ let musicAway = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !musicAway || Date.now() - musicAway > 20 * 60000) return;
   musicAway = 0;
-  const n = $('musBack'); n.hidden = false; $('go').classList.add('pulse');
+  showTab('rouler'); const n = $('musBack'); n.hidden = false; $('go').classList.add('pulse');
   setTimeout(() => { n.hidden = true; $('go').classList.remove('pulse'); }, 15000);
 });
 for (const b of document.querySelectorAll('.mapp')) b.addEventListener('click', () => {
@@ -2231,7 +2270,7 @@ $('mpInvite').addEventListener('click', async () => {
   b.disabled = false;
 });
 $('mpInvShare').addEventListener('click', async () => {
-  const code = $('mpInvCode').textContent, txt = t('Viens rouler avec moi sur BRIKO-RIDE ULTRA : onglet Groupe, code d\'invitation {c}', { c: code }) + '\nhttps://brikobike.github.io/SIMULATEUR-VELO/?invit=' + code;
+  const code = $('mpInvCode').textContent, txt = t('Viens rouler avec moi sur BRIKO-RIDE ULTRA : page Ensemble, « Inviter ou rejoindre », code d\'invitation {c}', { c: code }) + '\nhttps://brikobike.github.io/SIMULATEUR-VELO/?invit=' + code;
   try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
   try { await navigator.clipboard.writeText(txt); toast(t('Invitation copiée'), 2); } catch (e) {}
 });
@@ -2388,7 +2427,7 @@ async function cafeRejoindreBoot() {
   });
   const n = document.createElement('button'); n.type = 'button'; n.className = 'sessno'; n.textContent = t('Partir du début');
   n.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
-  btns.append(b, n); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+  btns.append(b, n); showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
 }
 let listT = 0;
 function updateGroup(dt, bgOnly = false) {
@@ -2512,7 +2551,7 @@ try { $('crsName').value = localStorage.getItem('simvelo:name') || ''; } catch (
 $('crsName').addEventListener('change', () => { const v = $('crsName').value.trim(); $('mpName').value = v; try { localStorage.setItem('simvelo:name', v); } catch (e) {} });
 $('mpName').addEventListener('change', () => { $('crsName').value = $('mpName').value.trim(); });
 coursesUI = new CoursesUI({
-  serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: document.querySelector('.tabs [data-tab="courses"]'),
+  serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: { classList: { toggle: (c, on) => { for (const b of [$('crsRow'), document.querySelector('.mnav [data-tab=ensemble]')]) b.classList.toggle(c, on); } } },
   compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
   maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue),
@@ -2627,7 +2666,7 @@ trainer.onchange = (s) => {
   jlog('BLUETOOTH', `home-trainer : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
   if (s === 'reconnexion') { setSt('stTrainer', t('Liaison perdue : reconnexion automatique…'), 'err'); if (running) toast(t('Home-trainer déconnecté : reconnexion automatique…'), 8); }
   else if (s === 'reconnecté') { src = trainer; setSt('stTrainer', t('{name} reconnecté', { name: trainer.label }), 'ok'); $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter'); if (running) toast(t('Home-trainer reconnecté'), 3); }
-  else if (s === 'déconnecté') { src = fallbackSrc(); kbd.power = 0; setSt('stTrainer', t(src === pm ? 'Liaison perdue' : 'Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); if (running) toast(t('Home-trainer introuvable : reconnectez-le dans Menu > Appareils. La sortie est gardée.'), 10); }
+  else if (s === 'déconnecté') { src = fallbackSrc(); kbd.power = 0; setSt('stTrainer', t(src === pm ? 'Liaison perdue' : 'Liaison perdue : reconnectez-le (puissance au clavier en attendant)'), 'err'); $('btTrainer').classList.remove('on'); $('btTrainer').textContent = t('Connecter le home-trainer'); if (running) toast(t('Home-trainer introuvable : reconnectez-le dans Menu > Matériel. La sortie est gardée.'), 10); }
 };
 $('btHr').addEventListener('click', async () => {
   if (hrm.connected) { hrm.disconnect(); setSt('stHr', t('Non connectée')); $('btHr').classList.remove('on'); $('btHr').textContent = t('Connecter la ceinture cardio'); return; }
@@ -2925,7 +2964,7 @@ $('stopYes').addEventListener('click', () => {
 });
 $('memYes').addEventListener('click', () => { savePos(true); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
 $('memNo').addEventListener('click', () => { try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
-$('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showSessBox(); });
+$('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showTab('rouler'); showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------
@@ -2997,7 +3036,7 @@ tvRx.onmsg = (m) => { if (typeof m.s !== 'number') return; m.at = performance.no
 $('tvBe').addEventListener('click', () => { amb.unlock(); enterTv(); });
 $('tvGo').addEventListener('click', linkTv);
 $('tvCode').addEventListener('input', () => { if (/^\d{4}$/.test($('tvCode').value)) linkTv(); });
-$('tvQuit').addEventListener('click', () => { tvRx.stop(); tvMode = false; document.body.classList.remove('tvmode'); $('tvScreen').hidden = true; $('menu').hidden = false; src = kbd; });
+$('tvQuit').addEventListener('click', () => { tvRx.stop(); tvMode = false; document.body.classList.remove('tvmode'); $('tvScreen').hidden = true; $('menu').hidden = false; showTab('rouler'); src = kbd; });
 function tvStop(msg) {
   running = false; paused = false; $('hud').hidden = true; $('wk').hidden = true; $('pause').hidden = true;
   $('tvScreen').hidden = false; $('tvSt').textContent = msg;
@@ -3276,7 +3315,7 @@ async function libMap(e, btn) {
   try {
     const pts = await libMapPts(e), cur = e.id === curLib || (e.ids || []).includes(curLib);
     const sg = e.id === 'corse' ? CORSE_SIGHTS : e.id === curLib ? region?.sights : e.km < 250 ? (await regionFor(pts, 2500))?.sights : region?.sights;
-    showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); } });
+    showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); if ((e.ids || [e.id]).includes(curLib)) parcoursChoisi(); } });
   } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
   btn.textContent = old; delete btn.dataset.busy;
 }
@@ -3359,7 +3398,7 @@ async function amiReceive(raw) {
         await keep(buf, inf.nom, { pretFin: inf.fin_pret, pretDe: inf.cree_par || '' });
       }
     }
-    if (first) await openLib(first);
+    if (first) { await openLib(first); parcoursChoisi(); toast(t('« {n} » est prêt.', { n: route.name }), 4); }
     if (inf.mode === 'don') acctSync();
     $('amiIn').value = '';
     setSt('amiSt', inf.mode === 'don'
@@ -3394,7 +3433,7 @@ async function amiMineLoad() {
   } catch (e) {}
 }
 $('amiBox').addEventListener('toggle', () => { if ($('amiBox').open) srvCheck().then(ok => ok && amisOk() && amiMineLoad()); });
-$('packReset').addEventListener('click', () => openLib('corse'));
+$('packReset').addEventListener('click', async () => { await openLib('corse'); parcoursChoisi(); });
 $('gpxfile').addEventListener('change', async (e) => { await ajouterFichiers([...e.target.files]); e.target.value = ''; });
 async function ajouterFichiers(files) {
   if (!files.length) return;
@@ -3412,8 +3451,8 @@ async function ajouterFichiers(files) {
     }
     // tronçon suivant de la série en cours (sortie mise en pause par le menu) : rangé seulement, la sortie continue
     const sameSerie = open && route?.serie && (await libList()).find(x => x.id === open[0])?.serie?.id === route.serie.id && !!getSession();
-    if (sameSerie) { drawLib(); showSessBox(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); return; }
-    if (open) { forgetPack(); $('startkm').value = 0; await openLib(open[0]); }
+    if (sameSerie) { drawLib(); showSessBox(); parcoursChoisi(); if (chain) chainRefresh(); else chainInit(); $('err').textContent = t('Tronçon ajouté à Mes parcours : appuyez sur « Reprendre la sortie » pour continuer.'); acctSync(); return; }
+    if (open) { forgetPack(); $('startkm').value = 0; await openLib(open[0]); if (!gpx) parcoursChoisi(); }
     if (gpx) {   // le parcours chargé ne bouge pas : le nouveau arrive à la fin de la conversion
       $('err').textContent = nGpx > 1 ? t('Un seul fichier à la fois : conversion de « {n} » lancée, ajoutez les autres ensuite.', { n: gpx[1] }) : '';
       gpxToConvert(...gpx); return;
@@ -3428,7 +3467,7 @@ async function ajouterFichiers(files) {
 async function lienRecu({ site, id, lien, ouvert }) {
   if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);
   while (running || $('menu').hidden) await new Promise((ok) => setTimeout(ok, 1500));
-  document.querySelector('.tabs [data-tab="parcours"]').click();
+  showTab('parcours');
   if (!site) { $('err').textContent = t('Ce partage ne contient pas de sortie Strava ou Garmin.'); return; }
   const st = site === 'strava', direct = st && /^\d+$/.test(id || '');
   $('lienT').textContent = st ? t('Sortie Strava reçue') : t('Sortie Garmin reçue');
@@ -3453,7 +3492,7 @@ async function prendrePartage() {
   const f = new File([Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0))], r.nom || 'parcours');
   if (running) toast(t('Fichier reçu : il sera ajouté à la fin de la sortie'), 6);
   while (running || $('menu').hidden) await new Promise((ok) => setTimeout(ok, 1500));   // jamais pendant une sortie, ni avant la fin du chargement
-  document.querySelector('.tabs [data-tab="parcours"]').click();
+  showTab('parcours');
   await ajouterFichiers([f]);
 }
 
@@ -3502,7 +3541,7 @@ async function convFinish(packs) {
   }
   // pendant une sortie on ne change pas de parcours : le nouveau attend dans « Mes parcours »
   const riding = running || tvMode;
-  if (first && !riding) await openLib(first[0]); else drawLib();
+  if (first && !riding) { await openLib(first[0]); parcoursChoisi(); toast(t('« {n} » est prêt.', { n: route.name }), 5); } else drawLib();
   if (riding) toast(t('Nouveau parcours prêt : il vous attend dans Mes parcours'), 6);
   acctSync();
   $('convTxt').textContent = riding ? t('Prêt ! Le parcours est dans Mes parcours (pas chargé pendant la sortie).') : packs.length > 1 ? t('Prêt ! {n} tronçons ajoutés à Mes parcours : ils s\'enchaînent tout seuls en roulant.', { n: packs.length }) : t('Prêt ! Le parcours est dans Mes parcours et chargé.');
@@ -3828,7 +3867,7 @@ async function cafeGuet() {
     const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
     const s = r.ma_seance, n = r.copains_en_route || 0;
     // copains en route : pastille sur le bouton ☕ (on peut les suivre sans rouler soi-même)
-    $('cafeTab').querySelector('span').textContent = n ? t('Café') + ' · ' + n : t('Café');
+    $('cafeSt').textContent = n ? t('{n} copain(s) sur la route en ce moment', { n }) : t('Copains, messages, qui roule en ce moment');
     $('cafeTab').classList.toggle('live', n > 0);
     $('cafeTab').title = n ? t('{n} copain(s) roulent en ce moment : suivez-les dans le Briko-ride café', { n }) : t('Briko-ride café : copains, messages, parcours');
     if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); allerCafe(true); }
@@ -3905,12 +3944,12 @@ if (!new URLSearchParams(location.search).has('test')) {
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
   if (ami) { showTab('parcours'); $('amiBox').open = true; $('amiIn').value = cleanCode(ami); amiReceive(ami); history.replaceState(null, '', location.pathname); }
-  if (inv) { showTab('groupe'); $('mpInvIn').value = cleanCode(inv); acceptInvite(inv); history.replaceState(null, '', location.pathname); }
+  if (inv) { showTab('invitation'); $('mpInvIn').value = cleanCode(inv); acceptInvite(inv); history.replaceState(null, '', location.pathname); }
   else { try { const v = JSON.parse(localStorage.getItem('simvelo:invite') || 'null'); if (v && v.expire > Date.now() / 1000 && v.k === routeKey()) showInvite(v.code, v.expire); } catch (e) {} }
 }
 resize();
 requestAnimationFrame(frame);
-$('boot').hidden = true; $('menu').hidden = false;
+$('boot').hidden = true; $('menu').hidden = false; menuEtats();
 // téléphone / tablette : qualité basse par défaut
 if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
 if (!new URLSearchParams(location.search).has('test')) restoreUI();

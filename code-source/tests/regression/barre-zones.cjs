@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
     ok(`${nom} : choix retenu`, await p.evaluate(() => JSON.parse(localStorage.getItem('simvelo:ui')).zoneBar === false));
     if (nom === 'pc') {
       await p.reload(); await p.waitForTimeout(5000); ok('pc : toujours masquée après rechargement', !(await p.isChecked('#zoneBar')));
-      if (D) { await regle(true); await p.evaluate(() => document.querySelector('.tabs button[data-tab=reglages]').click()); await p.waitForTimeout(500); await p.screenshot({ path: `${D}/reglage.png` }); }
+      if (D) { await regle(true); await p.evaluate(() => document.querySelector('[data-aller=affichage]').click()); await p.waitForTimeout(500); await p.screenshot({ path: `${D}/reglage.png` }); }
     }
     await c.close();
   }

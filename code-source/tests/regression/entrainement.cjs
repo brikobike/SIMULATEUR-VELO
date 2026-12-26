@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto('http://localhost:8765/?tab=parcours'); await p.waitForTimeout(4000);
   await p.evaluate(() => { document.getElementById('prog').value = 'ftp'; document.getElementById('prog').dispatchEvent(new Event('change')); });
-  await p.click('.tabs button[data-tab="entrainement"]'); await p.waitForTimeout(800);
+  await p.click('[data-aller="entrainement"]'); await p.waitForTimeout(800);
   const r = await p.evaluate(() => {
     const cv = document.getElementById('progChart'), d = cv.width ? cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data : [];
     let ink = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) ink++;
