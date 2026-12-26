@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.64">
+<link rel="icon" href="icon-192.png?v=12.66">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -121,7 +121,9 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #menu .trong{flex:none;display:flex;flex-wrap:wrap;align-content:center;align-items:baseline;gap:2px 10px;width:100%;min-height:48px;margin:0;padding:7px 12px;border:0;border-radius:10px;background:rgba(255,255,255,.06);color:var(--ink);font-size:15px;font-weight:400;text-align:left;box-shadow:none;cursor:pointer}#menu .trong small{flex:1;min-width:150px;font-size:13px;color:var(--mute)}#menu .trong:disabled{opacity:.5;cursor:default}#menu .trong.cur{background:rgba(244,211,94,.16);box-shadow:0 0 0 1px #f4d35e inset}
 #lib:has(.trliste){max-height:none}.trchoix{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px 12px}#menu .trchoix .dev{flex:1 1 210px;min-height:48px}#menu .mroute .rtronc{color:#f4d35e;font-weight:600}
 .libmap{cursor:pointer}.libmap:hover{text-decoration:underline}.libname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.libcur{color:#f4d35e;font-size:13px;font-weight:600}.libdel{padding:4px 9px}.libpret{font-size:12px;color:#9fd3ff;white-space:nowrap}.sharebox{margin:0 0 10px}#amiMine{display:flex;flex-direction:column;gap:4px;margin-top:6px}
-.mapps{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.mapps .devrow{margin:6px 0}.mapp[data-app=spotify]{border-color:#1db954}.mapp[data-app=deezer]{border-color:#a238ff}.mapp[data-app=ytm]{border-color:#ff0033}.mapp[data-app=apple]{border-color:#fa2d48}
+.mapps{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.mapps .st{display:block}.mappg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 4px}
+#menu .mapps .mrow.mapp{min-height:72px;padding:10px;gap:11px}#menu .mapps .mapp>i{display:grid;place-items:center;width:44px;height:44px;line-height:1;font-size:23px;color:#fff;background:var(--c);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}#menu .mapps .mapp .mt b{font-size:16px;line-height:1.2}@media(max-width:380px){#menu .mapps .mrow.mapp{padding:8px;gap:8px}#menu .mapps .mapp>i{width:38px;height:38px}#menu .mapps .mapp .mt b{font-size:15px}}
+.mapp[data-app=spotify]{--c:linear-gradient(160deg,#24c763,#128a40)}.mapp[data-app=deezer]{--c:linear-gradient(160deg,#b45cff,#7a1fd0)}.mapp[data-app=ytm]{--c:linear-gradient(160deg,#ff3b3b,#c00020)}.mapp[data-app=apple]{--c:linear-gradient(160deg,#ff5f8a,#e0204a)}
 .musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
 .dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
@@ -420,7 +422,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.64</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.66</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -544,9 +546,14 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <div class="row"><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
         <div class="devrow"><button id="sndPick" class="mrow act" type="button"><i>🎵</i><span class="mt"><b>Choisir mes musiques</b><small>Les morceaux de cet appareil, joués pendant la sortie</small></span></button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
         <span id="sndSt" class="st">Route : roulement et vent de la vitesse. Nature : oiseaux, animaux, vagues, pluie, feuillage. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
-        <div class="mapps"><span class="lab">Ou ouvrir votre appli de musique, lancer une playlist, puis revenir ici :</span>
-        <div class="devrow"><button class="dev mapp" type="button" data-app="spotify">Spotify</button><button class="dev mapp" type="button" data-app="deezer">Deezer</button><button class="dev mapp" type="button" data-app="ytm">YouTube Music</button><button class="dev mapp" type="button" data-app="apple">Apple Music</button></div>
-        <span class="st">Lancez la musique avant de rouler : elle continue pendant la sortie. La route et la nature se règlent par-dessus (Volume route, Volume nature), ou choisissez « Aucun son » pour n'entendre que votre musique.</span></div>
+        <div class="mapps"><b class="mptitle">Votre appli de musique</b>
+        <span class="st">Lancez une playlist, puis revenez ici : elle continue pendant la sortie. Pour n'entendre qu'elle, choisissez « Aucun son » dans Ambiance.</span>
+        <div class="mappg">
+          <button class="mrow act mapp" type="button" data-app="spotify"><i><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 16v-3a8 8 0 0 1 16 0v3"/><path d="M4 15h2.5v5H5a1 1 0 0 1-1-1zM20 15h-2.5v5H19a1 1 0 0 0 1-1z" fill="currentColor"/></svg></i><span class="mt"><b>Spotify</b></span></button>
+          <button class="mrow act mapp" type="button" data-app="deezer"><i><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M3 13h3v7H3zM8 8h3v12H8zM13 4h3v16h-3zM18 10h3v10h-3z"/></svg></i><span class="mt"><b>Deezer</b></span></button>
+          <button class="mrow act mapp" type="button" data-app="ytm"><i>▶︎</i><span class="mt"><b>YouTube Music</b></span></button>
+          <button class="mrow act mapp" type="button" data-app="apple"><i>♫</i><span class="mt"><b>Apple Music</b></span></button>
+        </div></div>
       </div>
     </section>
     <section class="tab sous" data-tab="invitation" data-titre="Inviter ou rejoindre" data-parent="ensemble" hidden>
@@ -908,7 +915,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.64';
+  var V = '12.66';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -957,7 +964,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.64 (Patrick : « Oui » pour les grands viaducs) : grands viaducs à hautes piles (bridges.js, b.big) ; ponts loin du départ retrouvés (route.js, fx) ; route qui passe sous un pont laissée en bas (roads.js).
+// 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
+// 12.66 (Patrick : « Oui » pour les grands viaducs ; « mur en pierre très fin et dans le vide ») : ponts pleins (murs épais, trottoir, façade et voûtes) ; grands viaducs à hautes piles (bridges.js, b.big) ; ponts loin du départ retrouvés (route.js, fx) ; route qui passe sous un pont laissée en bas (roads.js).
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 12.58 (utilisateur sur iPad, « le cycliste est devenu transparent ») : images du cycliste vidées par l'appareil, décodées à nouveau dès que l'affichage 3D revient (imagesperdues.js) ; reflets du ciel refaits aussi. Essai : ?oldimg.
 // 12.56 (Patrick, « comment recommencer le tronçon 2 quand je suis dans le 3 ») : Parcours > Choisir le tronçon à rouler (reprendre ou recommencer au début), endroit gardé pour chaque tronçon ; tronçon et km de départ affichés sur la page Rouler
@@ -1037,8 +1045,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.64"></script>
-<script src="data-ortho.js?v=12.64"></script>
-<script src="app.js?v=12.64"></script>
+<script src="data.js?v=12.66"></script>
+<script src="data-ortho.js?v=12.66"></script>
+<script src="app.js?v=12.66"></script>
 </body>
 </html>

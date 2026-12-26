@@ -31,7 +31,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'OK     ' : 'ÉCHEC  ') + m
     ok(a.noye === 0, `route jamais sous l'eau (${a.noye} points)`);
     ok(a.haut <= n.haut, `sol sous la chaussée (${a.haut} points au-dessus, ${n.haut} sans cours d'eau)`);
     ok(Math.abs(a.len - n.len) < 1 && Math.abs(a.up - n.up) < n.up * 0.02, `D+ ${Math.round(a.up)} m, ${Math.round(n.up)} m avant`);
-    // ponts pleins (12.64) : murs visibles des deux côtés, dessus visible, rien en travers de la chaussée
+    // ponts pleins (12.66) : murs visibles des deux côtés, dessus visible, rien en travers de la chaussée
     const m = await A.p.evaluate(() => {
       const d = __dbg, r = d.route(); let nus = 0, travers = 0, vus = 0;
       for (const b of d.bridges.list.slice(0, 60)) {
