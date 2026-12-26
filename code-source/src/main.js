@@ -72,7 +72,8 @@ import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
 import { captures } from './captures.js';
 import { zoneBar } from './zonebar.js';
-import { initPanels, resetPanels } from './floating.js';
+import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
+import { initPanels, resetPanels, applyPanels } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
@@ -1003,15 +1004,36 @@ function powerBtns() {
   dn.textContent = erg ? '− 2 %' : gears ? t('Vitesse −') : '− 10 W'; up.textContent = erg ? '+ 2 %' : gears ? t('Vitesse +') : '+ 10 W';
 }
 const setZoneBar = zoneBar($('zbar'));
+// bandeau de données au centre, à la place des compteurs de gauche et de droite (Réglages > Affichage)
+let bdoF = null, bdoD = {}; const bdoMoy = new Moyennes();
+const bdoActif = () => $('hudStyle').value === 'bandeau';
+const bdo = new Bandeau($('bdo'), (i) => { if (!tvMode) bdoOuvrir(i); });
+const bdoChoix = new Choix($('bdoVue'), $('bdoListe'), (l) => { $('bdoCases').value = l.join(','); $('bdoCases').dispatchEvent(new Event('change')); });
+function bdoOuvrir(i) { if (i != null) bdoChoix.place(i); bdoChoix.montrer(running ? bdoD : EXEMPLE, fmt); (bdoF ||= fenetre('bdo', 'bdoListe')).ouvrir(); }
+function bdoPlaces() { const l = lirePlaces($('bdoCases').value); bdo.poser(l); bdoChoix.poser(l); bdo.montrer(bdoD, fmt); bdoChoix.montrer(running ? bdoD : EXEMPLE, fmt); }
+// mesures du moment ; absente (pas de ceinture, pas de FTP…) = null, affichée « – »
+function bdoMesures(m) {
+  const s = bike.s, tot = route.totalUp, heure = new Date();
+  bdoD = { ...m, ...bdoMoy.lire(rec.pts), v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
+    upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), vent: (bike.wind || 0) * 3.6 || 0,
+    rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
+  if (bdoActif()) bdo.montrer(bdoD, fmt);
+  if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
+}
+$('bdoCases').addEventListener('change', bdoPlaces);
+$('bdoOuvrir').addEventListener('click', () => bdoOuvrir());
+{ const b = document.createElement('button'); b.id = 'bdoDepart'; b.type = 'button'; b.className = 'dev'; b.textContent = t('Remettre comme au départ'); $('bdoListe').append(b); b.addEventListener('click', () => { $('bdoCases').value = DEPART.join(','); $('bdoCases').dispatchEvent(new Event('change')); }); }
+$('hudStyle').addEventListener('change', () => { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); });
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
   $('vmoy').textContent = fmt(moy.t ? moy.d / moy.t * 3.6 : 0, 1);
+  let pAff = 0;
   { // puissance affichée : moyenne sur 3 s (comme les autres applis ; certains home-trainers, Zwift Hub/Ride, donnent des valeurs très irrégulières)
     const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
     const pAvg = P.reduce((a, x) => a + x[1], 0) / P.length;
-    $('pwr').textContent = fmt(pAvg);
+    $('pwr').textContent = fmt(pAvg); pAff = pAvg;
     // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
     const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
     setZoneBar(hasFtp && $('zoneBar').checked ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
@@ -1027,15 +1049,17 @@ function updateHUD(st) {
     el.parentElement.style.color = c <= 0 ? '' : c < 60 ? '#ff6b5a' : c < 75 ? '#ffa24a' : c <= 100 ? '#62d26f' : '#5fb4ff'; }
   const bpm = hrm.value || (src === trainer ? trainer.hr : src === remote ? remote.hr : 0);
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
+  let kmAff = 0, remAff = 0;
   { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
-    $('dist').textContent = fmt(k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
-    $('rem').textContent = fmt(Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
+    $('dist').textContent = fmt(kmAff = k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
+    $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   // Patrick : D+ total fait depuis le départ du parcours (reprises comprises) / D+ du parcours
   $('dplus').textContent = fmt(Math.max(0, st.up)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
+  bdoMesures({ p: pAff, ftp: ftpKnown ? getFtp() : null, cad: noCad ? null : src.cadence, fc: bpm || null, g: st.grade * 100, g1: g * 100, km: kmAff, rem: remAff, up: Math.max(0, st.up), alt: st.e });
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
@@ -1563,7 +1587,7 @@ const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigato
   b.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
 }
 // 11.03 : fenêtres flottantes (glisser à la souris ou au doigt pendant la sortie, Réglages > Affichage pour tout remettre)
-initPanels();
+initPanels(); bdoPlaces();
 addEventListener('flpanels', () => { if (route) { drawProfile(true); drawMap(true); } });
 $('flReset').addEventListener('click', () => { resetPanels(); toast(t('Fenêtres remises à leur place.'), 3); });
 // URGENCE en 2 appuis : SOS, puis « Alerter maintenant » = SMS au proche (envoyé tout seul dans l'appli Android) + appel
@@ -1736,6 +1760,7 @@ captures.overlay = (ctx, W, H) => {
   const font = (px, w = 700) => `${w} ${Math.round(px * k)}px Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
   const put = (s, x, y, px, col = '#fff', w = 700, al = 'left') => { ctx.font = font(px, w); ctx.fillStyle = col; ctx.textAlign = al; ctx.fillText(s, x, y); return ctx.measureText(s).width; };
   ctx.textBaseline = 'alphabetic';
+  if (bdoActif()) { dessiner(ctx, W, k, bdo.places, bdoD, fmt); ctx.textAlign = 'left'; ctx.globalAlpha = 0.85; put('BRIKO-RIDE ULTRA', W - 16 * k, H - 16 * k, 16, '#f6c945', 800, 'right'); ctx.globalAlpha = 1; return; }
   // à gauche : vitesse, puissance, cadence, pente, cardio
   const x0 = 14 * k, y0 = 14 * k, w0 = 250 * k, hr = !$('hrbox').hidden && txt('hr') !== '0';
   box(x0, y0, w0, 128 * k);
@@ -3937,7 +3962,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;

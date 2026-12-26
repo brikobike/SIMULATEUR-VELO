@@ -358,6 +358,35 @@ body.kb #menu .card.glass{grid-template-columns:0 minmax(0,1fr)}}
 .mcols{display:grid;grid-template-columns:1fr 1fr;gap:28px}section.tab[data-tab=ensemble] .mrows,section.tab[data-tab=reglages] .mrows{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}
 section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!important;column-count:2;column-gap:28px}section.tab[data-tab=ambiance]>*{break-inside:avoid}
 }
+/* bandeau de données au centre (bandeau.js) : onglet, trois grandes valeurs dont celle du milieu sur fond jaune, quatre petites.
+   --bb = bas du bandeau, --zd = place prise en haut au centre (floating.js) */
+.bdo{font-size:16px;color:var(--ink);display:flex;flex-direction:column;align-items:center;font-variant-numeric:tabular-nums}
+#bdo{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 16px));z-index:4;margin-top:var(--sat)}
+#hud:not(.bdon) #bdo,#hud.feel #bdo,#hud.bdon .meter,#hud.bdon .stats{display:none}#hud.bdon .side{margin-left:auto}
+.bdo>div{display:flex;background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line)}
+.bdo .bdt{border-radius:14px 14px 0 0;border-bottom:0;min-width:9.4em}.bdo .bdg{width:100%;border-radius:16px;position:relative;z-index:1}.bdo .bdp{width:calc(100% - 28px);border-top:0;border-radius:0 0 14px 14px}
+.bdo button{all:unset;box-sizing:border-box;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;overflow:hidden;white-space:nowrap}
+.bdo button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px;border-radius:10px}
+.bdo b{font-weight:650;line-height:1.05}.bdo span{display:flex;align-items:center;justify-content:center;gap:.3em;color:#cfd6d8;max-width:100%}.bdo i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+.bdo svg,.bdlist svg{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bdt button{flex-direction:row;gap:.4em;padding:.25em 1em .2em}.bdt b{font-size:1.35em}.bdt span{font-size:.75em}
+.bdg button{padding:.5em .2em .45em}.bdg b{font-size:2.2em}.bdg button.long b{font-size:1.65em;line-height:1.4}.bdg span{font-size:.78em}
+.bdg button:nth-child(2):not(.vide){flex-grow:1.15;margin:-4px 0;background:var(--acc);color:#14140c;border-radius:14px}.bdg button:nth-child(2) b{font-size:2.8em}.bdg button:nth-child(2).long b{font-size:1.9em}.bdg button:nth-child(2) span{color:#3a3416}
+.bdp button{padding:.4em .15em .35em}.bdp b{font-size:1.15em}.bdp span{font-size:.7em}.bdp button+button{border-left:1px solid var(--line)}
+.bdo .zone b{color:#14140c;border-radius:.25em;padding:0 .35em}.bdg button:nth-child(2).zone b{box-shadow:0 0 0 2px #14140c}
+#bdo .vide{display:none}
+/* place du reste : la carte passe sous le bandeau quand l'écran est étroit, la séance se range à gauche (les compteurs n'y sont plus) */
+@media(max-width:860px) and (min-height:501px){#hud.bdhaut .top{top:calc(var(--bb,130px) + 8px - var(--sat))}}
+@media(max-width:560px){.bdo{font-size:14px}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
+@media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;bottom:calc(var(--proh,84px) + 110px)}}
+@media(max-width:350px){.bdo{font-size:12.5px}}
+@media(min-width:1101px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
+@media(max-height:500px){#bdo{font-size:11px;width:min(330px,44vw);top:6px}#hud.bdon #wk:not(.fl){left:6px;top:6px;transform:scale(.65);transform-origin:top left}}
+#hud.bdhaut .chainban,#hud.bdhaut #crsAlert{top:max(110px,calc(var(--bb,130px) + 60px))}
+/* choix des données */
+#bdoVue{margin:14px auto 0;width:min(440px,100%)}#bdoVue .vide{min-height:2.6em;min-width:9em}#bdoVue button.vide::after{content:"+";font-size:1.4em;color:var(--mute)}#bdoVue .choisie{box-shadow:0 0 0 3px #fff inset;border-radius:12px}
+.bdlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px}.bdlist button.dev{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;text-align:left;padding:4px 12px}.bdlist #bdoDepart{grid-column:1/-1;justify-content:center;margin-top:6px}.bdlist span{flex:1}.bdlist em{font-style:normal;font-weight:400;font-size:13px;color:var(--mute);white-space:nowrap}.bdlist button.dev.on{border-color:var(--acc);color:var(--acc);background:rgba(244,211,94,.12)}
+@media(max-height:500px){#bdoVue{font-size:10px;margin-top:6px}#bdoAide{display:none}}
 </style>
 </head>
 <body>
@@ -602,6 +631,10 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <select id="quality"><option value="basse">Basse (PC modeste)</option><option value="moyenne" selected>Moyenne</option><option value="haute">Haute (bonne carte graphique)</option><option value="ultra">Ultra (carte graphique puissante)</option><option value="extreme">Extrême (le maximum de détails)</option><option value="cinema">Cinéma (très puissant)</option></select>
       </label></div>
       <label class="check" hidden><input id="autoRes" type="checkbox" checked> Fluidité automatique : baisse un peu la netteté si l'image saccade</label>
+      <div class="row"><label>Données pendant la sortie
+        <select id="hudStyle"><option value="classique" selected>Compteurs à gauche et à droite</option><option value="bandeau">Bandeau en haut au centre</option></select>
+      </label></div><input id="bdoCases" type="hidden" value="">
+      <div class="devrow" id="bdoReg" hidden><button id="bdoOuvrir" class="dev" type="button">Choisir les données du bandeau</button><span class="st">Pendant la sortie, touchez une valeur du bandeau pour la remplacer par une autre.</span></div>
       <label class="check"><input id="zoneBar" type="checkbox" checked> Zones de puissance en haut de l'écran</label>
       <span class="st">Un encart avec les six zones en couleur et un repère blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (Rouler > Séance).</span>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
@@ -693,6 +726,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div id="cafeMsgs" hidden></div>
   <div id="raceHud" class="glass" hidden></div>
   <div id="crsAlert" class="glass" hidden><span id="crsAlertTxt"></span><div class="devrow"><button id="crsAlertGo" type="button" class="dev crgo">Rejoindre la course</button><button id="crsAlertNo" type="button" class="dev">Plus tard</button></div><span class="lab">Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.</span></div>
+  <div id="bdo" class="bdo"></div>
   <div id="zbar" class="glass" aria-hidden="true" hidden></div>
   <div class="top">
     <div class="glass meter">
@@ -804,6 +838,13 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
   <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
+<div id="bdoPanel" class="panel fen" hidden style="z-index:25"><div class="card glass">
+  <div class="fenhaut"><h1><small>Bandeau</small>Choisir les données</h1><button id="bdoX" class="dev fenx" type="button">✕</button></div>
+  <p class="lab" id="bdoAide" style="margin:0">Touchez une place, puis la donnée à y mettre.</p>
+  <div id="bdoVue" class="bdo"></div>
+  <div id="bdoListe" class="bdlist defil"></div>
+  <div class="fenbas"><button id="bdoMore" class="fensuite" type="button" hidden>▼ D'autres données plus bas</button><button id="bdoClose" type="button">Terminé</button></div>
+</div></div>
 <div id="kitPanel" class="panel fen" hidden style="z-index:25"><div class="card glass">
   <div class="fenhaut"><h1><small>Équipement</small>🎒 Sacoches</h1><button id="kitX" class="dev fenx" type="button">✕</button></div>
   <p class="lab">Touchez un objet pour le prendre ou le ranger. Il se voit sur le cycliste.</p>
