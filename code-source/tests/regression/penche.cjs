@@ -30,18 +30,21 @@ const { chromium } = require('playwright'); ;
       // vrai rayon, mesuré sur les positions de la route (cercle par trois points), sans passer par penche.js
       const r = __dbg.route(), q = (z) => { const f = z / r.step, i = Math.floor(f), t = f - i; return [r.x[i] * (1 - t) + r.x[i + 1] * t, r.z[i] * (1 - t) + r.z[i + 1] * t]; };
       const [a, m, c] = [q(s - 7), q(s), q(s + 7)], la = Math.hypot(m[0] - a[0], m[1] - a[1]), lb = Math.hypot(c[0] - m[0], c[1] - m[1]), lc = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const aire = ((m[0] - a[0]) * (c[1] - a[1]) - (m[1] - a[1]) * (c[0] - a[0])) / 2, k = 4 * aire / (la * lb * lc);
-      return { angle: Math.asin(up.dot(droite)) * deg, attendu: Math.atan(v * v * k / 9.81) * deg, rayon: k ? Math.round(1 / Math.abs(k)) : 0 };
+      const aire = ((m[0] - a[0]) * (c[1] - a[1]) - (m[1] - a[1]) * (c[0] - a[0])) / 2, k0 = 4 * aire / (la * lb * lc);
+      // rayon là où roule le cycliste : plus court à l'intérieur du virage, plus long à l'extérieur
+      const voie = (R.position.x - m[0]) * droite.x + (R.position.z - m[1]) * droite.z, k = k0 / (1 - k0 * voie);
+      return { angle: Math.asin(up.dot(droite)) * deg, attendu: Math.atan(v * v * k / 9.81) * deg, rayon: k ? +(1 / Math.abs(k)).toFixed(1) : 0 };
     }, [s, kmh / 3.6]);
   };
-  const f = (r) => `${r.angle.toFixed(1)}° (rayon de la route ${r.rayon} m, théorie au milieu de la route ${r.attendu.toFixed(1)}°)`;
+  const f = (r) => `${r.angle.toFixed(1)}° (rayon ${r.rayon} m, théorie sur sa voie ${r.attendu.toFixed(1)}°)`;
   let r = await pose(v.d[0], 0); dit('à l\'arrêt dans un virage : vélo droit', Math.abs(r.angle) < 0.3, f(r));
   r = await pose(v.l[0], 40); dit('ligne droite à 40 km/h : vélo droit', Math.abs(r.angle) < 2, f(r));
   for (const [nom, s, sg] of [['droite', v.d[0], 1], ['gauche', v.g[0], -1]]) {
     let av = 0;
+    // au-delà de 35° de théorie, l'angle est volontairement plafonné (40° au plus)
     for (const kmh of [12, 20, 28, 45]) {
       r = await pose(s, kmh); const a = r.angle * sg, th = r.attendu * sg;
-      dit(`virage à ${nom}, ${kmh} km/h : penché à ${nom}`, a > av && a <= 40.1 && (th > 28 ? a > 25 : Math.abs(a - th) < Math.max(2, th * 0.25)), f(r)); av = a;
+      dit(`virage à ${nom}, ${kmh} km/h : penché à ${nom}`, a > av && a <= 40.1 && (th > 35 ? a > 28 : Math.abs(a - th) < Math.max(2, th * 0.2)), f(r)); av = a;
     }
   }
   const e = await p.evaluate(([s]) => [__dbg.penche(s, 6, 0, 1), __dbg.penche(s, 6, 0, -1)], [v.d[0]]);
