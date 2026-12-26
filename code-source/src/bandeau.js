@@ -1,4 +1,4 @@
-// 12.55 : bandeau de données en haut au centre (Patrick, 2026-12-26) ; forme demandée par Patrick : un rond au milieu, deux longues
+// 12.57 : bandeau de données en haut au centre (Patrick, 2026-12-26) ; forme demandée par Patrick : un rond au milieu, deux longues
 // demi-lunes de part et d'autre, une couleur par donnée, et le curseur des zones de puissance (Z1 à Z6) autour du rond, à place fixe.
 // Chacun choisit la donnée de chaque place : un appui sur une place ouvre le choix.
 // Remplace les compteurs de gauche et de droite et l'encart des zones quand il est choisi (Réglages > Affichage).
