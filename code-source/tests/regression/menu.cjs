@@ -33,6 +33,9 @@ const TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: t
     const hors = await p.evaluate(() => [...document.querySelectorAll('#menu button, #menu input, #menu select, #menu textarea')].filter(e => !e.closest('section.tab,.mhead,.mnav,.mfoot')).map(e => e.id)); ok(nom + ' : aucun réglage perdu hors des pages', !hors.length, hors);
     ok(nom + ' : aucune erreur', !p.errs.length, p.errs); return p;
   };
+  // 12.47 : ☕ a son propre bouton, visible depuis toutes les pages, et ouvre le café par-dessus le menu
+  const cafe = async (p, nom) => { const v = await vu(p, '.mnav #cafeTab') && !await p.evaluate(() => document.querySelector('section.tab #cafeTab')); await va(p, '#cafeTab'); await p.waitForTimeout(800); ok(nom + ' : ☕ Café a son bouton dans la barre et ouvre le café', v && await vu(p, '#cafeVue iframe')); };
+  const ordre = async (p, nom) => { const o = await p.evaluate(() => [...document.querySelectorAll('.mnav button')].filter(e => e.getClientRects().length && !e.matches('.navsos')).map(e => e.dataset.tab || e.id).join(' ')); ok(nom + ' : ordre des boutons voulu par Patrick', o === 'parcours appareils rouler ensemble cafeTab reglages', o); };
   const tel = async () => {
     const p = await parcourir('téléphone', TEL);
     await va(p, '.mnav [data-tab=parcours]'); await va(p, '.msos'); const u = await vu(p, '#sosPanel') && await vu(p, '#sosGo'); await va(p, '#sosNo'); ok('téléphone : SOS ouvre l\'alerte (2 appuis)', u && !await vu(p, '#sosPanel'));
@@ -42,14 +45,14 @@ const TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: t
     await p.setInputFiles('#gpxfile', __dirname + '/packs/ventoux-patrick.simvelo'); await p.waitForFunction((n) => document.getElementById('rname').textContent !== n, n0, { timeout: 90000 }); await p.waitForTimeout(1500);
     ok('téléphone : parcours ajouté → page de départ avec son nom', await cur(p) === 'rouler' && await vu(p, '#go'), await cur(p));
     await va(p, '#go'); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.evaluate(() => document.querySelector('.hint [data-act=menu]').click()); await p.waitForTimeout(500);
-    ok('téléphone : départ puis menu → page de départ', await cur(p) === 'rouler' && await vu(p, '#go') && !p.errs.length, p.errs); await p.context().close();
+    ok('téléphone : départ puis menu → page de départ', await cur(p) === 'rouler' && await vu(p, '#go') && !p.errs.length, p.errs); await ordre(p, 'téléphone'); await cafe(p, 'téléphone'); await p.context().close();
   };
   const pc = async () => { const p = await parcourir('ordinateur', { viewport: { width: 1366, height: 768 } });
-    ok('ordinateur : barre à gauche avec Urgence', await p.evaluate(() => { const r = document.querySelector('.mnav').getBoundingClientRect(); return r.left === 0 && r.width < 260 && r.height > 700; }) && await vu(p, '.mnav .navsos')); await p.context().close();
+    ok('ordinateur : barre à gauche avec Urgence', await p.evaluate(() => { const r = document.querySelector('.mnav').getBoundingClientRect(); return r.left === 0 && r.width < 260 && r.height > 700; }) && await vu(p, '.mnav .navsos')); const cp = await p.evaluate(() => { const e = document.getElementById('cafeSt'); e.textContent = '12'; e.hidden = false; return [...document.querySelectorAll('.mnav span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent); }); ok('ordinateur : noms entiers dans la barre', !cp.length, cp); await ordre(p, 'ordinateur'); await cafe(p, 'ordinateur'); await p.context().close();
     const q = await page({ viewport: { width: 1366, height: 768 } }, '?tab=entrainement'); ok('lien direct ?tab=', await cur(q) === 'entrainement' && await vu(q, '#prog')); await q.context().close(); };
-  const langues = async () => { for (const l of ['fr-FR', 'en-GB', 'de-DE', 'it-IT', 'es-ES']) { const p = await page({ ...TEL, locale: l });
-    const r = await p.evaluate(() => ({ coupes: [...document.querySelectorAll('.mnav span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), t: document.getElementById('mTitre').textContent }));
+  const langues = async () => { for (const l of ['fr-FR', 'en-GB', 'de-DE', 'it-IT', 'es-ES']) { const p = await page({ ...TEL, locale: l }); for (const L of [320, 360, 412]) { await p.setViewportSize({ width: L, height: 740 });
+    const r = await p.evaluate(() => ({ bord: document.querySelector('.mnav').scrollWidth > innerWidth, coupes: [...document.querySelectorAll('.mnav span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), t: document.getElementById('mTitre').textContent }));
     const fr = l === 'fr-FR' ? [] : await p.evaluate(() => { const F = /\b(Retour|Séance|Matériel|Réglages|Changer|Autres|Mon |Mes |Tenue|Poids|Aide|Rejoindre|savoir)\b/; return [...document.querySelectorAll('#menu .mhead,#menu .mrow b,#menu .mrow small,#menu .mnav,#menu summary,#menu h2,#menu .mroute small,#menu .mroute button')].map(e => e.textContent.trim()).filter(x => F.test(x)); });
-    ok('noms entiers et traduits : ' + l, !r.coupes.length && !fr.length, { r, fr }); await p.context().close(); } };
+    ok(`noms entiers et traduits : ${l}, ${L} px`, !r.coupes.length && !r.bord && !fr.length, { r, fr }); } await p.context().close(); } };
   await Promise.all([tel(), pc(), langues()]); await b.close(); process.exit(ko ? 1 : 0);
 })();

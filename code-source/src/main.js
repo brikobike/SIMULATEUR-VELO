@@ -3904,8 +3904,7 @@ async function cafeGuet() {
     const r = await cafeApi('/direct?leger=1&appareil=' + cafeAppareil());
     const s = r.ma_seance, n = r.copains_en_route || 0;
     // copains en route : pastille sur le bouton ☕ (on peut les suivre sans rouler soi-même)
-    $('cafeSt').textContent = n ? t('{n} copain(s) sur la route en ce moment', { n }) : t('Copains, messages, qui roule en ce moment');
-    $('cafeTab').classList.toggle('live', n > 0);
+    $('cafeSt').textContent = n; $('cafeSt').hidden = !n;
     $('cafeTab').title = n ? t('{n} copain(s) roulent en ce moment : suivez-les dans le Briko-ride café', { n }) : t('Briko-ride café : copains, messages, parcours');
     if (estTelephone() && !resterIci() && s && s.en_cours && !s.ici && !running) { jlog('CAFE', 'sortie en cours sur ' + s.plateforme + ' : passage au café'); allerCafe(true); }
   } catch (e) { if (e.status === 404) cafeOff = true; }
