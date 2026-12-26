@@ -1014,7 +1014,7 @@ function bdoPlaces() { const l = lirePlaces($('bdoCases').value); bdo.poser(l); 
 // mesures du moment ; absente (pas de ceinture, pas de FTP…) = null, affichée « – »
 function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
-  bdoD = { ...m, ...bdoMoy.lire(rec.pts), v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
+  bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
     upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), vent: (bike.wind || 0) * 3.6 || 0,
     rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
@@ -1036,7 +1036,7 @@ function updateHUD(st) {
     $('pwr').textContent = fmt(pAvg); pAff = pAvg;
     // zone de puissance d'après la FTP (test FTP ou valeur saisie) : Z1 à Z6, couleurs des séances
     const pz = $('pzone'), hasFtp = ftpKnown ??= (() => { try { return !!localStorage.getItem('simvelo:ftp'); } catch (e) { return false; } })();
-    setZoneBar(hasFtp && $('zoneBar').checked ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
+    setZoneBar(hasFtp && $('zoneBar').checked && !bdoActif() ? (pAvg < 1 ? 0 : pAvg / getFtp()) : null);
     if (!hasFtp || pAvg < 1) pz.hidden = true;
     else { const ftp = getFtp(), z = zoneOf(pAvg / ftp); pz.hidden = false;
       const zn = t(z.name), sp = zn.indexOf(' ');
