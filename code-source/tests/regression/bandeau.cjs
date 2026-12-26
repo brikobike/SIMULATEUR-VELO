@@ -96,10 +96,12 @@ const { chromium } = require('playwright');
   }));
   { // téléphone de Patrick (12.55) : sortie en cours, bandeau choisi à la main dans les réglages, puis reprise ; liste du groupe déplacée autrefois
     const c = await b.newContext({ viewport: { width: 384, height: 744 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR' });
-    await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (localStorage.getItem('essai')) return; localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '230'); localStorage.setItem('simvelo:panels', JSON.stringify({ v: 2, port: { group: { x: 14 / 384, y: 170 / 744, w: 0 } } })); });
+    await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (localStorage.getItem('essai')) return; localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '230'); localStorage.setItem('simvelo:panels', JSON.stringify({ v: 2, port: { group: { x: 32 / 384, y: 8 / 744, w: 0 }, band: { x: 16 / 384, y: 33 / 744, w: 0 } } })); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok('Patrick : erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?tod=noon&p=150&test=1'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.waitForTimeout(2500);
-    await p.evaluate(() => { document.getElementById('mplist').innerHTML = '<div><span>Groupe</span><span>1</span></div><div><span>Patrick</span><span>150 W</span></div>'; const s = document.createElement('style'); s.textContent = '#mplist[hidden]{display:block!important}'; document.head.append(s); }); await p.waitForTimeout(800);
+    await p.goto('http://localhost:8765/?tod=noon&p=150&test=1&mqtt=ws://localhost:9'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.waitForTimeout(2500);
+    // vraie liste du groupe (relais local absent) : l'appli la redessine deux fois par seconde
+    const rejoindre = () => p.evaluate(() => { document.getElementById('mpName').value = 'Patrick'; document.getElementById('mpGroup').value = 'essai'; document.getElementById('mpJoin').click(); });
+    await rejoindre(); await p.waitForFunction(() => !document.getElementById('mplist').hidden); await p.waitForTimeout(1200);
     const libre = () => p.evaluate(() => { const g = document.getElementById('mplist').getBoundingClientRect(); return ['.meter', '.stats', '#bdo', '#zbar', '.mapbox'].map(s => [s, document.querySelector('#hud ' + s)]).filter(([, e]) => { const r = e.getBoundingClientRect(); return r.width && r.left < g.right - 1 && r.right > g.left + 1 && r.top < g.bottom - 1 && r.bottom > g.top + 1; }).map(x => x[0]).join() + (g.height > 20 ? '' : 'liste absente'); });
     let r = await libre(); ok('Patrick : liste du groupe déplacée autrefois, plus sous les zones', !r, r);
     await p.waitForFunction(() => { const h = document.getElementById('time').textContent.split(':'); return +h[1] * 60 + +h[2] >= 32; });
@@ -107,7 +109,17 @@ const { chromium } = require('playwright');
     await p.locator('.mnav [data-tab=reglages]').click(); await p.locator('[data-aller=affichage]').click(); await p.selectOption('#hudStyle', 'bandeau');
     await p.locator('.mnav [data-tab=rouler]').click(); await p.locator('#sessGo').click(); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.waitForTimeout(1500);
     ok('Patrick : sortie reprise avec le bandeau', await p.evaluate(() => document.getElementById('bdo').getClientRects().length > 0 && !document.querySelector('#hud .meter').getClientRects().length));
-    r = await libre(); ok('Patrick : liste du groupe dégagée avec le bandeau', !r, r); if (D) await p.screenshot({ path: D + '/patrick.png' });
+    await p.waitForFunction(() => !document.getElementById('mplist').hidden); await p.waitForTimeout(1200);
+    r = await libre(); ok('Patrick : liste du groupe dégagée avec le bandeau', !r, r);
+    const place = (s) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left, y: r.top, d: innerWidth - r.right }; }, s);
+    let B = await place('#bdo'); ok('Patrick : bandeau à peine déplacé, recentré en haut', Math.abs(B.x - B.d) < 2 && B.y < 8, JSON.stringify(B));
+    const glisse = async (s, dx, dy) => { const { x, y } = await place(s), px = x + 40, py = y + 14; await p.mouse.move(px, py); await p.mouse.down(); for (let i = 1; i <= 6; i++) { await p.mouse.move(px + dx * i / 6, py + dy * i / 6); await p.waitForTimeout(130); } await p.mouse.up(); await p.waitForTimeout(1500); };
+    if (D) await p.screenshot({ path: D + '/patrick.png' });
+    const G = await place('#mplist'); await glisse('#mplist', 20, 180); let G2 = await place('#mplist'); ok('Patrick : la liste du groupe se déplace et y reste', Math.abs(G2.y - G.y - 180) < 4 && Math.abs(G2.x - G.x - 20) < 4, JSON.stringify([G, G2]));
+    await glisse('#mplist', 0, -400); r = await libre(); ok('Patrick : lâchée sur le bandeau, elle se remet dessous', !r, r);
+    await glisse('#bdo', 0, 120); r = await libre(); ok('Patrick : bandeau descendu, la liste se dégage', !r && (await place('#bdo')).y > 100, r); await p.evaluate(() => document.getElementById('flReset').click()); await p.waitForTimeout(1200);
+    r = await libre(); G2 = await place('#mplist'); ok('Patrick : tout remis en place, liste sous le bandeau', !r && G2.y < 220, r + JSON.stringify(G2));
+    await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(1500); r = await libre(); ok('Patrick : liste dégagée avec les compteurs habituels', !r, r);
     await c.close();
   }
   await b.close(); process.exit(ko ? 1 : 0);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.57">
+<link rel="icon" href="icon-192.png?v=12.58">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -381,7 +381,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 /* bandeau de données au centre (bandeau.js) : un rond, deux longs côtés droits, les zones de puissance autour du rond.
    Mesures en tailles de texte, les mêmes que dans formes(). --bb = bas du bandeau, --zd = place prise en haut au centre (floating.js) */
 .bdo{font-size:16px;color:#fff;position:relative;display:grid;grid-template-columns:1fr 8.4em 1fr;height:8.4em;align-items:center;font-variant-numeric:tabular-nums}
-#bdo{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 16px));z-index:4;margin-top:var(--sat)}
+#bdo{position:fixed;top:6px;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 16px));z-index:4;margin-top:var(--sat)}
 #hud:not(.bdon) #bdo,#hud.feel #bdo,#hud.bdon .meter,#hud.bdon .stats,#hud.bdon #zbar{display:none!important}#hud.bdon .side{margin-left:auto}
 .bdf{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 7px rgba(0,0,0,.4));pointer-events:none}.bdf .cur{transition:d .3s linear}
 .bda{position:relative;grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;height:5.8em;padding:0 .1em 0 .9em}.bdr+.bda{grid-column:3;padding:0 .9em 0 .1em}.bda>div{display:flex;padding:0 .3em 0 .9em}.bdr+.bda>div{padding:0 .9em 0 .3em}
@@ -399,11 +399,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 #bdo .vide{display:none}
 /* place du reste : la carte passe sous le bandeau quand l'écran est étroit, la séance se range à gauche (les compteurs n'y sont plus) */
 @media(max-width:860px) and (min-height:501px){#hud.bdhaut .top{top:calc(var(--bb,130px) + 8px - var(--sat))}}
-@media(max-width:560px){.bdo{font-size:14px}#bdoVue{font-size:12.5px}.bda,.bdr+.bda{padding:0 .1em .3em}.bda>button b{font-size:1.95em}.bda>div span{font-size:.6em}.bda>div{padding:0 0 0 .8em}.bdr+.bda>div{padding:0 .8em 0 0}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
+@media(max-width:560px){.bdo{font-size:14px}#bdo{top:4px}#bdoVue{font-size:12.5px}.bda,.bdr+.bda{padding:0 .1em .3em}.bda>button b{font-size:1.95em}.bda>div span{font-size:.6em}.bda>div{padding:0 0 0 .8em}.bdr+.bda>div{padding:0 .8em 0 0}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
 @media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;min-width:0;width:min(300px,calc(100vw - 90px));bottom:calc(var(--proh,84px) + 110px)}}
 @media(max-width:350px){.bdo{font-size:12px}}
 @media(min-width:1140px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
-@media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:6px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
+@media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:3px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
 #hud.bdhaut .chainban,#hud.bdhaut #crsAlert{top:max(110px,calc(var(--bb,130px) + 60px))}
 /* choix des données */
 #bdoVue{margin:14px auto 0;width:min(480px,100%)}#bdoVue button.vide{min-height:2em;min-width:2.6em}#bdoVue button.vide::after{content:"+";font-size:1.4em;color:var(--mute)}#bdoVue .choisie{background:rgba(255,255,255,.2);box-shadow:0 0 0 2px #fff inset;border-radius:.9em}
@@ -420,7 +420,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.57</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.58</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -908,7 +908,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.57';
+  var V = '12.58';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1034,8 +1034,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.57"></script>
-<script src="data-ortho.js?v=12.57"></script>
-<script src="app.js?v=12.57"></script>
+<script src="data.js?v=12.58"></script>
+<script src="data-ortho.js?v=12.58"></script>
+<script src="app.js?v=12.58"></script>
 </body>
 </html>

@@ -81,13 +81,15 @@ export function placeBulles() {
   for (const d of L.slice(0, -1)) { if (m.offsetHeight <= b - a) break; d.style.display = 'none'; }
   m.style.top = Math.max(a, Math.min(innerHeight * .2, b - m.offsetHeight)) + 'px';
 }
-// liste du groupe déplacée autrefois : les compteurs ont grandi et les zones sont arrivées depuis ; elle passe dessous (place retenue inchangée)
+// liste du groupe : sous les compteurs ou le bandeau ; déplacée, elle reste où on l'a posée, mais jamais sous l'un d'eux (place retenue inchangée)
 function degageGroupe() {
-  const g = $('mplist'); if (!g || !shown(g) || !g.classList.contains('fl') || g.classList.contains('fldrag')) return;
-  const L = [document.querySelector('#hud .meter'), document.querySelector('#hud .stats'), $('bdo'), $('zbar')].filter(e => e && shown(e) && !e.classList.contains('fldrag')).map(box).sort((a, b) => a.top - b.top);
-  let y = Math.max(0, Math.min(innerHeight - 40, g._fy)); const x = box(g), h = g.getBoundingClientRect().height;
+  const g = $('mplist'); if (!g || !shown(g) || g.classList.contains('fldrag')) return;
+  const fl = g.classList.contains('fl'), q = ['#hud .meter', '#hud .stats', '#bdo', '#zbar']; if (!fl) q.push('#hud .mapbox', '#wk');
+  const L = q.map(k => document.querySelector(k)).filter(e => e && shown(e) && !e.classList.contains('fldrag')).map(box).sort((a, b) => a.top - b.top);
+  const h = g.getBoundingClientRect().height, x = box(g);
+  let y = fl ? Math.max(0, Math.min(innerHeight - 40, g._fy)) : 14;
   for (const r of L) if (x.left < r.right && x.right > r.left && y < r.bottom && y + h > r.top) y = r.bottom + GAP;
-  g.style.top = Math.max(0, Math.min(innerHeight - h, y)) + 'px';
+  g.style.top = Math.max(0, Math.min(innerHeight - h, y)) - (parseFloat(getComputedStyle(g).marginTop) || 0) + 'px';
 }
 function placeHaut() {
   const z = $('zbar'), hud = $('hud'), bd = $('bdo'), S = hud.style; if (!z) return;
@@ -129,6 +131,13 @@ function separate() {
   put(a, A.left, up >= 0 ? up : B.bottom + GAP, 0);
 }
 
+// bandeau posé tout près de sa place d'origine (souvent un glissé involontaire) : il s'y remet, bien centré
+const PRES = 30;
+function recentre(el) {
+  if (!shown(el) || !el.classList.contains('fl') || el.classList.contains('fldrag')) return;
+  const x = el._fx, y = el._fy; clear(el);
+  const r = el.getBoundingClientRect(); if (Math.abs(r.left - x) >= PRES || Math.abs(r.top - y) >= PRES) put(el, x, y);
+}
 export function applyPanels() {
   const cur = load()[orient()] || {};
   for (const [k, el] of PANELS()) {
@@ -138,7 +147,7 @@ export function applyPanels() {
     put(el, p.x * innerWidth, p.y * innerHeight, w);
     if (p.b != null && shown(el)) put(el, p.x * innerWidth, innerHeight - p.b - el.offsetHeight, w);
   }
-  measure(); separate(); placeZones();
+  recentre($('bdo')); measure(); separate(); placeZones();
   dispatchEvent(new Event('flpanels'));
 }
 // au premier déplacement, la fenêtre prise est figée là où elle est ; un compteur du haut fige aussi ses voisins (ils ne bougent pas)
@@ -181,7 +190,7 @@ export function initPanels() {
       e.preventDefault();
       put(el, e.clientX - st.dx, e.clientY - st.dy, parseFloat(el.style.width) || 0);
     }, true);
-    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); separate(); placeZones(); remember(); dispatchEvent(new Event('flpanels')); } };
+    const end = () => { if (!st) return; st = null; if (moved) { el.classList.remove('fldrag'); separate(); placeZones(); remember(); if (k === 'band') applyPanels(); else dispatchEvent(new Event('flpanels')); } };
     el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
     // un glissé n'est pas un clic : le bouton ou la carte sous le doigt ne réagit pas
     el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
@@ -190,6 +199,7 @@ export function initPanels() {
   if (window.ResizeObserver) {
     const ro = new ResizeObserver((list) => {
       for (const { target: el } of list) if (el.classList.contains('fl') && !el.classList.contains('fldrag') && el._fx != null) put(el, el._fx, el._fy, el._fw);
+      recentre($('bdo'));
       measure(); placeZones();
       if (!document.querySelector('#hud .fldrag')) separate();
     });
