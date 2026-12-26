@@ -1080,7 +1080,7 @@ function placeCamera(dt, snap) {
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
-  else if (yaw) {   // 12.27 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
+  else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
     orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
     camera.position.copy(tmpPos).add(ref);
     camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
@@ -1777,7 +1777,7 @@ const onKey = (e) => {
 addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; if (e.code === 'ArrowLeft') regard.left = false; if (e.code === 'ArrowRight') regard.right = false; });
-// 12.14 : tourner la tête en vue cycliste ; 12.27 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
+// 12.14 : tourner la tête en vue cycliste ; 12.29 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
 const canLook = () => running && !tvMode && $('menu').hidden;
 canvas.addEventListener('pointerdown', (e) => { if (e.button > 0 || !e.isPrimary || !canLook()) return; regard.start(e.pointerId, e.clientX, innerWidth); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) regard.end(e.pointerId); else regard.move(e.pointerId, e.clientX); });
@@ -2046,7 +2046,7 @@ bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 bots.onGreet = (b, me) => { if (amb.natureOn && !document.hidden) dire(motSympa(me.grade), { id: b.id, f: b.f, vol: amb.natureVol }); };
 bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
-window.__bots = bots;
+window.__bots = bots; window.__dire = dire;
 $('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
