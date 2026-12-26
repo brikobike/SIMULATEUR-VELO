@@ -13,6 +13,7 @@ echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs |
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
+echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1

@@ -60,6 +60,7 @@ export class Terrain {
     this.wet = 99;   // distance à l'eau d'une rivière (rivers.js), pour la couleur des rives
     if (this.rivers) s.h = this.rivers.shape(x, z, s.h, s.d, this.onBr);
     if (this.side) s.h = this.side(x, z, s.h, s.d);
+    if (this.onBr && s.d < 6) s.h = Math.min(s.h, this.cap);   // ni berge ni route voisine à travers le tablier d'un pont
     return s;
   }
   relief(x, z) {
@@ -103,7 +104,7 @@ export class Terrain {
         for (const b of r.bridges) {
           if (s <= b.s0 || s >= b.s1) continue;
           const g = smooth(0, Math.min(2.5, (b.s1 - b.s0) / 3), Math.min(s - b.s0, b.s1 - s)), low = Math.min(far, se / sw - (b.low || 1.1));
-          h += (low + (far - low) * smooth(6, 16, d) - h) * g; this.onBr = g; break;
+          h += (low + (far - low) * smooth(6, 16, d) - h) * g; this.onBr = g; this.cap = nearE + (se / sw - (b.low || 1.1) - nearE) * g; break;
         }
       }
       return { h, d };
