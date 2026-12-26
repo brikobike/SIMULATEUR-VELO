@@ -381,7 +381,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 /* place du reste : la carte passe sous le bandeau quand l'écran est étroit, la séance se range à gauche (les compteurs n'y sont plus) */
 @media(max-width:860px) and (min-height:501px){#hud.bdhaut .top{top:calc(var(--bb,130px) + 8px - var(--sat))}}
 @media(max-width:560px){.bdo{font-size:14px}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
-@media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;bottom:calc(var(--proh,84px) + 110px)}}
+@media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;min-width:0;width:min(300px,calc(100vw - 90px));bottom:calc(var(--proh,84px) + 110px)}}
 @media(max-width:350px){.bdo{font-size:12.5px}}
 @media(min-width:1101px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
 @media(max-height:500px){#bdo{font-size:11px;width:min(330px,44vw);top:6px}#hud.bdon #wk:not(.fl){left:6px;top:6px;transform:scale(.65);transform-origin:top left}}
