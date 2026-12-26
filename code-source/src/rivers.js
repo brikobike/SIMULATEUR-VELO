@@ -1,4 +1,4 @@
-// Rivières, ruisseaux et canaux dans le décor (12.61). Données : waterdata.js.
+// Rivières, ruisseaux et canaux dans le décor (12.63). Données : waterdata.js.
 // Le niveau de l'eau est tiré du relief du parcours le long de chaque cours d'eau (il ne remonte jamais vers l'aval) ;
 // le sol est creusé en conséquence (Terrain.sample → shape) et l'eau dessinée dedans :
 //  - ruisseau étroit : ruban posé au fond du lit, près du cycliste seulement ;

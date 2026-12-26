@@ -114,7 +114,7 @@ export function buildRoute(gpx) {
   };
 }
 
-// Ponts empruntés par le parcours (12.61). Le relief IGN est celui du sol : au milieu d'un pont, l'altitude du parcours
+// Ponts empruntés par le parcours (12.63). Le relief IGN est celui du sol : au milieu d'un pont, l'altitude du parcours
 // plongeait dans la rivière. Les ponts connus (waterdata.js) sont retrouvés sur le tracé, et la chaussée y passe droit
 // d'une rive à l'autre (E corrigé sur place). list = { la0, lo0, B: [[largeur, z début, z fin, q…]…] }
 function findBridges(X, Z, E, n, list, lat0, lon0, kx, kz) {

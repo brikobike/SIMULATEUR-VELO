@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.60">
+<link rel="icon" href="icon-192.png?v=12.61">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -381,14 +381,14 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 /* bandeau de données au centre (bandeau.js) : un rond, deux longs côtés droits, les zones de puissance autour du rond.
    Mesures en tailles de texte, les mêmes que dans formes(). --bb = bas du bandeau, --zd = place prise en haut au centre (floating.js) */
 .bdo{font-size:16px;color:#fff;position:relative;display:grid;grid-template-columns:1fr 8.4em 1fr;height:8.4em;align-items:center;font-variant-numeric:tabular-nums}
-#bdo{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 16px));z-index:4;margin-top:var(--sat)}
+#bdo{position:fixed;top:6px;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 16px));z-index:4;margin-top:var(--sat)}
 #hud:not(.bdon) #bdo,#hud.feel #bdo,#hud.bdon .meter,#hud.bdon .stats,#hud.bdon #zbar{display:none!important}#hud.bdon .side{margin-left:auto}
-.bdf{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 7px rgba(0,0,0,.4));pointer-events:none}.bdf .cur{transition:d .3s linear}
+.bdf{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 5px rgba(0,0,0,.22));pointer-events:none}.bdf .cur{transition:d .3s linear}
 .bda{position:relative;grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;height:5.8em;padding:0 .1em 0 .9em}.bdr+.bda{grid-column:3;padding:0 .9em 0 .1em}.bda>div{display:flex;padding:0 .3em 0 .9em}.bdr+.bda>div{padding:0 .9em 0 .3em}
 .bdr{position:relative;grid-column:2;grid-row:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 1em .5em}
 .bdo button{all:unset;box-sizing:border-box;min-width:0;max-width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;overflow:hidden;white-space:nowrap}
 .bdo button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px;border-radius:10px}
-.bdo b{font-weight:800;font-style:italic;line-height:1.05;letter-spacing:-.02em;padding:0 .1em}.bdo span{display:flex;align-items:center;justify-content:center;gap:.25em;color:#d5dcde;max-width:100%}.bdo i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+.bdo button{text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.55)}.bdo button svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.8))}.bdo .zone b{text-shadow:none}.bdo b{font-weight:800;font-style:italic;line-height:1.05;letter-spacing:-.02em;padding:0 .1em}.bdo span{display:flex;align-items:center;justify-content:center;gap:.25em;color:#fff;max-width:100%}.bdo i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
 .bdo button svg,.bdlist svg{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bda>button{align-self:center;padding:0 .7em}.bda>button b{font-size:2.1em}.bda>button.long b{font-size:1.5em}.bda>button span{font-size:.75em}
 .bda>div button{flex:1 1 0;padding-top:.15em}.bda>div b{font-size:1.12em}.bda>div .long b{font-size:.95em}.bda>div span{font-size:.66em}.bda>div svg{display:none}
@@ -399,11 +399,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 #bdo .vide{display:none}
 /* place du reste : la carte passe sous le bandeau quand l'écran est étroit, la séance se range à gauche (les compteurs n'y sont plus) */
 @media(max-width:860px) and (min-height:501px){#hud.bdhaut .top{top:calc(var(--bb,130px) + 8px - var(--sat))}}
-@media(max-width:560px){.bdo{font-size:14px}#bdoVue{font-size:12.5px}.bda,.bdr+.bda{padding:0 .1em .3em}.bda>button b{font-size:1.95em}.bda>div span{font-size:.6em}.bda>div{padding:0 0 0 .8em}.bdr+.bda>div{padding:0 .8em 0 0}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
+@media(max-width:560px){.bdo{font-size:14px}#bdo{top:4px}#bdoVue{font-size:12.5px}.bda,.bdr+.bda{padding:0 .1em .3em}.bda>button b{font-size:1.95em}.bda>div span{font-size:.6em}.bda>div{padding:0 0 0 .8em}.bdr+.bda>div{padding:0 .8em 0 0}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
 @media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;min-width:0;width:min(300px,calc(100vw - 90px));bottom:calc(var(--proh,84px) + 110px)}}
 @media(max-width:350px){.bdo{font-size:12px}}
 @media(min-width:1140px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
-@media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:6px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
+@media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:3px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
 #hud.bdhaut .chainban,#hud.bdhaut #crsAlert{top:max(110px,calc(var(--bb,130px) + 60px))}
 /* choix des données */
 #bdoVue{margin:14px auto 0;width:min(480px,100%)}#bdoVue button.vide{min-height:2em;min-width:2.6em}#bdoVue button.vide::after{content:"+";font-size:1.4em;color:var(--mute)}#bdoVue .choisie{background:rgba(255,255,255,.2);box-shadow:0 0 0 2px #fff inset;border-radius:.9em}
@@ -420,7 +420,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.60</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.61</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -649,7 +649,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       </label></div>
       <label class="check" hidden><input id="autoRes" type="checkbox" checked> Fluidité automatique : baisse un peu la netteté si l'image saccade</label>
       <div class="row"><label>Données pendant la sortie
-        <select id="hudStyle"><option value="classique" selected>Compteurs à gauche et à droite</option><option value="bandeau">Bandeau en haut au centre</option></select>
+        <select id="hudStyle"><option value="bandeau" selected>Bandeau en haut au centre</option><option value="classique">Compteurs à gauche et à droite</option></select>
       </label></div><input id="bdoCases" type="hidden" value="">
       <div class="devrow" id="bdoReg" hidden><button id="bdoOuvrir" class="dev" type="button">Choisir les données du bandeau</button><span class="st">Pendant la sortie, touchez une valeur du bandeau pour la remplacer par une autre.</span></div>
       <label class="check"><input id="zoneBar" type="checkbox" checked> Zones de puissance en haut de l'écran</label>
@@ -908,7 +908,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.60';
+  var V = '12.61';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1035,8 +1035,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.60"></script>
-<script src="data-ortho.js?v=12.60"></script>
-<script src="app.js?v=12.60"></script>
+<script src="data.js?v=12.61"></script>
+<script src="data-ortho.js?v=12.61"></script>
+<script src="app.js?v=12.61"></script>
 </body>
 </html>

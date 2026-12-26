@@ -99,7 +99,7 @@ export class Terrain {
       const t = smooth(4.5, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
       let h = nearE + (far - nearE) * t;
       if (onB) {
-        // sous un pont (12.61) : le vrai sol, et non plus un remblai à la hauteur de la chaussée ; il passe toujours sous le tablier
+        // sous un pont (12.63) : le vrai sol, et non plus un remblai à la hauteur de la chaussée ; il passe toujours sous le tablier
         const s = jm * r.step + (x - r.x[jm]) * Math.sin(r.head[jm]) + (z - r.z[jm]) * Math.cos(r.head[jm]);
         for (const b of r.bridges) {
           if (s <= b.s0 || s >= b.s1) continue;

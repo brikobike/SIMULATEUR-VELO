@@ -683,7 +683,7 @@ const OLD_COAST = new URLSearchParams(location.search).has('oldcoast');   // ess
 // 11.72 : décor de la région (lieux connus, églises, tours, rivage) cherché en ligne pour tous les parcours, même convertis il y a longtemps
 const NO_REGION = new URLSearchParams(location.search).has('noregion');   // essais : sans recherche de la région
 let region = null, regPts = null, curGpx = null;
-// 12.61 : cours d'eau et ponts du parcours, cherchés et gardés de la même façon, à part (une mise à jour n'oblige pas à tout redemander)
+// 12.63 : cours d'eau et ponts du parcours, cherchés et gardés de la même façon, à part (une mise à jour n'oblige pas à tout redemander)
 const NO_WATER = NO_REGION || new URLSearchParams(location.search).has('norivers');
 let eau = null; const eauJobs = new Map();
 async function eauFor(pts, ms) {
@@ -1028,7 +1028,7 @@ function drawMap(rebuild) {
     mapCache = document.createElement("canvas"); mapCache.width = mapCache.height = S; mapCache.route = route;
     const c = mapCache.getContext('2d');
     if (realOn) { c.globalAlpha = 0.9; c.drawImage(real.mapImage(b.minX - pad / (S - 2 * pad) * span, b.minZ - pad / (S - 2 * pad) * span, span * S / (S - 2 * pad), Math.min(S, 360)), 0, 0, S, S); c.globalAlpha = 1; }
-    // cours d'eau (12.61) : les rivières, et les ruisseaux quand la carte est assez grande pour eux
+    // cours d'eau (12.63) : les rivières, et les ruisseaux quand la carte est assez grande pour eux
     const mpp = span / (S - 2 * pad), kd = devicePixelRatio, serre = mpp * kd > 60; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#5fb4e6';
     for (const l of rivers.map.lines || []) { if (serre && l.w < 9 && !(l.name && l.p.length > 60)) continue; c.lineWidth = Math.max((l.w < 9 ? 0.9 : 1.6) * kd, Math.min(12 * kd, l.w / mpp)); c.beginPath(); l.p.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? c.lineTo(u, v) : c.moveTo(u, v); }); c.stroke(); }
     c.lineCap = 'butt';
@@ -1079,7 +1079,8 @@ function bdoMesures(m) {
 $('bdoCases').addEventListener('change', bdoPlaces);
 $('bdoOuvrir').addEventListener('click', () => bdoOuvrir());
 { const b = document.createElement('button'); b.id = 'bdoDepart'; b.type = 'button'; b.className = 'dev'; b.textContent = t('Remettre comme au départ'); $('bdoListe').append(b); b.addEventListener('click', () => { $('bdoCases').value = DEPART.join(','); $('bdoCases').dispatchEvent(new Event('change')); }); }
-$('hudStyle').addEventListener('change', () => { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); });
+function hudStyleUi() { $('hud').classList.toggle('bdon', bdoActif()); $('bdoReg').hidden = !bdoActif(); applyPanels(); }
+$('hudStyle').addEventListener('change', hudStyleUi);
 const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? relu après un changement
 function updateHUD(st) {
   powerBtns();
@@ -2604,8 +2605,7 @@ function updateGroup(dt, bgOnly = false) {
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
   el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
   el.hidden = false;
-  // juste sous le compteur de vitesse
-  const m = document.querySelector('#hud .meter'); if (m) el.style.top = Math.round(m.getBoundingClientRect().bottom + 8) + 'px';
+  // sa place (sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
 }
 
 // ---------- courses en ligne (serveur ≥ 1.5.0) : départ groupé, classement en direct, points ----------
@@ -4151,12 +4151,14 @@ async function acctInit() {
 const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
-  o.cam = camMode;
+  o.cam = camMode; o.bandeauOffice = 1;
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 function restoreUI() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
-  if (!o) return;
+  if (!o) { hudStyleUi(); return; }
+  // 12.59 (Patrick : « le mettre par défaut pour tout le monde ») : réglages d'avant cette version → bandeau, une seule fois ; ensuite le choix de chacun est gardé
+  if (!o.bandeauOffice) o.hudStyle = 'bandeau';
   if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   // iPhone / iPad : la qualité est propre à l'appareil. Celle du compte peut venir du PC (Ultra) et saturer la mémoire du téléphone.
   if (IOS) { let ici = null; try { ici = localStorage.getItem('simvelo:qualiteIci'); } catch (e) {} o.quality = QUALITY[ici] ? ici : o.quality === 'basse' ? 'basse' : 'moyenne'; }
