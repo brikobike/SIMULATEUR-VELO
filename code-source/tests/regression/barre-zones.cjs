@@ -15,7 +15,8 @@ const { chromium } = require('playwright');
       const z = document.getElementById('zbar'), r = z.getBoundingClientRect(), W = innerWidth, cur = z.querySelector('b');
       return { vu: !z.hidden && r.height > 0, on: [...z.querySelectorAll('i')].findIndex(i => i.classList.contains('on')) + 1, pos: parseFloat(cur.style.left), dedans: r.left >= 0 && r.right <= W, centre: (r.left + r.right) / 2 / W, x: r.left, y: r.top, touche: ['#hud .meter', '#hud .stats', '#hud .mapbox', '#turn', '#wk', '#mplist'].filter(q => { const e = document.querySelector(q), a = e.getBoundingClientRect(); return a.width && !(a.right <= r.left || a.left >= r.right || a.bottom <= r.top || a.top >= r.bottom); }).join(' '), pastille: document.getElementById('pzone').textContent };
     });
-    const puis = async (w) => { await p.evaluate((w) => { __dbg.src.power = w; }, w); await p.waitForTimeout(4500); return etat(); };
+    // puissance lissée : sur une machine lente 4,5 s fixes ne suffisaient pas ; on attend que le curseur ne bouge plus (20 s au plus), puis on juge
+    const puis = async (w) => { await p.evaluate((w) => { __dbg.src.power = w; }, w); await p.waitForTimeout(4500); let e = await etat(); for (let i = 0; i < 10; i++) { await p.waitForTimeout(1500); const f = await etat(); if (f.pos === e.pos && f.on === e.on) return f; e = f; } return e; };
     ok(`${nom} : cachée sans FTP`, !(await etat()).vu);
     await p.evaluate(() => { const f = document.getElementById('ftp'); f.value = 200; f.dispatchEvent(new Event('change')); });
     let av = -1;
