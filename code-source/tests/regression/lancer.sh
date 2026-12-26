@@ -41,6 +41,8 @@ echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
+echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
+echo "== rectangle noir (qualité Cinéma)"; node tests/regression/panneau-noir.cjs || ok=1
 echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; node tests/piste/keirin.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"

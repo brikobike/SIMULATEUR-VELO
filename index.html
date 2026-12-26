@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.33">
+<link rel="icon" href="icon-192.png?v=12.37">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -31,6 +31,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
+.vmoy{white-space:nowrap;margin-top:1px}.vmoy b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
 .pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* 11.83 : encart des zones de puissance, en haut au centre (place calculée par floating.js : --zl, --zt, --zw, --zd) */
 #zbar{position:fixed;left:var(--zl,calc(50% - 190px));top:var(--zt,14px);width:var(--zw,380px);padding:15px 12px 9px;z-index:4}
@@ -121,7 +122,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hint .more{display:none}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
-@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+@media(max-width:520px) and (orientation:portrait){.vmoy b{font-size:15px}#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
  .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:76px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
@@ -341,7 +342,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.33</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.37</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -608,7 +609,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   <div id="zbar" class="glass" aria-hidden="true" hidden></div>
   <div class="top">
     <div class="glass meter">
-      <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
+      <div><div class="big" id="spd">0</div><div class="lab">km/h</div><div class="vmoy"><span class="lab">moy.</span> <b id="vmoy">0</b></div>
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
       <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
@@ -759,7 +760,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.33';
+  var V = '12.37';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -783,6 +784,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
+// 12.35 (Patrick, « rajouter le micro pour dicter les messages également dans le Briko-ride café », ses copains sur Mac suivent au café sur leur téléphone) : bouton 🎤 à côté des cases de message du café (discussion de sortie, copain suivi, commentaires et messages du comptoir), src/dictee.js : dictée Google de l'appli Android, dictée du navigateur (Chrome, Safari), sinon micro du clavier ; le texte s'ajoute à la case, on relit puis Envoyer ; pseudo déjà pris : bulle « ajoutez quelque chose derrière » sous la case (Patrick)
 // 12.21 (retour d'un utilisateur, Patrick) : page des appareils, bouton « Suivant » dès qu'un appareil est connecté, les autres restant facultatifs
 // 12.10 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal ; bouton 🎤 visible dans toute sortie, même sans compte connecté (il dit alors de se connecter)
 // 12.09 (Patrick, « énormément de déconnexion de Bluetooth et reboot de l'application » sur iPhone avec un NOZA S) : une coupure pendant la reconnexion ne laisse plus un home-trainer « connecté » mais muet ; iPhone/iPad : textures du cycliste et ombres plus légères, qualité propre à l'appareil, un cran de moins après un arrêt brutal
@@ -807,6 +809,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.37 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
 // 12.33 (Patrick, « pencher dans les virages comme dans la réalité ») : les cyclistes penchent dans les virages selon leur vitesse et le rayon (penche.js), 40° au plus ; pied extérieur en bas en roue libre, pédalage arrêté au-delà d'environ 28° ; vaut aussi pour les copains et les cyclistes virtuels
 // 12.28 (Patrick) : voix des cyclistes virtuels, voix d'homme pour un homme et de femme pour une femme (navigateur et appli Android) ; ils saluent moins souvent : main levée un dépassement sur deux, petit mot un sur cinq, 45 s mini entre deux mots
 // 12.26 (Patrick, « il retourne sur le menu de départ et le Home Trainer est déconnecté ») : le café s'ouvre par-dessus le menu (cafe-cadre.js), la page n'est plus quittée et le Bluetooth reste connecté
@@ -873,8 +876,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.33"></script>
-<script src="data-ortho.js?v=12.33"></script>
-<script src="app.js?v=12.33"></script>
+<script src="data.js?v=12.37"></script>
+<script src="data-ortho.js?v=12.37"></script>
+<script src="app.js?v=12.37"></script>
 </body>
 </html>
