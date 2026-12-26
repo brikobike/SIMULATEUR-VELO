@@ -32,6 +32,7 @@ echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs 
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
+echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
