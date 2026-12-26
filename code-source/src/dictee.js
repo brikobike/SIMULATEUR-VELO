@@ -1,4 +1,4 @@
-// Dictée vocale pour les cases de message du Briko-ride café (12.31, demande Patrick : ses copains qui roulent sur Mac
+// Dictée vocale pour les cases de message du Briko-ride café (12.34, demande Patrick : ses copains qui roulent sur Mac
 // suivent la sortie au café sur leur téléphone et veulent dicter leurs messages comme avec le 🎤 de la sortie).
 // Ordre : dictée Google de l'appli Android (SimVelo.ecouter, seulement si l'appli la connaît), dictée du navigateur
 // (Chrome Android, Safari iPhone), sinon on ouvre le clavier : son micro fait la dictée.

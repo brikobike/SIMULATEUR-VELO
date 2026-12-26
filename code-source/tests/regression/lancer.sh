@@ -30,6 +30,7 @@ echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-phot
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
+echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done

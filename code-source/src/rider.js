@@ -672,10 +672,20 @@ export function makeRider(jersey = 0, look = {}) {
       C.uGlove.value = k.gloves ? 1 : 0;
     };
   }
+  const contact = contactShadow(rearHub.z, frontHub.z, R); let leanStop = false;
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
-    const pedaling = cadence > 0 && speed > 0.4;
+    // 12.33 : penché dans un virage (main.js). Au-delà d'environ 28° la pédale intérieure toucherait la route : comme en vrai,
+    // on arrête de pédaler ; en roue libre dans un virage, le pied extérieur descend et le porte.
+    const lean = root.userData.penche || 0;
+    contact.rotation.z = -lean; contact.children[0].rotation.z = lean;   // l'ombre sous les pneus reste à plat sur la route
+    leanStop = Math.abs(lean) > (leanStop ? 0.40 : 0.49);
+    const pedaling = cadence > 0 && speed > 0.4 && !leanStop;
     ang += (pedaling ? cadence / 60 * TAU : 0) * dt;
+    if (!pedaling && !piste && speed > 2 && Math.abs(lean) > 0.17) {
+      const reste = (((lean > 0 ? -Math.PI / 2 : Math.PI / 2) - ang) % TAU + TAU) % TAU;   // toujours vers l'avant (roue libre)
+      if (reste < TAU - 0.05) ang += Math.min(reste, dt * 7);
+    }
     crank.rotation.x = ang; ringsG.rotation.x = ang;
     for (const p of pedals) p.rotation.x = -ang - p.parent.rotation.x;   // pédales à plat
     // danseuse : forte pente ET grosse puissance
@@ -728,11 +738,12 @@ export function makeRider(jersey = 0, look = {}) {
       wrists.push(wr); handsT.push(hn);
     }
     B.pose({ root: hipC, pelvisQ, side, curve, ankles, toes, wrists, hands: handsT });
+    headBone.rotateZ(-lean * 0.45);   // la tête se redresse vers l'horizon
     headBone.rotateX(HEAD_UP - aw * 0.3 - (piste ? PQ[7] : 0));   // le cou se tend, la tête se relève : le regard porte loin devant
     if (hat.userData.pony) { const pg = hat.userData.pony; pg.rotation.set(Math.min(0.5, speed * 0.04), 0, Math.sin(ang) * 0.12 + roll); }
   };
   // fusion des pièces fixes (vélo, roues, cassette, plateaux, casque, lunettes) : mêmes matières, mêmes positions
-  root.add(contactShadow(rearHub.z, frontHub.z, R));
+  root.add(contact);
   for (const g of [bike, ...wheels, cas, ringsG, hat, ...hat.children.filter(c => c.isGroup && c !== hat.userData.pony)]) mergeStatic(g);
   for (const g of bagGroups) mergeStatic(g);
   if (look.shadowProxy && !NOMERGE && !NOPROXY) {
