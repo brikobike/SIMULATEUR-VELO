@@ -5,6 +5,8 @@
 import { jeton } from './compte.js';
 
 const get = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+// case « Afficher le bouton SOS » (Contacts d'urgence, réglage du compte) : affiché sauf si elle est décochée
+export const sosVisible = () => { try { return JSON.parse(get('simvelo:ui') || '{}').sosBtn !== false; } catch (e) { return true; } };
 export const sosNumero = () => get('simvelo:sos').replace(/[^0-9+]/g, '') || '112';
 export const sosProche = () => get('simvelo:sosKin').replace(/[^0-9+]/g, '');
 export const sosAdresse = () => get('simvelo:sosAddr').trim();

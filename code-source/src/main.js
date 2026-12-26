@@ -1695,6 +1695,8 @@ for (const [id, key] of [['sosKin', 'simvelo:sosKin'], ['sosAddr', 'simvelo:sosA
   try { $(id).value = localStorage.getItem(key) || ''; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem(key, $(id).value.trim()); } catch (e) {} });
 }
+// bouton SOS masquable (case dans Contacts d'urgence) : seuls les boutons disparaissent, la page garde l'alerte
+$('sosBtn').addEventListener('change', () => { document.body.classList.toggle('sanssos', !$('sosBtn').checked); });
 // ---------- menu : 5 pages et leurs sous-pages (Patrick, 2026-12-26) ----------
 // Une page = <section class="tab" data-tab>, une sous-page a en plus data-parent. « Retour » (ou la touche Retour du téléphone)
 // ramène à la page d'où l'on vient. L'appli s'ouvre toujours sur « Rouler ».
@@ -1706,7 +1708,7 @@ function showTab(name) {
   if (parent && avant && avant !== name) { if (!document.querySelector(`section.tab[data-tab="${avant}"]`).dataset.parent) pageAvant = avant; } else if (!parent) pageAvant = null;
   pageCur = name; $('menu').dataset.page = name;
   for (const x of document.querySelectorAll('section.tab')) x.hidden = x !== sec;
-  const barre = matchMedia('(min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine)').matches;   // « Urgence » n'est dans la barre que sur ordinateur
+  const barre = matchMedia('(min-width:1000px) and (min-height:600px) and (hover:hover) and (pointer:fine)').matches && $('sosBtn').checked;   // « Urgence » n'est dans la barre que sur ordinateur, et si le bouton SOS n'est pas masqué
   const on = name === 'urgence' && barre ? name : parent || name;
   for (const b of document.querySelectorAll('.mnav button')) { const o = b.dataset.tab === on; b.classList.toggle('on', o); b.setAttribute('aria-selected', o); }
   $('mTitre').textContent = t(sec.dataset.titre); $('mRetour').hidden = !parent;
@@ -1733,7 +1735,7 @@ function menuEtats() {
     vitesses: [t('Pentes ressenties') + ' : ' + choix('difficulty')],
     groupe: group.active && !group.openRoom ? ['✓ ' + $('mpGroup').value, true] : [t('Même nom de groupe, même parcours')],
     compte: jeton() ? ['✓ ' + ($('acctMail').textContent || t('Connecté')), true] : [t('Retrouver ses parcours partout')],
-    urgence: proche ? ['✓ ' + t('Proche enregistré'), true] : [t('Proche à prévenir, adresse')],
+    urgence: proche ? ['✓ ' + t('Proche enregistré'), true] : [t('Proche à prévenir, adresse, bouton SOS')],
   };
   for (const el of document.querySelectorAll('#menu [data-etat]')) { const e = E[el.dataset.etat]; if (!e) continue; if (el.textContent !== e[0]) el.textContent = e[0]; el.classList.toggle('ok', !!e[1]); }
   $('rowCompte').hidden = $('acctBox').hidden;
@@ -4031,7 +4033,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;

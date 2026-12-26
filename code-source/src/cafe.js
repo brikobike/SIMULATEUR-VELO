@@ -14,7 +14,7 @@ import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
-import { sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
+import { sosVisible, sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -132,7 +132,7 @@ async function rafraichir() {
   $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
   $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
   $('pCpt').hidden = !D.comptoir || vue === 'comptoir'; $('pCpt').textContent = D.comptoir > 9 ? '9+' : D.comptoir;
-  $('csos').hidden = !(TEL && live);   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
+  $('csos').hidden = !(TEL && live && sosVisible());   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
   return D;
 }
 async function boucle() {
