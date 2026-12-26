@@ -52,7 +52,7 @@ import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setS
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
-import { analyse, renderSummary } from './summary.js';
+import { analyse, renderSummary, enRoulant, V_ARRET } from './summary.js';
 import { Coast } from './coast.js';
 import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
@@ -991,6 +991,8 @@ function drawMap(rebuild) {
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;
+// 12.44 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
+const moy = { d: 0, t: 0 };
 // boutons −/+ : au clavier (puissance), ou en séance ERG (intensité ±2 %) ; cachés avec le home-trainer en sortie libre
 let pbKey = '';
 function powerBtns() {
@@ -1005,6 +1007,7 @@ const pwrHist = []; let ftpKnown = null;   // FTP réglée (test ou saisie) ? re
 function updateHUD(st) {
   powerBtns();
   $('spd').textContent = fmt(bike.v * 3.6, 1);
+  $('vmoy').textContent = fmt(moy.t ? moy.d / moy.t * 3.6 : 0, 1);
   { // puissance affichée : moyenne sur 3 s (comme les autres applis ; certains home-trainers, Zwift Hub/Ride, donnent des valeurs très irrégulières)
     const now = performance.now(), P = pwrHist; P.push([now, src.power || 0]); while (P.length && now - P[0][0] > 3000) P.shift();
     const pAvg = P.reduce((a, x) => a + x[1], 0) / P.length;
@@ -1166,7 +1169,7 @@ let menuDraw = 0;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
     if (race && raceWait()) { src.setGrade(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
-    const st0 = sampleAt(route, bike.s);
+    const st0 = sampleAt(route, bike.s), r0 = route, s0 = bike.s;
     let target = null;
     if (wk && !wk.done) {
       const ev = wk.tick(dt * WKX, src.power);
@@ -1184,6 +1187,8 @@ function simStep(dt, at = Date.now()) {
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
     if (chain) chainCheck();
+    // distance vraiment faite pendant ce pas (0 si l'on attend au bout d'un tronçon ; changement de tronçon : autre repère)
+    { const ds = route === r0 ? bike.s - s0 : bike.v * dt; if (ds > V_ARRET * dt) { moy.d += ds; moy.t += dt; } }
     if (race && !race.fin && bike.s >= race.c.d1) { const over = (bike.s - race.c.d1) / Math.max(1, bike.v); race.fin = race.live.fin = Math.max(1, elapsed - over); bike.s = race.c.d1; finished = true; showRaceFinish(); return; }
     if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
 }
@@ -1197,7 +1202,7 @@ function saveSession() {
   if (!running || tvMode || !route || finished || race) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1339,7 +1344,7 @@ async function prepareAndStart(resume = null) {
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
-  bike.s = km * 1000; bike.v = 0; elapsed = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
+  bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   rec.start(route);
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
@@ -1347,6 +1352,7 @@ async function prepareAndStart(resume = null) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
     // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
     if ((!resume.dev || resume.dev === DEV_ID) && await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
+    Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
     elapsed = resume.el || 0; startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
     $('sessBox').hidden = true;
@@ -1460,8 +1466,35 @@ function showSummary(el) {
   renderSummary(el, a, { t, fmt, hms, zoneName: (n) => t(n) });
   return !!a;
 }
-$('sumClose').addEventListener('click', () => { $('sumPanel').hidden = true; });
-$('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) $('sumPanel').hidden = false; });
+// Fenêtres à contenu long. Un utilisateur ne trouvait pas la sortie des Sacoches (« Fermer » était tout en bas de la liste) :
+// bouton du bas et ✕ toujours visibles, « la suite plus bas » tant qu'il en reste ; Retour du téléphone, Échap et appui à côté ferment aussi
+const fenetres = [];
+function fenetre(nom, liste) {
+  const p = $(nom + 'Panel'), l = $(liste), suite = $(nom + 'More'), x = $(nom + 'X');
+  const maj = () => {   // en bas, l'indication s'efface mais garde sa place : le contenu ne change pas de hauteur sous le doigt
+    if (p.hidden) return;
+    const reste = l.scrollHeight - l.clientHeight; if (reste < 12 !== suite.hidden) { suite.hidden = false; suite.hidden = l.scrollHeight - l.clientHeight < 12; }
+    suite.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
+  };
+  const taille = new ResizeObserver(maj);   // écran tourné, contenu qui change
+  const f = {
+    ouvrir() {
+      if (!p.hidden) return;
+      p.hidden = false; l.scrollTop = 0; suite.hidden = true; maj(); taille.disconnect(); taille.observe(l); for (const e of l.children) taille.observe(e);
+      try { history.pushState({ fen: nom }, ''); } catch (e) {}
+    },
+    fermer() { if (p.hidden) return false; const h = history.state?.fen === nom; p.hidden = true; taille.disconnect(); if (h) history.back(); return true; },
+  };
+  x.title = t('Fermer'); x.setAttribute('aria-label', t('Fermer'));
+  x.addEventListener('click', f.fermer); $(nom + 'Close').addEventListener('click', f.fermer);
+  p.addEventListener('click', (e) => { if (e.target === p) f.fermer(); });
+  suite.addEventListener('click', () => l.scrollBy({ top: l.clientHeight * 0.8, behavior: 'smooth' }));
+  l.addEventListener('scroll', maj, { passive: true });
+  addEventListener('popstate', () => { p.hidden = true; });   // bouton Retour du téléphone
+  fenetres.push(f); return f;
+}
+const sumF = fenetre('sum', 'sumMenu');
+$('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
 function showFinish(manual = false) {
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
@@ -1804,7 +1837,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) $('sumPanel').hidden = false; } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -1816,9 +1849,9 @@ $('ctrls').addEventListener('click', (e) => {
 });
 // le clavier ne compte que pendant la sortie (pas dans le menu), quel que soit l'élément qui a le focus
 const onKey = (e) => {
+  if (e.key === 'Escape' && fenetres.some((f) => f.fermer())) { e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
-  if (k === 'Escape' && !$('kitPanel').hidden) { kitClose(); e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
   else if (k === 'KeyS') ACT.snd();
@@ -2611,7 +2644,7 @@ async function crsJoin(c) {
   $('crsAlert').hidden = true; crsShown = null;
   // la sortie en cours est gardée : fichier .tcx pour Strava (si home-trainer), et « Reprendre la sortie » plus tard
   if (rec.trainerOK && rec.pts.length >= 30) { try { await exportRide(); } catch (e) {} }
-  ACT.menu(); $('sumPanel').hidden = true; showTab('courses');
+  ACT.menu(); sumF.fermer(); showTab('courses');
   try { await coursesUI.partir(c); } catch (e) { toast(t('Impossible de rejoindre la course : {m}', { m: e.message }), 5); }
 }
 $('crsAlertNo').addEventListener('click', () => { $('crsAlert').hidden = true; crsShown = null; });
@@ -2934,23 +2967,8 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
-// un utilisateur ne trouvait pas la sortie (« Fermer » était tout en bas de la liste) : Fermer et ✕ toujours visibles, Retour du téléphone, Échap, appui à côté
-function kitMore() {   // en bas de liste, l'indication s'efface mais garde sa place : la liste ne change pas de hauteur sous le doigt
-  const l = $('kitList'), b = $('kitMore'); b.hidden = false; b.hidden = l.scrollHeight - l.clientHeight < 12;
-  b.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
-}
-function kitOpen() {
-  if (!$('kitPanel').hidden) return;
-  kitUI(); $('kitPanel').hidden = false; $('kitList').scrollTop = 0; kitMore();
-  try { history.pushState({ kit: 1 }, ''); } catch (e) {}
-}
-function kitClose() { if ($('kitPanel').hidden) return; const h = history.state?.kit; $('kitPanel').hidden = true; if (h) history.back(); }
-$('kitX').title = t('Fermer'); $('kitX').setAttribute('aria-label', t('Fermer'));
-$('kitX').addEventListener('click', kitClose); $('kitClose').addEventListener('click', kitClose);
-$('kitPanel').addEventListener('click', (e) => { if (e.target === $('kitPanel')) kitClose(); });
-$('kitMore').addEventListener('click', () => $('kitList').scrollBy({ top: $('kitList').clientHeight * 0.8, behavior: 'smooth' }));
-$('kitList').addEventListener('scroll', kitMore, { passive: true }); addEventListener('resize', () => { if (!$('kitPanel').hidden) kitMore(); });
-addEventListener('popstate', () => { $('kitPanel').hidden = true; });   // bouton Retour du téléphone
+const kitF = fenetre('kit', 'kitList');
+function kitOpen() { kitUI(); kitF.ouvrir(); }
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
 const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
 function kitHints(night, W) {
@@ -3008,7 +3026,7 @@ function openTvPanel() {
   $('tvCastBox').hidden = !P?.castScreen; $('tvCastSt').textContent = '';
   for (const el of document.querySelectorAll('#tvPanel [data-os]')) el.hidden = el.dataset.os !== os;
   $('tvGuideT').textContent = P?.castScreen ? t('Si la liste ne s\'ouvre pas') : t('Recopie d\'écran (rien à installer sur la TV)');
-  $('tvPanel').hidden = false;
+  tvF.ouvrir();
 }
 async function tvCastGo(mode) {
   const P = window.Capacitor?.Plugins?.SimVelo; let r = {};
@@ -3019,7 +3037,7 @@ $('tvCast').addEventListener('click', () => tvCastGo('cast'));
 $('tvMirror').addEventListener('click', () => tvCastGo('mirror'));
 tvTx.onstatus = (m) => { if (m === 'echec') setSt('tvTxSt', t('Impossible de joindre le relais (réseau ?)'), 'err'); else tvTxStatus(); };
 $('tvOpen').addEventListener('click', openTvPanel);
-$('tvClose').addEventListener('click', () => { $('tvPanel').hidden = true; });
+const tvF = fenetre('tv', 'tvListe');
 $('tvTxGo').addEventListener('click', () => { if (tvTx.active) { tvTx.stop(); try { localStorage.removeItem('simvelo:tvon'); } catch (e) {} document.body.classList.remove('dash'); $('tvBadge').hidden = true; } else startTx(); tvTxStatus(); });
 try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; localStorage.removeItem('simvelo:tvon'); } catch (e) {}   // ancien mode Écran TV (relais public) retiré du menu
 $('tv3d').addEventListener('change', () => { try { localStorage.setItem('simvelo:tv3d', $('tv3d').checked ? '1' : '0'); } catch (e) {} });
@@ -3027,7 +3045,7 @@ let tvUiT = 0;
 function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
-    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), z: paused ? 1 : 0, f: finished ? 1 : 0,
+    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), z: paused ? 1 : 0, f: finished ? 1 : 0,
     m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey });
   const now = performance.now();
   if (now - tvUiT > 500) {
@@ -3076,7 +3094,7 @@ function tvFrame(dt) {
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
   remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
-  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0;
+  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0;
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;
   else bike.s = Math.max(0, Math.min(route.length, bike.s + (paused ? 0 : (m.v || 0) * dt) + (target - bike.s) * Math.min(1, dt * 2)));

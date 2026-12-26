@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.44">
+<link rel="icon" href="icon-192.png?v=12.46">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -21,11 +21,11 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--ink);font:16px/1.45 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-/* Sacoches : seule la liste défile ; titre, ✕ et « Fermer » restent visibles, chacun à sa place (rien ne recouvre le texte) */
-#kitPanel .card{display:flex;flex-direction:column;overflow:hidden;padding:20px}#kitPanel .card>*{flex:none}#kitPanel .kitlist{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content;margin:10px 0 0}
-#kitPanel .kititem em{min-width:80px;box-sizing:border-box;text-align:center}.kithead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kithead h1{margin:0}#kitX{flex:none;width:48px;min-height:48px;padding:0;font-size:22px}.kitfoot{padding-top:8px}#kitMore{display:block;margin:0 0 8px;min-height:40px;font-size:16px;background:rgba(244,211,94,.12);border:1px solid rgba(244,211,94,.6);color:var(--acc)}
-@media(max-width:520px){.kithead h1{font-size:28px}}
-@media(max-height:500px){#kitPanel .card{padding:10px 16px}.kithead h1{font-size:22px}.kithead h1 small,#kitPanel .card>.lab{display:none}#kitX{width:40px;min-height:40px}#kitPanel .kitlist{margin-top:6px}.kitfoot{display:flex;gap:10px;align-items:center}.kitfoot #kitMore,.kitfoot #kitClose{flex:1;min-height:42px;margin:0}}
+/* fenêtres à contenu long (Sacoches, TV, Votre sortie) : seul le contenu défile ; titre, ✕ et le bouton du bas restent visibles, chacun à sa place (rien ne recouvre le texte) */
+.fen .card{display:flex;flex-direction:column;overflow:hidden;padding:20px}.fen .card>*{flex:none}.fen .defil{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content;margin:10px 0 0}
+#kitPanel .kititem em{min-width:80px;box-sizing:border-box;text-align:center}.fenhaut{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.fenhaut h1{margin:0}.fenhaut .fenx{flex:none;width:48px;min-height:48px;padding:0;font-size:22px}.fenbas{padding-top:8px}.fenbas .fensuite{display:block;margin:0 0 8px;min-height:40px;font-size:16px;background:rgba(244,211,94,.12);border:1px solid rgba(244,211,94,.6);color:var(--acc)}
+@media(max-width:520px){.fenhaut h1{font-size:28px}}
+@media(max-height:500px){.fen .card{padding:10px 16px}.fenhaut h1{font-size:22px}.fenhaut h1 small,.fen .card>.lab{display:none}.fenhaut .fenx{width:40px;min-height:40px}.fen .defil{margin-top:6px}.fenbas{display:flex;gap:10px;align-items:center}.fenbas button,.fenbas .fensuite{flex:1;min-height:42px;margin:0}}
 [hidden]{display:none!important}.kitlist{display:grid;gap:8px;margin:10px 0}.kititem{color:#eef3f6;display:flex;align-items:center;gap:12px;text-align:left;margin:0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}.kititem i{font-style:normal;font-size:28px}.kititem span{flex:1}.kititem small{display:block;opacity:.75;font-weight:400}.kititem em{font-style:normal;font-size:13px;padding:4px 10px;border-radius:20px;background:rgba(255,255,255,.12)}.kititem small.kitw{opacity:1;color:#ffd166;font-size:12px;margin-top:2px}.kititem.on{border-color:#62d26f;background:rgba(98,210,111,.14)}.kititem.on em{background:#62d26f;color:#0c1418;font-weight:700}
 
 .glass{background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px}
@@ -36,6 +36,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .u{font-size:14px;color:var(--mute);font-weight:400;margin-left:3px}
 .lab{font-size:13px;color:var(--mute)}
 .pw .mid{color:var(--acc)}
+.vmoy{white-space:nowrap;margin-top:1px}.vmoy b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
 .pzone{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:700;color:#111;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* 11.83 : encart des zones de puissance, en haut au centre (place calculée par floating.js : --zl, --zt, --zw, --zd) */
 #zbar{position:fixed;left:var(--zl,calc(50% - 190px));top:var(--zt,14px);width:var(--zw,380px);padding:15px 12px 9px;z-index:4}
@@ -126,7 +127,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .hint .more{display:none}
 /* téléphone en portrait : stats sous forme de colonne, mini-carte dessous */
-@media(max-width:520px) and (orientation:portrait){#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
+@media(max-width:520px) and (orientation:portrait){.vmoy b{font-size:15px}#hud .top{top:8px;left:8px;right:8px;gap:6px}.meter{gap:2px 12px;padding:8px 10px;max-width:58%}.meter>.lab{font-size:11px}.pzone .zn{display:none}.pzone{font-size:11px;padding:0 6px}.big{font-size:32px}.mid{font-size:19px}.u{font-size:11px}.lab{font-size:11px}
  .side{flex-direction:column;align-items:flex-end;gap:6px}.stats{padding:6px 8px;gap:0 8px}.stats b{font-size:14px;white-space:nowrap}#map{width:92px;height:92px}
  .hint{bottom:116px}.hint button{font-size:12px;padding:6px 8px;min-height:30px}#hud .bottom{left:8px;right:8px;bottom:8px}#profile{height:76px}.brow{font-size:12px;margin-bottom:3px}.ptitle{display:none}}
 /* téléphone en paysage (peu de hauteur) : boutons repliés derrière ☰ à droite, profil bas */
@@ -364,11 +365,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <div id="boot" class="panel"><div class="card glass"><h1><small>BRIKO-RIDE ULTRA</small>Chargement en cours…</h1></div></div>
 
 <div id="menu" class="panel" hidden data-page="rouler">
-  <!-- 12.44 (Patrick, 2026-12-26) : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets.
+  <!-- 12.46 (Patrick, 2026-12-26) : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets.
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.44</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.46</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -695,7 +696,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div id="zbar" class="glass" aria-hidden="true" hidden></div>
   <div class="top">
     <div class="glass meter">
-      <div><div class="big" id="spd">0</div><div class="lab">km/h</div>
+      <div><div class="big" id="spd">0</div><div class="lab">km/h</div><div class="vmoy"><span class="lab">moy.</span> <b id="vmoy">0</b></div>
         <div class="mid cadv" style="margin-top:8px"><span id="cadv">0</span><span class="u">tr/min</span></div><div class="lab">cadence</div></div>
       <div class="pw"><div class="mid"><span id="pwr">0</span><span class="u">W</span></div><div class="lab">puissance</div><div id="pzone" class="pzone" hidden></div>
         <div class="mid" style="margin-top:8px"><span id="grd">0</span><span class="u">%</span></div><div class="lab">pente</div></div>
@@ -794,23 +795,24 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <button id="sosNo" type="button" class="sosno">Annuler</button></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>
-<div id="sumPanel" class="panel" hidden style="z-index:24"><div class="card glass">
-  <h1><small>Récapitulatif</small>Votre sortie</h1>
-  <div id="sumMenu" class="sum"></div>
-  <button id="sumClose" type="button">Continuer</button>
+<div id="sumPanel" class="panel fen" hidden style="z-index:24"><div class="card glass">
+  <div class="fenhaut"><h1><small>Récapitulatif</small>Votre sortie</h1><button id="sumX" class="dev fenx" type="button">✕</button></div>
+  <div id="sumMenu" class="sum defil"></div>
+  <div class="fenbas"><button id="sumMore" class="fensuite" type="button" hidden>▼ La suite plus bas</button><button id="sumClose" type="button">Continuer</button></div>
 </div></div>
 <div id="cafeVue" hidden></div>
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
   <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
-<div id="kitPanel" class="panel" hidden style="z-index:25"><div class="card glass">
-  <div class="kithead"><h1><small>Équipement</small>🎒 Sacoches</h1><button id="kitX" class="dev" type="button">✕</button></div>
+<div id="kitPanel" class="panel fen" hidden style="z-index:25"><div class="card glass">
+  <div class="fenhaut"><h1><small>Équipement</small>🎒 Sacoches</h1><button id="kitX" class="dev fenx" type="button">✕</button></div>
   <p class="lab">Touchez un objet pour le prendre ou le ranger. Il se voit sur le cycliste.</p>
-  <div id="kitList" class="kitlist"></div>
-  <div class="kitfoot"><button id="kitMore" type="button" hidden>▼ D'autres options plus bas</button><button id="kitClose" type="button">Fermer</button></div>
+  <div id="kitList" class="kitlist defil"></div>
+  <div class="fenbas"><button id="kitMore" class="fensuite" type="button" hidden>▼ D'autres options plus bas</button><button id="kitClose" type="button">Fermer</button></div>
 </div></div>
-<div id="tvPanel" class="panel" hidden style="z-index:25"><div class="card glass">
-  <h1><small>Télévision</small>Afficher sur la TV</h1>
+<div id="tvPanel" class="panel fen" hidden style="z-index:25"><div class="card glass">
+  <div class="fenhaut"><h1><small>Télévision</small>Afficher sur la TV</h1><button id="tvX" class="dev fenx" type="button">✕</button></div>
+  <div id="tvListe" class="defil">
   <div class="devs" id="tvCastBox" hidden><b class="mptitle">Un appui</b>
     <div class="devrow"><button id="tvCast" class="dev" type="button" style="font-size:19px;padding:14px">📺 TV avec Chromecast</button></div>
     <p class="lab">Sony, Philips, TCL, Hisense, Google TV, Android TV, boîtier Chromecast.</p>
@@ -826,7 +828,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <p class="lab">La TV et le téléphone doivent être sur le même Wi-Fi. Tournez le téléphone en paysage pour remplir l'écran de la TV.</p>
   </div>
   <div hidden><p class="tvurl" id="tvUrl"></p><p class="tvcodeshow" id="tvCodeShow"></p><span id="tvTxSt" class="st"></span><input id="tv3d" type="checkbox"><button id="tvTxGo" type="button"></button></div>
-  <button id="tvClose" type="button">Fermer</button>
+  </div>
+  <div class="fenbas"><button id="tvMore" class="fensuite" type="button" hidden>▼ La suite plus bas</button><button id="tvClose" type="button">Fermer</button></div>
 </div></div>
 <div id="tvScreen" class="panel" hidden><div class="card glass" style="text-align:center">
   <h1><small>BRIKO-RIDE ULTRA</small>Écran TV</h1>
@@ -846,7 +849,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.44';
+  var V = '12.46';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -895,7 +898,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.44 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
+// 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
+// 12.45 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
 // 12.42 (Patrick, « dissocier le son de la route et celui des oiseaux ») : Volume route et Volume nature séparés (onglet Ambiance > Son), court extrait quand on bouge un curseur hors sortie (audio.js)
 // 12.40 (Patrick, « voix trop robotisées ») : plus aucune voix des cyclistes virtuels ; de temps en temps une main levée ou un signe de tête, en doublant comme en croisant
 // 12.36 (Patrick, « image détériorée ») : soleil bas de face, le feuillage des arbres et des buissons n'est plus moitié beige, moitié noir (leaflight.js)
@@ -965,8 +969,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.44"></script>
-<script src="data-ortho.js?v=12.44"></script>
-<script src="app.js?v=12.44"></script>
+<script src="data.js?v=12.46"></script>
+<script src="data-ortho.js?v=12.46"></script>
+<script src="app.js?v=12.46"></script>
 </body>
 </html>

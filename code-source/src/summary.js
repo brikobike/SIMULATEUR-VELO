@@ -3,6 +3,17 @@
 // Points du Recorder : [t ms, lat, lon, alt, distance m, vitesse m/s, puissance W, cadence, fc]
 import { ZONES } from './workouts.js';
 
+// distance (m) et temps (s) en roulant : sous 0,5 m/s on est à l'arrêt, et un trou de plus de 5 s entre deux points est une pause
+export const V_ARRET = 0.5;
+export function enRoulant(pts) {
+  let d = 0, t = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dt = (pts[i][0] - pts[i - 1][0]) / 1000, dd = pts[i][4] - pts[i - 1][4];
+    if (dt > 0 && dt <= 5 && dd > V_ARRET * dt) { d += dd; t += dt; }
+  }
+  return { d, t };
+}
+
 export function analyse(pts, ftp) {
   if (!pts || pts.length < 30) return null;
   const n = pts.length, sec = (pts[n - 1][0] - pts[0][0]) / 1000 || n;
@@ -14,7 +25,7 @@ export function analyse(pts, ftp) {
     if (p[7] > 0 && P[i] > 0) { cadS += p[7]; cadN++; }
     if (p[8] > 0) { hrS += p[8]; hrN++; hrMax = Math.max(hrMax, p[8]); }
   }
-  const avgP = sum / n;
+  const avgP = sum / n, r = enRoulant(pts);
   // puissance normalisée : moyenne glissante 30 s, puissance 4, moyenne, racine 4
   let acc = 0, q = 0, m = 0; const roll = [];
   for (let i = 0; i < n; i++) { acc += P[i]; if (i >= 30) acc -= P[i - 30]; if (i >= 29) { const r = acc / 30; q += r ** 4; m++; } }
@@ -30,7 +41,7 @@ export function analyse(pts, ftp) {
   const zones = ZONES.map(z => ({ ...z, s: 0 }));
   if (ftp) for (const p of P) { if (p <= 0) continue; const k = ZONES.findIndex(z => p / ftp < z.max); zones[k < 0 ? zones.length - 1 : k].s++; }
   return {
-    sec, km: pts[n - 1][4] / 1000, up, avgP, np, IF, tss, kj: sum / 1000, pMax, vMax, avgV: pts[n - 1][4] / sec,
+    sec, km: pts[n - 1][4] / 1000, up, avgP, np, IF, tss, kj: sum / 1000, pMax, vMax, avgV: r.t ? r.d / r.t : 0,
     cad: cadN ? cadS / cadN : 0, hr: hrN ? hrS / hrN : 0, hrMax, best, zones, ftp,
   };
 }
