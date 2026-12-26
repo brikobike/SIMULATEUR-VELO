@@ -90,7 +90,7 @@ function ecranConnexion() {
     h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
 }
 
-// 12.34 (Patrick : « une petite bulle indiquant que le nom n'est pas disponible, qu'il faut rajouter quelque chose
+// 12.35 (Patrick : « une petite bulle indiquant que le nom n'est pas disponible, qu'il faut rajouter quelque chose
 // derrière ») : pseudo déjà pris → bulle sous la case, curseur placé à la fin du pseudo pour compléter.
 function pseudoPris(ps, x) {
   const ancre = ps.closest('.row') || ps; ancre.parentNode?.querySelector('.bullePris')?.remove();
