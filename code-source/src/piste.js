@@ -237,7 +237,7 @@ function demarrer() {
   }
   $('capEnr').onclick = async () => { const s = $('capSt'); s.textContent = 'Enregistrement…'; try { const r = await captures.saveAll(enveloppe.liste); s.textContent = r.gallery ? 'Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)' : r.shared ? '' : 'Enregistré dans tes téléchargements'; } catch (e) { s.textContent = 'Enregistrement impossible : ' + (e?.message || e); } };
   $('capPart').onclick = async () => { try { if (!(await captures.share(enveloppe.liste))) $('capSt').textContent = 'Partage impossible ici, utilise Enregistrer'; } catch (e) { $('capSt').textContent = 'Partage impossible : ' + (e?.message || e); } };
-  // compteurs dessinés dans l'image (les vrais sont en HTML, hors de la 3D) ; même réglage que l'appli : Affichage > « avec les compteurs »
+  // compteurs dessinés dans l'image (les vrais sont en HTML, hors de la 3D) ; même réglage que l'appli : Affichage > « Écrire les compteurs »
   captures.overlay = (g, W, H) => {
     if (ui.capHud === false) return; const k = Math.max(0.55, Math.min(H / 720, W / 760)), txt = (i) => ($(i)?.textContent || '').trim(), P = (px, w = 700) => `${w} ${Math.round(px * k)}px "Segoe UI",system-ui,Roboto,sans-serif`; g.textBaseline = 'alphabetic';
     const bande = (x, y, L, droite) => { g.textAlign = 'left'; let w = 0; for (const [t, px, , p] of L) { g.font = P(px, p); w += g.measureText(t).width + 7 * k; } w += 17 * k; const X = droite ? x - w : x; g.fillStyle = 'rgba(10,18,22,.55)'; g.beginPath(); g.roundRect(X, y, w, 42 * k, 10 * k); g.fill(); let q = X + 12 * k; for (const [t, px, c, p] of L) { g.font = P(px, p); g.fillStyle = c; g.fillText(t, q, y + 30 * k); q += g.measureText(t).width + 7 * k; } return w; };
