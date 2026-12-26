@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.34">
+<link rel="icon" href="icon-192.png?v=12.35">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -346,7 +346,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.34</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.35</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -764,7 +764,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.34';
+  var V = '12.35';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -788,6 +788,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 }catch(e){}})();
 </script>
 <script>
+// 12.35 (Patrick, « rajouter le micro pour dicter les messages également dans le Briko-ride café », ses copains sur Mac suivent au café sur leur téléphone) : bouton 🎤 à côté des cases de message du café (discussion de sortie, copain suivi, commentaires et messages du comptoir), src/dictee.js : dictée Google de l'appli Android, dictée du navigateur (Chrome, Safari), sinon micro du clavier ; le texte s'ajoute à la case, on relit puis Envoyer ; pseudo déjà pris : bulle « ajoutez quelque chose derrière » sous la case (Patrick)
 // 12.21 (retour d'un utilisateur, Patrick) : page des appareils, bouton « Suivant » dès qu'un appareil est connecté, les autres restant facultatifs
 // 12.10 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal ; bouton 🎤 visible dans toute sortie, même sans compte connecté (il dit alors de se connecter)
 // 12.09 (Patrick, « énormément de déconnexion de Bluetooth et reboot de l'application » sur iPhone avec un NOZA S) : une coupure pendant la reconnexion ne laisse plus un home-trainer « connecté » mais muet ; iPhone/iPad : textures du cycliste et ombres plus légères, qualité propre à l'appareil, un cran de moins après un arrêt brutal
@@ -878,8 +879,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.34"></script>
-<script src="data-ortho.js?v=12.34"></script>
-<script src="app.js?v=12.34"></script>
+<script src="data.js?v=12.35"></script>
+<script src="data-ortho.js?v=12.35"></script>
+<script src="app.js?v=12.35"></script>
 </body>
 </html>
