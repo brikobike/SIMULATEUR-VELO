@@ -1,9 +1,10 @@
-// Ponts empruntés par le parcours (12.60) : tablier, trottoirs, parapets, piles ou arches. Positions : route.bridges (route.js).
+// Ponts empruntés par le parcours (12.61) : tablier, trottoirs, parapets, piles ou arches. Positions : route.bridges (route.js).
 // Petit pont assez haut au-dessus de l'eau : pierre, à arches ; pont bas ou long : dalle de béton, garde-corps en métal, piles.
 import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF, TRACK_W } from './road.js';
 import { rng } from './textures.js';
+import { roadClear } from './roads.js';
 
 const canvasTex = (W, H, f) => { const c = document.createElement('canvas'); c.width = W; c.height = H; f(c.getContext('2d'), W, H); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 // moellons : 4 m × 2 m
@@ -72,6 +73,8 @@ export class Bridges {
     // repère de la chaussée à l'abscisse s : direction prise sur le tracé, comme le ruban de la route
     const F = (s) => { const p = sampleAt(r, s), a = sampleAt(r, Math.max(0, s - 2.5)), c = sampleAt(r, Math.min(r.length, s + 2.5)), dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: p.x, z: p.z, e: p.e, nx: -dz / l, nz: dx / l }; };
     const ground = (s) => { const f = F(s); return Math.min(...[-O, 0, O].map(o => T.sample(f.x + f.nx * o, f.z + f.nz * o).h)) - 1; };
+    // carrefour au bout du pont : pas de parapet en travers de la route voisine
+    const libre = (s, q) => { if (Math.min(s - A, B - s) > 16) return true; const f = F(s); return roadClear(f.x + f.nx * C * q, f.z + f.nz * C * q) > 3.2; };
     // dessous du pont : [s, y] ; deux points à la même abscisse = face verticale (culée, pile)
     const S = [], n0 = L > 200 ? 4 : 2, eAt = (s) => sampleAt(r, s).e;
     S.push([A, ground(A)], [b.s0, ground(b.s0)]);
@@ -87,7 +90,7 @@ export class Bridges {
     // sections
     let prev = null, u = 0, arc = 0;
     for (const [s, y] of S) {
-      const f = F(s), P = (o, h) => [f.x + f.nx * o, h, f.z + f.nz * o], e = f.e, c = { s, y, P: [-1, 1].map(q => ({ i0: P(I * q, e - 0.1), i1: P(I * q, e + 0.19), c0: P(C * q, e + 0.21), c1: P(C * q, e + top), o1: P(O * q, e + top), o0: P(O * q, y) })) };
+      const f = F(s), P = (o, h) => [f.x + f.nx * o, h, f.z + f.nz * o], e = f.e, c = { s, y, P: [-1, 1].map(q => { const k = libre(s, q), t = k ? top : -0.06; return { i0: P(I * q, e - 0.1), i1: P(I * q, e + (k ? 0.19 : -0.07)), c0: P(C * q, e + (k ? 0.21 : -0.065)), c1: P(C * q, e + t), o1: P(O * q, e + t), o0: P(O * q, y) }; }) };
       if (prev) {
         const l = Math.hypot(f.x - prev.f.x, f.z - prev.f.z);
         [0, 1].forEach(q => {
@@ -101,7 +104,7 @@ export class Bridges {
       prev = { ...c, f };
     }
     // bouts des parapets
-    for (const [s, w] of [[A, 0], [B, 1]]) { const f = F(s), P = (o, h) => [f.x + f.nx * o, f.e + h, f.z + f.nz * o]; for (const q of [-1, 1]) { const a = P(I * q, -0.1), c = P(O * q, -0.1), d = P(O * q, top), e = P(C * q, top), g = P(C * q, 0.2), h = P(I * q, 0.2); const fl = (q > 0) === (w > 0); const Z = (a, b, c, d) => fl ? main.quad(a, b, c, d, su, sv) : main.quad(b, a, d, c, su, sv); Z(a, c, P(O * q, 0.2), h); Z(g, P(O * q, 0.2), d, e); } }
+    for (const [s, w] of [[A, 0], [B, 1]]) { const f = F(s), P = (o, h) => [f.x + f.nx * o, f.e + h, f.z + f.nz * o]; for (const q of [-1, 1]) { if (!libre(s, q)) continue; const a = P(I * q, -0.1), c = P(O * q, -0.1), d = P(O * q, top), e = P(C * q, top), g = P(C * q, 0.2), h = P(I * q, 0.2); const fl = (q > 0) === (w > 0); const Z = (a, b, c, d) => fl ? main.quad(a, b, c, d, su, sv) : main.quad(b, a, d, c, su, sv); Z(a, c, P(O * q, 0.2), h); Z(g, P(O * q, 0.2), d, e); } }
     const box = (part, p0, p1, w, h) => {   // barre horizontale p0 → p1
       const dx = p1[0] - p0[0], dz = p1[2] - p0[2], l = Math.hypot(dx, dz) || 1, x = -dz / l * w / 2, z = dx / l * w / 2, q = (p, a, b) => [p[0] + x * a, p[1] + h / 2 * b, p[2] + z * a];
       part.quad(q(p0, 1, -1), q(p1, 1, -1), q(p1, 1, 1), q(p0, 1, 1), 1, 1); part.quad(q(p1, -1, -1), q(p0, -1, -1), q(p0, -1, 1), q(p1, -1, 1), 1, 1); part.quad(q(p0, 1, 1), q(p1, 1, 1), q(p1, -1, 1), q(p0, -1, 1), 1, 1); part.quad(q(p0, -1, -1), q(p1, -1, -1), q(p1, 1, -1), q(p0, 1, -1), 1, 1);
@@ -114,9 +117,9 @@ export class Bridges {
     if (!b.stone) {
       const n = Math.max(2, Math.round((B - A) / 2)), R = (C + O) / 2; let p = null;
       for (let i = 0; i <= n; i++) {
-        const f = F(A + (B - A) * i / n), q = [-1, 1].map(k => [f.x + f.nx * R * k, f.e, f.z + f.nz * R * k]);
-        for (const a of q) post(rail, a[0], a[1] + top, a[1] + 1.08, a[2], f, 0.07, 0.07);
-        if (p) [0, 1].forEach(k => { for (const [h, w] of [[1.08, 0.09], [0.82, 0.035], [0.58, 0.035]]) box(rail, [p[k][0], p[k][1] + h, p[k][2]], [q[k][0], q[k][1] + h, q[k][2]], w, w * 0.8); });
+        const s = A + (B - A) * i / n, f = F(s), q = [-1, 1].map(k => libre(s, k) ? [f.x + f.nx * R * k, f.e, f.z + f.nz * R * k] : null);
+        for (const a of q) if (a) post(rail, a[0], a[1] + top, a[1] + 1.08, a[2], f, 0.07, 0.07);
+        if (p) [0, 1].forEach(k => { if (p[k] && q[k]) for (const [h, w] of [[1.08, 0.09], [0.82, 0.035], [0.58, 0.035]]) box(rail, [p[k][0], p[k][1] + h, p[k][2]], [q[k][0], q[k][1] + h, q[k][2]], w, w * 0.8); });
         p = q;
       }
       const k = L > 34 ? Math.max(2, Math.round(L / 28)) : 1;

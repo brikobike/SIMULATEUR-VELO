@@ -155,7 +155,7 @@ function drawNow() {
   const P = s.pts, sp = (i) => [(P[i][3] - s.cx) * k + W / 2, (P[i][4] - s.cy) * k + H / 2];
   // morceau i0..i1 sans trou (un tronçon absent de l'appareil laisse un trou) ; s.fait = partie déjà passée, en gris
   const line = (w, col, d0 = -1, d1 = Infinity) => { c.beginPath(); for (const [i0, i1] of s.pieces) { let last = null; for (let i = i0; i <= i1; i++) { if (P[i][5] < d0 || P[i][5] > d1) continue; const q = sp(i); if (last && Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) < 1.2 && i < i1) continue; if (!last) c.moveTo(q[0], q[1]); else c.lineTo(q[0], q[1]); last = q; } } c.lineWidth = w; c.strokeStyle = col; c.lineJoin = c.lineCap = 'round'; c.stroke(); };
-  // cours d'eau (12.60), sous le tracé : les rivières de loin, les ruisseaux de près
+  // cours d'eau (12.61), sous le tracé : les rivières de loin, les ruisseaux de près
   const lieuxEau = [], zoom = s.z;
   if (s.eau) {
     c.lineJoin = c.lineCap = 'round';

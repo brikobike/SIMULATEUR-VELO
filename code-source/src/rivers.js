@@ -1,4 +1,4 @@
-// Rivières, ruisseaux et canaux dans le décor (12.60). Données : waterdata.js.
+// Rivières, ruisseaux et canaux dans le décor (12.61). Données : waterdata.js.
 // Le niveau de l'eau est tiré du relief du parcours le long de chaque cours d'eau (il ne remonte jamais vers l'aval) ;
 // le sol est creusé en conséquence (Terrain.sample → shape) et l'eau dessinée dedans :
 //  - ruisseau étroit : ruban posé au fond du lit, près du cycliste seulement ;
@@ -169,8 +169,9 @@ export class Rivers {
     this.verts.set(k, v); return v;
   }
   chunk(ci, cj) {
+    // embouchure (m) : la couleur rejoint celle de la mer
     const n = CH / Q, pos = [], col = [], idx = [], id = new Map();
-    const V = (i, j, y) => { const k = key(i, j); let q = id.get(k); if (q === undefined) { const v = this.vert(i, j), c = smooth(-7, 1, v.d); id.set(k, q = pos.length / 3); pos.push(i * Q, v.y ?? y, j * Q); col.push(0.75 + 0.55 * c, 0.85 + 0.3 * c, 1 - 0.2 * c); } return q; };
+    const V = (i, j, y) => { const k = key(i, j); let q = id.get(k); if (q === undefined) { const v = this.vert(i, j), c = smooth(-7, 1, v.d); id.set(k, q = pos.length / 3); pos.push(i * Q, v.y ?? y, j * Q); const m = 1 - smooth(SEA + 0.25, 1.1, v.y ?? y); col.push((0.75 + 0.55 * c) * (1 - m) + 0.44 * m, (0.85 + 0.3 * c) * (1 - m) + 0.81 * m, (1 - 0.2 * c) * (1 - m) + 1.75 * m); } return q; };
     for (let i = ci * n; i < (ci + 1) * n; i++) for (let j = cj * n; j < (cj + 1) * n; j++) {
       const c = [this.vert(i, j), this.vert(i + 1, j), this.vert(i, j + 1), this.vert(i + 1, j + 1)], m = c.reduce((a, b) => a.d < b.d ? a : b);
       if (!(m.d < 8) || m.y === null || m.y < SEA) continue;

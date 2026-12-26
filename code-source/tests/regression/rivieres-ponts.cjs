@@ -1,4 +1,4 @@
-// Cours d'eau et ponts (12.60) : ponts retrouvés, route jamais sous l'eau, sol jamais au-dessus du tablier, D+ inchangé ou presque,
+// Cours d'eau et ponts (12.61) : ponts retrouvés, route jamais sous l'eau, sol jamais au-dessus du tablier, D+ inchangé ou presque,
 // et parcours toujours ouvert quand les serveurs de cartes ne répondent pas. LOT = corse | alpe
 const { chromium } = require('playwright'); const path = require('path');
 const URL = process.env.URL || 'http://localhost:8765/', LOT = process.env.LOT || 'corse';
