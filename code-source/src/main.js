@@ -45,7 +45,7 @@ import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
-import { Regard, tourne } from './regard.js';
+import { Regard, tourne, orbite } from './regard.js';
 import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
@@ -1054,10 +1054,10 @@ const CAMS = [
   { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
   { name: 'Vue maillot', back: 1.55, up: 1.5, look: 2.2, lookUp: 1.2 },
 ];
-const tmpLook = new THREE.Vector3();
+const tmpLook = new THREE.Vector3(), tmpPos = new THREE.Vector3();
 const UP_Y = new THREE.Vector3(0, 1, 0);
 let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
-const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste seulement)
+const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste), caméra autour du cycliste (autres vues)
 function placeCamera(dt, snap) {
   const c = CAMS[camMode];
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
@@ -1076,10 +1076,15 @@ function placeCamera(dt, snap) {
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
   camera.position.copy(camPos).add(ref); 
-  if (camMode !== 1 || snap) regard.reset();
+  if (snap) regard.reset();
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
-  if (yaw) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
+  if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
+  else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
+    orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
+    camera.position.copy(tmpPos).add(ref);
+    camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
+  }
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1);
@@ -1292,7 +1297,7 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, regard.yaw);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); lamps.update(bike.s, camera.position, night); banners.update(bike.s); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
@@ -1779,17 +1784,17 @@ const onKey = (e) => {
 addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; if (e.code === 'ArrowLeft') regard.left = false; if (e.code === 'ArrowRight') regard.right = false; });
-// 12.14 : tourner la tête en vue cycliste. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
-const canLook = () => running && camMode === 1 && !tvMode && $('menu').hidden;
+// 12.14 : tourner la tête en vue cycliste ; 12.29 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
+const canLook = () => running && !tvMode && $('menu').hidden;
 canvas.addEventListener('pointerdown', (e) => { if (e.button > 0 || !e.isPrimary || !canLook()) return; regard.start(e.pointerId, e.clientX, innerWidth); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
-canvas.addEventListener('pointermove', (e) => regard.move(e.pointerId, e.clientX));
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) regard.end(e.pointerId); else regard.move(e.pointerId, e.clientX); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, (e) => regard.end(e.pointerId));
 addEventListener('blur', () => regard.release());
-// le geste est expliqué les 3 premières fois qu'on passe en vue cycliste
+// le geste est expliqué les 3 premières fois qu'on change de vue
 function lookHint() {
-  if (camMode !== 1 || !running) return;
-  try { const n = +localStorage.getItem('simvelo:regardAide') || 0; if (n >= 3) return; localStorage.setItem('simvelo:regardAide', n + 1); } catch (e) { return; }
-  toast(t(matchMedia('(pointer:coarse)').matches ? 'Glissez le doigt sur l\'image pour tourner la tête' : 'Glissez l\'image à la souris, ou touches ← →, pour tourner la tête'), 5);
+  if (!running) return;
+  try { const n = +localStorage.getItem('simvelo:regardAide2') || 0; if (n >= 3) return; localStorage.setItem('simvelo:regardAide2', n + 1); } catch (e) { return; }
+  toast(t(matchMedia('(pointer:coarse)').matches ? 'Glissez le doigt sur l\'image pour regarder autour de vous' : 'Glissez l\'image à la souris, ou touches ← →, pour regarder autour de vous'), 5);
 }
 
 // en groupe : au départ, rejoindre directement un copain qui roule déjà sur ce parcours, ou partir du km choisi
