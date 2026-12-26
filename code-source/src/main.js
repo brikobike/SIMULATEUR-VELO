@@ -1791,7 +1791,7 @@ const ACT = {
   feel() { $('nohud').checked = !$('nohud').checked; feelApply(true); saveUI(); },
   tv() { openTvPanel(); },
   voix() { cafeVoix(); },
-  kit() { kitUI(); $('kitPanel').hidden = false; },
+  kit() { kitOpen(); },
   photo() { capPhoto(); },
   video() { capVideo(); },
   snd() { amb.unlock(); amb.muted = !amb.muted; amb.save(); sndUi(); },
@@ -1818,6 +1818,7 @@ $('ctrls').addEventListener('click', (e) => {
 const onKey = (e) => {
   if (!running || !$('menu').hidden || tvMode) return;
   const k = e.code || e.key;
+  if (k === 'Escape' && !$('kitPanel').hidden) { kitClose(); e.preventDefault(); return; }   // avant : Échap quittait la sortie
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
   else if (k === 'KeyS') ACT.snd();
@@ -2918,7 +2919,9 @@ const KIT_ITEMS = [
 ];
 const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
-  $('kitList').innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  const l = $('kitList'), haut = l.scrollTop;
+  l.innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  l.scrollTop = haut;   // la liste reste où elle était
 }
 function kitToggle(k) {
   if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
@@ -2931,7 +2934,23 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
-$('kitClose').addEventListener('click', () => { $('kitPanel').hidden = true; });
+// un utilisateur ne trouvait pas la sortie (« Fermer » était tout en bas de la liste) : Fermer et ✕ toujours visibles, Retour du téléphone, Échap, appui à côté
+function kitMore() {   // en bas de liste, l'indication s'efface mais garde sa place : la liste ne change pas de hauteur sous le doigt
+  const l = $('kitList'), b = $('kitMore'); b.hidden = false; b.hidden = l.scrollHeight - l.clientHeight < 12;
+  b.style.visibility = l.scrollHeight - l.clientHeight - l.scrollTop < 12 ? 'hidden' : '';
+}
+function kitOpen() {
+  if (!$('kitPanel').hidden) return;
+  kitUI(); $('kitPanel').hidden = false; $('kitList').scrollTop = 0; kitMore();
+  try { history.pushState({ kit: 1 }, ''); } catch (e) {}
+}
+function kitClose() { if ($('kitPanel').hidden) return; const h = history.state?.kit; $('kitPanel').hidden = true; if (h) history.back(); }
+$('kitX').title = t('Fermer'); $('kitX').setAttribute('aria-label', t('Fermer'));
+$('kitX').addEventListener('click', kitClose); $('kitClose').addEventListener('click', kitClose);
+$('kitPanel').addEventListener('click', (e) => { if (e.target === $('kitPanel')) kitClose(); });
+$('kitMore').addEventListener('click', () => $('kitList').scrollBy({ top: $('kitList').clientHeight * 0.8, behavior: 'smooth' }));
+$('kitList').addEventListener('scroll', kitMore, { passive: true }); addEventListener('resize', () => { if (!$('kitPanel').hidden) kitMore(); });
+addEventListener('popstate', () => { $('kitPanel').hidden = true; });   // bouton Retour du téléphone
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
 const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
 function kitHints(night, W) {
