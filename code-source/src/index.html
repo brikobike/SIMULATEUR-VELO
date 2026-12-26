@@ -52,7 +52,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 .stats{padding:12px 16px;display:grid;grid-template-columns:auto auto;gap:2px 18px;align-items:baseline}
 .stats b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 #map{width:170px;height:170px;display:block}
-.mapbox{padding:4px}
+.mapbox{padding:4px;position:relative;cursor:pointer}.mapzoom{position:absolute;right:5px;bottom:5px;width:22px;height:22px;border-radius:6px;background:rgba(12,20,24,.8);color:#fff;font-size:15px;line-height:22px;text-align:center;pointer-events:none}
 #hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
 .brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
 .brow strong{color:var(--ink);font-weight:600}
@@ -755,7 +755,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <span class="lab">D+</span><b><span id="dplus">0</span><small id="dplusT" class="u"></small><span class="u">m</span></b>
         <span class="lab">Temps</span><b id="time">0:00:00</b>
       </div>
-      <div class="glass mapbox"><canvas id="map"></canvas></div>
+      <div class="glass mapbox" role="button" title="Agrandir la carte" aria-label="Agrandir la carte"><canvas id="map"></canvas><span class="mapzoom" aria-hidden="true">⤢</span></div>
     </div>
   </div>
   <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="photo" aria-label="Photo" title="Prendre une photo">📷</button><button data-act="video" id="vidbtn" aria-label="Vidéo" title="Filmer (30 s au plus)">🎥</button><button data-act="voix" id="voixbtn" hidden aria-label="Répondre en parlant" title="Répondre aux copains en parlant">🎤</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
@@ -948,6 +948,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
+// 12.53 (Patrick, « zoomer sur la petite carte pour voir le parcours intégral ») : appui sur la mini-carte = grande carte avec position, zoom, tous les tronçons (routemap.js, rideMap… dans main.js) ; tronçons plus oubliés quand les lieux de la région arrivent en retard
 // 12.52 (Patrick, « est-on obligé de laisser l'adresse du serveur ») : bloc retiré de Réglages, toujours le serveur habituel (adresseServeur, convert.js)
 // 12.49 (Patrick, « revoir cette présentation avec de beaux boutons ») : sous-pages avec de grands boutons (.mrow.act : icône, nom, explication), cases à cocher en interrupteurs
 // 12.47 (Patrick, « le Briko-ride café dans une icône à gauche, que pour lui ») : bouton ☕ dans la barre du menu, avec le nombre de copains sur la route ; plus dans « Ensemble » ; ordre choisi par Patrick : Parcours, Matériel, Rouler (page de départ), Ensemble, Café, Réglages
