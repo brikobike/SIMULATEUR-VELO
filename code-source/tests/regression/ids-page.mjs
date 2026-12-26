@@ -8,4 +8,7 @@ const dyn = new Set([...js.matchAll(/\.id\s*=\s*'([^']+)'/g)].map(m => m[1]));  
 const refs = new Set([...js.matchAll(/\$\('([A-Za-z0-9_-]+)'\)/g)].map(m => m[1]));
 const miss = [...refs].filter(r => !ids.has(r) && !dyn.has(r)).sort();
 console.log(miss.length ? 'ÉCHEC  éléments absents de index.html : ' + miss.join(', ') : `OK     ${refs.size} éléments de la page utilisés par main.js, tous présents`);
-process.exit(miss.length ? 1 : 0);
+// 12.17 : le même numéro partout (la 12.14 gardait « 12.10 » à deux endroits : page rechargée à chaque ouverture, ancien app.js en cache)
+const v = /ULTRA · version ([\d.]+)</.exec(html)?.[1], autres = [...html.matchAll(/var V = '([\d.]+)'|\?v=(\d[\d.]*)"/g)].map(m => m[1] || m[2]).filter(x => x !== v);
+console.log(autres.length ? `ÉCHEC  numéro de version ${v}, mais encore ${autres.join(', ')} ailleurs dans index.html` : `OK     version ${v} partout dans index.html`);
+process.exit(miss.length || autres.length ? 1 : 0);

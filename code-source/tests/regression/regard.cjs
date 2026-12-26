@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   const glisse = async (dx) => { await p.mouse.move(320, 170); await p.mouse.down(); await p.mouse.move(320 + dx / 2, 170); await p.mouse.move(320 + dx, 170); };
   const cam = () => p.evaluate(() => document.getElementById('cam').click());
 
-  // 12.16 (Patrick : « sur toutes les vues, avec un retour automatique au centre »)
+  // 12.24 (Patrick : « sur toutes les vues, avec un retour automatique au centre »)
   const NOMS = ['poursuite', 'cycliste', 'drone', 'côté', 'maillot'];
   const autres = async (i) => {
     const z = await vue(); await glisse(-310); const la = await attend(() => __dbg.regard.yaw > 1.55), v = await vue();

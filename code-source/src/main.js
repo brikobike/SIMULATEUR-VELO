@@ -1,3 +1,4 @@
+import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
@@ -1078,7 +1079,7 @@ function placeCamera(dt, snap) {
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
-  else if (yaw) {   // 12.16 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
+  else if (yaw) {   // 12.24 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
     orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
     camera.position.copy(tmpPos).add(ref);
     camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
@@ -1775,7 +1776,7 @@ const onKey = (e) => {
 addEventListener('keydown', onKey, true);
 canvas.addEventListener('pointerdown', () => { window.focus(); });
 addEventListener('keyup', (e) => { if (e.code === 'KeyB') bike.brake = false; if (e.code === 'ArrowLeft') regard.left = false; if (e.code === 'ArrowRight') regard.right = false; });
-// 12.14 : tourner la tête en vue cycliste ; 12.16 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
+// 12.14 : tourner la tête en vue cycliste ; 12.24 (Patrick) : dans toutes les vues. Seule l'image réagit : les fenêtres posées dessus gardent leur propre glissé (floating.js)
 const canLook = () => running && !tvMode && $('menu').hidden;
 canvas.addEventListener('pointerdown', (e) => { if (e.button > 0 || !e.isPrimary || !canLook()) return; regard.start(e.pointerId, e.clientX, innerWidth); try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) regard.end(e.pointerId); else regard.move(e.pointerId, e.clientX); });
