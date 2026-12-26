@@ -118,6 +118,8 @@ export class SideRoads {
         // tronçon parallèle à la route (même route décalée de quelques mètres) : on l'efface aussi
         const q = R[Math.min(R.length - 1, i + 1)], o = R[Math.max(0, i - 1)], dir = Math.atan2(q[0] - o[0], q[1] - o[1]);
         const par = k !== 2 && Math.abs(Math.cos(dir - route.head[nr.i])) > 0.9;
+        // route qui passe SOUS un pont du parcours : ni coupée, ni raccordée (elle remontait jusqu'au tablier sur un énorme talus)
+        if (route.br && route.br[nr.i] && !(par && nr.d < 6) && terrain.real && route.e[nr.i] - terrain.real.sample(p[0], p[1], false) > 3) return { ...nr, d: 99, cut: false };
         return { ...nr, cut: nr.d < CUT || par };
       });
       R.forEach((p, i) => { if (info[i].cut) cutNodes.add(nodeKey(p)); });

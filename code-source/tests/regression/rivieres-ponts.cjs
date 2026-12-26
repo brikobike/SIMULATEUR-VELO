@@ -27,7 +27,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'OK     ' : 'ÉCHEC  ') + m
   ok(n.ponts === 0 && !n.on, `${LOT} sans réseau ni cours d'eau : le parcours s'ouvre quand même`);
   if (LOT === 'alpe' && !a.on) console.log('SAUTÉ  serveur IGN injoignable : ponts de l\'Alpe non vérifiés');
   else {
-    ok(a.on && a.ponts >= (LOT === 'corse' ? 25 : 5), `${a.ponts} ponts retrouvés sur le parcours`);
+    ok(a.on && a.ponts >= (LOT === 'corse' ? 70 : 5), `${a.ponts} ponts retrouvés sur le parcours`);
     ok(a.noye === 0, `route jamais sous l'eau (${a.noye} points)`);
     ok(a.haut <= n.haut, `sol sous la chaussée (${a.haut} points au-dessus, ${n.haut} sans cours d'eau)`);
     ok(Math.abs(a.len - n.len) < 1 && Math.abs(a.up - n.up) < n.up * 0.02, `D+ ${Math.round(a.up)} m, ${Math.round(n.up)} m avant`);

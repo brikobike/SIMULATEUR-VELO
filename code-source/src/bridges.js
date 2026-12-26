@@ -57,7 +57,8 @@ export class Bridges {
       // garde sous le tablier : du dessus de la chaussée au point le plus bas
       let deep = 0; for (let s = b.s0 + 1; s < b.s1; s += Math.max(1, L / 40)) { const p = sampleAt(route, s); deep = Math.max(deep, p.e - terrain.sample(p.x, p.z).h); }
       b.deep = deep; b.stone = L <= 60 && deep > 2.6 && !(deep > 16);
-      b.th = b.stone ? 0.8 : Math.max(0.4, Math.min(1.6, L / 22, deep * 0.4)); b.low = Math.max(0.75, b.th + 0.25);
+      b.big = !b.stone && deep > 14 && L > 90;   // grand viaduc : caisson sous le tablier, longues travées, hautes piles effilées
+      b.th = b.stone ? 0.8 : b.big ? Math.min(4.2, 1.6 + Math.min(90, deep) * 0.03) : Math.max(0.4, Math.min(1.6, L / 22, deep * 0.4)); b.low = Math.max(0.75, b.th + 0.25);
       // retour par le même pont : déjà dessiné
       if (!this.list.some(o => Math.hypot(o.x - b.x, o.z - b.z) < 6 && Math.abs(m.e - o.e) < 2)) { b.e = m.e; this.list.push(b); }
     }
@@ -74,9 +75,9 @@ export class Bridges {
     const F = (s) => { const p = sampleAt(r, s), a = sampleAt(r, Math.max(0, s - 2.5)), c = sampleAt(r, Math.min(r.length, s + 2.5)), dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: p.x, z: p.z, e: p.e, nx: -dz / l, nz: dx / l }; };
     const ground = (s) => { const f = F(s); return Math.min(...[-O, 0, O].map(o => T.sample(f.x + f.nx * o, f.z + f.nz * o).h)) - 1; };
     // carrefour au bout du pont : pas de parapet en travers de la route voisine
-    const libre = (s, q) => { if (Math.min(s - A, B - s) > 16) return true; const f = F(s); return roadClear(f.x + f.nx * C * q, f.z + f.nz * C * q) > 3.2; };
+    const libre = (s, q) => { if (Math.min(s - A, B - s) > 16) return true; const f = F(s); return roadClear(f.x + f.nx * C * q, f.z + f.nz * C * q) > 3.2 || f.e - T.real.sample(f.x + f.nx * 7 * q, f.z + f.nz * 7 * q, false) > 3; };   // une route en dessous ne compte pas
     // dessous du pont : [s, y] ; deux points à la même abscisse = face verticale (culée, pile)
-    const S = [], n0 = L > 200 ? 4 : 2, eAt = (s) => sampleAt(r, s).e;
+    const S = [], n0 = L > 600 ? 6 : L > 200 ? 4 : 2, eAt = (s) => sampleAt(r, s).e;
     S.push([A, ground(A)], [b.s0, ground(b.s0)]);
     if (b.stone) {
       let eau = -1e9; for (let s = b.s0; s <= b.s1; s += 2) { const f = F(s), q = T.rivers?.near(f.x, f.z); if (q && q.d < 0) eau = Math.max(eau, q.y); }   // les voûtes partent au-dessus de l'eau : piles droites dedans
@@ -85,7 +86,7 @@ export class Bridges {
         const s0 = b.s0 + q * (a + pile), m = s0 + a / 2, key = eAt(m) - b.th, up = Math.min(a / 2, Math.max(0.9, Math.min(b.deep - b.th - 0.6, key - eau - 0.5))), sp = key - up;
         const N = 14; for (let i = 0; i <= N; i++) { const u = -Math.cos(Math.PI * i / N), y = sp + up * Math.sqrt(Math.max(0, 1 - u * u)); if (i === 0 || i === N) { const g = ground(m + u * a / 2); i ? S.push([m + u * a / 2, y], [m + u * a / 2, Math.min(g, y)]) : S.push([m + u * a / 2, Math.min(g, y)], [m + u * a / 2, y]); } else S.push([m + u * a / 2, Math.min(y, eAt(m + u * a / 2) - 0.6)]); }
       }
-    } else for (let i = 0, n = Math.max(2, Math.ceil(L / n0)); i <= n; i++) { const s = b.s0 + L * i / n; S.push([s, eAt(s) - b.th]); }
+    } else for (let i = 0, n = Math.max(2, Math.ceil(L / n0)); i <= n; i++) { const s = b.s0 + L * i / n; S.push([s, eAt(s) - (b.big ? 0.55 : b.th)]); }
     S.push([b.s1, ground(b.s1)], [B, ground(B)]);
     // sections
     let prev = null, u = 0, arc = 0;
@@ -114,6 +115,10 @@ export class Bridges {
       for (let i = 0; i < 4; i++) { const a = D[i], c = D[(i + 1) % 4]; part.quad([a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], 3, 3); }
       part.quad([D[0][0], y1, D[0][1]], [D[1][0], y1, D[1][1]], [D[2][0], y1, D[2][1]], [D[3][0], y1, D[3][1]], 3, 3);
     };
+    const pile = (f, y0, y1, w0, t0, w1, t1) => {   // pile effilée : w le long du pont, t en travers, au pied (0) et en tête (1)
+      const D = (w, t, y) => [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => [f.x + f.nz * a * w / 2 + f.nx * b * t / 2, y, f.z - f.nx * a * w / 2 + f.nz * b * t / 2]), a = D(w0, t0, y0), c = D(w1, t1, y1);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; main.quad(a[i], a[j], c[j], c[i], 3, 3); } main.quad(c[0], c[1], c[2], c[3], 3, 3);
+    };
     if (!b.stone) {
       const n = Math.max(2, Math.round((B - A) / 2)), R = (C + O) / 2; let p = null;
       for (let i = 0; i <= n; i++) {
@@ -122,7 +127,23 @@ export class Bridges {
         if (p) [0, 1].forEach(k => { if (p[k] && q[k]) for (const [h, w] of [[1.08, 0.09], [0.82, 0.035], [0.58, 0.035]]) box(rail, [p[k][0], p[k][1] + h, p[k][2]], [q[k][0], q[k][1] + h, q[k][2]], w, w * 0.8); });
         p = q;
       }
-      const k = L > 34 ? Math.max(2, Math.round(L / 28)) : 1;
+      if (b.big) {
+        // caisson : âmes inclinées et dessous plat
+        let q = null; const n1 = Math.max(4, Math.ceil(L / n0)), I0 = O * 0.6, I1 = O * 0.42;
+        for (let i = 0; i <= n1; i++) {
+          const s = b.s0 + L * i / n1, f = F(s), P = (o, h) => [f.x + f.nx * o, f.e - h, f.z + f.nz * o], c = [P(-I0, 0.5), P(-I1, b.th), P(I1, b.th), P(I0, 0.5)];
+          if (q) { main.quad(q[1], c[1], c[0], q[0], 3, 3); main.quad(q[2], c[2], c[1], q[1], 3, 3); main.quad(c[2], q[2], q[3], c[3], 3, 3); }
+          q = c;
+        }
+        // piles : plus larges au pied, sur un socle ; travées d'autant plus longues que le viaduc est haut
+        const k = Math.max(2, Math.round(L / Math.max(42, Math.min(110, b.deep * 0.85))));
+        for (let i = 1; i < k; i++) {
+          const f = F(b.s0 + L * i / k), y0 = ground(b.s0 + L * i / k), y1 = f.e - b.th + 0.05, h = y1 - y0, w1 = Math.min(5, 1.8 + b.deep * 0.025), t1 = 2 * I1; if (h < 2) continue;
+          pile(f, y0, y1, w1 * (1 + Math.min(0.8, h / 140)), t1 * (1 + Math.min(0.9, h / 110)), w1, t1);
+          if (h > 12) pile(f, y0 - 2, y0 + 2.2, w1 * 2.2, t1 * 2.3, w1 * 2.1, t1 * 2.2);
+        }
+      }
+      const k = b.big ? 0 : L > 34 ? Math.max(2, Math.round(L / 28)) : 1;
       for (let i = 1; i < k; i++) { const s = b.s0 + L * i / k, f = F(s); post(main, f.x, ground(s), f.e - b.th + 0.05, f.z, f, Math.min(2.2, 0.9 + b.deep * 0.04), 2 * O * 0.72); }
     }
     const g = new THREE.Group(); g.add(new THREE.Mesh(main.geo(), b.stone ? M.stone : M.beton)); if (rail.pos.length) g.add(new THREE.Mesh(rail.geo(), M.metal));
