@@ -6,6 +6,7 @@
 // Serveur ≥ 1.11.0 (cafe_social.py).
 import { jeton } from './compte.js';
 import { api, serveur } from './cafe-api.js';
+import { boutonDictee } from './dictee.js';
 
 let X = null;          // outils de cafe.js : h, feuille, fermerFeuille, toast, quand, fmt, hm, menuSignaler, redessiner
 let CPT = null;        // dernière réponse /comptoir
@@ -136,7 +137,7 @@ async function fichePost(id, ecrire) {
     try { await api(`/post/${id}/commenter`, { methode: 'POST', corps: { texte: t } }); await rafraichirComptoir(); fichePost(id); }
     catch (x) { X.toast(x.message); e.target.disabled = false; }
   };
-  X.feuille(cartePost(p, true), h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+  X.feuille(cartePost(p, true), h('div', { class: 'write' }, inp, boutonDictee(h, inp, X.toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
   if (ecrire) setTimeout(() => inp.focus(), 150);
 }
 async function rafraichirComptoir() { try { await chargerComptoir(); } catch (e) {} X.redessiner(); }
@@ -233,7 +234,7 @@ function editeur(p) {
     } catch (x) { X.toast(x.message); e.target.disabled = false; }
   };
   X.feuille(h('h2', {}, p ? (sujet ? '✏️ Modifier le sujet' : '📷 Ma sortie : un mot, des photos') : '✏️ Nouveau sujet'),
-    titre, texte, galerie, fichier, etat,
+    titre, h('div', { class: 'write' }, texte, boutonDictee(h, texte, X.toast)), galerie, fichier, etat,
     photos.length < 6 ? h('button', { class: 'ghost ride', onclick: () => fichier.click() }, '📷 Ajouter des photos') : null,
     ep ? h('label', { class: 'small', style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, ep, '📌 Épingler en haut du comptoir') : null,
     h('button', { class: 'main ride', onclick: valider }, p ? 'Enregistrer' : 'Publier'));
