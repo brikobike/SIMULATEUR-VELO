@@ -13,6 +13,7 @@ import { proposerConvertisseur } from './convertisseur-pc.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
+import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 import { sosVisible, sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
 
@@ -243,6 +244,28 @@ function carteSeance(s, titre) {
     !s.en_cours ? h('p', { class: 'mute small', style: 'margin:10px 0 0' }, `Dernières nouvelles il y a ${hm(s.il_y_a_s)}.`) : null);
 }
 
+// Encouragement écrit sur une banderole de SA route (demande Patrick) : texte court, aperçu avant l'envoi.
+// Passe par le fil de la sortie : visible par ses copains, on peut le signaler comme les autres messages.
+const boutonBanderole = (p, inp) => h('button', { class: 'ghost ride ban', onclick: () => feuilleBanderole(p, inp) }, '📣 Écrire sur une banderole de sa route');
+function feuilleBanderole(p, source) {
+  const roule = (SV.get(p)?.s || D?.copains.find(c => c.pseudo === p)?.seance)?.en_cours;
+  if (!roule) { toast(`${p} ne roule plus en ce moment.`); return; }
+  const vue = h('canvas', { width: BAN_W, height: BAN_H, class: 'banvue', role: 'img', 'aria-label': 'Aperçu de la banderole' });
+  const inp = h('input', { maxlength: BAN_MAX, placeholder: 'Votre encouragement', enterkeyhint: 'send', value: pourBanderole(source?.value) || encouragements(p)[0] });
+  const reste = h('span', {});
+  const maj = () => { dessineBanderole(vue.getContext('2d'), pourBanderole(inp.value) || '…', D?.pseudo); reste.textContent = `${inp.value.length} / ${BAN_MAX}`; };
+  const go = h('button', { class: 'main ride', onclick: async () => {
+    const t = pourBanderole(inp.value); if (!t || go.disabled) return; go.disabled = true;
+    try { await api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: MARQUE + t } }); if (source) source.value = ''; fermerFeuille(); toast(`📣 ${p} le verra sur une prochaine banderole`, 4); lireSuivis(); }
+    catch (e) { toast(e.message); go.disabled = false; }
+  } }, `Envoyer à ${p}`);
+  inp.addEventListener('input', maj); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
+  feuille(h('h2', {}, `📣 Une banderole pour ${p}`), vue,
+    h('div', { class: 'bans' }, encouragements(p).map(x => h('button', { class: 'ghost', onclick: () => { inp.value = x; maj(); } }, x))),
+    h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast)),
+    h('p', { class: 'mute small' }, 'Elle apparaît au-dessus ou au bord de sa route, avec votre pseudo, puis disparaît après son passage. ', reste), go);
+  maj();
+}
 function blocFil(qui, invite) {
   const box = h('div', { class: 'fil', id: 'fil' }, h('div', { class: 'mute small' }, 'Chargement des messages…'));
   const inp = h('input', { maxlength: 300, placeholder: invite, enterkeyhint: 'send' });
@@ -253,7 +276,8 @@ function blocFil(qui, invite) {
   };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') envoyer(); });
   ouvrirFil(qui);
-  return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+  return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')),
+    qui !== 'moi' ? boutonBanderole(qui, inp) : null);
 }
 // ---------------- carte en direct (11.13 : suivre un copain sur la carte) ----------------
 let carte = null, carteQui = null, carteDebut = null;
@@ -405,7 +429,8 @@ function filSuivi(p) {
   return h('div', { class: 'card sfil' },
     h('div', { class: 'smsgs' }, msgs.slice(-3).map(m => h('div', { class: 'msg' + (m.de === D?.pseudo ? ' moi' : '') }, h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de,
       h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte))),
-    h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+    h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')),
+    boutonBanderole(p, inp));
 }
 async function lireSuivis() {
   clearTimeout(svT);
