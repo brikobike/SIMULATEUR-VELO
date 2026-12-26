@@ -206,7 +206,7 @@ export class Boats {
     const tt = performance.now() / 1000;
     this.list = this.list.filter(b => {
       b.t += dt;
-      // toutes les 0,4 s (moins de 6 m parcourus) : le rivage. Avant la 12.32, un bateau qui virait trop tard continuait
+      // toutes les 0,4 s (moins de 6 m parcourus) : le rivage. Avant la 12.34, un bateau qui virait trop tard continuait
       // sur la terre, voiles dans les maisons et jusqu'à la route (vu par Patrick au Cap Corse)
       if ((b.chk -= dt) <= 0) {
         b.chk = 0.4; const L = b.obj.userData.len, ok = (d, dir) => boatFits(terrain, this.lakes, b.x + Math.sin(dir) * d, b.z + Math.cos(dir) * d, L, b.lake);

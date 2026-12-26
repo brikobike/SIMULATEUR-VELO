@@ -187,7 +187,7 @@ export function createBots(deps) {
       b.obj.visible = dme < 750;
       if (!b.obj.visible) continue;
       const st = deps.sampleAt(r, s);
-      deps.seat(b.obj, st, s, b.lane, b.dir);
+      deps.seat(b.obj, st, s, b.lane, b.dir, b.v);
       shadowLod(b, dme);
       if (deps.inView && !deps.inView(b.obj)) { b.obj.visible = false; b.acc = Math.min(0.5, (b.acc || 0) + (me.paused ? 0 : dt)); continue; }   // hors de l'écran : ni dessiné ni animé
       // loin (> 250 m) : jambes animées une image sur quatre seulement (économie sur téléphone)
@@ -208,7 +208,7 @@ export function createBots(deps) {
       const s = b.s, info = deps.laneInfo(s);
       b.lane = info.base + b.col * 0.75 - (b.off > -1.5 && b.off < 1.5 && b.col === 0 ? 0.9 : 0);   // pas dans notre roue
       b.obj.visible = true;
-      deps.seat(b.obj, deps.sampleAt(r, s), s, b.lane, 1);
+      deps.seat(b.obj, deps.sampleAt(r, s), s, b.lane, 1, b.v);
       shadowLod(b, Math.abs(b.off));
       if (deps.inView && !deps.inView(b.obj)) { b.obj.visible = false; return; }
       if (FIGE) return;   // essais d'image : peloton immobile, pose identique d'un essai à l'autre

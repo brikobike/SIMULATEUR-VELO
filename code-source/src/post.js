@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
-const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbloom');   // essais : halo d'avant la 12.32
+const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbloom');   // essais : halo d'avant la 12.34
 const SAIN = 'float sain(float x) { return x >= 0.0 ? min(x, 1000.0) : 0.0; }\n';   // une comparaison avec NaN est toujours fausse
 
 const Grade = {
@@ -34,7 +34,7 @@ export class Post {
     this.composer.addPass(new RenderPass(scene, camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.55, 3.2);
     // un seul point d'image invalide (NaN ou infini, selon la carte graphique) était étalé par le halo en un grand
-    // rectangle noir qui se promenait à l'écran (vu chez un utilisateur, corrigé en 12.32) : écarté avant le halo
+    // rectangle noir qui se promenait à l'écran (vu chez un utilisateur, corrigé en 12.34) : écarté avant le halo
     const hp = this.bloom.materialHighPassFilter;
     if (!OLD) hp.fragmentShader = hp.fragmentShader.replace('float v = luminance', 'texel = vec4(sain(texel.r), sain(texel.g), sain(texel.b), 1.0);\n\t\t\tfloat v = luminance').replace('void main()', SAIN + 'void main()');
     this.composer.addPass(this.bloom);

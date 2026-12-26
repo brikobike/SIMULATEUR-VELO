@@ -1,3 +1,4 @@
+import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
@@ -1116,7 +1117,15 @@ function roadEAt(s0, x, z) {   // altitude de la chaussée au point (x, z) : pro
   }
   return sampleAt(route, Math.max(0, Math.min(route.length, s))).e;
 }
-function seatOnRoad(obj, st, s, lane) {
+// 12.33 (Patrick) : penché dans les virages selon la vitesse et le rayon (penche.js) ; le vélo pivote sur ses pneus
+const SANS_PENCHE = new URLSearchParams(location.search).has('sanspenche');   // essais : vélo toujours droit, comme avant
+let dtPenche = 0;   // durée de l'image en cours (0 en pause : la pose reste figée)
+function pencher(obj, s, v, lane, dir) {
+  const u = obj.userData;
+  u.penche = SANS_PENCHE ? 0 : vers(u.penche || 0, anglePour(route, s, v, lane, dir, sampleAt), dtPenche);
+  obj.rotateZ(u.penche);
+}
+function seatOnRoad(obj, st, s, lane, v = 0) {
   const fx = Math.sin(st.head), fz = Math.cos(st.head), rx = -fz, rz = fx;
   const x = st.x + rx * lane, z = st.z + rz * lane;
   let e = st.e, pitch = Math.atan(st.grade);
@@ -1127,9 +1136,10 @@ function seatOnRoad(obj, st, s, lane) {
   obj.position.set(x, e + 0.06, z);
   obj.rotation.set(0, st.head, 0);
   obj.rotateX(-pitch); // inclinaison dans la pente, roues posées sur la chaussée
+  if (route) pencher(obj, s, v, lane, 1);
 }
 // cycliste en sens inverse : même calage sur la chaussée, tourné de 180° (roue avant vers le début du parcours)
-function seatBack(obj, st, s, lane) {
+function seatBack(obj, st, s, lane, v = 0) {
   const fx = -Math.sin(st.head), fz = -Math.cos(st.head);
   const x = st.x + fz * lane, z = st.z - fx * lane;   // lane > 0 = à droite dans le sens du parcours
   let e = st.e, pitch = -Math.atan(st.grade);
@@ -1140,9 +1150,10 @@ function seatBack(obj, st, s, lane) {
   obj.position.set(x, e + 0.06, z);
   obj.rotation.set(0, st.head + Math.PI, 0);
   obj.rotateX(-pitch);
+  if (route) pencher(obj, s, v, lane, -1);
 }
 function placeRider(st) {
-  seatOnRoad(rider, st, bike.s, lane);
+  seatOnRoad(rider, st, bike.s, lane, running ? bike.v : 0);
   sun.position.copy(rider.position).addScaledVector(daylight.lightDir.lengthSq() ? daylight.lightDir : SUN_DIR, 200);
   sun.target.position.copy(rider.position);
   sky.position.copy(camera.position);
@@ -1270,6 +1281,7 @@ function frame(now) {
   if (src === trainer && vg.mode !== 'off' && trainer.ergOn && (!running || paused || finished) && !(wk && !wk.done && wk.target() != null)) { trainer.setTarget(null); vgNeed = 0; }
   if (tvTx.active) tvSend();
   const dash = document.body.classList.contains('dash');
+  dtPenche = running && paused ? 0 : dt;
   placeRider(st); placeCamera(dt, false);
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
@@ -2036,7 +2048,7 @@ function updateWorkoutHud(dt) {
 const group = new GroupHub(), ghosts = new Map();
 // cyclistes virtuels (Réglages > Ambiance) : jamais en course
 const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () => route, sampleAt, laneInfo,
-  seat: (obj, st, s, ln, dir) => dir > 0 ? seatOnRoad(obj, st, s, ln) : seatBack(obj, st, s, ln), inView: botInView,
+  seat: (obj, st, s, ln, dir, v) => dir > 0 ? seatOnRoad(obj, st, s, ln, v) : seatBack(obj, st, s, ln, v), inView: botInView,
   // textures envoyées à la carte graphique dès la construction (pas d'à-coup quand il entre dans l'image)
   warm: (o) => o.traverse(m => { if (!m.material) return; for (const mt of [].concat(m.material)) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (mt[k]) renderer.initTexture(mt[k]); }) });
 // cycliste virtuel hors de l'écran (derrière nous, dans un virage) : ni dessiné ni animé.
@@ -2354,7 +2366,7 @@ function cafeCopUpdate(dt) {
   if (!ok || Math.abs(c.shown - bike.s) > 450) { if (c.g) c.g.visible = false; return; }
   if (!c.g) { c.g = makeRider(2, lookDe('m', '').look); c.g.add(nameLabel(c.pseudo, couleurDe(2, ''))); c.g.userData.setAero?.(false); scene.add(c.g); }
   const ss = Math.max(0, Math.min(route.length, c.shown)), st = sampleAt(route, ss);
-  c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1));
+  c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1), c.v);
   c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
 }
 async function cafeRejoindreBoot() {
@@ -2415,7 +2427,7 @@ function updateGroup(dt, bgOnly = false) {
     g.lane = g.lane == null ? want : g.lane + (want - g.lane) * Math.min(1, dt * 0.8);   // glisse doucement d'une place à l'autre
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), lane = g.lane;
     g.obj.visible = true;
-    seatOnRoad(g.obj, st, Math.max(0, Math.min(route.length, gs)), lane);
+    seatOnRoad(g.obj, st, Math.max(0, Math.min(route.length, gs)), lane, p.paused ? 0 : p.v);
     g.obj.userData.animate(dt, p.paused ? 0 : p.v, p.paused ? 0 : p.cad, st.grade, p.power);
   }
   for (const [id, g] of ghosts) if (!group.peers.has(id)) { scene.remove(g.obj); ghosts.delete(id); }
@@ -3874,7 +3886,11 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
+<<<<<<< HEAD
 window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, post: () => post, regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+=======
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { get srcNow() { return src; }, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+>>>>>>> origin/main
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
