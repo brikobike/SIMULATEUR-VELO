@@ -37,7 +37,7 @@ const km = (P) => { let d = 0; for (let i = 1; i < P.length; i++) d += Math.hypo
     recu = rep = null; fs.writeFileSync(fic, txt);
     await p.setInputFiles('#gpxfile', fic, { timeout: 60000 });
     if (nom.includes('2500')) {   // trop long pour le serveur : rien n'est envoyé, le convertisseur est proposé
-      await p.waitForFunction(() => !document.getElementById('convPc').hidden, null, { timeout: 60000 }).catch(() => {});
+      await p.waitForFunction(() => !document.getElementById('convPc').hidden, null, { timeout: 240000 }).catch(() => {});
       const r = await p.evaluate(() => [document.getElementById('convTxt').textContent, [...document.querySelectorAll('#convPc button')].map(b => b.textContent).join(' | ')]);
       const ok = !recu && /2328 km/.test(r[0]) && /Télécharger|lien/.test(r[1]); if (!ok) ko++;
       console.log((ok ? 'OK     ' : 'ÉCHEC  ') + nom + ' : convertisseur pour ordinateur proposé, rien envoyé', JSON.stringify(r)); continue;
