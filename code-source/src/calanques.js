@@ -25,7 +25,7 @@ export const nearPiana = (pts) => pts.some(p => Math.abs(p[0] - C.la) < 0.03 && 
 export function loadCalanques(pts) {   // avant de construire le décor ; un échec (hors ligne) laisse le relief ordinaire
   if (OFF || DATA || !nearPiana(pts)) return Promise.resolve(DATA);
   return PROMISE ||= (async () => {
-    const r = await fetch('calanques.bin?v=12.65'); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const r = await fetch('calanques.bin?v=12.66'); if (!r.ok) throw new Error('HTTP ' + r.status);
     return DATA = parseCalanques(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   })().catch(e => { console.warn('calanques', e); PROMISE = null; return null; });
 }
