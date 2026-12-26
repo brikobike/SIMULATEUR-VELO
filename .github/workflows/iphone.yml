@@ -58,6 +58,9 @@ jobs:
           sleep 90;  xcrun simctl io "$UDID" screenshot shots/iphone-1min30.png
           sleep 120; xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
           cat shots/app.log | tail -40 || true
+          echo "--- journal BRIKO ---"; grep -a "BRIKO" shots/app.log || true
+          xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "BRIKO"' | tail -20 || true
+          echo "--- fichiers du pont ---"; ls "$APP/public" | head; grep -o '"packageClassList"[^]]*]' "$APP/capacitor.config.json" || true
       - name: Projet Xcode prêt à ouvrir sur un Mac
         run: |
           rm -rf /tmp/pk && mkdir -p /tmp/pk/BRIKO-RIDE-iPhone

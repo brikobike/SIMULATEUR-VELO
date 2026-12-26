@@ -12,8 +12,16 @@ class BrikoViewController: CAPBridgeViewController {
            let js = try? String(contentsOf: url, encoding: .utf8) {
             webView?.configuration.userContentController.addUserScript(
                 WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            NSLog("BRIKO pont : simvelo-native.js injecté (%d caractères)", js.count)
         } else {
-            print("simvelo-native.js introuvable")
+            NSLog("BRIKO pont : simvelo-native.js INTROUVABLE dans le paquet de l'appli")
+        }
+        // diagnostic (journal de l'appareil) : le pont est-il actif dans la page ?
+        for t in [30.0, 90.0, 180.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
+                let q = "JSON.stringify({app:window.SIMVELO_APP||null,pont:!!window.__simveloNative,cap:typeof window.Capacitor,plugins:(window.Capacitor&&window.Capacitor.Plugins)?Object.keys(window.Capacitor.Plugins).join(','):null,bt:!!(navigator.bluetooth&&navigator.bluetooth.requestDevice),page:location.href})"
+                self?.webView?.evaluateJavaScript(q) { r, e in NSLog("BRIKO diag %.0f s : %@", t, String(describing: r ?? e)) }
+            }
         }
         // la page demande « viewport-fit=cover » (plein écran sous l'encoche) : sur iPhone on le retire pour que
         // tout le contenu reste dans la zone sûre (barre d'état, encoche, Dynamic Island)
