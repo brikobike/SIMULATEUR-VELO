@@ -29,12 +29,17 @@ const fauxBt = () => {
   const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
   await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 120000 });
   const clic = async (id, choix) => { await p.evaluate(([i, x]) => { __bt.choix = x; document.getElementById(i).click(); }, [id, choix]); await p.waitForTimeout(2600); };
-  const lu = () => p.evaluate(() => ({ w: __dbg.srcNow.power, c: Math.round(__dbg.srcNow.cadence), pm: document.getElementById('stPm').textContent, cad: document.getElementById('stCad').textContent, ht: document.getElementById('stTrainer').textContent, src: document.getElementById('src').textContent }));
+  await p.evaluate(() => { window.__lu = () => ({ w: __dbg.srcNow.power, c: Math.round(__dbg.srcNow.cadence), pm: document.getElementById('stPm').textContent, cad: document.getElementById('stCad').textContent, ht: document.getElementById('stTrainer').textContent, src: document.getElementById('src').textContent, pwr: document.getElementById('pwr').textContent });
+    window.__cadVu = []; new MutationObserver(() => __cadVu.push(document.getElementById('stCad').textContent)).observe(document.getElementById('stCad'), { childList: true, characterData: true, subtree: true }); });
+  const lu = () => p.evaluate(() => __lu());
+  // Machine d'essai lente (rendu sans carte graphique) : une image peut durer plus de 5 s. Les mesures simulées attendent alors, les pédales passent
+  // un instant pour muettes et l'affichage change entre l'attente et la lecture. On lit donc tout au moment même où la condition est vraie.
+  const quand = async (f, timeout = 30000) => { try { return await (await p.waitForFunction(`(() => { const e = __lu(); return (${f})(e) ? e : null; })()`, null, { timeout, polling: 100 })).jsonValue(); } catch (x) { return lu(); } };
   let e;
   await clic('btPm', 'trainer'); e = await lu(); ok('home-trainer choisi à la place des pédales : expliqué', /C'est le home-trainer/.test(e.pm), e.pm);
   await clic('btCad', 'cadence'); await p.waitForFunction(() => /Wahoo RPM connecté/.test(document.getElementById('stCad').textContent), null, { timeout: 15000 }).catch(() => {}); e = await lu(); ok('capteur de cadence, son propre bouton', /Wahoo RPM connecté : la cadence/.test(e.cad), e.cad);
   await clic('btTrainer', 'trainer'); await p.waitForFunction(() => Math.abs(__dbg.srcNow.cadence - 90) <= 1, null, { timeout: 15000 }).catch(() => {}); e = await lu(); ok('sa cadence remplace celle du home-trainer, pas la puissance', e.w === 185 && Math.abs(e.c - 90) <= 1, JSON.stringify(e));
-  await p.evaluate(() => { __bt.cadence.gatt.disconnect(); }); await p.waitForFunction(() => /reconnexion/.test(document.getElementById('stCad').textContent), null, { timeout: 5000 }).catch(() => {}); const perdu = (await lu()).cad;
+  await p.evaluate(() => { __cadVu.length = 0; __bt.cadence.gatt.disconnect(); }); await p.waitForFunction(() => __cadVu.some(x => /reconnexion/.test(x)), null, { timeout: 15000, polling: 100 }).catch(() => {}); const perdu = await p.evaluate(() => __cadVu.find(x => /reconnexion/.test(x)) || '(perte jamais affichée)');
   await p.waitForFunction(() => /Wahoo RPM connecté/.test(document.getElementById('stCad').textContent), null, { timeout: 30000 }).catch(() => {}); e = await lu(); ok('capteur endormi : reconnecté tout seul', /reconnexion/.test(perdu) && /connecté/.test(e.cad), perdu + ' → ' + e.cad);
   await clic('btTrainer'); await clic('btTrainer', 'noza'); await p.waitForFunction(() => __dbg.srcNow.power === 210 && Math.abs(__dbg.srcNow.cadence - 90) <= 1, null, { timeout: 15000 }).catch(() => {}); e = await lu(); const nc = await p.evaluate(() => __dbg.srcNow.noCad);
   ok('Noza S (puissance sans cadence) + capteur : 210 W et 90 tr/min', e.w === 210 && Math.abs(e.c - 90) <= 1 && !nc, JSON.stringify(e));
@@ -43,19 +48,19 @@ const fauxBt = () => {
   await clic('btPm', 'pedales'); await p.waitForFunction(() => __dbg.srcNow.power > 0 && __dbg.srcNow.cadence > 0, null, { timeout: 15000 }).catch(() => {}); e = await lu(); ok('pédales seules : puissance et cadence', e.w === 240 && Math.abs(e.c - 90) <= 1 && /ASSIOMA12345L connectées/.test(e.pm), JSON.stringify(e));
   ok('recherche par service Cycling Power et par nom', await p.evaluate(() => /1818/.test(__bt.filtres) && /ASSIOMA/.test(__bt.filtres)));
   await clic('btTrainer', 'pedales'); e = await lu(); ok('pédales choisies comme home-trainer : refusé, elles restent connectées', /vos pédales/.test(e.ht) && e.w === 240, e.ht);
-  await clic('btTrainer', 'trainer'); e = await lu(); ok('avec le home-trainer : ce sont les pédales qui comptent', e.w === 240 && Math.abs(e.c - 90) <= 1, JSON.stringify(e));
+  await clic('btTrainer', 'trainer'); e = await quand(e => e.w === 240 && Math.abs(e.c - 90) <= 1 && /KICKR CORE connecté/.test(e.ht)); ok('avec le home-trainer : ce sont les pédales qui comptent', e.w === 240 && Math.abs(e.c - 90) <= 1, JSON.stringify(e));
   if (D) { await p.evaluate(() => document.querySelector('[data-tab=appareils]').click()); await p.waitForTimeout(600); await p.screenshot({ path: D + '/2-materiel.png' }); }
+  // sans captures : image légère, seul le Bluetooth compte ici
+  if (!D) { await p.setViewportSize({ width: 960, height: 540 }); await p.evaluate(() => { const e = document.getElementById('quality'); e.value = 'basse'; e.dispatchEvent(new Event('change', { bubbles: true })); }); }
   await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(6000);
-  // machine d'essai lente : on laisse au compteur (moyenne glissante) le temps d'arriver à sa valeur, 30 s au plus
-  await p.waitForFunction(() => document.getElementById('pwr').textContent === '240' && /puissance des pédales/.test(document.getElementById('src').textContent), null, { timeout: 30000 }).catch(() => {});
-  e = await lu(); const pwr = await p.textContent('#pwr'); ok('en sortie : compteur sur les pédales', pwr === '240' && /puissance des pédales/.test(e.src), pwr + ' · ' + e.src);
+  e = await quand(e => e.pwr === '240' && /puissance des pédales/.test(e.src), 60000); ok('en sortie : compteur sur les pédales', e.pwr === '240' && /puissance des pédales/.test(e.src), e.pwr + ' · ' + e.src);
   ok('la pente part toujours au home-trainer', await p.evaluate(() => __bt.ecrits.some(x => x[0] === 0x11)));
   if (D) { await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.screenshot({ path: D + '/3-sortie.png' }); }
-  await p.evaluate(() => { __bt.pedales.perdu = true; __bt.pedales.gatt.disconnect(); }); await p.waitForTimeout(1500);
-  e = await lu(); ok('pédales coupées : le home-trainer prend le relais', e.w === 185 && e.c === 80 && /reconnexion/.test(e.pm), JSON.stringify(e));
-  await p.evaluate(() => { __bt.pedales.perdu = false; }); await p.waitForFunction(() => __dbg.srcNow.power === 240 && /connectées/.test(document.getElementById('stPm').textContent), null, { timeout: 30000 }).catch(() => {}); e = await lu(); ok('pédales revenues toutes seules', e.w === 240 && /connectées/.test(e.pm), JSON.stringify(e));
+  await p.evaluate(() => { __bt.pedales.perdu = true; __bt.pedales.gatt.disconnect(); }); 
+  e = await quand(e => e.w === 185 && e.c === 80 && /reconnexion/.test(e.pm)); ok('pédales coupées : le home-trainer prend le relais', e.w === 185 && e.c === 80 && /reconnexion/.test(e.pm), JSON.stringify(e));
+  await p.evaluate(() => { __bt.pedales.perdu = false; }); e = await quand(e => e.w === 240 && /connectées/.test(e.pm)); ok('pédales revenues toutes seules', e.w === 240 && /connectées/.test(e.pm), JSON.stringify(e));
   await p.evaluate(() => { __bt.trainer.perdu = true; __bt.trainer.gatt.disconnect(); }); await p.waitForTimeout(3000);
-  e = await lu(); ok('home-trainer coupé : la puissance des pédales continue', e.w === 240, JSON.stringify(e));
-  await p.evaluate(() => { __bt.muet = true; }); await p.waitForTimeout(6500); e = await lu(); ok('pédales arrêtées (muettes) : 0 W', e.w === 0 && e.c === 0, JSON.stringify(e));
+  e = await quand(e => e.w === 240 && !/KICKR CORE connecté/.test(e.ht)); ok('home-trainer coupé : la puissance des pédales continue', e.w === 240 && !/KICKR CORE connecté/.test(e.ht), JSON.stringify(e));
+  await p.evaluate(() => { __bt.muet = true; }); await p.waitForTimeout(3500); e = await quand(e => e.w === 0 && e.c === 0); ok('pédales arrêtées (muettes) : 0 W', e.w === 0 && e.c === 0, JSON.stringify(e));
   await b.close(); process.exit(ko ? 1 : 0);
 })().catch(e => { console.log('ÉCHEC ', e); process.exit(1); });
