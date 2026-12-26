@@ -11,6 +11,7 @@ import { enGPX, FORMATS_TRACE } from './trace.js';
 import { proposerConvertisseur } from './convertisseur-pc.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
+import { boutonDictee } from './dictee.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 import { sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
 
@@ -84,6 +85,19 @@ function ecranConnexion() {
     h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
 }
 
+// 12.19 (Patrick : « une petite bulle indiquant que le nom n'est pas disponible, qu'il faut rajouter quelque chose
+// derrière ») : pseudo déjà pris → bulle sous la case, curseur placé à la fin du pseudo pour compléter.
+function pseudoPris(ps, x) {
+  const ancre = ps.closest('.row') || ps; ancre.parentNode?.querySelector('.bullePris')?.remove();
+  if (x?.status !== 409 && !/déjà pris/.test(x?.message || '')) return false;
+  const n = ps.value.trim();
+  const b = h('div', { class: 'bullePris', role: 'alert' }, h('b', {}, `« ${n} » est déjà pris.`), ` Ajoutez quelque chose derrière, par exemple ${n}06 ou ${n}_Nice.`);
+  ancre.after(b); ps.classList.add('pris');
+  const effacer = () => { b.remove(); ps.classList.remove('pris'); ps.removeEventListener('input', effacer); };
+  ps.addEventListener('input', effacer);
+  ps.focus(); ps.setSelectionRange(ps.value.length, ps.value.length);
+  return true;
+}
 function ecranPseudo(msg) {
   $('nav').hidden = true; $('points').hidden = true;
   const ps = h('input', { maxlength: 20, placeholder: 'Ex. : Patrick du Cap', value: (() => { try { return localStorage.getItem('simvelo:name') || ''; } catch (e) { return ''; } })() });
@@ -94,7 +108,7 @@ function ecranPseudo(msg) {
     h('div', { class: 'card' }, ps, h('button', { class: 'main ride', onclick: async (e) => {
       e.target.disabled = true;
       try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); await rafraichir(); montrer('copains'); }
-      catch (x) { err.textContent = x.message; } finally { e.target.disabled = false; }
+      catch (x) { err.textContent = pseudoPris(ps, x) ? '' : x.message; } finally { e.target.disabled = false; }
     } }, 'C\'est parti'), err),
     charte());
 }
@@ -234,7 +248,7 @@ function blocFil(qui, invite) {
   };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') envoyer(); });
   ouvrirFil(qui);
-  return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+  return h('div', { class: 'card' }, h('h2', {}, '💬 Le fil de la sortie'), box, h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
 }
 // ---------------- carte en direct (11.13 : suivre un copain sur la carte) ----------------
 let carte = null, carteQui = null, carteDebut = null;
@@ -386,7 +400,7 @@ function filSuivi(p) {
   return h('div', { class: 'card sfil' },
     h('div', { class: 'smsgs' }, msgs.slice(-3).map(m => h('div', { class: 'msg' + (m.de === D?.pseudo ? ' moi' : '') }, h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de,
       h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte))),
-    h('div', { class: 'write' }, inp, h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
+    h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')));
 }
 async function lireSuivis() {
   clearTimeout(svT);
@@ -574,7 +588,7 @@ function vueMoi() {
   let mail = ''; try { mail = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
   return [
     h('div', { class: 'card' }, h('h2', {}, '👤 Mon pseudo'), h('div', { class: 'row' }, ps, h('button', { onclick: async () => {
-      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); toast('Pseudo changé'); await rafraichir(); dessiner(true); } catch (e) { err.textContent = e.message; } } }, 'Changer')), err,
+      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); toast('Pseudo changé'); await rafraichir(); dessiner(true); } catch (e) { err.textContent = pseudoPris(ps, e) ? '' : e.message; } } }, 'Changer')), err,
       mail ? h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Compte : ' + mail + ' (jamais montré aux autres)') : null),
     h('div', { class: 'card' }, h('h2', {}, '📈 Mes dernières sorties'), D.mes_sorties.length ? h('div', { class: 'list' }, D.mes_sorties.map(s => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🚴'),
       h('div', {}, h('b', {}, s.parcours || 'Sortie'), h('span', { class: 'small mute' }, `${quand(s.quand)} · ${fmt(s.km, 1)} km${s.dplus ? ' · ' + fmt(s.dplus) + ' m D+' : ''}${s.duree ? ' · ' + hm(s.duree) : ''}${s.watts ? ' · ' + s.watts + ' W' : ''}`)))))
