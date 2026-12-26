@@ -2040,7 +2040,7 @@ bots.mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 bots.onGreet = (b, me) => { if (amb.natureOn && !document.hidden) dire(motSympa(me.grade), { id: b.id, f: b.f, vol: amb.natureVol }); };
 bots.peloton = Math.min(60, parseInt(new URLSearchParams(location.search).get('peloton') || '0', 10) || 0);   // essais de fluidité uniquement
 function botsApply() { const n = parseInt($('botsN')?.value ?? '2', 10); bots.density = Math.max(0, Math.min(3, Number.isFinite(n) ? n : 2)); bots.enabled = bots.density > 0 && !race; }
-window.__bots = bots;
+window.__bots = bots; window.__dire = dire;
 $('botsN')?.addEventListener('change', () => { const was = bots.enabled; botsApply(); if (!bots.enabled && was) bots.reset(); });
 const GHOSTS_MAX = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 8 : 16;
 const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : relais local
