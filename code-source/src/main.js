@@ -66,7 +66,7 @@ import { CORSE_PLACES } from './placesCorse.js';
 import { SideRoads, decodeRoads, setRailClear } from './roads.js';
 import { Rails, railClear } from './rails.js';
 import { CORSE_RAILS } from './railsCorse.js';
-import { convertirEnLigne, reprendreConversion, conversionEnCours, SERVEUR_PAR_DEFAUT } from './convert.js';
+import { convertirEnLigne, reprendreConversion, conversionEnCours, adresseServeur as convSrv } from './convert.js';
 import { proposerConvertisseur } from './convertisseur-pc.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
@@ -2145,14 +2145,11 @@ const MP_URL = new URLSearchParams(location.search).get('mqtt');   // tests : re
 try { $('mpName').value = localStorage.getItem('simvelo:name') || ''; $('mpGroup').value = localStorage.getItem('simvelo:group') || ''; $('mpCode').value = localStorage.getItem('simvelo:gcode') || ''; $('mpRelay').checked = localStorage.getItem('simvelo:relay') === '1'; $('mpJersey').value = localStorage.getItem('simvelo:jersey') || '0'; $('sex').value = localStorage.getItem('simvelo:sex') || 'm'; } catch (e) {}
 // tenue et vélo personnalisés (onglet Matériel) : voir tenue.js
 let tenue = TN.charger();
-const tenueSrv = () => {   // (convSrv n'est pas encore défini au tout début)
-  try { return convSrv(); } catch (e) { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; }
-};
 // look passé à makeRider ; logo = image déjà chargée (sinon le cycliste est refait quand elle arrive)
 function lookDe(sex, code) {
   const tn = TN.decode(code || '');
   if (!tn) return { look: { sex }, key: '' };
-  const img = TN.logoPret(tn.logo, tenueSrv());
+  const img = TN.logoPret(tn.logo, convSrv());
   return { look: { sex, tenue: { J: TN.versJersey(tn), velo: tn.velo, logo: img, sur: tn.sur } }, key: code + (img ? '+' : ''), main: tn.maillot };
 }
 const couleurDe = (j, code) => TN.decode(code || '')?.maillot || JERSEYS[j % JERSEYS.length].main;
@@ -2179,7 +2176,7 @@ function tenueVersForm() {
   $('tnSurM').checked = !!(tenue.sur & 1); $('tnSurC').checked = !!(tenue.sur & 2); $('tnSurV').checked = !!(tenue.sur & 4);
   const url = tenue.logo && localStorage.getItem('simvelo:logo:' + tenue.logo);
   $('tnLogoImg').hidden = $('tnLogoDel').hidden = !tenue.logo;
-  if (tenue.logo) $('tnLogoImg').src = url || `${tenueSrv()}/api/logo/${tenue.logo}`;
+  if (tenue.logo) $('tnLogoImg').src = url || `${convSrv()}/api/logo/${tenue.logo}`;
 }
 function tenueDepuisForm() {
   const o = { ...tenue, perso: $('tnOn').checked, velo: $('tnVelo').value,
@@ -2195,7 +2192,7 @@ function appliquerTenue(o) {
 // le logo doit être sur le serveur pour que les autres le voient ; s'il n'a pas pu partir, nouvel essai à la prochaine ouverture
 async function envoyerLogoPlusTard() {
   const id = tenue.perso && tenue.logo; if (!id || localStorage.getItem('simvelo:logoEnvoye') === id) return;
-  try { if (await TN.envoyerLogo(tenueSrv(), id)) { localStorage.setItem('simvelo:logoEnvoye', id); setSt('tnLogoSt', t('Logo enregistré : les autres le voient sur votre tenue.'), 'ok'); } }
+  try { if (await TN.envoyerLogo(convSrv(), id)) { localStorage.setItem('simvelo:logoEnvoye', id); setSt('tnLogoSt', t('Logo enregistré : les autres le voient sur votre tenue.'), 'ok'); } }
   catch (e) { setSt('tnLogoSt', t('Logo gardé sur cet appareil : il sera envoyé dès que le serveur répondra.'), 'err'); }
 }
 tenueVersForm();
@@ -3611,9 +3608,6 @@ async function prendrePartage() {
 
 // ---------- conversion en ligne (serveur de Patrick) : GPX → pack(s) .simvelo, rangés dans « Mes parcours » ----------
 let convCtl = null;
-const convSrv = () => { const v = ($('convSrv').value || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; };
-try { $('convSrv').value = localStorage.getItem('simvelo:convSrv') || ''; } catch (e) {}
-$('convSrv').addEventListener('change', () => { try { localStorage.setItem('simvelo:convSrv', $('convSrv').value.trim()); } catch (e) {} });
 // parcours trop long pour le serveur : la place de la barre est prise par le téléchargement du convertisseur (11.67, Patrick)
 function convPC(err) {
   $('convBarBox').hidden = $('convInfo').hidden = !!err; $('convPc').hidden = !err; $('convPc').replaceChildren(); if (!err) return;

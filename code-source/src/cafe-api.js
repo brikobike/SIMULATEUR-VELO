@@ -1,8 +1,8 @@
 // Briko-ride café (11.13) : appels au serveur (≥ 1.10.0), partagés par l'appli qui roule (main.js) et la page café (cafe.html).
 import { jeton } from './compte.js';
-import { SERVEUR_PAR_DEFAUT } from './convert.js';
+import { adresseServeur } from './convert.js';
 
-export const serveur = () => { try { const v = (localStorage.getItem('simvelo:convSrv') || '').trim().replace(/\/+$/, ''); return /^https?:\/\//.test(v) ? v : SERVEUR_PAR_DEFAUT; } catch (e) { return SERVEUR_PAR_DEFAUT; } };
+export const serveur = adresseServeur;
 
 // identifiant de CET appareil (pour savoir si la sortie en cours roule ici ou ailleurs)
 export function appareil() {
