@@ -36,6 +36,10 @@ const TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: t
   // 12.47 : ☕ a son propre bouton, visible depuis toutes les pages, et ouvre le café par-dessus le menu
   const cafe = async (p, nom) => { const v = await vu(p, '.mnav #cafeTab') && !await p.evaluate(() => document.querySelector('section.tab #cafeTab')); await va(p, '#cafeTab'); await p.waitForTimeout(800); ok(nom + ' : ☕ Café a son bouton dans la barre et ouvre le café', v && await vu(p, '#cafeVue iframe')); };
   const ordre = async (p, nom) => { const o = await p.evaluate(() => [...document.querySelectorAll('.mnav button')].filter(e => e.getClientRects().length && !e.matches('.navsos')).map(e => e.dataset.tab || e.id).join(' ')); ok(nom + ' : ordre des boutons voulu par Patrick', o === 'parcours appareils rouler ensemble cafeTab reglages', o); };
+  // 12.52 : le bloc « Adresse du serveur » est parti ; une ancienne adresse gardée sur l'appareil ne sert plus
+  const srv = async () => { const p = await page({ viewport: { width: 1366, height: 768 } }), u = []; p.on('request', r => { if (/\/api\//.test(r.url())) u.push(r.url()); });
+    await p.evaluate(() => localStorage.setItem('simvelo:convSrv', 'https://ancien.exemple.fr')); await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 }); await p.waitForTimeout(1500);
+    ok('serveur : champ retiré, ancienne adresse ignorée', u.length && u.every(x => x.startsWith('https://convertir.briko-bike.com/')) && !await p.evaluate(() => document.getElementById('convSrv')), u); await p.context().close(); };
   const tel = async () => {
     const p = await parcourir('téléphone', TEL);
     await va(p, '.mnav [data-tab=parcours]'); await va(p, '.msos'); const u = await vu(p, '#sosPanel') && await vu(p, '#sosGo'); await va(p, '#sosNo'); ok('téléphone : SOS ouvre l\'alerte (2 appuis)', u && !await vu(p, '#sosPanel'));
@@ -54,5 +58,5 @@ const TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: t
     const r = await p.evaluate(() => ({ bord: document.querySelector('.mnav').scrollWidth > innerWidth, coupes: [...document.querySelectorAll('.mnav span')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), t: document.getElementById('mTitre').textContent }));
     const fr = l === 'fr-FR' ? [] : await p.evaluate(() => { const F = /\b(Retour|Séance|Matériel|Réglages|Changer|Autres|Mon |Mes |Tenue|Poids|Aide|Rejoindre|savoir)\b/; return [...document.querySelectorAll('#menu .mhead,#menu .mrow b,#menu .mrow small,#menu .mnav,#menu summary,#menu h2,#menu .mroute small,#menu .mroute button')].map(e => e.textContent.trim()).filter(x => F.test(x)); });
     ok(`noms entiers et traduits : ${l}, ${L} px`, !r.coupes.length && !r.bord && !fr.length, { r, fr }); } await p.context().close(); } };
-  await Promise.all([tel(), pc(), langues()]); await b.close(); process.exit(ko ? 1 : 0);
+  await Promise.all([tel(), pc(), langues(), srv()]); await b.close(); process.exit(ko ? 1 : 0);
 })();
