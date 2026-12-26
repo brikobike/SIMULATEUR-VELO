@@ -1,4 +1,4 @@
-// Bandeau de données en haut au centre (Patrick, 2026-12-26) : le temps dans l'onglet, trois grandes valeurs (celle du milieu sur
+// 12.55 : bandeau de données en haut au centre (Patrick, 2026-12-26) : le temps dans l'onglet, trois grandes valeurs (celle du milieu sur
 // fond jaune), quatre petites dessous. Chacun choisit la donnée de chaque place : un appui sur une place ouvre le choix.
 // Remplace les compteurs de gauche et de droite quand il est choisi (Réglages > Affichage).
 import { t } from './i18n.js';
