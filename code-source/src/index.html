@@ -141,7 +141,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #sos small{font-size:8px;font-weight:700;letter-spacing:.3px;margin-top:2px;opacity:.9}#sos.drag{cursor:grabbing;opacity:.75;transform:scale(1.08)}#sos.placed{transform:none}#sos.placed.drag{transform:scale(1.08)}
 .sosrow{display:flex;gap:10px;align-items:stretch;margin-top:8px}.sosrow>*{flex:1;margin:0}.sosbig{display:block;margin:0;padding:18px;border-radius:12px;background:#d01818;color:#fff;font-size:24px;font-weight:800;text-decoration:none}
 @media(max-height:500px){#sos{width:52px;height:52px;font-size:15px}#sosPanel .card{padding:12px 16px}#sosPanel h1{font-size:20px;margin:0}#sosPanel .mid{font-size:16px;margin:4px 0}#sosShow{font-size:30px!important;margin:2px 0!important}.sosbig{padding:10px;font-size:18px}}
-@keyframes cafebip{50%{transform:scale(1.18)}}/* bulles : à gauche, hors du cycliste ; hauteur choisie par placeBulles (floating.js) */#cafeMsgs{position:fixed;left:calc(14px + var(--sal,0px));top:200px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none;z-index:5;max-width:min(320px,calc(42vw - 14px - var(--sal,0px)))}#cafeMsgs[hidden]{display:none}@media(max-width:560px),(max-height:500px){#cafeMsgs{left:calc(8px + var(--sal,0px));max-width:min(230px,calc(42vw - 8px - var(--sal,0px)))}#cafeMsgs .cafemsg{padding:6px 10px;font-size:14px}}.cafemsg{overflow-wrap:anywhere;padding:8px 14px;font-size:16px;border-left:4px solid #e9b872;transition:opacity .6s,transform .6s;animation:cafein .35s ease-out}.cafemsg b{color:#e9b872}.cafemsg.out{opacity:0;transform:translateY(-8px)}@keyframes cafein{from{opacity:0;transform:translateY(-10px)}}
+@keyframes cafebip{50%{transform:scale(1.18)}}/* bulles : à gauche, hors du cycliste ; hauteur choisie par placeBulles (floating.js) */#cafeMsgs{position:fixed;left:calc(14px + var(--sal,0px));top:200px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none;z-index:5;max-width:min(320px,calc(42vw - 14px - var(--sal,0px)))}#cafeMsgs[hidden]{display:none}@media(max-width:560px),(max-height:500px){#cafeMsgs{left:calc(8px + var(--sal,0px));max-width:min(230px,calc(42vw - 8px - var(--sal,0px)))}#cafeMsgs .cafemsg{padding:6px 10px;font-size:14px}}.cafemsg{overflow-wrap:anywhere;padding:8px 14px;font-size:16px;border-left:4px solid #e9b872;transition:opacity .6s,transform .6s;animation:cafein .35s ease-out}.cafemsg b{color:#e9b872}.cafemsg.conseil{border-left-color:#63b3ff}.cafemsg.conseil b{color:#8cc8ff}.cafemsg.out{opacity:0;transform:translateY(-8px)}@keyframes cafein{from{opacity:0;transform:translateY(-10px)}}
 section.tab{min-height:120px;padding-top:6px}section.tab .note{margin-top:10px}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #2b3d44;background:#132127;color:var(--ink);font-size:16px;resize:vertical;margin-top:4px}
 .sosaddr{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.1)}.sosaddr b{display:block;font-size:22px;line-height:1.25;margin-top:2px;white-space:pre-line}
@@ -279,6 +279,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 .bvliens{display:flex;justify-content:center;flex-wrap:wrap;min-height:44px}.bvin .bvliens button{width:auto;margin:0;min-height:44px;padding:0 10px;border:0;background:none;color:#cdd6d6;font-size:15px;font-weight:400;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .bvbas{min-height:60px;width:100%;display:grid;place-items:center;position:sticky;bottom:0;background:linear-gradient(transparent,#0c1418 35%)}#bvSuivant{min-width:260px;min-height:60px;font-size:22px}
 .bvin button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.bvsecu{list-style:none;margin:0;padding:0;display:grid;gap:12px;width:min(640px,100%);text-align:left}.bvsecu li{display:flex;gap:14px;align-items:center;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.06);font-size:17px;line-height:1.35}.bvsecu i{font-style:normal;font-size:26px;flex:none}#bvSecuOk{min-width:260px}.bvpas[hidden]{display:none}
 .bvpas{display:flex;justify-content:center;gap:8px}.bvpas i{width:28px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}.bvpas i.on{background:var(--acc)}
 @media(max-width:900px) and (min-height:521px){#bvDevs{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:640px){.bvliens:empty{display:none}.bvbas{position:sticky;bottom:0;background:linear-gradient(transparent,#0c1418 35%)}.bvin{gap:12px}.bvin main>p{font-size:16px}#bvDevs{grid-template-columns:1fr 1fr;gap:4px 10px;margin:0;align-items:start}
@@ -292,6 +293,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 @media(max-height:520px){.bvbas{position:sticky;bottom:0;width:100%;background:linear-gradient(transparent,#0c1418 35%)}}
 @media(max-height:520px) and (min-width:641px){.bvin{gap:6px;padding-top:calc(8px + var(--sat));padding-bottom:calc(8px + var(--sab))}.bvin main{gap:6px}.bvin h1{font-size:24px}.bvin main>p{font-size:14px}.bvin header img{width:30px;height:30px}#bvDevs{margin:0;gap:12px}
  .bvin button.bvbig{padding:10px;gap:4px}.bvico svg{width:64px}.bvbig strong{font-size:16px}.bvst{font-size:13px}.bvok{width:26px;height:26px;font-size:16px}.bvbas{min-height:48px}#bvSuivant{min-height:46px;font-size:18px}.bvpas{display:none}}
+@media(max-width:640px){.bvsecu{gap:8px}.bvsecu li{font-size:15px;padding:10px 12px;gap:12px}}
+@media(max-height:520px) and (min-width:641px){.bvsecu{grid-template-columns:1fr 1fr;gap:8px;width:100%}.bvsecu li{font-size:14px;padding:8px 12px}.bvsecu i{font-size:22px}.bvin #bvSecuOk{min-height:46px;font-size:18px}}
 @media(prefers-reduced-motion:reduce){.bvdev[data-etat=busy] .bvico{animation:none}}
 @media(max-width:380px){.bvin button.bvbig{padding:8px 2px 7px;gap:2px}.bvbig strong{font-size:14px}.bvst{font-size:12px}.bvico svg{width:44px}.bvin h1{font-size:23px}.bvin header b{font-size:13px}.bvin main{gap:6px}#bvAide{font-size:13px}.bvliens,.bvin .bvliens button{min-height:32px}}
 @media(max-height:520px) and (min-width:641px){.bvin main>p{max-width:none!important;font-size:13px!important}.bvin main{gap:3px!important}.bvin .bvico svg{width:44px}.bvin button.bvbig{padding:7px 4px 6px!important;gap:1px!important}.bvbig strong{font-size:14px!important;line-height:1.15}.bvst{font-size:12px!important;line-height:1.2}.bvliens,.bvin .bvliens button{min-height:32px}.bvbas{min-height:40px}.bvbas button{min-height:40px!important}#bvDevs{gap:10px!important}.bvin header select{min-height:36px;padding-top:4px;padding-bottom:4px}}
@@ -656,6 +659,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <span class="st">Un encart avec les six zones en couleur et un repère blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (Rouler > Séance).</span>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <label class="check"><input id="conseilsOn" type="checkbox" checked> Conseils du Coach pendant la sortie (boire, ventiler…), une petite bulle de temps en temps</label>
       <label class="check"><input id="capBtns" type="checkbox" checked> Boutons photo 📷 et vidéo 🎥 pendant la sortie</label>
       <label class="check"><input id="capHud" type="checkbox" checked> Écrire les compteurs (vitesse, puissance…) sur les photos et vidéos</label>
       <button id="flReset" class="mrow act" type="button"><i>🪟</i><span class="mt"><b>Remettre les fenêtres à leur place</b><small>Compteurs, carte et profil reviennent comme au départ</small></span></button>
@@ -673,6 +677,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="devs">
       <label class="check"><input id="sosBtn" type="checkbox" checked> Afficher le bouton SOS dans le menu et pendant la sortie</label>
       <span class="st">Si vous décochez, le bouton rouge disparaît aussi du Briko-ride café. L'alerte reste possible sur cette page.</span>
+      <p class="note">Aide facultative pour prévenir un proche. Ne remplace pas le 15 ou le 112, envoi non garanti.</p>
       <p class="lab">Le bouton rouge URGENCE reste visible pendant la sortie, sauf si vous décochez la case. En cas de malaise, deux appuis suffisent : SOS, puis « Alerter maintenant ». Le SMS part au proche avec l'adresse et la position, puis l'appel des secours démarre.</p>
       <div class="row">
         <label>Numéro d'urgence (bouton URGENCE)<input id="sosNum" type="tel" inputmode="tel" value="112" placeholder="112"></label>
@@ -701,6 +706,14 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <span><kbd>Espace</kbd></span><span>pause</span>
       <span><kbd>F</kbd> · <kbd>M</kbd></span><span>plein écran · retour au menu</span>
     </div>
+      </details>
+      <details class="more"><summary>Santé et sécurité</summary>
+        <ul class="st" style="margin:0;padding-left:18px;display:grid;gap:6px">
+        <li>Le vélo d'intérieur est un vrai effort. Problème de santé, reprise du sport ou doute : demandez l'avis de votre médecin.</li>
+        <li>Buvez souvent, aérez la pièce, utilisez un ventilateur : on chauffe plus vite en intérieur.</li>
+        <li>Douleur dans la poitrine, vertiges, malaise : arrêtez-vous et appelez les secours (15 ou 112).</li>
+        <li>Le bouton SOS est une aide facultative pour prévenir un proche. Il ne remplace pas le 15 ou le 112, et l'envoi n'est pas garanti.</li>
+        </ul>
       </details>
       <details class="more"><summary>Confidentialité</summary>
         <span class="st">Mesure de fréquentation anonyme : pendant une sortie, l'appli signale une fois par minute au serveur BRIKO-RIDE qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
@@ -791,6 +804,16 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <!-- 11.86 : première connexion guidée (bienvenue.js) -->
 <div id="bienvenue" hidden><div class="bvin">
   <header><img src="icon-192.png" alt=""><b>BRIKO-RIDE ULTRA</b><label>Langue<select id="bvLang"></select></label></header>
+  <main id="bvSecu" hidden>
+    <h1>Avant de rouler</h1>
+    <ul class="bvsecu">
+      <li><i>🩺</i><span>Le vélo d'intérieur est un vrai effort. Problème de santé, reprise du sport ou doute : demandez l'avis de votre médecin.</span></li>
+      <li><i>💧</i><span>Buvez souvent, aérez la pièce, utilisez un ventilateur : on chauffe plus vite en intérieur.</span></li>
+      <li><i>✋</i><span>Douleur dans la poitrine, vertiges, malaise : arrêtez-vous et appelez les secours (15 ou 112).</span></li>
+      <li><i>🆘</i><span>Le bouton SOS est une aide facultative pour prévenir un proche. Il ne remplace pas le 15 ou le 112, et l'envoi n'est pas garanti.</span></li>
+    </ul>
+    <button id="bvSecuOk" type="button" class="bvgo">J'ai compris</button>
+  </main>
   <main id="bvCompte" hidden>
     <h1>Bienvenue</h1>
     <p>Entrez votre adresse e-mail : vos parcours et vos réglages vous suivront sur tous vos appareils. Pas de mot de passe, vous recevez un code.</p>
@@ -846,6 +869,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div class="sosrow"><a id="sosSms" class="sosbig sossms" href="sms:" hidden>SMS à un proche</a></div>
   <div class="sosrow"><a id="sosWa" class="sosbig soswa" href="https://wa.me/" target="_blank" rel="noopener" hidden>WhatsApp à un proche</a></div>
   <p class="lab" id="sosKinPc" hidden></p>
+  <p class="lab">Aide facultative pour prévenir un proche. Ne remplace pas le 15 ou le 112, envoi non garanti.</p>
   <button id="sosNo" type="button" class="sosno">Annuler</button></div></div>
 <div id="pause" class="panel" hidden style="pointer-events:none;background:rgba(5,10,12,.4)"><div class="card glass" style="width:auto"><h1>Pause</h1><p class="lab">Espace ou bouton « Reprendre » pour repartir · M pour le menu</p></div></div>
 <div id="ftpres" class="panel" hidden><div class="card glass"><h1><small>Test FTP terminé</small><span id="ftpVal">0</span> W</h1><p id="ftpTxt" class="lab"></p><div class="row"><button id="ftpSave">Enregistrer cette FTP</button><button id="ftpNo" class="dev" type="button">Ne pas enregistrer</button></div></div></div>

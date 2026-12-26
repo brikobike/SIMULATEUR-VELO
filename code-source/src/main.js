@@ -42,7 +42,8 @@ import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as c
 import { ouvrirCafe, cafeOuvert } from './cafe-cadre.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
-import { Bienvenue, bienvenueUtile } from './bienvenue.js';
+import { Bienvenue, bienvenueUtile, secuUtile } from './bienvenue.js';
+import { Conseils } from './conseils.js';
 import { pushNoms, syncReglages, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
@@ -1268,6 +1269,7 @@ function simStep(dt, at = Date.now()) {
     else bike.step(dt, src.power, st0.grade);
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
+    conseils.pas(elapsed);
     if (chain) chainCheck();
     // distance vraiment faite pendant ce pas (0 si l'on attend au bout d'un tronçon ; changement de tronçon : autre repère)
     { const ds = route === r0 ? bike.s - s0 : bike.v * dt; if (ds > V_ARRET * dt) { moy.d += ds; moy.t += dt; } }
@@ -4042,11 +4044,23 @@ function cafeBulle(m) {
   const d = document.createElement('div'); d.className = 'cafemsg glass';
   const b = document.createElement('b'); b.textContent = (m.moi ? t('Vous') : m.de) + ' ';
   const s = document.createElement('span'); s.textContent = m.texte;
-  d.append('☕ ', b, s); box.append(d); box.hidden = false;
+  d.append('☕ ', b, s); bulleGauche(d, 14000);
   if (!m.moi && !$('voixbtn').hidden) { const v = $('voixbtn'); v.classList.add('bip'); clearTimeout(v.bipT); v.bipT = setTimeout(() => v.classList.remove('bip'), 15000); voixAstuce(); }
+}
+// conseils de santé (conseils.js) : comme un message de copain, même colonne à gauche, jamais au milieu
+const conseils = new Conseils({ montrer: coachBulle, actif: () => running && $('conseilsOn').checked });
+// à appeler pour tout conseil du Coach : une seule bulle à la fois, 2 min au moins entre deux ; false si refusé
+const coachDire = (phrases, opts) => conseils.dire(phrases, opts);
+function coachBulle(txt) {
+  for (const e of document.querySelectorAll('#cafeMsgs .conseil')) e.remove();
+  const d = document.createElement('div'); d.className = 'cafemsg conseil glass';
+  const b = document.createElement('b'); b.textContent = t('Coach') + ' '; d.append('🚴 ', b, t(txt)); bulleGauche(d, 12000);
+}
+function bulleGauche(d, ms) {
+  const box = $('cafeMsgs'); box.append(d); box.hidden = false;
   while (box.children.length > 3) box.firstChild.remove();
   placeBulles(); clearInterval(cafeBulle.t); cafeBulle.t = setInterval(() => (box.hidden ? clearInterval(cafeBulle.t) : placeBulles()), 500);   // un virage annoncé, la séance ou le groupe peut arriver au même endroit
-  setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.children.length) box.hidden = true; }, 600); }, 14000);
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => { d.remove(); if (!box.children.length) box.hidden = true; }, 600); }, ms);
 }
 // ---------- 🎤 répondre aux copains du café en parlant (11.84, demande Patrick) ----------
 // Écran recopié sur la TV : impossible d'ouvrir le café pour répondre aux bulles. Le bouton 🎤 de la barre de sortie
@@ -4186,7 +4200,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['sosBtn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = 1;
@@ -4211,7 +4225,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
@@ -4227,7 +4241,8 @@ if (!new URLSearchParams(location.search).has('test')) {
     const saved = await loadSavedPack();
     if (saved) { try { await applyPack(saved, false); setCur(await libAdd(route.name || 'Pack', 'pack', saved, route.length / 1000)); forgetPack(); } catch (e) { console.warn('pack mémorisé illisible', e); } }
   }
-  if (bienvenueUtile()) bienvenue.demarrer();
+  const bvSuite = bienvenueUtile() ? () => bienvenue.demarrer() : null;
+  if (secuUtile()) bienvenue.secu(bvSuite); else bvSuite?.();
   drawLib(); convResume(); acctInit(); coursesUI.charger();
   cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');

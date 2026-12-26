@@ -1,4 +1,6 @@
 // 11.86 (Patrick) : première connexion guidée, avant le menu.
+//   étape 3, montrée avant les autres : « Avant de rouler », conseils de santé, une seule fois par personne (Patrick, 2026-12-26) ;
+//             aussi pour ceux qui ont déjà un compte, retenue avec les réglages du compte (simvelo:secu) ;
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
 //             capteur de cadence et pédales à capteur de puissance en plus (12.03, 12.08), facultatifs : jamais demandés ;
@@ -9,7 +11,7 @@
 import { t } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-const CLE_SANS = 'simvelo:bvSans', CLE_FAIT = 'simvelo:bvFait', CLE_ETAPE = 'simvelo:bvEtape';
+const CLE_SANS = 'simvelo:bvSans', CLE_FAIT = 'simvelo:bvFait', CLE_ETAPE = 'simvelo:bvEtape', CLE_SECU = 'simvelo:secu';
 const lire = (s, k) => { try { return s.getItem(k); } catch (e) { return null; } };
 const ecrire = (s, k, v) => { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch (e) {} };
 const sansAppareil = () => { try { return JSON.parse(localStorage.getItem(CLE_SANS)) || []; } catch (e) { return []; } };
@@ -19,6 +21,12 @@ export function bienvenueUtile(search = location.search, hash = location.hash) {
   const q = new URLSearchParams(search);
   return !['test', 'tv', 'tab', 'tod', 'ami', 'invit', 'nocafe'].some(k => q.has(k)) && !/strava/.test(hash)
     && !lire(localStorage, 'simvelo:rejoindre') && !lire(sessionStorage, CLE_FAIT);
+}
+
+// « Avant de rouler » : aussi montré quand on arrive par une invitation, jamais sur une TV ni dans les essais automatiques
+export function secuUtile(search = location.search) {
+  const q = new URLSearchParams(search);
+  return !['test', 'tv', 'tab', 'tod', 'nocafe'].some(k => q.has(k)) && !lire(localStorage, CLE_SECU) && !lire(sessionStorage, CLE_FAIT);
 }
 
 export class Bienvenue {
@@ -36,6 +44,7 @@ export class Bienvenue {
       });
       new MutationObserver(() => this.maj()).observe($(a.etat), { childList: true, characterData: true, subtree: true, attributes: true });
     }
+    $('bvSecuOk').addEventListener('click', () => this.secuLue());
     $('bvSuivant').addEventListener('click', () => this.fermer());
     $('bvPasser').addEventListener('click', () => this.fermer());
     setInterval(() => { if (this.etape === 2) this.maj(); }, 1000);
@@ -43,6 +52,13 @@ export class Bienvenue {
   get ouvert() { return this.etape > 0; }
   get occupe() { return this.app.some(a => a.occupe); }
   chercher(a, bouton) { a.touche = true; $(bouton).click(); }
+  // conseils de santé d'abord, puis la suite (compte et appareils, ou le menu)
+  secu(suite) { this.suite = suite; this.montrer(3); }
+  secuLue() {
+    if (this.etape !== 3) return;
+    ecrire(localStorage, CLE_SECU, '1'); const s = this.suite; this.suite = null;
+    if (s) s(); else { this.etape = 0; $('bienvenue').hidden = true; }
+  }
   // à l'ouverture de l'appli
   demarrer() {
     const apres = lire(sessionStorage, CLE_ETAPE) === '2'; ecrire(sessionStorage, CLE_ETAPE, null);
@@ -54,7 +70,7 @@ export class Bienvenue {
     this.montrer(2);
   }
   montrer(n) {
-    this.etape = n; $('bienvenue').hidden = false; $('bvCompte').hidden = n !== 1; $('bvAppareils').hidden = n !== 2;
+    this.etape = n; $('bienvenue').hidden = false; $('bvCompte').hidden = n !== 1; $('bvAppareils').hidden = n !== 2; $('bvSecu').hidden = n !== 3; $('bienvenue').querySelector('.bvpas').hidden = n === 3;
     for (const p of document.querySelectorAll('#bienvenue .bvpas i')) p.classList.toggle('on', +p.dataset.n === n);
     $('bienvenue').scrollTop = 0; if (n === 2) this.maj();
   }
