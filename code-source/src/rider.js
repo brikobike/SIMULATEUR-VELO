@@ -675,7 +675,7 @@ export function makeRider(jersey = 0, look = {}) {
   const contact = contactShadow(rearHub.z, frontHub.z, R); let leanStop = false;
   root.userData.animate = (dt, speed, cadence, grade = 0, power = 0) => {
     for (const w of wheels) w.rotation.x += speed / R * dt;
-    // 12.31 : penché dans un virage (main.js). Au-delà d'environ 28° la pédale intérieure toucherait la route : comme en vrai,
+    // 12.33 : penché dans un virage (main.js). Au-delà d'environ 28° la pédale intérieure toucherait la route : comme en vrai,
     // on arrête de pédaler ; en roue libre dans un virage, le pied extérieur descend et le porte.
     const lean = root.userData.penche || 0;
     contact.rotation.z = -lean; contact.children[0].rotation.z = lean;   // l'ombre sous les pneus reste à plat sur la route

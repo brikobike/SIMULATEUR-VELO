@@ -1,4 +1,4 @@
-// 12.31 (Patrick : pencher dans les virages « mais le degré doit être cohérent avec la vitesse et le virage ») :
+// 12.33 (Patrick : pencher dans les virages « mais le degré doit être cohérent avec la vitesse et le virage ») :
 // l'angle dessiné = l'angle d'équilibre v²/(g·R), vers l'intérieur du virage, dans les deux sens de circulation ;
 // droit à l'arrêt et en ligne droite ; pneus toujours posés sur la route.
 const { chromium } = require('playwright'); ;

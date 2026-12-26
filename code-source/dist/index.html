@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.31">
+<link rel="icon" href="icon-192.png?v=12.33">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -341,7 +341,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 
 <div id="menu" class="panel" hidden>
   <div class="card glass">
-    <h1><small>BRIKO-RIDE ULTRA · version 12.31</small>Rouler sur son parcours GPX</h1>
+    <h1><small>BRIKO-RIDE ULTRA · version 12.33</small>Rouler sur son parcours GPX</h1>
     <label class="langsel">Langue<select id="lang"></select></label>
     <a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a>
     <div id="sessBox" class="sessbox" hidden><span id="sessTxt"></span><div><button id="sessGo" type="button" class="sessgo">▶ Reprendre la sortie</button><button id="sessNo" type="button" class="sessno">Non</button></div></div>
@@ -526,8 +526,9 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
       <label class="check"><input id="zoneBar" type="checkbox" checked> Zones de puissance en haut de l'écran</label>
       <span class="st">Un encart avec les six zones en couleur et un repère blanc à votre puissance. Elle apparaît quand votre FTP est enregistrée (onglet Entraînement).</span>
       <label class="check"><input id="nohud" type="checkbox"> Rouler au feeling : cacher tous les compteurs</label>
-      <label class="check"><input id="capHud" type="checkbox" checked> Photos et vidéos 📷 🎥 avec les compteurs</label>
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
+      <label class="check"><input id="capBtns" type="checkbox" checked> Boutons photo 📷 et vidéo 🎥 pendant la sortie</label>
+      <label class="check"><input id="capHud" type="checkbox" checked> Écrire les compteurs (vitesse, puissance…) sur les photos et vidéos</label>
       <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
       <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
       </div>
@@ -758,7 +759,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.31';
+  var V = '12.33';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -806,7 +807,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.31 (Patrick, « pencher dans les virages comme dans la réalité ») : les cyclistes penchent dans les virages selon leur vitesse et le rayon (penche.js), 40° au plus ; pied extérieur en bas en roue libre, pédalage arrêté au-delà d'environ 28° ; vaut aussi pour les copains et les cyclistes virtuels
+// 12.33 (Patrick, « pencher dans les virages comme dans la réalité ») : les cyclistes penchent dans les virages selon leur vitesse et le rayon (penche.js), 40° au plus ; pied extérieur en bas en roue libre, pédalage arrêté au-delà d'environ 28° ; vaut aussi pour les copains et les cyclistes virtuels
 // 12.28 (Patrick) : voix des cyclistes virtuels, voix d'homme pour un homme et de femme pour une femme (navigateur et appli Android) ; ils saluent moins souvent : main levée un dépassement sur deux, petit mot un sur cinq, 45 s mini entre deux mots
 // 12.26 (Patrick, « il retourne sur le menu de départ et le Home Trainer est déconnecté ») : le café s'ouvre par-dessus le menu (cafe-cadre.js), la page n'est plus quittée et le Bluetooth reste connecté
 // 11.97 (Patrick, Alpe d'Huez km 13,47) : routes transversales raccordées au parcours : elles partent de la chaussée, à son niveau, avec une pente douce ; le sol est creusé ou remblayé autour (roads.js)
@@ -872,8 +873,8 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.31"></script>
-<script src="data-ortho.js?v=12.31"></script>
-<script src="app.js?v=12.31"></script>
+<script src="data.js?v=12.33"></script>
+<script src="data-ortho.js?v=12.33"></script>
+<script src="app.js?v=12.33"></script>
 </body>
 </html>

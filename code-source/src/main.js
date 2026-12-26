@@ -1117,7 +1117,7 @@ function roadEAt(s0, x, z) {   // altitude de la chaussée au point (x, z) : pro
   }
   return sampleAt(route, Math.max(0, Math.min(route.length, s))).e;
 }
-// 12.31 (Patrick) : penché dans les virages selon la vitesse et le rayon (penche.js) ; le vélo pivote sur ses pneus
+// 12.33 (Patrick) : penché dans les virages selon la vitesse et le rayon (penche.js) ; le vélo pivote sur ses pneus
 const SANS_PENCHE = new URLSearchParams(location.search).has('sanspenche');   // essais : vélo toujours droit, comme avant
 let dtPenche = 0;   // durée de l'image en cours (0 en pause : la pose reste figée)
 function pencher(obj, s, v, lane, dir) {
@@ -1680,6 +1680,12 @@ captures.overlay = (ctx, W, H) => {
   // signature
   ctx.globalAlpha = 0.85; put('BRIKO-RIDE ULTRA', W - 16 * k, H - 16 * k, 16, '#f6c945', 800, 'right'); ctx.globalAlpha = 1;
 };
+// boutons 📷 / 🎥 masquables (Réglages > Affichage) ; un film en cours garde le sien jusqu'à la fin, pour pouvoir l'arrêter
+function capBtnsUi() {
+  const on = $('capBtns').checked;
+  $('ctrls').querySelector('[data-act=photo]').hidden = !on; $('vidbtn').hidden = !on && !captures.rec;
+}
+$('capBtns').addEventListener('change', capBtnsUi);
 async function capPhoto() {
   const fl = $('capFlash'); fl.hidden = false; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); setTimeout(() => { fl.hidden = true; }, 450);
   try { await captures.photo(capInfo()); toast(t('📷 Photo gardée pour la fin de la sortie'), 2); }
@@ -1691,6 +1697,7 @@ function capVidUi() {
   b.classList.toggle('filming', !!r);
   b.textContent = r ? '⏹ ' + Math.min(30, Math.floor((Date.now() - r.t0) / 1000)) + ' s' : '🎥';
   clearTimeout(capVidT); if (r) capVidT = setTimeout(capVidUi, 500);
+  capBtnsUi();
 }
 function capVideo() {
   if (captures.filming) { captures.stopVideo(); return; }
@@ -3857,7 +3864,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['autoRes', 'zoneBar', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode;

@@ -1,4 +1,4 @@
-// 12.31 (Patrick : « le cycliste peut-il pencher dans les virages comme dans la réalité, mais le degré doit être cohérent
+// 12.33 (Patrick : « le cycliste peut-il pencher dans les virages comme dans la réalité, mais le degré doit être cohérent
 // avec la vitesse et le virage ») : angle d'équilibre d'un vélo, tan(angle) = v² / (g × R), R = rayon du virage à l'endroit
 // de la chaussée où l'on roule. Ligne droite ou à l'arrêt : vélo droit. Au-delà de ce que les pneus tiennent, l'angle plafonne.
 const G = 9.81, RAD = Math.PI / 180;
