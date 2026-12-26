@@ -31,7 +31,7 @@ echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/son
 echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
-echo "== bandeau de données au choix"; node tests/regression/bandeau.cjs || ok=1
+echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== Sacoches, TV, Votre sortie (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
@@ -49,6 +49,7 @@ echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
+echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
 echo "== rectangle noir (qualité Cinéma)"; node tests/regression/panneau-noir.cjs || ok=1
 echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; node tests/piste/keirin.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1

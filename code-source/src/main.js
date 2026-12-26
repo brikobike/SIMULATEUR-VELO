@@ -15,6 +15,7 @@ import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
+import { surveillerImages } from './imagesperdues.js';
 import { Group } from './multiplayer.js';
 import { GroupHub } from './grouphub.js';
 import { CoursesUI } from './courses.js';
@@ -355,6 +356,7 @@ let animalsWarm = false;
 function warmAnimals() { if (animalsWarm) return; animalsWarm = true; animalsLoading.then(() => { if (!animalsReady()) return; const o = makeAnimal('cow'); const fin = () => o.userData.dispose(); renderer.compileAsync(o, camera, scene).then(fin, fin); }); }
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
+let ctrlImages = () => {};
 const daylight = new Daylight({ scene, renderer, sky, envSky, pmrem, envScene, sun, hemi, clouds, sunDir: SUN_DIR, horizon: HORIZON });
 const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -2022,7 +2024,7 @@ amb.loadTracks().then(sndUi); sndUi();
 { let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
   const qs = new URLSearchParams(location.search);
   $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; if ($('sea').selectedIndex < 0) $('sea').value = 'winter'; applySeason(); wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
-  const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value, sea: $('sea').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); };
+  const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value, sea: $('sea').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); ctrlImages(); };
   for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
   $('sea').addEventListener('change', () => { applySeason(); saveTod(); });
   $('wx').addEventListener('change', () => { if ($('wx').value === 'live') liveWeather(true); else { wxKey = $('wx').value; liveWx = null; $('wxNote').hidden = true; applySeason(); } saveTod(); });
@@ -4126,6 +4128,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
+ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
 window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
