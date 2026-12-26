@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.50">
+<link rel="icon" href="icon-192.png?v=12.51">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -322,6 +322,18 @@ section.tab .libbox .offbox{margin:8px 0;padding:0 14px;border:1px solid var(--l
 .addfile{border:2px dashed var(--acc)!important;background:none!important}.addfile b{color:var(--acc)}
 .aidel a{color:#9fd0ff}
 section.tab{padding-top:0}#menu .mbody section.tab .devs{margin:0 0 14px}
+/* 12.49 : grands boutons d'action des sous-pages, et cases à cocher en interrupteurs */
+#menu .mrow.act,#tvPanel .mrow.act{display:flex;align-items:center;gap:14px;width:100%;min-height:78px;margin:0;padding:12px 14px;text-align:left;font-weight:400;color:var(--ink);cursor:pointer;border:1px solid rgba(110,175,235,.38);border-radius:18px;background:linear-gradient(180deg,#25465f,#1a3042);box-shadow:0 3px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.1)}
+.mrow.act>i{width:50px;height:50px;border-radius:14px;background:rgba(255,255,255,.12);font-size:27px;line-height:50px}.mrow.act .mt b{font-size:18px}.mrow.act .mt small{color:#b9cad3}
+#menu .mrow.act:active,#tvPanel .mrow.act:active{transform:scale(.985)}#menu .mrow.act:disabled{opacity:.55}#menu .devs .mrow.act+.st{display:block;margin-top:8px}#tvPanel .mrow.act+.mrow.act{margin-top:10px}
+#menu .dev.gros{width:100%;min-height:54px;border-radius:14px;border:0;background:linear-gradient(180deg,#3d8fdd,#2a6db0);color:#fff;font-size:17px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.3)}#menu .dev.gros.on{background:#3a4c55}#menu .devrow:has(>.gros){flex:1 1 200px}
+@media(hover:hover){#menu .mrow.act:hover,#tvPanel .mrow.act:hover{background:linear-gradient(180deg,#2e5674,#20394e)}}
+#menu label.check{min-height:48px;margin:4px 0 8px;gap:14px;flex-direction:row-reverse;justify-content:space-between;font-size:16px;line-height:1.3;cursor:pointer}
+#menu label.check input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:52px;height:30px;min-height:0;margin:0;padding:0;border:0;border-radius:15px;background:#46565e;cursor:pointer;transition:background .15s}
+#menu .devs .st+.mrow.act,#menu .devs>.mrow.act,#menu .devrow>.mrow.act{margin:10px 0}#menu .mrow.act~.mptitle{margin-top:14px}
+#menu label:has(>input[type=color]){display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px}#menu label>input[type=color]{flex:none;width:72px;height:40px;min-height:0;margin:0;padding:3px;border-radius:12px;cursor:pointer}
+#menu label.check input::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+#menu label.check input:checked{background:#3fae5a}#menu label.check input:checked::after{transform:translateX(22px)}#menu label.check input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #menu:not([data-page=rouler]):not([data-page=reglages]):not([data-page=aide]) .copy{display:none}
 #menu:not([data-page=rouler]) #go,#menu:not([data-page=rouler]) #musBack{display:none}#menu:not([data-page=rouler]) .mfoot{padding:0;border:0}#menu #err:empty{display:none}
 #menu .mfoot #go{min-height:60px;margin:6px 0 10px;font-size:22px;font-weight:800;border-radius:14px}#menu .ride{margin:12px 0 0}
@@ -372,7 +384,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.50</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.51</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -454,7 +466,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <label class="mrow mlang"><i>🌐</i><span class="mt"><b>Langue</b></span><select id="lang"></select></label>
       <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
       </div>
-      <div id="statsBox" class="devrow" hidden><button id="statsBtn" class="dev" type="button">📊 Cyclistes en ligne (statistiques)</button><button id="testeursBtn" class="dev" type="button">🔑 Codes testeurs</button><span id="statsMsg" class="note"></span></div>
+      <div id="statsBox" class="mrows" style="margin-top:10px" hidden><button id="statsBtn" class="mrow act" type="button"><i>📊</i><span class="mt"><b>Cyclistes en ligne (statistiques)</b></span></button><button id="testeursBtn" class="mrow act" type="button"><i>🔑</i><span class="mt"><b>Codes testeurs</b></span></button><span id="statsMsg" class="note"></span></div>
       <details id="convSrvBox" class="more" hidden><summary>Serveur de conversion en ligne</summary>
         <div class="row"><label>Adresse du serveur<input id="convSrv" type="url" placeholder="https://convertir.briko-bike.com"></label></div>
         <span class="st">Laisser vide pour le serveur habituel.</span>
@@ -473,7 +485,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <span id="ftpHist" class="st"></span>
     </div>
       <div id="pisteBox" class="devs" hidden><b class="mptitle">Vélo de piste (essai, visible par toi seul)</b>
-        <div class="devrow"><button class="dev" type="button" onclick="location.href='piste.html'">Ouvrir le vélodrome de Saint-Quentin-en-Yvelines</button></div></div>
+        <button class="mrow act" type="button" onclick="location.href='piste.html'"><i>🏟️</i><span class="mt"><b>Ouvrir le vélodrome</b><small>Saint-Quentin-en-Yvelines</small></span></button></div>
     </section>
     <section class="tab sous" data-tab="ambiance" data-titre="Décor et son" data-parent="rouler" hidden>
       <div class="devs"><b class="mptitle">Heure et météo</b>
@@ -498,7 +510,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Route et nature</option><option value="music">Ma musique</option><option value="both">Ma musique + route et nature</option><option value="off">Aucun son</option></select></label></div>
         <div class="row"><label>Volume route<input id="sndRoad" type="range" min="0" max="1" step="0.05" value="0.6"></label><label>Volume nature<input id="sndNat" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
         <div class="row"><label>Volume musique<input id="sndMus" type="range" min="0" max="1" step="0.05" value="0.6"></label></div>
-        <div class="devrow"><button id="sndPick" class="dev" type="button">Choisir mes musiques</button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
+        <div class="devrow"><button id="sndPick" class="mrow act" type="button"><i>🎵</i><span class="mt"><b>Choisir mes musiques</b><small>Les morceaux de cet appareil, joués pendant la sortie</small></span></button><button id="sndNext" class="dev" type="button" hidden>Morceau suivant</button><button id="sndClear" class="dev" type="button" hidden>Effacer mes musiques</button><input id="sndFiles" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav,.flac" multiple hidden></div>
         <span id="sndSt" class="st">Route : roulement et vent de la vitesse. Nature : oiseaux, animaux, vagues, pluie, feuillage. Vos musiques restent dans ce navigateur, rien n'est envoyé sur Internet.</span>
         <div class="mapps"><span class="lab">Ou ouvrir votre appli de musique, lancer une playlist, puis revenir ici :</span>
         <div class="devrow"><button class="dev mapp" type="button" data-app="spotify">Spotify</button><button class="dev mapp" type="button" data-app="deezer">Deezer</button><button class="dev mapp" type="button" data-app="ytm">YouTube Music</button><button class="dev mapp" type="button" data-app="apple">Apple Music</button></div>
@@ -509,11 +521,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="devs">
         <b class="mptitle">Inviter sur mon parcours</b>
         <p class="note">Vos invités reçoivent votre parcours le temps de la sortie (24 h), sans qu'il aille dans leurs parcours. Il faut être connecté à son compte pour inviter, pas pour être invité.</p>
-        <div class="devrow"><button id="mpInvite" class="dev" type="button">Créer une invitation pour le parcours chargé</button></div>
+        <button id="mpInvite" class="mrow act" type="button"><i>📨</i><span class="mt"><b>Créer une invitation</b><small>Un code à donner à vos amis, pour le parcours choisi</small></span></button>
         <div id="mpInvOut" class="invout" hidden>Code à donner : <b id="mpInvCode" class="invcode"></b> <button id="mpInvShare" class="dev" type="button">Partager</button></div>
         <b class="mptitle" style="margin-top:14px">Rejoindre une sortie</b>
         <div class="row"><label>Code d'invitation reçu<input id="mpInvIn" maxlength="12" placeholder="K7P2QX9M" autocomplete="off" autocapitalize="characters"></label>
-        <div class="devrow" style="align-self:end"><button id="mpInvGo" class="dev" type="button">Rejoindre l'invitation</button></div></div>
+        <div class="devrow" style="align-self:end"><button id="mpInvGo" class="dev gros" type="button">Rejoindre l'invitation</button></div></div>
         <span id="mpInvSt" class="st"></span>
       </div>
     </section>
@@ -529,7 +541,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       </div>
       <div class="row">
         <label>Couleur du maillot<select id="mpJersey"><option value="0">Bleu et jaune</option><option value="1">Rouge</option><option value="2">Vert</option><option value="3">Orange</option><option value="4">Violet</option><option value="5">Noir</option><option value="6">Blanc</option></select></label>
-        <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev" type="button">Rejoindre le groupe</button></div>
+        <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev gros" type="button">Rejoindre le groupe</button></div>
       </div>
       <span id="mpSt" class="st">Chacun tape le même nom de groupe, le même code secret, et choisit le même parcours.</span>
 
@@ -578,11 +590,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="row"><label>Maillot<input id="tnMaillot" type="color" value="#0f4f86"></label><label>Bande du maillot<input id="tnBande" type="color" value="#f2c230"></label>
         <label>Cuissard<input id="tnCuissard" type="color" value="#141518"></label><label>Casque<input id="tnCasque" type="color" value="#f3f3f1"></label></div>
       <b class="tnsub">Logo du club</b>
-      <div class="devrow"><button id="tnLogoBtn" class="dev" type="button">Choisir le logo du club…</button><img id="tnLogoImg" class="tnlogo" alt="" hidden><button id="tnLogoDel" class="dev" type="button" hidden>Retirer le logo</button><input id="tnLogoFile" type="file" accept="image/*" hidden></div>
+      <div class="devrow"><button id="tnLogoBtn" class="mrow act" type="button"><i>🛡️</i><span class="mt"><b>Choisir le logo du club…</b><small>Une image PNG ou JPG. Un fond blanc uni est retiré tout seul.</small></span></button><img id="tnLogoImg" class="tnlogo" alt="" hidden><button id="tnLogoDel" class="dev" type="button" hidden>Retirer le logo</button><input id="tnLogoFile" type="file" accept="image/*" hidden></div>
       <div class="tnsur"><label class="check"><input id="tnSurM" type="checkbox" checked> sur le maillot (dos et poitrine)</label><label class="check"><input id="tnSurC" type="checkbox"> sur le cuissard</label><label class="check"><input id="tnSurV" type="checkbox"> sur le cadre</label></div>
-      <span id="tnLogoSt" class="st">Une image PNG ou JPG. Un fond blanc uni est retiré tout seul.</span>
+      <span id="tnLogoSt" class="st"></span>
       <b class="tnsub">Couleurs d'après une photo de mon vélo</b>
-      <div class="devrow"><button id="tnPhotoBtn" class="dev" type="button">Choisir une photo du vélo…</button><input id="tnPhotoFile" type="file" accept="image/*" hidden></div>
+      <div class="devrow"><button id="tnPhotoBtn" class="mrow act" type="button"><i>📷</i><span class="mt"><b>Choisir une photo du vélo…</b><small>L'appli reprend les couleurs de votre vélo</small></span></button><input id="tnPhotoFile" type="file" accept="image/*" hidden></div>
       <div id="tnPalRow" hidden><div class="row"><label>La couleur touchée va sur<select id="tnPalK"><option value="cadre">le cadre</option><option value="deco">les inscriptions du cadre</option><option value="maillot">le maillot</option><option value="bande">la bande du maillot</option><option value="cuissard">le cuissard</option><option value="casque">le casque</option></select></label></div>
       <div id="tnPal" class="tnpal"></div></div>
       <span id="tnPhotoSt" class="st">Le vélo bien en vue, de côté, sur un fond simple. L'appli lit les couleurs de la photo (rien n'est envoyé) ; choisissez vous-même le modèle de vélo.</span>
@@ -591,11 +603,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="compte" data-titre="Mon compte" data-parent="reglages" hidden>
       <div id="acctBox" class="devs" hidden>
         <div id="acctOff"><span class="st">Retrouvez vos parcours et vos réglages sur PC, Android et iPhone. Pas de mot de passe : un code arrive par e-mail. L'appli marche aussi sans compte.</span>
-          <div class="devrow"><button id="acctLogin" class="dev" type="button">Se connecter ou créer un compte</button></div></div>
+          <button id="acctLogin" class="mrow act" type="button"><i>👤</i><span class="mt"><b>Se connecter ou créer un compte</b><small>Un code arrive par e-mail, sans mot de passe</small></span></button></div>
         <div id="acctOn" hidden><span class="st ok">Connecté : <b id="acctMail"></b></span><span id="acctSt" class="st"></span>
-          <div class="devrow"><button id="acctSyncBtn" class="dev" type="button">Synchroniser maintenant</button><button id="acctLogout" class="dev" type="button">Se déconnecter</button></div>
+          <div class="mrows"><button id="acctSyncBtn" class="mrow act" type="button"><i>🔄</i><span class="mt"><b>Synchroniser maintenant</b><small>Mettre à jour parcours et réglages sur cet appareil</small></span></button><button id="acctLogout" class="mrow act" type="button"><i>🚪</i><span class="mt"><b>Se déconnecter</b><small>Les parcours restent sur votre compte</small></span></button></div>
           <div id="droitBox" hidden><span id="droitSt" class="st"></span>
-            <div id="droitRow" class="devrow"><input id="droitIn" type="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Code testeur" aria-label="Code testeur"><button id="droitBtn" class="dev" type="button">Valider le code testeur</button></div></div></div>
+            <div id="droitRow" class="devrow"><input id="droitIn" type="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Code testeur" aria-label="Code testeur"><button id="droitBtn" class="dev gros" type="button">Valider le code testeur</button></div></div></div>
       </div>
     </section>
     <section class="tab sous" data-tab="affichage" data-titre="Affichage" data-parent="reglages" hidden>
@@ -610,14 +622,14 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <span class="st">Vitesse, puissance, cadence, cardio, distance, profil, carte et groupe disparaissent pendant la sortie, et il ne reste qu'un petit bouton 👁 en bas à droite : il fait tout revenir (touche H sur ordinateur). La sortie est enregistrée normalement.</span>
       <label class="check"><input id="capBtns" type="checkbox" checked> Boutons photo 📷 et vidéo 🎥 pendant la sortie</label>
       <label class="check"><input id="capHud" type="checkbox" checked> Écrire les compteurs (vitesse, puissance…) sur les photos et vidéos</label>
-      <div class="devrow"><button id="flReset" class="dev" type="button">Remettre les fenêtres à leur place</button></div>
+      <button id="flReset" class="mrow act" type="button"><i>🪟</i><span class="mt"><b>Remettre les fenêtres à leur place</b><small>Compteurs, carte et profil reviennent comme au départ</small></span></button>
       <span class="st">Pendant la sortie, chaque fenêtre (compteurs, carte, profil, groupe, boutons) se fait glisser à la souris ou au doigt là où elle gêne le moins. Les places sont retenues, en portrait et en paysage.</span>
       </div>
     </section>
     <section class="tab sous" data-tab="tele" data-titre="Télévision" data-parent="reglages" hidden>
-      <div class="devs">
-        <div class="devrow"><button id="tvOpen" class="dev" type="button">Afficher sur la TV</button><button id="tvBe" class="dev" type="button">Cet écran est la TV</button></div>
-        <span class="st">Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</span>
+      <div class="mrows">
+        <button id="tvOpen" class="mrow act" type="button"><i>📺</i><span class="mt"><b>Afficher sur la TV</b><small>Le téléphone garde le home-trainer et sert de tableau de bord ; la TV affiche la route.</small></span></button>
+        <button id="tvBe" class="mrow act" type="button"><i>🖥️</i><span class="mt"><b>Cet écran est la TV</b><small>À choisir sur la TV elle-même ou sur l'ordinateur branché dessus : il affichera la route en grand.</small></span></button>
       </div>
     </section>
     <section class="tab sous" data-tab="urgence" data-titre="Urgence" data-parent="reglages" hidden>
@@ -638,7 +650,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="aide" data-titre="Aide" data-parent="reglages" hidden>
       <div class="devs" id="jrnWrap"><b class="mptitle">📋 Journal de l'appli <span id="jrnN"></span></b>
       <p class="note">Un souci (plantage, vitesses, Bluetooth) ? Appuyez sur « Envoyer le journal » et envoyez-le à Patrick (www.briko-bike.com) : il dit ce qui s'est passé.</p>
-      <div class="devrow"><button id="jrnSend" class="dev" type="button">📤 Envoyer le journal</button><button id="jrnDl" class="dev" type="button">💾 Télécharger</button><button id="jrnClr" class="dev" type="button">Effacer</button></div><p id="jrnSt" class="lab" hidden></p>
+      <div class="mrows"><button id="jrnSend" class="mrow act" type="button"><i>📤</i><span class="mt"><b>Envoyer le journal</b><small>Par e-mail ou message, pour expliquer un souci</small></span></button><button id="jrnDl" class="mrow act" type="button"><i>💾</i><span class="mt"><b>Télécharger</b><small>Garder le journal dans un fichier</small></span></button><button id="jrnClr" class="mrow act" type="button"><i>🗑️</i><span class="mt"><b>Effacer</b><small>Repartir d'un journal vide</small></span></button></div><p id="jrnSt" class="lab" hidden></p>
       <details class="more" id="jrnBox"><summary>Voir le journal</summary><pre id="jrnTxt" class="st" style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:12px"></pre></details>
     </div>
       <details class="more keysbox"><summary>Touches du clavier (PC)</summary>
@@ -817,10 +829,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div class="fenhaut"><h1><small>Télévision</small>Afficher sur la TV</h1><button id="tvX" class="dev fenx" type="button">✕</button></div>
   <div id="tvListe" class="defil">
   <div class="devs" id="tvCastBox" hidden><b class="mptitle">Un appui</b>
-    <div class="devrow"><button id="tvCast" class="dev" type="button" style="font-size:19px;padding:14px">📺 TV avec Chromecast</button></div>
-    <p class="lab">Sony, Philips, TCL, Hisense, Google TV, Android TV, boîtier Chromecast.</p>
-    <div class="devrow"><button id="tvMirror" class="dev" type="button" style="font-size:19px;padding:14px">📺 Smart View / autres TV</button></div>
-    <p class="lab">Samsung, LG et la plupart des autres TV (recopie d'écran Miracast).</p>
+    <button id="tvCast" class="mrow act" type="button"><i>📺</i><span class="mt"><b>TV avec Chromecast</b><small>Sony, Philips, TCL, Hisense, Google TV, Android TV, boîtier Chromecast.</small></span></button>
+    <button id="tvMirror" class="mrow act" type="button"><i>📡</i><span class="mt"><b>Smart View / autres TV</b><small>Samsung, LG et la plupart des autres TV (recopie d'écran Miracast).</small></span></button>
     <p class="lab">Le téléphone affiche la liste des TV du Wi-Fi : touchez la vôtre. Si elle n'y est pas, essayez l'autre bouton.</p>
     <span id="tvCastSt" class="st"></span>
   </div>
@@ -852,7 +862,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.50';
+  var V = '12.51';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -901,7 +911,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.01 (Patrick, San Bernardino, « remettre du feuillage sur les arbres nus ») : en hiver tous les arbres gardent leurs feuilles, vert un peu plus sombre (season.js)
 // 11.99 (Patrick, « la selle est trop basse, on dirait que le cadre est trop grand ») : selle remontée, cadre à la taille du cycliste (tige de selle dégagée, tube horizontal en pente), petite sacoche posée droite sur le tube, toutes les sacoches en kaki et noir, fourche avancée (la roue avant ne touche plus le cadre), « BRIKO-RIDE » en grand sur le cadre et sur les jantes à la place de « CORSICA » (rider.js)
 // 11.98 (Patrick) : homme en tenue personnalisée, « briko-bike.com » une seule fois dans le dos, et plus du tout avec un logo de club ; cycliste femme : dos plat, sans vagues
-// 12.50 (Patrick, « zoomer sur la petite carte pour voir le parcours intégral ») : appui sur la mini-carte = grande carte avec position, zoom, tous les tronçons (routemap.js, rideMap… dans main.js) ; tronçons plus oubliés quand les lieux de la région arrivent en retard
+// 12.51 (Patrick, « zoomer sur la petite carte pour voir le parcours intégral ») : appui sur la mini-carte = grande carte avec position, zoom, tous les tronçons (routemap.js, rideMap… dans main.js) ; tronçons plus oubliés quand les lieux de la région arrivent en retard
+// 12.49 (Patrick, « revoir cette présentation avec de beaux boutons ») : sous-pages avec de grands boutons (.mrow.act : icône, nom, explication), cases à cocher en interrupteurs
 // 12.47 (Patrick, « le Briko-ride café dans une icône à gauche, que pour lui ») : bouton ☕ dans la barre du menu, avec le nombre de copains sur la route ; plus dans « Ensemble » ; ordre choisi par Patrick : Parcours, Matériel, Rouler (page de départ), Ensemble, Café, Réglages
 // 12.46 (Patrick, « revoir le menu, plus lisible et plus simple ») : 5 pages (Rouler, Parcours, Ensemble, Matériel, Réglages) au lieu de 9 onglets, sous-pages avec « Retour » (showTab, main.js)
 // 12.44 (Patrick, « ajouter la vitesse moyenne dans l'encart de gauche ») : vitesse moyenne sous la vitesse, sans les arrêts ni les pauses ; même calcul dans le récapitulatif de fin de sortie
@@ -974,8 +985,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.50"></script>
-<script src="data-ortho.js?v=12.50"></script>
-<script src="app.js?v=12.50"></script>
+<script src="data.js?v=12.51"></script>
+<script src="data-ortho.js?v=12.51"></script>
+<script src="app.js?v=12.51"></script>
 </body>
 </html>
