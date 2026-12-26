@@ -79,6 +79,8 @@ export function formes(W, e) {
 const angle = (pct) => A0 + (A1 - A0) * zonePos(pct);
 // curseur : pointe blanche posée sur l'anneau, tournée vers le milieu
 const curseur = (F, e, a) => `M${pol(F.cx, F.cy, F.ra - e * 0.62, a)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a - 0.13)}L${pol(F.cx, F.cy, F.ra + e * 0.52, a + 0.13)}Z`;
+// Patrick : « un peu de transparence, moins lourd, tout en restant lisible » ; l'ombre des chiffres (.bdo b, .bdo span) fait la lisibilité
+const OPAC = { cote: .54, rond: .64 };
 const COULEURS = { cote: ['#182a33', '#0a1317'], rond: ['#1d333e', '#060c0f'] };
 
 let nFond = 0;
@@ -108,7 +110,7 @@ export class Bandeau {
   }
   habiller() {
     const W = this.el.offsetWidth; if (!W) return;
-    const e = parseFloat(getComputedStyle(this.el).fontSize), F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity=".9"/><stop offset="1" stop-color="${b}" stop-opacity=".9"/></linearGradient>`;
+    const e = parseFloat(getComputedStyle(this.el).fontSize), F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity="${OPAC[n]}"/><stop offset="1" stop-color="${b}" stop-opacity="${OPAC[n]}"/></linearGradient>`;
     const cache = (i) => !this.ailes[i].getClientRects().length;
     const flanc = (n, i) => cache(i) ? '' : `<path d="${F[n]}" fill="url(#${id}cote)"/>`;
     this.fond.innerHTML = '<defs>' + deg('cote', COULEURS.cote) + deg('rond', COULEURS.rond) + '</defs>' + flanc('gauche', 0) + flanc('droite', 1)
@@ -150,13 +152,14 @@ export function dessiner(ctx, W, k, places, d, f) {
     const r = valeur(places[i], d, f); if (!r) return; const D = DONNEES[places[i]];
     const mot = (s, y, t, c, g) => { ctx.font = `${g} ${t}px ${fam}`; const m = ctx.measureText(s).width; if (m > larg) ctx.font = `${g} ${t * larg / m}px ${fam}`; ctx.fillStyle = c; ctx.fillText(s, X, y); return Math.min(m, larg); };
     if (r.fond) { ctx.fillStyle = r.fond; ctx.beginPath(); ctx.roundRect(X - px * .85, Y - px * .86, px * 1.7, px * 1.06, px * .2); ctx.fill(); }
-    mot(r.v, Y, px, r.fond ? '#14140c' : TEINTE[D[1]], 'italic 800'); if (r.u && dy) mot(r.u, Y + dy, Math.max(e * .66, px * .3), '#d5dcde', '500');
+    mot(r.v, Y, px, r.fond ? '#14140c' : TEINTE[D[1]], 'italic 800'); if (r.u && dy) mot(r.u, Y + dy, Math.max(e * .66, px * .3), '#fff', '500');
   };
   ctx.save(); ctx.translate((W - L) / 2, 10 * k); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   const deg = ([a, b]) => { const g = ctx.createLinearGradient(0, 0, 0, F.r * 2); g.addColorStop(0, a); g.addColorStop(1, b); return g; }, plein = (i) => places[i] !== RIEN;
-  ctx.globalAlpha = 0.88;
+  ctx.globalAlpha = OPAC.cote;
   for (const [n, l] of [['gauche', [1, 4, 5]], ['droite', [3, 6, 7]]]) if (l.some(plein)) { ctx.fillStyle = deg(COULEURS.cote); ctx.fill(new Path2D(F[n])); }
-  ctx.fillStyle = deg(COULEURS.rond); ctx.beginPath(); ctx.arc(F.cx, F.cy, F.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.globalAlpha = OPAC.rond; ctx.fillStyle = deg(COULEURS.rond); ctx.beginPath(); ctx.arc(F.cx, F.cy, F.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 4 * k; ctx.shadowOffsetY = k;
   if (d.ftp == null || d.sansZones) { ctx.strokeStyle = '#ffd84d'; ctx.lineWidth = F.ep * .5; ctx.stroke(new Path2D(F.anneau)); }
   else {
     const pct = d.p < 1 ? 0 : d.p / d.ftp, z = pct > 0 ? ZONES.indexOf(zoneOf(pct)) : -1;

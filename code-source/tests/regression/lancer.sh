@@ -32,7 +32,7 @@ echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/son
 echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
-echo "== bandeau de données au choix"; node tests/regression/bandeau.cjs || ok=1
+echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
