@@ -58,7 +58,7 @@ import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
-import { Sights, roundDist } from './sights.js';
+import { Sights } from './sights.js';
 import { CORSE_SIGHTS } from './sightsCorse.js';
 import { fetchRegion, REGION_V } from './region.js';
 import { CORSE_LANDMARKS } from './landmarksCorse.js';
@@ -1337,7 +1337,7 @@ function frame(now) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
     boats.enabled = birds.enabled = $('lifeOn').checked;
     churches.update(camera.position.x, camera.position.z);
-    { const p = sights.update(bike.s, camera.position.x, camera.position.z); if (p && going && !race) toast(t(p.side > 0 ? 'À gauche : {n} ({d})' : 'À droite : {n} ({d})', { n: p.name, d: roundDist(p.d) }), 6); }
+    sights.update(bike.s, camera.position.x, camera.position.z);   // Patrick (12.60) : plus de message à l'écran au passage d'un lieu, les panneaux du bord de route suffisent
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
     for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
@@ -4124,7 +4124,7 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { sights, bulle: cafeBulle, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
