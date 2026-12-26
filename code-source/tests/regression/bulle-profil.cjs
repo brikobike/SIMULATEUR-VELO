@@ -11,7 +11,9 @@ const { chromium } = require('playwright');
     p.on('pageerror', e => { console.log('ERR', String(e)); ko++; });
     await p.goto('http://localhost:' + (process.env.PORT || 8765) + '/?tod=noon'); await p.waitForTimeout(4000);
     await p.evaluate((k) => { document.getElementById('startkm').value = Math.min(k, document.getElementById('startkm').max); }, km);
-    await p.click('#go'); await p.waitForTimeout(5000);
+    await p.click('#go');
+    // graphique dessiné au moins une fois (12.14 : le départ dessine aussi les côtés, plus long sans carte graphique), puis même délai qu'avant
+    await p.waitForFunction(() => !document.getElementById('hud').hidden && document.getElementById('profile').width !== 300, null, { timeout: 60000 }); await p.waitForTimeout(3000);
     const r = await p.evaluate(() => {
       const c = document.getElementById('profile'), k = devicePixelRatio, band = Math.round(20 * k), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let haut = 0, large = 0;
