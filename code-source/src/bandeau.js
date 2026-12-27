@@ -11,7 +11,7 @@ const I = {
   vitesse: 'M4 17a9 9 0 1 1 16 0M12 14l4-5', watt: 'M13 2 5 14h6l-1 8 8-12h-6z', zone: 'M4 20v-5M10 20V11M16 20V7M22 20V3',
   tour: 'M12 5a7 7 0 1 1-6.6 4.7M5 4.5v5.4h5.2', coeur: 'M12 20.5 3.6 12a5 5 0 0 1 8.4-5.2A5 5 0 0 1 20.4 12z', pente: 'M3 19 21 7v12z',
   mont: 'M2 20 9 7l4 7 3-4 6 10z', route: 'M8 21 10 3M16 21 14 3M12 5v3M12 11v3M12 17v3', fin: 'M5 21V4h13l-3 4 3 4H5', monte: 'M12 20V5M6 11l6-6 6 6',
-  temps: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', dent: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3',
+  temps: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', dent: 'M12 5.6a6.4 6.4 0 1 0 0 12.8 6.4 6.4 0 0 0 0-12.8M12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2M18.5 14.7L21.2 15.8M14.7 18.5L15.8 21.2M9.3 18.5L8.2 21.2M5.5 14.7L2.8 15.8M5.5 9.3L2.8 8.2M9.3 5.5L8.2 2.8M14.7 5.5L15.8 2.8M18.5 9.3L21.2 8.2',
   vent: 'M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3', feu: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2-5 1 2 2 2 2 2 0-3 0-5 2-8',
 };
 const DASH = '–', moins = (v) => v == null;
@@ -83,6 +83,10 @@ const curseur = (F, e, a) => `M${pol(F.cx, F.cy, F.ra - e * 0.62, a)}L${pol(F.cx
 const OPAC = { cote: .54, rond: .64 };
 const COULEURS = { cote: ['#182a33', '#0a1317'], rond: ['#1d333e', '#060c0f'] };
 
+// vitesse enclenchée (Zwift Ride, vitesses virtuelles), sous le rond dès qu'il y en a une (Patrick, 2026-12-27 : disparue avec les anciens compteurs) ;
+// pas en double si on l'a déjà mise dans une place ; pas en séance pilotée (d.erg), où le home-trainer règle tout seul
+const rapportSous = (places, d) => (d.rap && !d.erg && !places.includes('rap') ? d.rap : '');
+
 let nFond = 0;
 // un bandeau (celui de la sortie, ou l'aperçu du choix) ; surPlace(i) : appui sur une place
 export class Bandeau {
@@ -93,6 +97,7 @@ export class Bandeau {
     this.cases = DEPART.map((_, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.addEventListener('click', () => surPlace(i)); return b; });
     const c = this.cases; M.append(c[0], c[2]); G.prepend(c[1]); G.lastChild.append(c[4], c[5]); D.prepend(c[3]); D.lastChild.append(c[6], c[7]);
     this.ailes = [G, D]; this.nz = document.createElement('em'); this.nz.className = 'bdz'; M.append(this.nz);
+    this.rap = document.createElement('em'); this.rap.className = 'bdrap'; this.rap.hidden = true; this.rap.innerHTML = svg('dent') + '<b></b>'; this.rap.title = t('Vitesse enclenchée'); M.append(this.rap);
     this.id = 'bdf' + nFond++; this.fond = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.fond.setAttribute('class', 'bdf'); this.fond.setAttribute('aria-hidden', 'true'); el.prepend(this.fond);
     if (window.ResizeObserver) new ResizeObserver(() => this.habiller()).observe(el);
   }
@@ -127,6 +132,7 @@ export class Bandeau {
     const n = k < 0 ? '' : ZONES[k].name.slice(0, 2); if (this.nz.textContent !== n) { this.nz.textContent = n; this.nz.style.background = n ? ZONES[k].color : ''; }
   }
   montrer(d, f) {
+    const g = rapportSous(this.places, d); if (g !== this._g) { this._g = g; this.rap.lastChild.textContent = g; this.rap.hidden = !g; this.el.classList.toggle('avecrap', !!g); }
     this.zone(d.ftp == null || d.sansZones ? null : (d.p || 0) < 1 ? 0 : d.p / d.ftp);
     this.cases.forEach((b, i) => {
       const r = valeur(this.places[i], d, f); if (!r) return;
@@ -177,6 +183,13 @@ export function dessiner(ctx, W, k, places, d, f) {
     const z = zoneOf(d.p / d.ftp), l = e * 1.9, h = e * 1.1, Y = y + F.r - h - e * .15;
     ctx.fillStyle = z.color; ctx.beginPath(); ctx.roundRect(F.cx - l / 2, Y, l, h, h / 2); ctx.fill();
     ctx.fillStyle = '#10181c'; ctx.font = `800 ${e * .85}px ${fam}`; ctx.fillText(z.name.slice(0, 2), F.cx, Y + h * .77);
+  }
+  const g = rapportSous(places, d);
+  if (g) {
+    ctx.font = `italic 800 ${e * 1.35}px ${fam}`; const m = ctx.measureText(g).width, h = e * 1.8, l = m + e * 3, Y = F.r * 2 + e * .2, u = e * 1.25 / 24;
+    ctx.save(); ctx.shadowColor = 'transparent'; ctx.globalAlpha = OPAC.rond; ctx.fillStyle = COULEURS.rond[1]; ctx.beginPath(); ctx.roundRect(F.cx - l / 2, Y, l, h, h / 2); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.fillText(g, F.cx + e * .75, Y + e * 1.38);
+    ctx.save(); ctx.translate(F.cx - l / 2 + e * .7, Y + h / 2 - 12 * u); ctx.scale(u, u); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.stroke(new Path2D(I.dent)); ctx.restore();
   }
   ctx.restore();
 }
