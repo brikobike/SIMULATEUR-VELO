@@ -13,6 +13,7 @@ async function essai(b, nom, port, ancien) {
     await c.addInitScript((s) => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); localStorage.setItem('simvelo:convSrv', s); }, S);
     const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
     await p.goto('http://localhost:8765/'); await p.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 120000 });
+    await p.click('#bvSecuOk');   // 12.69 : « Avant de rouler » d'abord, une fois
     await p.fill('#bvMail', 'nouveau@example.com'); await p.click('#bvCodeBtn');
     const code = (await attendre(() => (lu('mails.jsonl').match(/: (\d{6})"/) || [])[1])); ok(nom + ' : code de connexion envoyé par e-mail', !!code);
     if (code) { await p.fill('#bvCode', code); await p.press('#bvCode', 'Enter'); }
