@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.73">
+<link rel="icon" href="icon-192.png?v=12.74">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -429,7 +429,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.73</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.74</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -729,7 +729,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         </ul>
       </details>
       <details class="more"><summary>Confidentialité</summary>
-        <span class="st">Mesure de fréquentation anonyme : pendant une sortie, l'appli signale une fois par minute au serveur BRIKO-RIDE qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
+        <span class="st">Mesure de fréquentation anonyme : l'appli signale au serveur BRIKO-RIDE qu'elle a été ouverte (une fois par jour au plus) et, pendant une sortie, une fois par minute qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
       </details>
       <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
       <p class="aidel"><a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a></p>
@@ -945,7 +945,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.73';
+  var V = '12.74';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1080,8 +1080,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.73"></script>
-<script src="data-ortho.js?v=12.73"></script>
-<script src="app.js?v=12.73"></script>
+<script src="data.js?v=12.74"></script>
+<script src="data-ortho.js?v=12.74"></script>
+<script src="app.js?v=12.74"></script>
 </body>
 </html>

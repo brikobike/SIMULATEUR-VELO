@@ -4,6 +4,7 @@
 #   GET  /api/travaux/<id>/<n>   pack .simvelo numéro n (étapes)
 #   POST /api/groupe/<salon>    rouler à plusieurs (voir groupe.py)
 #   POST /api/presence        signal anonyme « je roule » (voir stats.py) ; GET /stats?cle=… page de fréquentation
+#   POST /api/ouverture       signal anonyme « appli ouverte », une fois par jour et par appareil au plus (stats.py)
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
@@ -28,7 +29,7 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.13.6'
+VERSION = '1.13.7'
 
 
 def _ip(environ):
@@ -628,6 +629,10 @@ def application(environ, start):
         if parts == ['api', 'presence'] and meth == 'POST':
             import stats
             code, obj = stats.presence(_corps_json(environ, 1000))
+            return _json(start, environ, code, obj)
+        if parts == ['api', 'ouverture'] and meth == 'POST':
+            import stats
+            code, obj = stats.ouverture(_corps_json(environ, 1000))
             return _json(start, environ, code, obj)
         if parts[:2] == ['api', 'conversion'] or parts == ['api', 'testeur']:
             return _api_conversion(environ, start, parts, meth)

@@ -1,4 +1,5 @@
 // Mesure de fréquentation anonyme : pendant une sortie, un petit signal « je roule » par minute au serveur.
+// 12.74 : et, une fois par jour au plus, un signal « appli ouverte », même sans rouler (ouverture()).
 // Rien d'autre n'est envoyé (ni position, ni nom, ni réglages). L'identifiant est un nombre au hasard créé par l'appli.
 //   presence.debut()  au départ d'une sortie ;  presence.fin()  à l'arrêt ;  presence.serveur = '…' pour changer d'adresse.
 const CLE = 'simvelo:presenceId';
@@ -34,7 +35,32 @@ function nePasCompter() {
   return false;
 }
 
+// 12.74 (Patrick : « Peut-on savoir le nombre de personnes qui ont utilisé l'application ») : appareils qui ouvrent l'appli.
+// Au plus un signal par jour et par appareil ; retenu seulement si le serveur (≥ 1.13.7) l'a reçu, sinon on réessaie à l'ouverture suivante.
+// « n » = première fois sur cet appareil : le serveur tient ainsi un total sans garder les identifiants.
+const CLE_OUV = 'simvelo:ouverture';
+const aujourdhui = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+let ouvEnCours = false;
+async function ouverture() {
+  if (ouvEnCours || document.visibilityState === 'hidden' || nePasCompter() || /bot\b|crawl|spider|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+  ouvEnCours = true;
+  try {
+    const vu = localStorage.getItem(CLE_OUV), jour = aujourdhui();      // sans stockage possible : pas compté, plutôt que compté à chaque fois
+    if (vu === jour) return;
+    localStorage.setItem(CLE_OUV, vu || '');
+    let p = plateforme(); if (p === 'pc' && /Macintosh/.test(navigator.userAgent)) p = 'mac';
+    const r = await fetch(presence.serveur.replace(/\/$/, '') + '/api/ouverture', { method: 'POST', body: JSON.stringify({ id: idAppli(), p, n: vu ? 0 : 1 }), headers: { 'Content-Type': 'text/plain' } });
+    if (r.ok) localStorage.setItem(CLE_OUV, jour);
+  } catch (e) {} finally { ouvEnCours = false; }
+}
+
 export const presence = {
+  // à l'ouverture de la page, puis au retour dessus (appli laissée ouverte d'un jour à l'autre)
+  ouverte(serveur) {
+    this.serveur = serveur;
+    ouverture();
+    document.addEventListener('visibilitychange', ouverture);
+  },
   serveur: 'https://convertir.briko-bike.com',
   version: '',
   actif: true,          // false : n'envoie rien (option « ne pas compter mes sorties » si on veut l'ajouter)

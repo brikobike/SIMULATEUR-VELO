@@ -20,8 +20,9 @@ async function essai(b, nom, port, ancien) {
     ok(nom + ' : compte créé, connecté', !!await attendre(() => p.evaluate(() => !!localStorage.getItem('simvelo:jeton')).catch(() => false)));
     await attendre(() => p.locator('#bvPasser').isVisible().catch(() => false)); await p.click('#bvPasser'); await p.evaluate(() => document.getElementById('go').click());   // pas p.click : sur une machine lente, le départ 3D dépasse son délai de 30 s
    
-    const jour = await attendre(() => { const f = fs.existsSync(D + '/stats') && fs.readdirSync(D + '/stats').find(x => x.startsWith('jour-')); return f && lu('stats/' + f).includes('"pc"') && JSON.parse(lu('stats/' + f)); }, 60000);
+    const jour = await attendre(() => { const f = fs.existsSync(D + '/stats') && fs.readdirSync(D + '/stats').find(x => x.startsWith('jour-')); return f && lu('stats/' + f).includes('"pc"') && (JSON.parse(lu('stats/' + f)).sorties || []).length && JSON.parse(lu('stats/' + f)); }, 60000);
     ok(nom + ' : le cycliste qui roule est compté', jour && Object.keys(jour.ids).length === 1 && jour.sorties.length === 1);
+    ok(nom + ' : appareil qui ouvre l\'appli compté une fois, comme nouveau', jour && Object.values(jour.ouv || {}).join() === 'pc' && jour.nouveaux === 1 && JSON.parse(lu('stats/ouvertures.json') || '{}').total?.pc === 1, JSON.stringify(jour && jour.ouv));
     ok(nom + ' : en ligne maintenant', Object.keys(JSON.parse(lu('stats/en-ligne.json') || '{}')).length === 1);
     ok(nom + ' : statut du café reçu', !!await attendre(() => /(PUT|POST) \/api\/cafe\/statut/.test(lu('requetes.txt'))));
     const gros = await p.evaluate(async (s) => { const x = new XMLHttpRequest(); return new Promise(r => { x.open('POST', s + '/api/presence'); x.onload = () => r(x.status); x.onerror = () => r('bloqué'); x.send(new Uint8Array(3e6)); }); }, S);

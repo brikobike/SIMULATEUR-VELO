@@ -1568,6 +1568,7 @@ strava.wait(stvDone);
 stvLabel();
 // envoi Strava par le serveur (qui garde le code secret de l'appli Strava) dès qu'il y est réglé
 // (applis installées : connexion par le navigateur du système, voir strava.connectApp)
+presence.ouverte(convSrv());   // 12.74 : appareils qui ouvrent l'appli, même sans rouler
 setTimeout(() => { fetch(convSrv() + '/api/sante', { cache: 'no-store' }).then(r => r.json()).then(j => { stravaServeur(j.strava ? convSrv() : ''); stvLabel(); }).catch(() => {}); }, 0);
 $('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
 rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } });

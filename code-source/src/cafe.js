@@ -14,6 +14,7 @@ import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
 import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
+import { presence } from './presence.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 import { sosVisible, sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
 
@@ -695,4 +696,5 @@ async function demarrer() {
   if (conversionEnCours()) convertir(null, true);
   pollT = setTimeout(boucle, 15000);
 }
+if (window.top === window) presence.ouverte(serveur());   // café ouvert seul (téléphone) ; dans l'appli, elle a déjà envoyé le signal
 demarrer();

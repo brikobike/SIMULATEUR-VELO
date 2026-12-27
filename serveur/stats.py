@@ -1,6 +1,7 @@
 # Mesure de fréquentation anonyme : combien de cyclistes roulent en ce moment, et par jour.
 #   POST /api/presence   corps JSON {"id": identifiant aléatoire de l'appli, "s": identifiant de la sortie,
 #                                    "p": "android"|"ios"|"pc"|"tv"|"autre", "v": version, "fin": 1 si la sortie s'arrête}
+#   POST /api/ouverture  corps JSON {"id": même identifiant, "p": "android"|"ios"|"pc"|"mac"|"tv"|"autre", "n": 1 la première fois sur cet appareil}
 #   GET  /stats?cle=…    page réservée à Patrick (la clé est dans ~/simvelo-serveur/lien-statistiques.txt)
 # Rien d'autre n'est gardé : ni adresse IP, ni position, ni nom. Les identifiants sont brouillés (empreinte)
 # et effacés au bout de 35 jours ; seuls les totaux par jour restent.
@@ -13,6 +14,8 @@ EN_LIGNE = 150                 # secondes sans signal avant de compter quelqu'un
 GARDER_IDS_JOURS = 35
 ID_RE = re.compile(r'^[0-9a-z]{6,32}$')
 PLATEFORMES = ('android', 'ios', 'pc', 'tv', 'autre')
+PLATEFORMES_OUV = PLATEFORMES + ('mac',)      # sorties : un Mac reste compté en « pc »
+NOMS = {'android': 'Android', 'ios': 'iPhone / iPad', 'pc': 'PC', 'mac': 'Mac', 'tv': 'TV', 'autre': 'autre'}
 
 try:
     from zoneinfo import ZoneInfo
@@ -101,6 +104,47 @@ def presence(corps):
     if a_envoyer:
         _envoyer_alerte(*a_envoyer)
     return '200 OK', {'ok': True}
+
+
+def ouverture(corps):
+    """1.13.7 : un appareil a ouvert l'appli, sans forcément rouler. Même fichier du jour que les sorties (« ouv »).
+    Total depuis le début dans ouvertures.json : l'appli dit si c'est la première fois (« n »), aucun identifiant n'est gardé plus longtemps."""
+    ident = str(corps.get('id') or '')
+    if not ID_RE.match(ident):
+        return '400 Bad Request', {'erreur': 'identifiant invalide'}
+    plat = corps.get('p') if corps.get('p') in PLATEFORMES_OUV else 'autre'
+    os.makedirs(DOSSIER, exist_ok=True)
+    cle()
+    hid = _empreinte(ident)
+    jour = _maintenant().strftime('%Y-%m-%d')
+    with open(os.path.join(DOSSIER, 'verrou'), 'a') as v:
+        fcntl.flock(v, fcntl.LOCK_EX)
+        with open(os.path.join(DOSSIER, f'jour-{jour}.json'), 'a+', encoding='utf-8') as f:
+            j = _lire(f)
+            j.setdefault('ids', {}); j.setdefault('sorties', [])
+            ouv = j.setdefault('ouv', {})
+            deja = hid in ouv
+            ouv[hid] = plat
+            nouveau = bool(corps.get('n')) and not deja
+            if nouveau:
+                j['nouveaux'] = j.get('nouveaux', 0) + 1
+            _ecrire(f, j)
+        with open(os.path.join(DOSSIER, 'ouvertures.json'), 'a+', encoding='utf-8') as f:
+            o = _lire(f)
+            if nouveau or not o:
+                o.setdefault('depuis', jour)
+                tot = o.setdefault('total', {})
+                if nouveau:
+                    tot[plat] = tot.get(plat, 0) + 1
+                _ecrire(f, o)
+    return '200 OK', {'ok': True}
+
+
+def _compte_par(d):
+    n = {}
+    for x in d.values():
+        n[x] = n.get(x, 0) + 1
+    return n
 
 
 # ------------------------------------------------------------------ alertes « quelqu'un roule »
@@ -247,6 +291,8 @@ def nettoyer():
                 plat[x] = plat.get(x, 0) + 1
             j['plateformes'] = plat
             j['nb_sorties'] = len(j.get('sorties', []))
+            if 'ouv' in j:
+                j['ouv_plateformes'] = _compte_par(j.pop('ouv'))
             j.pop('ids', None); j.pop('sorties', None)
             with open(p, 'w', encoding='utf-8') as f:
                 json.dump(j, f)
@@ -279,20 +325,46 @@ def page(cle_donnee):
         return len(s) + approx
 
     def lp(d):
-        return ' · '.join(f'{k} {v}' for k, v in sorted(d.items(), key=lambda kv: -kv[1])) or '–'
+        return ' · '.join(f'{NOMS.get(k, k)} {v}' for k, v in sorted(d.items(), key=lambda kv: -kv[1])) or '–'
+
+    try:
+        ouv = json.load(open(os.path.join(DOSSIER, 'ouvertures.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        ouv = {}
+    tot = ouv.get('total', {})
+
+    def appareils(nb):         # appareils différents ayant ouvert l'appli (les identifiants sont gardés 35 jours, la page en montre 30)
+        d = {}
+        for _, j in jours[:nb]:
+            d.update(j.get('ouv', {}))
+        return _compte_par(d)
+
+    def carte(titre, d):
+        return f'<div class=c>{titre}<b>{sum(d.values())}</b>{html.escape(lp(d))}</div>'
+
+    if ouv:
+        dep = '/'.join(reversed(ouv['depuis'].split('-')))
+        bloc = (f'<h2>Appareils qui ont ouvert l\'appli, même sans rouler</h2><div class=cartes>'
+                + carte(f'Depuis le {dep}', tot) + carte('Aujourd\'hui', appareils(1)) + carte('Sur 7 jours', appareils(7)) + carte('Sur 30 jours', appareils(30))
+                + f'''</div><p class=v>Comptage commencé le {dep} : les ouvertures d'avant ne sont pas connues. Une même personne compte deux fois si elle utilise
+son téléphone et son PC, ou deux navigateurs. Vos propres appareils (connectés à votre compte administrateur) ne sont pas comptés.</p>''')
+    else:
+        bloc = '<h2>Appareils qui ont ouvert l\'appli, même sans rouler</h2><p class=v>Aucune ouverture reçue pour l\'instant.</p>'
 
     lignes = []
     for k, j in jours:
         if not j:
-            lignes.append(f'<tr><td>{k}</td><td colspan=5 class=v>–</td></tr>'); continue
+            lignes.append(f'<tr><td>{k}</td><td colspan=7 class=v>–</td></tr>'); continue
         if 'ids' in j:
             u = len(j['ids']); plat = {}
             for x in j['ids'].values():
                 plat[x] = plat.get(x, 0) + 1
             ns = len(j.get('sorties', []))
+            po = _compte_par(j['ouv']) if 'ouv' in j else None
         else:
             u, plat, ns = j.get('uniques', 0), j.get('plateformes', {}), j.get('nb_sorties', 0)
-        lignes.append(f'<tr><td>{k}</td><td><b>{u}</b></td><td>{ns}</td><td>{j.get("pic", 0)} à {html.escape(j.get("pic_heure", ""))}</td>'
+            po = j.get('ouv_plateformes')
+        lignes.append(f'<tr><td>{k}</td><td>{"–" if po is None else f"<b>{sum(po.values())}</b>"}</td><td>{"–" if po is None else j.get("nouveaux", 0)}</td><td><b>{u}</b></td><td>{ns}</td><td>{j.get("pic", 0)} à {html.escape(j.get("pic_heure", ""))}</td>'
                       f'<td>{j.get("minutes", 0) / 60:.1f} h</td><td>{html.escape(lp(plat))}</td></tr>')
     corps = f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="30"><meta name="robots" content="noindex"><title>Statistiques – Simulateur vélo</title>
@@ -301,13 +373,16 @@ def page(cle_donnee):
 td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}.v{{color:#aaa}}.cartes{{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}}
 .c{{background:#f4f4f4;border-radius:10px;padding:12px 16px;min-width:150px}}.c b{{font-size:26px;display:block}}</style>
 <h1>Simulateur vélo – fréquentation</h1>
+<h2>Cyclistes (sorties lancées)</h2>
 <div class=cartes><div class=c>En train de rouler maintenant<span class=gros style="display:block">{len(el)}</span>{html.escape(lp(par_plat))}</div>
 <div class=c>Cyclistes aujourd'hui<b>{uniques(1)}</b></div><div class=c>Sur 7 jours<b>{uniques(7)}</b></div>
 <div class=c>Sur 30 jours<b>{uniques(30)}</b></div></div>
 <p class=v>Page actualisée toutes les 30 secondes. {"Sortie la plus longue en cours : %.0f min." % duree[-1] if duree else ""}
-Un « cycliste » = une appli (téléphone, PC…) ; heures de Paris. <a href="cafe-admin?cle={html.escape(cle_donnee)}">☕ Modération du Briko-ride café</a> · <a href="testeurs?cle={html.escape(cle_donnee)}">🔑 Codes testeurs et verrou du convertisseur</a></p>
-<table><tr><th>Jour</th><th>Cyclistes</th><th>Sorties</th><th>Pic simultané</th><th>Temps roulé</th><th>Appareils</th></tr>
-{"".join(lignes)}</table>{_comptes()}{_formulaire(cle_donnee)}</html>'''
+Un « cycliste » = un appareil qui a lancé une sortie ; heures de Paris. <a href="cafe-admin?cle={html.escape(cle_donnee)}">☕ Modération du Briko-ride café</a> · <a href="testeurs?cle={html.escape(cle_donnee)}">🔑 Codes testeurs et verrou du convertisseur</a></p>
+{bloc}
+<h2>Jour par jour</h2>
+<div style="overflow-x:auto"><table><tr><th>Jour</th><th>Appli ouverte</th><th>dont nouveaux</th><th>Cyclistes</th><th>Sorties</th><th>Pic simultané</th><th>Temps roulé</th><th>Appareils des cyclistes</th></tr>
+{"".join(lignes)}</table></div>{_comptes()}{_formulaire(cle_donnee)}</html>'''
     return '200 OK', corps
 
 
