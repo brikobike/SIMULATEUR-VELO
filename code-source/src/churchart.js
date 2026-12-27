@@ -1,4 +1,4 @@
-// Portes en bois et vitraux des églises (12.66, Patrick : « une jolie porte en bois et quelques vitraux aux fenêtres »).
+// Portes en bois et vitraux des églises (12.68, Patrick : « une jolie porte en bois et quelques vitraux aux fenêtres »).
 // Une seule image pour tout : porte, vitraux, abat-son et une case blanche pour les parties unies (moulures, cloches, croix).
 // Les églises gardent ainsi leurs quatre matières, donc le même nombre de dessins par image.
 import * as THREE from 'three';

@@ -119,7 +119,7 @@ export function buildRoute(gpx) {
 // d'une rive à l'autre (E corrigé sur place). list = { la0, lo0, B: [[largeur, z début, z fin, q…]…] }
 function findBridges(X, Z, E, n, list, lat0, lon0, kx, kz) {
   if (!list || !list.B || !list.B.length) return [];
-  const C = 50, G = new Map(), key = (a, b) => a * 100003 + b, ox = (list.lo0 - lon0) * kx, oz = -(list.la0 - lat0) * kz, hits = [];
+  const C = 50, G = new Map(), key = (a, b) => a * 100003 + b, ox = (list.lo0 - lon0) * kx, oz = -(list.la0 - lat0) * kz, hits = [], fx = kx / (Math.cos(list.la0 * Math.PI / 180) * 111320);   // fx : les mètres est-ouest de la liste sont mesurés à sa propre latitude
   for (let i = 0; i < n; i++) { const k = key(Math.floor(X[i] / C), Math.floor(Z[i] / C)), a = G.get(k); a ? a.push(i) : G.set(k, [i]); }
   const TOL = 9;
   // point du parcours le plus proche de (x, z) parmi i0..i1, en mètres depuis le départ
@@ -132,7 +132,7 @@ function findBridges(X, Z, E, n, list, lat0, lon0, kx, kz) {
     return [s, best];
   };
   for (const b of list.B) {
-    const P = []; let x = 0, z = 0; for (let i = 3; i + 1 < b.length; i += 2) { x += b[i]; z += b[i + 1]; P.push([x / 4 + ox, z / 4 + oz]); }
+    const P = []; let x = 0, z = 0; for (let i = 3; i + 1 < b.length; i += 2) { x += b[i]; z += b[i + 1]; P.push([x / 4 * fx + ox, z / 4 + oz]); }
     if (P.length < 2) continue;
     let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
     if (L < 3 || L > 4000) continue;

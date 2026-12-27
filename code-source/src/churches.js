@@ -25,7 +25,7 @@ class Kit {
   add(k, g) { if (k === 'tile' && this.roof) k = this.roof; (this.g[k] ||= []).push(g.index ? g.toNonIndexed() : g); }
   box(k, x, y, z, w, h, d) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y + h / 2, z); this.add(k, g); }
   extr(k, pts, depth, z, x = 0, y = 0, turn = 0) { const g = new THREE.ExtrudeGeometry(pts, { depth, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, z); if (turn) g.rotateY(turn); g.translate(x, y, 0); this.add(k, g); }
-  // croix de fer forgé sur son dé de pierre (12.66, Patrick : « et une croix sur le toit » : l'ancienne, trop fine, ne se voyait pas)
+  // croix de fer forgé sur son dé de pierre (12.68, Patrick : « et une croix sur le toit » : l'ancienne, trop fine, ne se voyait pas)
   cross(x, y, z, s = 1) {
     const t = 0.15 * s; this.box('trim', x, y - 0.12, z, 0.5 * s, 0.34, 0.5 * s); this.box('iron', x, y + 0.2, z, t, 1.75 * s, t); this.box('iron', x, y + 0.2 + 1.08 * s, z, 1.05 * s, t, t * 0.98);
     for (const [a, b] of [[-0.52, 1.155], [0.52, 1.155], [0, 1.75]]) this.box('iron', x + a * s, y + 0.2 + b * s - t * 0.75, z, t * 1.5, t * 1.5, t * 1.5);
