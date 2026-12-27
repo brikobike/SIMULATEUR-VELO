@@ -25,7 +25,7 @@ export const nearPiana = (pts) => pts.some(p => Math.abs(p[0] - C.la) < 0.03 && 
 export function loadCalanques(pts) {   // avant de construire le décor ; un échec (hors ligne) laisse le relief ordinaire
   if (OFF || DATA || !nearPiana(pts)) return Promise.resolve(DATA);
   return PROMISE ||= (async () => {
-    const r = await fetch('calanques.bin?v=12.66'); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const r = await fetch('calanques.bin?v=12.70'); if (!r.ok) throw new Error('HTTP ' + r.status);
     return DATA = parseCalanques(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   })().catch(e => { console.warn('calanques', e); PROMISE = null; return null; });
 }
@@ -54,10 +54,12 @@ function rockMaterial(tex, avg) {
         float sn = seaSnow(vWp, 1.0 - vWn3.y); diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW, sn); }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1);
-        vec3 fl = normalize(cross(sx, sy)); fl *= sign(dot(fl, normal)); normal = normalize(mix(normal, fl, 0.45 * rkN.z));   // arêtes vives de près
-        vec3 gr = sign(dt) * (rkN.x * r1 + rkN.y * r2); normal = normalize(abs(dt) * normal - gr); }`);
+        vec3 fl = normalize(cross(sx, sy)); fl *= sign(dot(fl, normal)); normal = normalize(mix(normal, fl, 0.1 * rkN.z));   // arêtes vives de près
+        vec3 gr = sign(dt) * (rkN.x * r1 + rkN.y * r2); normal = normalize(abs(dt) * normal - gr); }`)
+      // paroi rasée par le soleil : l'ombre portée y fait des taches carrées ; la lumière directe s'y éteint en douceur
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', '$& directLight.color *= smoothstep(0.05, 0.38, dot(normalize(vNormal), directLight.direction));'));
   };
-  m.customProgramCacheKey = () => 'calanques1';
+  m.customProgramCacheKey = () => 'calanques3';
   return m;
 }
 
@@ -111,29 +113,39 @@ export class Calanques {
   build(g, ci, cj, skipNear) {
     const n = CELL / g.st, i0 = Math.round((ci * CELL - g.x0) / g.st), j0 = Math.round((cj * CELL - g.z0) / g.st), W = n + 1, id = new Int32Array(W * W).fill(-1), pos = [], col = [], idx = [];
     const at = (i, j) => i < 0 || j < 0 || i >= g.nx || j >= g.nz ? 0 : g.r[j * g.nx + i], P = DATA.pres, lim = ROAD_HALF + 1.1, big = g.st > 2;
+    const L = (i, j) => g.h[Math.min(g.nz - 1, Math.max(0, j)) * g.nx + Math.min(g.nx - 1, Math.max(0, i))], V = W + 2, H = new Float32Array(V * V).fill(NaN);
+    // granit érodé : grosses bosses rondes séparées par des creux
+    const bosse = (x, y, z) => 1 - 2 * Math.abs(n3(x / 9, y / 7, z / 9));
+    const top = (a, b) => {   // hauteur dessinée d'un sommet (a, b de -1 à n + 1)
+      const k = (b + 1) * V + a + 1; if (H[k] === H[k]) return H[k];
+      const i = i0 + a, j = j0 + b, [x, z] = this.toR(g.x0 + i * g.st, g.z0 + j * g.st), R = at(i, j) / 255, d = this.road(x, z), e = this.re; let h = L(i, j);
+      h += (0.55 * bosse(x, h, z) + 0.3 * n3(x / 4, z / 4, 3)) * R * smooth(5, 9, d);
+      // jamais sur la chaussée ni l'accotement : paroi taillée le long de la route
+      const lm = big ? lim + 3 : lim; h = d < lm ? Math.min(h, e - 3.2) : Math.min(h, e + 0.3 + (d - lm - 1.4 - 1.4 * n3(x / 6, h / 8, z / 6)) * (3.2 + 1.4 * n3(x / 13, 5, z / 13)));
+      // le bord de la roche rejoint toujours le sol dessiné, sinon il restait en surplomb
+      if (R < 0.7) { const q = smooth(0.05, 0.7, R), s = this.terrain.sample(x, z).h - 1.2; if (h > s) h = s + (h - s) * q; }
+      return H[k] = h;
+    };
     const vert = (a, b) => {
       const k = b * W + a; if (id[k] >= 0) return id[k];
-      const i = i0 + a, j = j0 + b, X = g.x0 + i * g.st, Z = g.z0 + j * g.st, [x, z] = this.toR(X, Z), R = at(i, j) / 255; let h = g.h[j * g.nx + i];
-      const d = this.road(x, z), e = this.re;
+      const i = i0 + a, j = j0 + b, [x, z] = this.toR(g.x0 + i * g.st, g.z0 + j * g.st), R = at(i, j) / 255, h0 = L(i, j), d = this.road(x, z); let h = top(a, b), m = -1e9;
+      // pas de pointe : un sommet ne dépasse presque pas le plus haut de ses voisins
+      for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) if (!u !== !v) m = Math.max(m, top(a + u, b + v)); h = Math.min(h, m + 0.5);
       // relief que le laser, vu d'en haut, ne peut pas voir : creux et bosses des parois
-      const L = (q) => { const ii = Math.min(g.nx - 1, Math.max(0, q[0])), jj = Math.min(g.nz - 1, Math.max(0, q[1])); return g.h[jj * g.nx + ii]; };
-      const sx = (L([i + 1, j]) - L([i - 1, j])) / (2 * g.st), sz = (L([i, j + 1]) - L([i, j - 1])) / (2 * g.st), sl = Math.hypot(sx, sz), st = Math.min(1, sl / 1.2) * R * smooth(5, 9, d);
-      const nz = n3(x / 5.5, h / 4, z / 5.5) + 0.5 * n3(x / 2.3 + 9, h / 1.9, z / 2.3), am = st * (big ? 1.1 : 0.7);
-      let px = x, pz = z; if (sl > 0.01) { px -= sx / sl * nz * am; pz -= sz / sl * nz * am; } h += nz * 0.35 * R;
-      // jamais sur la chaussée ni l'accotement : paroi taillée le long de la route
-      const lm = big ? lim + 3 : lim; h = d < lm ? Math.min(h, e - 3.2) : Math.min(h, e + 0.3 + (d - lm - 0.9 - 0.9 * n3(x / 4.5, h / 6, z / 4.5)) * 5);
+      const sx = (L(i + 1, j) - L(i - 1, j)) / (2 * g.st), sz = (L(i, j + 1) - L(i, j - 1)) / (2 * g.st), sl = Math.hypot(sx, sz), am = Math.min(1, sl / 1.2) * R * smooth(5, 9, d) * (big ? 1.2 : 1.5), nz = 0.6 * bosse(x, h0, z) + 0.55 * n3(x / 4.6 + 9, h0 / 3.6, z / 4.6);
+      let px = x, pz = z; if (sl > 0.01) { px -= sx / sl * nz * am; pz -= sz / sl * nz * am; }
       // granit rouge-orangé, plus clair sur les dessus, sombre et rouille dans les creux
-      let av = 0; for (const [u, v] of [[2, 0], [-2, 0], [0, 2], [0, -2], [4, 1], [-4, -1], [1, -4], [-1, 4]]) av += L([i + u, j + v]); const cav = Math.max(-1, Math.min(1, (g.h[j * g.nx + i] - av / 8) / (g.st * 2.2)));
+      let av = 0; for (const [u, v] of [[2, 0], [-2, 0], [0, 2], [0, -2], [4, 1], [-4, -1], [1, -4], [-1, 4]]) av += L(i + u, j + v); const cav = Math.max(-1, Math.min(1, (g.h[j * g.nx + i] - av / 8) / (g.st * 2.2)));
       const t = 0.5 + 0.5 * n3(x / 38, h / 24, z / 38), s = (0.84 + 0.30 * cav) * (0.92 + 0.12 * n3(x / 9, h / 7, z / 9));
-      const top = smooth(0.9, 0.2, sl) * 0.4;
-      col.push((0.66 + 0.06 * t) * s + top * 0.06, (0.285 + 0.065 * t) * s + top * 0.09, (0.165 + 0.055 * t) * s + top * 0.09);
+      const cl = smooth(0.9, 0.2, sl) * 0.4;
+      col.push((0.66 + 0.06 * t) * s + cl * 0.06, (0.285 + 0.065 * t) * s + cl * 0.09, (0.165 + 0.055 * t) * s + cl * 0.09);
       pos.push(px, h, pz); return id[k] = pos.length / 3 - 1;
     };
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
       const i = i0 + a, j = j0 + b, m = Math.max(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)); if (m < 14) continue;
       if (skipNear) {   // déjà dessiné en détail au bord de la route
         const X = g.x0 + (i + 0.5) * g.st, Z = g.z0 + (j + 0.5) * g.st, p = Math.round((Z - P.z0) / P.st) * P.nx + Math.round((X - P.x0) / P.st), q = 3 * P.nx;
-        if (P.r[p] && P.r[p + 3] && P.r[p - 3] && P.r[p + q] && P.r[p - q]) continue;
+        if (P.r[p + 3 + q] && P.r[p - 3 + q] && P.r[p + 3 - q] && P.r[p - 3 - q]) continue;
       }
       const A = vert(a, b), B = vert(a + 1, b), D = vert(a, b + 1), E = vert(a + 1, b + 1);
       if (Math.abs(pos[A * 3 + 1] - pos[E * 3 + 1]) < Math.abs(pos[B * 3 + 1] - pos[D * 3 + 1])) idx.push(A, D, E, A, E, B); else idx.push(A, D, B, B, D, E);

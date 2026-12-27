@@ -740,8 +740,8 @@ function regionLate(pts, r) {
   region = r;
   if (!recharger()) { placeSights(); drawProfile(true); }
 }
-// roches des calanques autour de la caméra ; grille large seulement en qualité basse
-function calanquesNear(budget) { return calanques.update(camera.position.x, camera.position.z, { fine: q !== QUALITY.basse, far: Math.min(3200, q.far * 0.5), shadows: q.shadows, budget }) || 0; }
+// roches des calanques autour de la caméra 
+function calanquesNear(budget) { return calanques.update(camera.position.x, camera.position.z, { far: Math.min(3200, q.far * 0.5), shadows: q.shadows, budget }) || 0; }
 function placeSights() {
   let L = !realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights;
   if (calanques.on) L = (L || []).filter(s => !/calan\S* .*piana/i.test(s.n || '')).concat(PIANA_SIGHT);

@@ -10,11 +10,16 @@ const { chromium } = require('playwright');
   await ouvrir('siblas.simvelo'); const ailleurs = { on: await p.evaluate(() => __dbg.calanques.on), lus: lus.length };
   await ouvrir('calanques.simvelo', 'Calanques (essai)');
   const r = await p.evaluate(() => {
-    const C = __dbg.calanques, R = __dbg.route(), T = __dbg.terrain(), o = { on: C.on, chaussee: 0, hautes: 0, max: 0, ms: 0, tri: 0 };
+    const C = __dbg.calanques, R = __dbg.route(), T = __dbg.terrain(), o = { on: C.on, chaussee: 0, hautes: 0, max: 0, ms: 0, tri: 0, pointe: 0 };
     o.panneau = __dbg.sights.pass.filter(q => q.name === 'Calanques de Piana').length;
     for (let i = 0, n = 0; i < R.n; i += Math.round(400 / R.step)) for (n = 0; n < 60; n++) { const t0 = performance.now(), l = C.update(R.x[i], R.z[i], { far: 250, budget: 0.01 }); o.ms = Math.max(o.ms, performance.now() - t0); if (!l) break; }
     for (const m of C.group.children) {
       const P = m.geometry.attributes.position, I = m.geometry.index.array; o.tri += I.length / 3;
+      // 12.70 : ni aiguille ni dalle, un sommet ne dépasse jamais beaucoup tous ses voisins (Patrick : « trop pointues »)
+      // (sauf au bord d'une case, où les voisins sont dans la case d'à côté)
+      const vh = new Float32Array(P.count).fill(-1e9), ar = new Map(); for (let t = 0; t < I.length; t++) { for (const k of [1, 2]) { const q = I[t - t % 3 + (t + k) % 3]; vh[I[t]] = Math.max(vh[I[t]], P.getY(q)); } const a = I[t], q = I[t % 3 === 2 ? t - 2 : t + 1], c = Math.min(a, q) * 1e6 + Math.max(a, q); ar.set(c, (ar.get(c) || 0) + 1); }
+      for (const [c, n] of ar) if (n === 1) vh[Math.floor(c / 1e6)] = vh[c % 1e6] = 1e9;
+      for (let k = 0; k < P.count; k++) o.pointe = Math.max(o.pointe, P.getY(k) - vh[k]);
       // sommets et milieux des arêtes, contre la chaussée
       for (let t = 0; t < I.length; t++) {
         const a = I[t], q = I[t % 3 === 2 ? t - 2 : t + 1];
@@ -27,6 +32,7 @@ const { chromium } = require('playwright');
   const chk = [
     ['calanques : fichier des roches lu seulement par les parcours qui y passent', !ailleurs.on && ailleurs.lus === 0 && lus.length === 1],
     ['calanques : aiguilles et parois de plus de 8 m au bord de la route', r.on && r.hautes > 200 && r.max > 15],
+    ['calanques : pas d\'aiguille pointue', r.pointe < 2],
     ['calanques : aucune roche sur la chaussée', r.chaussee === 0],
     ['calanques : panneau à leur nom', r.panneau >= 1],
     ['aucune erreur JavaScript', !errs.length],

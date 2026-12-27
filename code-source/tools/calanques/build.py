@@ -3,7 +3,7 @@
 # Le modèle de surface (MNS) garde les aiguilles que le modèle de terrain (MNT) efface ; la photo infrarouge dit où il y a
 # des arbres (là, on prend le terrain). Sortie, compressée gzip :
 #   uint32 longueur, JSON {la0, lo0, g:[grilles]}, puis pour chaque grille : hauteurs (int16, dm, différence avec la case de
-#   gauche, octets bas puis octets hauts) et roche (uint8 : 0 = sol, 255 = roche nue).
+#   gauche, octets bas puis octets hauts) et roche (uint8 : 0 ou 1 = sol, 255 = roche nue).
 # Grille « sol » : le terrain sans les roches (elle remplace le relief du parcours, à 20 m près, dans la zone).
 import sys, os, io, json, struct, gzip, subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -53,18 +53,37 @@ for f in json.loads(subprocess.run(['curl', '-sS', '--fail', '--retry', '4', u.r
     for poly in (g if f['geometry']['type'] == 'MultiPolygon' else [g]): bd.polygon([(p[0] - X0, Y1 - p[1]) for p in poly[0]], fill=1); nb += 1
 bat = N.binary_dilation(np.array(bim) > 0, iterations=4); print('bâtiments', nb)
 
+# toutes les autres routes et pistes (BD TOPO), claires sur la photo elles aussi
+rim = Image.new('L', (X1 - X0, Y1 - Y0), 255); rd = ImageDraw.Draw(rim); nr = 0
+for f in json.loads(subprocess.run(['curl', '-sS', '--fail', '--retry', '4', u.replace('batiment', 'troncon_de_route').replace("'", '%27')], capture_output=True, check=True).stdout)['features']:
+    if f['properties'].get('nature') in ('Sentier', 'Escalier'): continue
+    g = f['geometry']['coordinates']
+    for l in (g if f['geometry']['type'] == 'MultiLineString' else [g]): rd.line([(p[0] - X0, Y1 - p[1]) for p in l], fill=0, width=1); nr += 1
+DR = np.minimum(D, N.distance_transform_edt(np.array(rim))); print('routes', nr)
+
 # végétation : proche infrouge fort devant le rouge
 ndvi = (IRC[..., 0] - IRC[..., 1]) / (IRC[..., 0] + IRC[..., 1] + 12)
 veg = N.gaussian_filter((ndvi > 0.14).astype(np.float32), 1.2) > 0.5
-H = np.where(veg | bat, T, np.maximum(S, T)); H = N.median_filter(H, 3)                      # fils électriques, bruit
+# 12.70 (Patrick : « beaucoup trop anguleux et pointues ») : le terrain (MNT) garde déjà presque toute la roche ; ce que le MNS a en
+# plus, c'est surtout des ARBRES, qui devenaient des aiguilles. On ne prend le MNS que là où la photo montre de la roche nue et
+# claire sur plusieurs mètres, au milieu d'autres roches ; et rien de plus étroit que 5 m ne dépasse.
+lum = N.gaussian_filter(IRC.sum(2), 1.0); disk = lambda r: np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r + 0.3
+bare = (N.gaussian_filter(ndvi, 1.0) < 0.10) & (lum > 150) & ~bat & ~sea
+away = DR > 8                                                                                # la chaussée est claire aussi
+dens = N.gaussian_filter((bare & away).astype(np.float32), 14) / np.maximum(N.gaussian_filter(away.astype(np.float32), 14), 0.2)
+solid = N.binary_opening(bare & (dens > 0.22), disk(2))
+w = N.gaussian_filter(solid.astype(np.float32), 1.2)
+H = T + np.clip(N.median_filter(S - T, 5), 0, 14) * np.clip(w * 1.6 - 0.4, 0, 1)
+H = N.gaussian_filter(N.grey_opening(H, footprint=disk(2)), 0.8)
 # sol sans les roches : ouverture morphologique (ôte ce qui dépasse sur moins de 30 m), lissée
 low = N.grey_opening(T[::2, ::2], size=(15, 15)); low = N.zoom(N.gaussian_filter(low, 3), 2, order=1)
-gy, gx = np.gradient(N.gaussian_filter(H, 1.0)); slope = np.hypot(gx, gy)
+gy, gx = np.gradient(N.gaussian_filter(T, 1.5)); slope = np.hypot(gx, gy)
 up = H - low
-rock = (~veg) & ~bat & ~sea & (D > 3) & ((up > 1.3) | (slope > 0.75))
-rock &= ~((D < 9) & (slope < 0.45))                                                     # chaussée, parkings
-lab, n = N.label(N.binary_closing(rock, iterations=2)); size = N.sum(rock, lab, range(n + 1)); rock &= size[lab] > 25   # pas de miettes
-R = np.clip(N.gaussian_filter(rock.astype(np.float32), 1.0) * 1.35, 0, 1)
+rock = bare & (dens > 0.16) & ((up > 1.3) | (slope > 0.75)) & (DR > 3)
+rock &= ~((DR < 9) & (slope < 0.6))                                                      # chaussée, parkings, accotements
+rock = N.binary_closing(rock, disk(2)) & (DR > 3) & ~bat & ~sea
+lab, n = N.label(rock); size = N.sum(rock, lab, range(n + 1)); rock &= size[lab] > 90       # pas de miettes
+R = np.clip(N.gaussian_filter(rock.astype(np.float32), 1.3) * 1.35, 0, 1)
 print('roche', '%.0f %%' % (rock[D < 500].mean() * 100), 'hauteur au-dessus du sol 90/99/max', np.percentile(up[rock & (D < 500)], [90, 99, 100]).round(1))
 # sous la roche, le sol passe nettement dessous ; ailleurs c'est le vrai terrain
 deep = N.gaussian_filter(N.minimum_filter(T, 9), 3) - 2.5
@@ -91,12 +110,13 @@ blob, meta = b'', []
 for name, st, A, sig, far in (('sol', 8, G, 2.5, 640), ('loin', 4, H, 1.0, 600), ('pres', 1.5, H, 0, 62)):
     h, r, d, m = grid(st, A, sig, far); m['n'] = name
     if name == 'sol': r = np.clip((far - d) / 120, 0, 1); keep = d < far                  # poids : raccord avec le relief du parcours
-    else: r = np.where(d < far, r, 0); keep = N.binary_dilation(r > 0.04, iterations=1)
+    else: r = np.where(d < far, r, 0); keep = N.binary_dilation(r > 0.033, np.ones((3, 3)), iterations=2)   # avec les coins : un sommet sans hauteur donnait une aiguille
     q = np.round(h * 10).astype(np.int32)
     ix = np.where(keep, np.arange(q.shape[1]), 0); np.maximum.accumulate(ix, 1, out=ix); q = np.take_along_axis(q, ix, 1)      # hors zone : valeur répétée
     if name != 'sol': q = (q // 2) * 2
     dq = np.diff(q, axis=1, prepend=0).astype(np.int16).view(np.uint16).ravel()
     rb = np.where(keep, np.round(r * (255 if name == 'sol' else 15)) * (1 if name == 'sol' else 17), 0).astype(np.uint8)
+    if name == 'pres': rb[(rb == 0) & (d < 62)] = 1                                       # 1 = sol, mais zone couverte par la grille fine
     b = (dq & 255).astype(np.uint8).tobytes() + (dq >> 8).astype(np.uint8).tobytes() + rb.tobytes()
     print(name, q.shape, 'cases de roche', int((rb > 0).sum()), len(gzip.compress(b, 9)) // 1024, 'Ko'); meta.append(m); blob += b
     if name == 'pres': np.savez(os.path.join(CACHE, 'dbg.npz'), q=q, rb=rb)
