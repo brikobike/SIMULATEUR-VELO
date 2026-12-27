@@ -64,6 +64,7 @@ export function valeur(k, d, f) {
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
 // ---------- dessin, le même à l'écran et sur les photos : W = largeur, e = taille du texte (tout en découle) ----------
+const LARGE = 26;   // largeur minimale du bandeau, en tailles de texte : au-dessous, le texte rétrécit
 const RAYON = 4.2, HAUT = RAYON * 2;   // rond, en tailles de texte ; la feuille de style (.bdo) suit les mêmes mesures
 const A0 = Math.PI * 0.72, A1 = Math.PI * 2.28;   // l'anneau des zones est ouvert en bas
 const pol = (x, y, r, a) => (x + r * Math.cos(a)).toFixed(2) + ' ' + (y + r * Math.sin(a)).toFixed(2);
@@ -115,7 +116,11 @@ export class Bandeau {
   }
   habiller() {
     const W = this.el.offsetWidth; if (!W) return;
-    const e = parseFloat(getComputedStyle(this.el).fontSize), F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity="${OPAC[n]}"/><stop offset="1" stop-color="${b}" stop-opacity="${OPAC[n]}"/></linearGradient>`;
+    // la taille du texte suit la largeur disponible (Patrick, 2026-12-27 : texte agrandi dans les réglages d'Android → chiffres coupés).
+    // mesurée, pas calculée : la page Android multiplie toute taille écrite en px par ce réglage
+    const s = this.el.style, lue = () => parseFloat(getComputedStyle(this.el).fontSize); s.fontSize = '';
+    let e = lue(); if (e > W / LARGE) { s.fontSize = '10px'; s.fontSize = 10 * W / LARGE / lue() + 'px'; e = lue(); }
+    const F = this.F = formes(W, e), id = this.id, deg = (n, [a, b], x = 0) => `<linearGradient id="${id}${n}" x1="0" y1="0" x2="${x}" y2="1"><stop offset="0" stop-color="${a}" stop-opacity="${OPAC[n]}"/><stop offset="1" stop-color="${b}" stop-opacity="${OPAC[n]}"/></linearGradient>`;
     const cache = (i) => !this.ailes[i].getClientRects().length;
     const flanc = (n, i) => cache(i) ? '' : `<path d="${F[n]}" fill="url(#${id}cote)"/>`;
     this.fond.innerHTML = '<defs>' + deg('cote', COULEURS.cote) + deg('rond', COULEURS.rond) + '</defs>' + flanc('gauche', 0) + flanc('droite', 1)
@@ -153,7 +158,7 @@ export class Moyennes {
 
 // le même bandeau, écrit sur les photos et les vidéos
 export function dessiner(ctx, W, k, places, d, f) {
-  const e = 16 * k * Math.min(1, W / (380 * k)), L = Math.min(W - 16 * k, 30 * e), F = formes(L, e), fam = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const e = Math.min(16 * k, (W - 16 * k) / LARGE), L = Math.min(W - 16 * k, 30 * e), F = formes(L, e), fam = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
   const ecrit = (i, X, Y, px, larg, dy) => {
     const r = valeur(places[i], d, f); if (!r) return; const D = DONNEES[places[i]];
     const mot = (s, y, t, c, g) => { ctx.font = `${g} ${t}px ${fam}`; const m = ctx.measureText(s).width; if (m > larg) ctx.font = `${g} ${t * larg / m}px ${fam}`; ctx.fillStyle = c; ctx.fillText(s, X, y); return Math.min(m, larg); };

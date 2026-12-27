@@ -1089,6 +1089,9 @@ const setZoneBar = zoneBar($('zbar'));
 // bandeau de données au centre, à la place des compteurs de gauche et de droite (Réglages > Affichage)
 let bdoF = null, bdoD = {}; const bdoMoy = new Moyennes();
 const bdoActif = () => $('hudStyle').value === 'bandeau';
+// texte agrandi dans les réglages d'Android : --te le compense là où la place est comptée (menu du bas, boutons de la sortie, nom du parcours)
+const texteAgrandi = () => document.documentElement.style.setProperty('--te', Math.min(1, 100 / ($('sonde').getBoundingClientRect().width || 100)).toFixed(3));
+texteAgrandi(); addEventListener('resize', texteAgrandi); addEventListener('visibilitychange', texteAgrandi);
 const bdo = new Bandeau($('bdo'), (i) => { if (!tvMode) bdoOuvrir(i); });
 const bdoChoix = new Choix($('bdoVue'), $('bdoListe'), (l) => { $('bdoCases').value = l.join(','); $('bdoCases').dispatchEvent(new Event('change')); });
 function bdoOuvrir(i) { if (i != null) bdoChoix.place(i); bdoChoix.montrer(running ? bdoD : EXEMPLE, fmt); (bdoF ||= fenetre('bdo', 'bdoListe')).ouvrir(); }
