@@ -7,6 +7,7 @@ import { ROAD_HALF } from './road.js';
 
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldsigns');   // essais : anciens panneaux (trop grands)
 const RAD = { 1: 1100, 2: 450, 3: 280 };   // demi-longueur de l'agglomération selon l'importance (m), 200 m au-delà
+export const townRadius = (imp) => RAD[imp] || 200;
 
 function signTex(name, exit) {
   const c = document.createElement('canvas'), W = 1024, H = 400; c.width = W; c.height = H;
@@ -36,7 +37,7 @@ export class TownSigns {
     const L = route.length, towns = [];
     for (const p of (route.places || []).slice().sort((a, b) => a.imp - b.imp)) {
       if (p.typ !== 0) continue;
-      const r = RAD[p.imp] || 200;
+      const r = townRadius(p.imp);
       if (towns.some(t => Math.abs(t.s - p.s) < 150)) continue;   // deux noms pour le même endroit : on garde le plus important
       towns.push({ s: p.s, a: p.s - r, b: p.s + r, name: p.name, imp: p.imp });
     }
