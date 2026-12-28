@@ -1353,7 +1353,7 @@ let sessT = 0, bgLast = 0;
 function saveSession() {
   if (!running || tvMode || !route || finished || race) return;
   try {
-    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
+    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true);
@@ -1501,13 +1501,13 @@ async function prepareAndStart(resume = null) {
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
   if (!race && !resume && !tvMode) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
-  rec.start(route); coachE.depart();
+  const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
+  if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
+  coachE.depart();
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
   if (resume) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
-    // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
-    if ((!resume.dev || resume.dev === DEV_ID) && await rec.load() && rec.name === route.name) { rec.route = route; rec.s0 = bike.s - (rec.pts[rec.pts.length - 1][4] || 0); } else rec.start(route);
     Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
     elapsed = resume.el || 0; coachE.depart(elapsed); startUp = resume.up ?? startUp; $('startkm').value = resume.km0 || 0;
     if (wk && resume.wk) { Object.assign(wk, { t: resume.wk.t, i: resume.wk.i, testSum: resume.wk.ts, testN: resume.wk.tn }); wkBias = resume.wk.b || 0; }
@@ -1536,7 +1536,7 @@ async function prepareAndStart(resume = null) {
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
   running = true; feuxOn = false; feuxFerme(); kitHint.night = 0;
-  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
+  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)}${resume ? garde ? ` · ${rec.pts.length} points gardés` : ' · enregistrement repris à zéro' : ''} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
   alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: 0 });
   keepAwake();
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
@@ -1659,7 +1659,7 @@ function showFinish(manual = false) {
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
   if (captures.filming) captures.stopVideo();
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
-  $('fintxt').textContent = t('{km} km en {t}', { km: fmt(bike.s / 1000 - (parseFloat($('startkm').value) || 0), 1), t: hms(elapsed) });
+  $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) });
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
   { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;

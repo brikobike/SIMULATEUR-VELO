@@ -7,10 +7,20 @@ const db = () => dbP || (dbP = new Promise((res, rej) => { const r = indexedDB.o
 const idbPut = async (v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, 'last'); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
 const idbGet = async () => { const d = await db(); return new Promise((res) => { const r = d.transaction(ST).objectStore(ST).get('last'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); };
 export class Recorder {
-  constructor() { this.pts = []; this.name = ''; this.t0 = 0; this.acc = 0; }
+  constructor() { this.pts = []; this.name = ''; this.t0 = 0; this.acc = 0; this.id = 0; this.at = 0; this.kz = 110540; }
   start(route) {
-    this.route = route; this.name = route.name; this.pts = []; this.acc = 1; this.t0 = Date.now();
-    this.kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; this.kz = 110540; this.s0 = null;
+    this.route = route; this.name = route.name; this.pts = []; this.acc = 1; this.t0 = this.id = Date.now();
+    this.kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; this.s0 = null;
+  }
+  // Reprise d'une sortie interrompue (o = simvelo:sess) : garde les points déjà enregistrés, renvoie false s'il n'y en a pas.
+  // La sortie est reconnue à son identifiant, PAS au nom du parcours : après un changement de tronçon, le nom n'est plus
+  // celui du départ, et plus d'une heure enregistrée était effacée à la reprise (iPad, 2026-12-28).
+  async reprendre(o, route, s) {
+    const lui = () => this.pts.length > 0 && (o.rid ? this.id === o.rid
+      : this.name === o.rn || (this.at >= o.t - 60000 && this.pts[this.pts.length - 1][0] <= o.t + 15000));   // sortie commencée avant la 12.81
+    if (!(o.rid && lui()) && !(await this.load() && lui())) return false;
+    this.setRoute(route); this.acc = 1; this.s0 = s - this.meters;
+    return true;
   }
   // saut ailleurs sur le parcours : la distance enregistrée ne compte que ce qui a été roulé
   jump(ds) { if (this.s0 !== null) this.s0 += ds; }
@@ -35,12 +45,13 @@ export class Recorder {
   // Sauvegarde dans IndexedDB (place quasi illimitée) : le localStorage (5 Mo pour toute l'appli, logos compris)
   // se remplissait sur les longues sorties et la sauvegarde échouait sans rien dire → sortie perdue après un plantage.
   save() {
+    if (!this.pts.length) return Promise.resolve();   // rien roulé : ne pas écraser la sortie gardée
     if (this.saving) { this.dirty = true; return this.saving; }
     const n = this.pts.length, flat = new Float64Array(n * 10);
     for (let i = 0; i < n; i++) { const q = this.pts[i]; for (let k = 0; k < 10; k++) flat[i * 10 + k] = q[k]; }
-    const rec = { name: this.name, n, flat, at: Date.now() };
+    const rec = { name: this.name, n, flat, id: this.id, at: Date.now() };
     this.saving = idbPut(rec).then(() => { if (!this.lsCleared) { this.lsCleared = true; try { localStorage.removeItem(KEY); } catch (e) {} } })
-      .catch(() => { try { localStorage.setItem(KEY, JSON.stringify({ name: this.name, pts: this.pts })); } catch (e) {} })
+      .catch(() => { try { localStorage.setItem(KEY, JSON.stringify({ name: this.name, id: this.id, at: Date.now(), pts: this.pts })); } catch (e) {} })
       .finally(() => { this.saving = null; if (this.dirty) { this.dirty = false; this.save(); } });
     return this.saving;
   }
@@ -48,10 +59,10 @@ export class Recorder {
   async load() {
     const t0 = this.t0;
     let o = null;
-    try { const r = await idbGet(); if (r && r.n) { const pts = new Array(r.n); for (let i = 0; i < r.n; i++) pts[i] = Array.from(r.flat.subarray(i * 10, i * 10 + 10)); o = { name: r.name, pts }; } } catch (e) {}
+    try { const r = await idbGet(); if (r && r.n) { const pts = new Array(r.n); for (let i = 0; i < r.n; i++) pts[i] = Array.from(r.flat.subarray(i * 10, i * 10 + 10)); o = { name: r.name, id: r.id, at: r.at, pts }; } } catch (e) {}
     if (!o) try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (this.t0 !== t0 || !o || !o.pts || !o.pts.length) return false;
-    this.name = o.name; this.pts = o.pts; return true;
+    this.name = o.name; this.pts = o.pts; this.id = o.id || 0; this.at = o.at || 0; return true;
   }
   toTCX() {
     const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), p = this.pts;
