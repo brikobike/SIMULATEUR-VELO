@@ -1449,6 +1449,7 @@ function frame(now) {
   window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
+  boars.portrait = camera.aspect < 1;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
   if (!dash && running) {

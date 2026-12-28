@@ -32,7 +32,7 @@ export class Boars {
     if (at > route.length - 50 || !animalsReady()) return false;
     if (route.br && route.br.subarray(Math.max(0, Math.floor(at / route.step) - 5), Math.floor(at / route.step) + 6).some(b => b)) return false;   // pas de traversée sur un pont
     const st = sampleAt(route, at), first = r() < 0.5 ? -1 : 1;
-    const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 3 + r() * 6;
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), near = this.portrait, off = ROAD_HALF + (near ? 1.7 : 3) + r() * (near ? 1.5 : 6);   // téléphone tenu droit : l'image est étroite, les animaux restent près du bord, sinon ils en sortent encore tout petits
     let side = 0, cx = 0, cz = 0;
     for (const sd of [first, -first]) {                 // côté terre, à peu près au niveau de la route (visible)
       const x = st.x + rx * sd * off, z = st.z + rz * sd * off, h = terrain.sample(x, z).h;
@@ -44,7 +44,11 @@ export class Boars {
     const animals = [], spread = SPc ? Math.max(6, SPc.L * 3) : 6;
     const add = (young, male) => {
       const obj = makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);
-      const a = { obj, x: cx + (r() - 0.5) * spread, z: cz + (r() - 0.5) * spread, dir: r() * 6.28, speed: 0, young, wander: r() * 3 };
+      // téléphone tenu droit : harde étirée le long de la route, vers l'extérieur seulement
+      const al = (r() - 0.5) * spread * 1.5, la = r() * 2;
+      let px = near ? cx + Math.sin(st.head) * al + rx * side * la : cx + (r() - 0.5) * spread, pz = near ? cz + Math.cos(st.head) * al + rz * side * la : cz + (r() - 0.5) * spread;
+      if (terrain.sample(px, pz).d < ROAD_HALF + 1) { px = cx; pz = cz; }   // virage : jamais posé sur la chaussée
+      const a = { obj, x: px, z: pz, dir: r() * 6.28, speed: 0, young, wander: r() * 3 };
       animals.push(a);
     };
     if (kind === 'boar') {
@@ -99,7 +103,8 @@ export class Boars {
         h.state = 'cross'; h.t = 0; this.onCross?.(h.kind);
         // cible : de l'autre côté de la route, un peu en avant
         const st = sampleAt(route, h.at);
-        h.tx = st.x - h.rx * h.side * (ROAD_HALF + 14); h.tz = st.z - h.rz * h.side * (ROAD_HALF + 14);
+        const loin = ROAD_HALF + (this.portrait ? 4.5 : 14);   // téléphone tenu droit : ils s'arrêtent plus près, encore dans l'image
+        h.tx = st.x - h.rx * h.side * loin; h.tz = st.z - h.rz * h.side * loin;
         }
       }
       let arrived = h.state === 'cross';
