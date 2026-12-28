@@ -20,6 +20,7 @@ echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regr
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
 echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1

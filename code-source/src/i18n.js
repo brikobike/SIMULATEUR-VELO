@@ -981,6 +981,8 @@ const D = {
   'Prochain km : {g} %': ['Next km: {g} %', 'Nächster km: {g} %', 'Prossimo km: {g} %', 'Próximo km: {g} %'],
   '{name} · pente envoyée {g} %': ['{name} · gradient sent {g} %', '{name} · gesendete Steigung {g} %', '{name} · pendenza inviata {g} %', '{name} · pendiente enviada {g} %'],
   'Clavier (pas de home-trainer)': ['Keyboard (no smart trainer)', 'Tastatur (kein Rollentrainer)', 'Tastiera (nessun rullo)', 'Teclado (sin rodillo)'],
+  'Sorties précédentes ({n})': ['Previous rides ({n})', 'Frühere Fahrten ({n})', 'Uscite precedenti ({n})', 'Salidas anteriores ({n})'],
+  'Carte impossible à afficher pour le moment. Votre sortie continue et reste enregistrée.': ['The map cannot be shown right now. Your ride goes on and is still being recorded.', 'Die Karte kann gerade nicht angezeigt werden. Ihre Fahrt geht weiter und wird weiter aufgezeichnet.', 'Impossibile mostrare la mappa al momento. La tua uscita continua e resta registrata.', 'No se puede mostrar el mapa por ahora. Tu salida continúa y sigue grabándose.'],
   'Dernière sortie : {km} km en {t}': ['Last ride: {km} km in {t}', 'Letzte Fahrt: {km} km in {t}', 'Ultima uscita: {km} km in {t}', 'Última salida: {km} km en {t}'],
   '{km} km en {t}': ['{km} km in {t}', '{km} km in {t}', '{km} km in {t}', '{km} km en {t}'],
   'Sortie vélo': ['Bike ride', 'Radfahrt', 'Uscita in bici', 'Salida en bici'],
