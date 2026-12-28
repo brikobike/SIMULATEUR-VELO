@@ -14,12 +14,15 @@ echo "== pas de message au passage des lieux connus"; node tests/regression/anno
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
+echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== cours d'eau et ponts hors de France"; node tests/regression/rivieres-osm.mjs || ok=1
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
+echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
 echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
@@ -40,6 +43,7 @@ echo "== volumes route et nature séparés"; node tests/regression/volumes-son.c
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== coach (conseils d'effort)"; node tests/regression/coach-effort.mjs || ok=1; node tests/regression/coach.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
+echo "== fantôme du meilleur chrono"; node tests/regression/fantome.mjs || ok=1; node tests/regression/fantome.cjs || ok=1
 echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-vitesses.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1

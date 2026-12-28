@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { inRock } from './calanques.js';
 import { inRue } from './rue.js';
 import { ROAD_HALF } from './road.js';
+import { edgeCover } from './gravel.js';
 import { sideRoadClear } from './roads.js';
 import { bareRock, buildingDist } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
@@ -70,11 +71,19 @@ export class GroundCover {
       else if (veg === 0 && terrain.real && bareRock(col.r, col.g, col.b)) { if (t < 0.28) kind = 2; }   // roche nue : cailloux seulement
       else if (lum > 0.32) { if (t < 0.2) kind = 2; else if (t < 0.5) kind = 0; else if (t < 0.53) kind = 3; }         // zones claires : rocaille
       else { if (t < 0.7) kind = 0; else if (t < 0.77) kind = green > 0 ? 1 : 0; else if (t < 0.85) kind = 3; else if (t < 0.89) kind = 2; }
+      const dry = R?.dry || 0;   // région sèche : herbe rare, cailloux
+      if (dry && kind >= 0 && kind !== 2 && rnd() < dry * (kind === 3 ? 0.9 : 0.8)) kind = rnd() < 0.3 ? 2 : -1;
       if (kind < 0) continue;
       const sc = kind === 2 ? 0.25 + rnd() * rnd() * 1.4 : kind === 3 ? 0.45 + rnd() * 0.7 : 0.45 + rnd() * 0.7;
       const rot = rnd() * 6.28; if (dist(x, z) < (kind === 3 ? 1.1 * sc + 0.5 : 0.3)) continue;   // rien dans les maisons
       out[kind].push(x, s.h - (kind === 2 ? sc * 0.15 : 0.08), z, sc, rot);
     }
+    // pistes : herbes et cailloux jusqu'au bord, posés sur le talus (y = de l'altitude de la route au sol)
+    if (R?.offroad) edgeCover(R, terrain.fine.near((ci + 0.5) * CELL, (cj + 0.5) * CELL, 1), ci * CELL, cj * CELL, CELL, density, rnd, (kind, x, e, z, sc, rot, down) => {
+      if (inRock(x, z) || inRue(x, z) || sideRoadClear(x, z) < 0.6 || dist(x, z) < 0.3) return;
+      const s = terrain.sample(x, z); if (s.h < 0.6) return;
+      const y = e + 0.05 + (Math.min(e + 0.6, s.h) - e - 0.05) * Math.min(1, down * 0.95); out[kind].push(x, y - (kind === 2 ? sc * 0.15 : 0.05), z, sc, rot);
+    });
     const meshes = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), S = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     out.forEach((L, kind) => {
       const n = L.length / 5; if (!n) return;

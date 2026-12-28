@@ -1,4 +1,5 @@
 // Région du monde d'après la position (et l'altitude) : choisit le style des maisons et les animaux.
+import { maghreb } from './climat.js';
 // Repère commun : origine du parcours (lat0, lon0), x vers l'est, z vers le sud, en mètres.
 let O = { lat0: 42.7, lon0: 9.4 };
 export function setOrigin(lat0, lon0) { O = { lat0, lon0 }; }
@@ -27,6 +28,9 @@ export function regionAt(lat, lon, alt = 0) {
 }
 export function regionXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z); return regionAt(lat, lon, alt); }
 
+// région pour les animaux : ni éléphant ni zèbre au nord du Sahara
+export function fauneXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z), r = regionAt(lat, lon, alt); return maghreb(lat, lon) && !FORCE ? 'maghreb' : r; }
+
 // animaux typiques (poids relatifs)
 export const FAUNA = {
   corse: [['boar', 4], ['cow', 3], ['goat', 3], ['donkey', 1]],
@@ -34,6 +38,7 @@ export const FAUNA = {
   med: [['goat', 3], ['sheep', 3], ['donkey', 2], ['boar', 2], ['cow', 1]],
   nord: [['cow', 5], ['sheep', 3], ['horse', 2], ['deer', 1]],
   scandi: [['elk', 3], ['reindeer', 3], ['sheep', 2], ['cow', 1]],
+  maghreb: [['goat', 5], ['sheep', 4], ['donkey', 3], ['cow', 1]],
   afrique: [['elephant', 3], ['zebra', 3], ['zebu', 2], ['goat', 2]],
   inde: [['zebu', 4], ['elephant', 2], ['buffalo', 2], ['goat', 2]],
   chine: [['buffalo', 4], ['goat', 2], ['sheep', 2], ['cow', 1]],

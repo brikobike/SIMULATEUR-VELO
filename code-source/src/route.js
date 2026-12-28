@@ -1,7 +1,10 @@
 // Préparation du parcours : lecture GPX -> « pack de parcours »
 // (points rééchantillonnés tous les STEP mètres, altitude lissée, pente, cap).
 // Ce module ne dépend pas du moteur 3D : la même logique sera reprise dans Unity.
+import { wildness, wander, TEST_SURF, WORN_W, OLD_TRACK } from './trackshape.js';
+import { aridite, goudronUse } from './climat.js';
 
+const orig2ll = (pts) => pts[pts.length >> 1];   // milieu du parcours : sert à connaître le climat
 export const STEP = 5; // m entre deux échantillons
 const OLD_TURNS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldturns');   // essais : détection des demi-tours d'avant la 11.30
 
@@ -81,14 +84,6 @@ export function buildRoute(gpx) {
   const dup = snapRepeats(xs, zs, es, n);
   const turns = uTurns(xs, zs, es, dup, n);
   const clip = splitClips(xs, zs, turns, n);
-  const grade = new Float32Array(n), head = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
-    const dist = (b - a) * STEP || 1;
-    grade[i] = Math.max(-0.2, Math.min(0.2, (es[b] - es[a]) / dist));
-    const c = Math.max(0, i - 2), d = Math.min(n - 1, i + 2);
-    head[i] = Math.atan2(xs[d] - xs[c], zs[d] - zs[c]);
-  }
   // revêtement (packs) : [[indice du point d'origine, code, largeur m ?], …] → code et largeur par échantillon
   // 0 asphalte, 1 gravier, 2 terre / piste, 3 sentier, 4 pavés
   const surf = new Uint8Array(n), surfW = new Float32Array(n);
@@ -96,6 +91,18 @@ export function buildRoute(gpx) {
     const segs = gpx.surface.map(q => { let k = 0; while (k < orig.length - 1 && orig[k] < q[0]) k++; return [cum[k], q[1] | 0, +q[2] || 0]; }).sort((a, b) => a[0] - b[0]);
     let m = 0;
     for (let i = 0; i < n; i++) { const d = i * STEP; while (m < segs.length - 1 && segs[m + 1][0] <= d) m++; if (segs[m][0] <= d || m === 0) { surf[i] = Math.min(4, segs[m][1]); surfW[i] = segs[m][2]; } }
+  }
+  if (TEST_SURF) surf.fill(TEST_SURF);   // essais : ?surf=
+  const mi = orig2ll(pts), dry = OLD_TRACK ? 0 : aridite(mi[0], mi[1]), worn = !OLD_TRACK && goudronUse(mi[0], mi[1]);
+  if (worn) for (let i = 0; i < n; i++) if (!surf[i] && !(surfW[i] > 2)) surfW[i] = WORN_W;   // largeur inconnue : petite route
+  const wild = wildness(surf, br, clip, n, STEP); wander(xs, zs, surf, wild, n);   // pistes : l'axe serpente un peu (gravel.js)
+  const grade = new Float32Array(n), head = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 8), b = Math.min(n - 1, i + 8); // pente sur 80 m : pas d'à-coups au home-trainer
+    const dist = (b - a) * STEP || 1;
+    grade[i] = Math.max(-0.2, Math.min(0.2, (es[b] - es[a]) / dist));
+    const c = Math.max(0, i - 2), d = Math.min(n - 1, i + 2);
+    head[i] = Math.atan2(xs[d] - xs[c], zs[d] - zs[c]);
   }
   let up = 0, down = 0;
   for (let i = 1; i < n; i++) { const dz = es[i] - es[i - 1]; if (dz > 0) up += dz; else down -= dz; }
@@ -110,7 +117,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, wild, dry, worn, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br,
   };
 }
 
