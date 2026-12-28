@@ -92,3 +92,11 @@ jobs:
             gh release create iphone-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour iPhone (essai)" --notes "$NOTE"
           fi
           gh release upload iphone-test shots/iphone-accueil.png shots/BRIKO-RIDE-iPhone-Xcode.zip LISEZ-MOI-IPHONE.txt --clobber
+      - name: Déposer seulement les images de l'essai
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        working-directory: ios-app/shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in demarrage.mp4 iphone-accueil.png; do mv "$f" "essai-branche-$f"; done
+          gh release upload iphone-test essai-branche-* --clobber

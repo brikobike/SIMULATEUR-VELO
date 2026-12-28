@@ -78,3 +78,10 @@ jobs:
           cd demarrage && for f in *; do mv "$f" "../sortie/essai-$f"; done; cd ..
           gh release view google-play >/dev/null 2>&1 || gh release create google-play --target "$GITHUB_SHA" --prerelease --title "Paquet Google Play (fichiers de travail)" --notes "Paquet non signé, à ne pas installer. L'appli de test est dans la Release android-test."
           gh release upload google-play sortie/* --clobber
+      - name: Déposer seulement les images de l'essai (autres branches)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd demarrage && for f in *; do mv "$f" "essai-branche-$f"; done
+          gh release upload google-play essai-branche-* --clobber
