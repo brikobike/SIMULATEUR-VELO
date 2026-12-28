@@ -144,6 +144,7 @@ ${READS}      vec4 tF = texture2D(uPeb, vec2(0.6 * tP.x - 0.8 * tP.y, 0.8 * tP.x
       tCol = mix(tCol, ${lin(D)}, 0.5 * tDamp + 0.62 * tRut * (1.0 - 0.5 * tDamp));
       // la terre du pays : la piste prend un peu la teinte du sol réel quand il est ocre ou rouge
       { float l = dot(vG.rgb, vec3(0.3, 0.55, 0.15)) + 0.001; tCol = mix(tCol, vG.rgb / l * mix(dot(tCol, vec3(0.3, 0.55, 0.15)), l * 1.6, 0.3), 0.72 * smoothstep(0.1, 0.4, (vG.r - vG.g) / l)); }
+      { float l = dot(tCol, vec3(0.3, 0.55, 0.15)); tCol = mix(tCol, (tCol * 0.6 + vec3(l * 0.4)) * 1.75, uDry); }   // terre sèche tassée : plus claire que le sol, la piste se lit de loin
       float tSt = ${stone.toFixed(2)} * mix(0.35, 1.25, smoothstep(0.4, 0.62, tL3 * 0.6 + tL2 * 0.4)) * (1.0 - 0.75 * tRut);   // cailloux : par plages, rares dans les ornières
       tCol *= mix(1.0, 0.1 + 1.75 * tTone, clamp(tSt, 0.0, 1.0)) * (0.66 + 0.68 * tF.b);
       // sol du bas-côté, à la couleur du terrain
