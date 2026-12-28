@@ -30,6 +30,6 @@ const svg = (dessin, part, dy, fond) => {
     await png(`${RES}/drawable-${d}/splash_logo.png`, 288 * k, svg(logo, 158 / 288, 25));
   }
   // 2400 px : iOS refuse une image de démarrage qui dépasse 25 Mo en mémoire
-  if (fs.existsSync(IOS)) await png(`${IOS}/demarrage-2400.png`, 2400, svg(logo, 900 / 2400, 25, FOND));
+  if (fs.existsSync(IOS)) await png(`${IOS}/demarrage-2400.png`, 2400, svg(logo, 720 / 2400, 25, FOND));
   await b.close();
 })();
