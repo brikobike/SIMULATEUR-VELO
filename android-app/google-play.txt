@@ -1,2 +1,4 @@
 Paquet Google Play : modifier ce fichier et pousser (message avec [essai]) pour compiler un nouveau .aab. Envoi 1 : 1.0.0
 Essai de démarrage : attend le réseau du téléphone simulé.
+Icône adaptative et écran de démarrage sombres (28/12/2026).
+Bandes du haut et du bas sombres (28/12/2026).

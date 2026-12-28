@@ -1,0 +1,14 @@
+{
+  "name": "briko-ride-ultra-iphone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Appli iPhone (Capacitor) de BRIKO-RIDE ULTRA : charge la page GitHub Pages et lui donne un vrai Bluetooth natif, comme l'APK Android",
+  "dependencies": {
+    "@capacitor/cli": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3",
+    "@capacitor-community/bluetooth-le": "8.4.0"
+  }
+}

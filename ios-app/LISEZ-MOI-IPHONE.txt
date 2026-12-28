@@ -1,0 +1,29 @@
+BRIKO-RIDE ULTRA pour iPhone : installer depuis un Mac avec un compte Apple GRATUIT
+==================================================================================
+
+Il faut : un Mac (celui d'un ami suffit), un câble pour brancher l'iPhone, votre identifiant Apple.
+Limite du compte gratuit : l'appli s'arrête au bout de 7 jours ; il suffit de refaire l'étape 5.
+L'appli charge le simulateur en ligne : chaque nouvelle version arrive toute seule, sans réinstaller.
+
+1. Installer Xcode (gratuit) depuis l'App Store du Mac. C'est long (plusieurs Go).
+   Au premier lancement, accepter et cocher la plateforme « iOS ».
+
+2. Dézipper BRIKO-RIDE-iPhone-Xcode.zip, puis double-cliquer sur
+   BRIKO-RIDE-iPhone/ios/App/App.xcodeproj
+   (laisser Xcode télécharger les « Package Dependencies » quelques secondes).
+
+3. Xcode > Réglages (Settings) > Comptes (Accounts) > « + » > Apple ID : se connecter.
+   Le compte apparaît comme « (Personal Team) ».
+
+4. Brancher l'iPhone au Mac, déverrouiller l'iPhone, « Se fier à cet ordinateur ».
+   Sur l'iPhone : Réglages > Confidentialité et sécurité > Mode développeur > Activer, puis redémarrer.
+
+5. Dans Xcode : cliquer sur « App » tout en haut à gauche > cible « App » > onglet « Signing & Capabilities » :
+   - Team : choisir votre nom (Personal Team) ;
+   - si Xcode dit que l'identifiant est déjà pris, remplacer « com.brikobike.brikoride »
+     par exemple par « com.votrenom.brikoride ».
+   En haut de la fenêtre, choisir l'iPhone comme destination, puis bouton Lecture (▶).
+
+6. Première fois seulement, sur l'iPhone : Réglages > Général > VPN et gestion de l'appareil >
+   votre identifiant Apple > « Faire confiance ». Puis ouvrir BRIKO-RIDE ULTRA.
+   Autoriser le Bluetooth quand l'appli le demande.
