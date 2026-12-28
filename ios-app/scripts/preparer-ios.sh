@@ -50,7 +50,7 @@ im=Image.open('/tmp/icone.png').convert('RGBA'); bg=Image.new('RGB',im.size,(12,
 PY
 
 # écran de démarrage : fond sombre et logo, à la place de l'écran blanc livré avec Capacitor
-for f in $APP/Assets.xcassets/Splash.imageset/*.png; do cp demarrage-2732.png "$f"; done
+for f in $APP/Assets.xcassets/Splash.imageset/*.png; do cp demarrage-2400.png "$f"; done
 LS=$APP/Base.lproj/LaunchScreen.storyboard
 sed -i '' 's|<color key="backgroundColor" systemColor="systemBackgroundColor"/>|<color key="backgroundColor" red="0.047" green="0.078" blue="0.094" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>|' "$LS"
 grep -q 'red="0.047"' "$LS"

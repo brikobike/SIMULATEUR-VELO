@@ -29,6 +29,7 @@ const svg = (dessin, part, dy, fond) => {
     // écran de démarrage Android 12+ : 288 dp, seul le rond central de 192 dp est visible
     await png(`${RES}/drawable-${d}/splash_logo.png`, 288 * k, svg(logo, 158 / 288, 25));
   }
-  if (fs.existsSync(IOS)) await png(`${IOS}/demarrage-2732.png`, 2732, svg(logo, 900 / 2732, 25, FOND));
+  // 2400 px : iOS refuse une image de démarrage qui dépasse 25 Mo en mémoire
+  if (fs.existsSync(IOS)) await png(`${IOS}/demarrage-2400.png`, 2400, svg(logo, 900 / 2400, 25, FOND));
   await b.close();
 })();

@@ -58,7 +58,10 @@ jobs:
           xcrun simctl ui "$UDID" appearance light || true
           xcrun simctl io "$UDID" recordVideo --codec h264 --force shots/demarrage.mp4 & VID=$!; sleep 5
           xcrun simctl launch --stdout="$PWD/shots/app.log" --stderr="$PWD/shots/app.log" "$UDID" com.brikobike.brikoride
-          sleep 40; kill -INT $VID || true; wait $VID || true
+          sleep 40
+          # 2e et 3e ouvertures, plus rapides : l'écran de démarrage a le temps d'être filmé
+          for i in 2 3; do xcrun simctl terminate "$UDID" com.brikobike.brikoride || true; sleep 4; xcrun simctl launch "$UDID" com.brikobike.brikoride; sleep 12; done
+          kill -INT $VID || true; wait $VID || true
           sleep 50;  xcrun simctl io "$UDID" screenshot shots/iphone-1min30.png
           sleep 120; xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
           cat shots/app.log | tail -40 || true
