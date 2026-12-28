@@ -54,8 +54,15 @@ jobs:
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
           APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
           xcrun simctl install "$UDID" "$APP"
+          # écran de démarrage (téléphone en thème clair)
+          xcrun simctl ui "$UDID" appearance light || true
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force shots/demarrage.mp4 & VID=$!; sleep 5
           xcrun simctl launch --stdout="$PWD/shots/app.log" --stderr="$PWD/shots/app.log" "$UDID" com.brikobike.brikoride
-          sleep 90;  xcrun simctl io "$UDID" screenshot shots/iphone-1min30.png
+          sleep 40
+          # 2e et 3e ouvertures, plus rapides : l'écran de démarrage a le temps d'être filmé
+          for i in 2 3; do xcrun simctl terminate "$UDID" com.brikobike.brikoride || true; sleep 4; xcrun simctl launch "$UDID" com.brikobike.brikoride; sleep 12; done
+          kill -INT $VID || true; wait $VID || true
+          sleep 50;  xcrun simctl io "$UDID" screenshot shots/iphone-1min30.png
           sleep 120; xcrun simctl io "$UDID" screenshot shots/iphone-accueil.png
           cat shots/app.log | tail -40 || true
           echo "--- journal BRIKO ---"; grep -a "BRIKO" shots/app.log || true
@@ -75,6 +82,8 @@ jobs:
           name: briko-ride-iphone
           path: ios-app/shots
       - name: Publier dans la Release « iphone-test »
+        # « [essai] » dans le message du commit : compilé et essayé (onglet Actions), pas publié
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         working-directory: ios-app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,3 +95,11 @@ jobs:
             gh release create iphone-test --target "$GITHUB_SHA" --prerelease --title "BRIKO-RIDE ULTRA pour iPhone (essai)" --notes "$NOTE"
           fi
           gh release upload iphone-test shots/iphone-accueil.png shots/BRIKO-RIDE-iPhone-Xcode.zip LISEZ-MOI-IPHONE.txt --clobber
+      - name: Déposer seulement les images de l'essai
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        working-directory: ios-app/shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in demarrage.mp4 iphone-accueil.png; do mv "$f" "essai-branche-$f"; done
+          gh release upload iphone-test essai-branche-* --clobber

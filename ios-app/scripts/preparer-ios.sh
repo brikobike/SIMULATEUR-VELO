@@ -48,6 +48,12 @@ import sys
 from PIL import Image
 im=Image.open('/tmp/icone.png').convert('RGBA'); bg=Image.new('RGB',im.size,(12,20,24)); bg.paste(im,mask=im.split()[3]); bg.save(sys.argv[1])
 PY
+
+# écran de démarrage : fond sombre et logo, à la place de l'écran blanc livré avec Capacitor
+for f in $APP/Assets.xcassets/Splash.imageset/*.png; do cp demarrage-2400.png "$f"; done
+LS=$APP/Base.lproj/LaunchScreen.storyboard
+sed -i '' 's|<color key="backgroundColor" systemColor="systemBackgroundColor"/>|<color key="backgroundColor" red="0.047" green="0.078" blue="0.094" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>|' "$LS"
+grep -q 'red="0.047"' "$LS"
 # signature automatique : chacun choisit son équipe (compte Apple gratuit = « Personal Team »)
 sed -i '' 's/CODE_SIGN_STYLE = Manual;/CODE_SIGN_STYLE = Automatic;/' ios/App/App.xcodeproj/project.pbxproj || true
 echo "projet prêt : ios-app/ios/App/App.xcodeproj"
