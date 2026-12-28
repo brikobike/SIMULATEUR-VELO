@@ -97,7 +97,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
-import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts } from './routemap.js';
+import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts, routeMapJournal, routeMapRefaire } from './routemap.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1503,7 +1503,7 @@ async function prepareAndStart(resume = null) {
   if (!race && !resume && !tvMode) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
-  if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
+  rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
   coachE.depart();
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
@@ -1556,8 +1556,24 @@ function showRide() {
   const tr = rec.trainerOK;
   for (const id of ['exp', 'exp2', 'stv', 'stv2']) { $(id).disabled = !tr; $(id).title = tr ? '' : t('Disponible après une sortie avec le home-trainer connecté'); }
   for (const id of ['stvNote', 'stvNote2']) $(id).hidden = !ok || tr;
-  capShow();
+  capShow(); showPrec();
   if (ok) $('ridetxt').textContent = t('Dernière sortie : {km} km en {t}', { km: fmt(rec.meters / 1000, 1), t: hms(rec.seconds) });
+}
+// 12.83 : les 5 sorties d'avant restent sur l'appareil ; un appui remet celle choisie à la place de la dernière (récapitulatif, Strava)
+async function showPrec() {
+  const l = tvMode ? [] : await rec.precedentes(), box = $('precBox'), d2 = (n) => String(n).padStart(2, '0');
+  box.hidden = !l.length || running; $('precTxt').textContent = t('Sorties précédentes ({n})', { n: l.length });
+  $('precList').replaceChildren(...l.map(o => {
+    const b = document.createElement('button'), d = new Date(o.id); b.type = 'button'; b.className = 'dev';
+    b.textContent = `${d2(d.getDate())}/${d2(d.getMonth() + 1)} ${d2(d.getHours())}:${d2(d.getMinutes())} · ${fmt(o.m / 1000, 1)} km · ${hms(o.sec)}`; b.title = o.name;
+    b.addEventListener('click', async () => {
+      if (running || !await rec.load(o.k)) return;
+      rec.vieille = true; await rec.save(); jlog('SORTIE', `sortie précédente reprise · ${rec.pts.length} points`);
+      for (const id of ['expmsg', 'expmsg2']) $(id).hidden = true;
+      box.open = false; showRide(); $('rideDet').open = true;
+    });
+    return b;
+  }));
 }
 async function exportRide() {
   if (!rec.trainerOK) return;
@@ -1600,7 +1616,7 @@ async function sendStrava() {
   }
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
-    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: nomChoisi(curLib) || route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
+    const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: rec.vieille ? rec.name : nomChoisi(curLib) || route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
     for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
@@ -1622,7 +1638,7 @@ stvLabel();
 presence.ouverte(convSrv());   // 12.74 : appareils qui ouvrent l'appli, même sans rouler
 setTimeout(() => { fetch(convSrv() + '/api/sante', { cache: 'no-store' }).then(r => r.json()).then(j => { stravaServeur(j.strava ? convSrv() : ''); stvLabel(); }).catch(() => {}); }, 0);
 $('stv').addEventListener('click', sendStrava); $('stv2').addEventListener('click', sendStrava);
-rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } });
+rec.load().then((ok) => { if (ok && !running) { showRide(); showSessBox(); } else showPrec(); });
 
 // écran allumé pendant la sortie (téléphones, tablettes)
 let wakeLock = null;
@@ -2094,10 +2110,20 @@ function showGroupStart(list) {
   btns.appendChild(b);
   showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
 }
+// 12.83 : retour au menu puis « Rouler » au même endroit = la même sortie continue. Avant, l'enregistrement repartait de zéro
+// (utilisateur sur iPad, 26 km perdus). Endroit, séance ou parcours changé, ou plus de 2 h après : nouvelle sortie.
+function memeSortie() {
+  const o = race ? null : getSession(), pr = $('prog').value;
+  if (!o || $('sessBox').hidden || Date.now() - o.t > 2 * 3600e3 || (o.dev && o.dev !== DEV_ID)) return null;
+  if (o.wk ? pr !== o.wk.id : pr && pr !== 'free') return null;
+  return Math.abs((parseFloat($('startkm').value) || 0) * 1000 - o.s) < 300 ? o : null;
+}
 $('go').addEventListener('click', () => {
   const list = $('grpStart').hidden ? groupStartChoices() : [];
   if (list.length) { showGroupStart(list); return; }
-  $('grpStart').hidden = true; amb.unlock(); prepareAndStart();
+  $('grpStart').hidden = true;
+  const o = memeSortie(); if (o) { jlog('REPRISE', 'par le bouton Rouler'); $('sessGo').click(); return; }
+  amb.unlock(); prepareAndStart();
 });
 $('sessGo').addEventListener('click', async () => {
   let o = getSession(true); if (!o) { showSessBox(); return; }
@@ -3488,7 +3514,7 @@ async function openLib(id, auto = false) {
     else { if (auto) { backToCorse(); setCur('corse'); } else { $('err').textContent = t('Un fichier GPX doit d\'abord être converti en parcours 3D : conversion en ligne lancée (ou utilisez le convertisseur BRIKO-RIDE ULTRA pour PC).'); gpxToConvert(data, e.name); } drawLib(); return; }   // GPX brut : plus roulable tel quel, on le convertit
     libTouch(id);
   }
-  setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit();
+  setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit(); preparerTraces();
 }
 let drawGen = 0;
 // nom donné par le cycliste avec ✏️ (null s'il n'a pas renommé ce parcours)
@@ -3664,14 +3690,28 @@ function allegeTrace(pts) {
 }
 function traceEnCours() { const P = []; for (let i = 0; i < route.n; i++) { const [la, lo] = routeLatLon(route.x[i], route.z[i]); P.push([la, lo, sampleAt(route, i * 5).e, i * 5]); } return allegeTrace(P); }
 // tronçon n° n d'un pack de Mes parcours : { n, km0, pts }
-async function traceTroncon(e) {
-  const deja = await traceGet(e); if (deja) return deja;
+async function traceTroncon(e, seulementGarde = false) {
+  const deja = await traceGet(e); if (deja || seulementGarde) return deja;
   const b = await libGet(e.id); if (!b) return null;
   const p = parsePack(await unwrapPack(b)), S = p.header.serie || e.serie; let d = 0;
   const pts = p.route.pts.map((q, i, A) => { if (i) { const a = A[i - 1]; d += Math.hypot((q[0] - a[0]) * 110540, (q[1] - a[1]) * 111320 * Math.cos(q[0] * Math.PI / 180)); } return [q[0], q[1], q[2], d]; });
   const r = { n: +S.n, km0: S.km0 || 0, pts: allegeTrace(pts) };
   if (!e.pretFin) await tracePut(e, r);
   return r;
+}
+// 12.83 : lire un tronçon pour la carte demande de déchiffrer tout son décor. Fait au menu, un par un, plutôt qu'en pleine sortie
+// (sur un iPad en Ultra, ouvrir la grande carte pouvait saturer la mémoire).
+let tracesEnCours = false;
+async function preparerTraces() {
+  if (tracesEnCours || tvMode) return; tracesEnCours = true;
+  try {
+    await new Promise(r => setTimeout(r, 4000));
+    const S = route?.serie; if (!S) return;
+    for (const e of (await libList()).filter(e => e.serie?.id === S.id && e.kind === 'pack' && e.serie.n !== S.n).sort((a, b) => Math.abs(a.serie.n - S.n) - Math.abs(b.serie.n - S.n))) {
+      if (running || !$('loading').hidden || route?.serie?.id !== S.id) return;
+      await traceTroncon(e).catch(() => {}); await new Promise(r => setTimeout(r, 300));
+    }
+  } catch (e) {} finally { tracesEnCours = false; }
 }
 let rideMap = null;   // { route, legs: Map n° → tracé }
 function rideMapSuit() {
@@ -3708,11 +3748,13 @@ async function rideMapCharge(ouvrir) {
   if (ouvrir) {
     if (!running || finished) return;
     const [pts, ride] = rideMapInfos(), sg = curLib === 'corse' ? CORSE_SIGHTS : region?.sights;
-    showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: eauCarte(), fontaines: eauxCarte(), current: true, ride });
+    jlog('CARTE', `grande carte ouverte au km ${fmt(bike.s / 1000, 1)}${S ? ` · tronçon ${S.n}/${S.total}` : ''}`);
+    const vue = showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: eauCarte(), fontaines: eauxCarte(), current: true, ride });
+    if (vue === false) { toast(t('Carte impossible à afficher pour le moment. Votre sortie continue et reste enregistrée.'), 6); return; }
   } else if (!autres.length) rideMapPts(...rideMapInfos());
   let dessin = performance.now();
   for (const e of autres) {
-    try { const l = await traceTroncon(e); if (l) m.legs.set(e.serie.n, { ...l, n: e.serie.n }); else m.manque++; } catch (err) { console.warn('tronçon illisible pour la carte', err); m.manque++; }
+    try { const l = await traceTroncon(e, IOS); if (l) m.legs.set(e.serie.n, { ...l, n: e.serie.n }); else m.manque++; } catch (err) { console.warn('tronçon illisible pour la carte', err); m.manque++; }
     if (rideMap !== m || !rideMapOpen()) return;   // fermée : on reprendra à la prochaine ouverture (tracés déjà lus gardés)
     if (performance.now() - dessin > 700) { rideMapPts(...rideMapInfos()); await new Promise(r => setTimeout(r, 30)); dessin = performance.now(); }
   }
@@ -4382,7 +4424,8 @@ function restoreUI() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
+routeMapJournal((m) => jlog('CARTE', m));
+ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
 window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }

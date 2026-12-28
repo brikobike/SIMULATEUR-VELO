@@ -14,7 +14,8 @@ async function reduite(blob) {
   const r = await createImageBitmap(cv); cv.width = cv.height = 0;   // Safari garde sinon la mémoire du canevas
   return r;
 }
-async function decoder(blob) {
+async function decoder(octets) {
+  const blob = new Blob([octets], { type: 'image/webp' });
   if (self.createImageBitmap) return reduite(blob);
   const im = new Image(); im.src = URL.createObjectURL(blob); await im.decode(); return im;
 }
@@ -35,8 +36,9 @@ export function loadRider2(url = 'rider2.bin?v=1', sex = 'm') {
       A[k] = new T(b, off, shape.reduce((x, y) => x * y, 1));
     }
     const homme = meta.tex.some(t => t[0] < 0) ? await PROMISE.m : null;
+    // octets et non Blob (12.83) : après une longue mise en veille, l'iPad perd le contenu des Blob (« An error occured reading the Blob »)
     // images d'origine compressées (1 Mo environ), gardées pour refaire celles que l'appareil efface (rechargerRider2) ; nombre = image de l'homme
-    const src = meta.tex.map(([off, len]) => off < 0 ? len : new Blob([new Uint8Array(b, off, len)], { type: 'image/webp' }));
+    const src = meta.tex.map(([off, len]) => off < 0 ? len : new Uint8Array(b, off, len).slice());
     const imgs = await Promise.all(src.map(x => {
       if (typeof x !== 'number') return decoder(x);
       if (!homme) throw new Error('textures communes absentes'); return homme.imgs[x];
