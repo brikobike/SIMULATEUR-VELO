@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.83">
+<link rel="icon" href="icon-192.png?v=12.84">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -101,7 +101,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .mp .mptitle{display:block;margin-bottom:6px}
 #mplist{position:fixed;left:14px;top:200px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer;min-width:230px;max-width:300px}#mplist .mpw{min-width:50px;text-align:right;color:#ffd36b}#mplist .mpb>div>span:nth-child(2){margin-left:auto;opacity:.85}#mplist .mph{font-weight:700;opacity:.85;border-bottom:1px solid var(--line);margin-bottom:2px}#mplist .mpb{display:block;max-height:38vh;overflow:auto}#mplist .mpb>div>span:first-child{flex:1 1 auto;min-width:0}#mplist span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}#mplist span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mplist .mph span:first-child{max-width:none}
-#mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#mplist.seul{min-width:0;cursor:default}#mplist .fan{justify-content:flex-start;gap:7px}#mplist .fan b{white-space:nowrap}#mplist .fan.av b{color:#7fe08f}#mplist .fan.ret b{color:#ffab8f}#mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 @media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist .mpb{max-height:30vh}}
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
 #trainBox{margin-top:8px}.trainbest{outline:1px solid #3d8fd1;border-radius:6px}
@@ -434,7 +434,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.83</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.84</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -555,6 +555,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="devs"><b class="mptitle">Autres cyclistes</b>
         <div class="row"><label>Cyclistes virtuels sur la route<select id="botsN"><option value="0">Aucun</option><option value="1">Quelques-uns</option><option value="2" selected>Normal</option><option value="3">Beaucoup</option></select></label></div>
         <span class="st">Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d'autres arrivent en face. Jamais pendant une course.</span>
+        <label class="check"><input id="ghostOn" type="checkbox" checked> 👻 Fantôme de mon meilleur chrono</label>
+        <span class="st">Quand vous refaites un parcours, votre meilleur chrono roule avec vous, avec votre avance ou votre retard. Les pauses ne comptent pas. Jamais pendant une course.</span>
       </div>
       <div class="devs"><b class="mptitle">Son</b>
         <div class="row"><label>Ambiance<select id="sndMode"><option value="nature">Route et nature</option><option value="music">Ma musique</option><option value="both">Ma musique + route et nature</option><option value="off">Aucun son</option></select></label></div>
@@ -959,11 +961,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <button id="stopStv" type="button" class="stopstv" hidden>Terminer et envoyer sur Strava</button>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="capFlash" hidden></div>
-<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><p id="finFan" style="margin:0 0 14px;font-size:16px;color:#8fe3ff" hidden></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.83';
+  var V = '12.84';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1020,6 +1022,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 12.84 (Patrick) : fantôme de son meilleur chrono quand on refait un parcours (fantome.js).
 // 12.83 (deux utilisateurs, « la carte est devenue noire à l'agrandissement ainsi que le graphique, puis c'est reparti à 0 km ») : grande carte redessinée sur des toiles neuves et contrôlées (routemap.js) ; tracés des autres tronçons lus au menu, jamais pendant une sortie sur iPhone/iPad ; les 5 sorties précédentes gardées et envoyables sur Strava (recorder.js, page Rouler)
 // 12.82 (Patrick : « mettre le bouton Strava à la place de TERMINER ») : barre du bas, « ■ Strava » dès que l'envoi direct est possible, avec confirmation ; sinon « ■ Terminer ».
 // 12.81 (utilisateur sur iPad, « impossible d'importer sur Strava ») : une sortie qui avait changé de tronçon perdait tout son enregistrement au premier « Reprendre » après un retour au menu ; reconnue maintenant à son identifiant et non au nom du parcours (recorder.js, reprendre) ; km de l'écran de fin comptés sur toute la sortie
@@ -1106,8 +1109,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.83"></script>
-<script src="data-ortho.js?v=12.83"></script>
-<script src="app.js?v=12.83"></script>
+<script src="data.js?v=12.84"></script>
+<script src="data-ortho.js?v=12.84"></script>
+<script src="app.js?v=12.84"></script>
 </body>
 </html>
