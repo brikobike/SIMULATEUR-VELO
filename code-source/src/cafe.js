@@ -135,7 +135,7 @@ async function rafraichir() {
   $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
   $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
   $('pCpt').hidden = !D.comptoir || vue === 'comptoir'; $('pCpt').textContent = D.comptoir > 9 ? '9+' : D.comptoir;
-  $('csos').hidden = !(TEL && live && sosVisible());   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
+  $('csos').hidden = !(TEL && live && sosVisible()); csosPlacer();   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
   return D;
 }
 async function boucle() {
@@ -175,7 +175,7 @@ for (const b of document.querySelectorAll('#nav button')) b.addEventListener('cl
 // Glisser le doigt à gauche / à droite pour changer d'onglet (téléphone).
 {
   let x0 = null, y0 = 0, t0 = 0;
-  const ignorer = (t) => t.closest('.cmap, input, textarea, select, .sheet') || $('nav').hidden;
+  const ignorer = (t) => t.closest('.cmap, input, textarea, select, .sheet, #csos') || $('nav').hidden;
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1 || ignorer(e.target)) { x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
@@ -647,6 +647,34 @@ function vueMoi() {
 // Appli Android : SMS envoyé tout seul + appel ; navigateur : appel, puis SMS déjà écrit à un appui. E-mail au proche en plus.
 // Le fil de la sortie reçoit « 🚨 URGENCE… » : le PC se met en pause et relâche la résistance (≤ 15 s).
 const ID = (x) => x;   // textes du café en français
+// Déplaçable au doigt comme pendant la sortie (Patrick : « il reste au milieu, on ne peut plus le déplacer ») : place retenue,
+// jamais sous l'en-tête ni sur les onglets du bas ; un simple appui ouvre toujours l'alerte.
+function csosMettre(x, y) {
+  const b = $('csos'), w = b.offsetWidth || 64, H = b.offsetHeight || 64, nav = $('nav').hidden ? innerHeight : $('nav').getBoundingClientRect().top;
+  const haut = document.querySelector('header').getBoundingClientRect().bottom + 4;
+  b.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + 'px';
+  b.style.top = Math.max(haut, Math.min(nav - H - 6, y)) + 'px';
+  b.style.right = b.style.bottom = 'auto';
+}
+function csosPlacer() {
+  if ($('csos').hidden || $('csos').classList.contains('drag')) return;
+  try { const p = JSON.parse(localStorage.getItem('simvelo:csosPos') || 'null'); if (p) csosMettre(p[0] * innerWidth, p[1] * innerHeight); } catch (e) {}
+}
+{
+  const b = $('csos'); let st = null, bouge = false;
+  addEventListener('resize', csosPlacer);
+  b.addEventListener('pointerdown', (e) => { if (e.button > 0) return; const r = b.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; bouge = false; try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+  b.addEventListener('pointermove', (e) => {
+    if (!st || (!bouge && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 10)) return;
+    bouge = true; b.classList.add('drag'); csosMettre(e.clientX - st.dx, e.clientY - st.dy);
+  });
+  const fin = () => {
+    if (st && bouge) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:csosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} }
+    b.classList.remove('drag'); st = null;
+  };
+  b.addEventListener('pointerup', fin); b.addEventListener('pointercancel', fin);
+  b.addEventListener('click', (e) => { if (bouge) { e.stopImmediatePropagation(); e.preventDefault(); bouge = false; } }, true);
+}
 let sosPos = null, sosMailOk = false;
 $('csos').addEventListener('click', async () => {
   const n = sosNumero(), kin = sosProche(), adr = sosAdresse();

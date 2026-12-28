@@ -58,6 +58,7 @@ echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== café : bouton SOS déplaçable, titre entier"; node tests/regression/cafe-sos.cjs || ok=1
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1

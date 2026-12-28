@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.82">
+<link rel="icon" href="icon-192.png?v=12.87">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -434,7 +434,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.82</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.87</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -962,7 +962,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.82';
+  var V = '12.87';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1019,6 +1019,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 12.87 (Patrick : « dans le café le bouton urgence reste au milieu, on ne peut plus le déplacer ») : SOS du café en bas à droite, déplaçable au doigt, place retenue ; titre du café entier sur téléphone (cafe.js, cafe.html).
 // 12.82 (Patrick : « mettre le bouton Strava à la place de TERMINER ») : barre du bas, « ■ Strava » dès que l'envoi direct est possible, avec confirmation ; sinon « ■ Terminer ».
 // 12.81 (utilisateur sur iPad, « impossible d'importer sur Strava ») : une sortie qui avait changé de tronçon perdait tout son enregistrement au premier « Reprendre » après un retour au menu ; reconnue maintenant à son identifiant et non au nom du parcours (recorder.js, reprendre) ; km de l'écran de fin comptés sur toute la sortie
 // 12.80 (Patrick : « ajouter le Wahoo Climb et le Tacx Climber » dans la liste du matériel) : CLIMB piloté directement en Bluetooth avec la vraie pente (ClimbMast, bluetooth.js) ; Tacx Alpine incliné par le home-trainer Tacx ; icône « Simulateur de pente » sur la page de connexion.
@@ -1104,8 +1105,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.82"></script>
-<script src="data-ortho.js?v=12.82"></script>
-<script src="app.js?v=12.82"></script>
+<script src="data.js?v=12.87"></script>
+<script src="data-ortho.js?v=12.87"></script>
+<script src="app.js?v=12.87"></script>
 </body>
 </html>
