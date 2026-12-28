@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "497268674144",
+    "project_id": "briko-ride-ultra",
+    "storage_bucket": "briko-ride-ultra.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:497268674144:android:86417c7228164e3160bd05",
+        "android_client_info": {
+          "package_name": "com.brikobike.brikoride"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpFzhQb4EVBX7xbVFH3ybmQOeVHnwpnPY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:497268674144:android:ea7529b85e72aab160bd05",
+        "android_client_info": {
+          "package_name": "com.brikobike.simulateurvelo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpFzhQb4EVBX7xbVFH3ybmQOeVHnwpnPY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
