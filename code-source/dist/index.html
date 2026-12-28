@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.85">
+<link rel="icon" href="icon-192.png?v=12.92">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -338,6 +338,12 @@ section.tab .libbox .offbox{margin:8px 0;padding:0 14px;border:1px solid var(--l
 .addfile{border:2px dashed var(--acc)!important;background:none!important}.addfile b{color:var(--acc)}
 .aidel a{color:#9fd0ff}
 section.tab{padding-top:0}#menu .mbody section.tab .devs{margin:0 0 14px}
+.mndes{max-width:520px;margin:0 auto}.mndes svg{display:block;width:100%;height:auto}.mncote{font-size:14px;fill:var(--mute);text-anchor:middle}
+@media(max-height:480px){.mndes{max-width:300px}}.mnb{cursor:pointer}.mnb text{font-size:17px;font-weight:800;text-anchor:middle;fill:#10181c;pointer-events:none}.mnb path{fill:#dfe7ea}.mnb circle{stroke:rgba(255,255,255,.35);stroke-width:1.5}
+.mnb-y circle{fill:#4fb7f0}.mnb-z circle{fill:#ff7a45}.mnb-a circle{fill:#8fce5a}.mnb-b circle{fill:#ff6f9f}.mnb.vu circle{stroke:#fff;stroke-width:4}.mnb.vu path{fill:var(--acc)}.mnb.vu rect{stroke:var(--acc);stroke-width:2.5}
+.mnaide{text-align:center}.mncols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:0 18px;margin:10px 0}.mnl{display:flex;align-items:center;gap:10px;padding:4px;border-radius:12px}.mnl.vu{background:rgba(244,211,94,.16)}
+.mnl select{flex:1;min-width:0;margin:0}.mnp{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:#10181c;background:#dfe7ea}.mnp-up,.mnp-left,.mnp-right,.mnp-down{border-radius:9px;background:#0c1215;color:#dfe7ea;border:1.5px solid #5d727c;box-sizing:border-box;font-size:15px}
+.mnp-y{background:#4fb7f0}.mnp-z{background:#ff7a45}.mnp-a{background:#8fce5a}.mnp-b{background:#ff6f9f}#mnBox [data-mnusine]:disabled{opacity:.45}
 /* 12.49 : grands boutons d'action des sous-pages, et cases à cocher en interrupteurs */
 #menu .mrow.act,#tvPanel .mrow.act{display:flex;align-items:center;gap:14px;width:100%;min-height:78px;margin:0;padding:12px 14px;text-align:left;font-weight:400;color:var(--ink);cursor:pointer;border:1px solid rgba(110,175,235,.38);border-radius:18px;background:linear-gradient(180deg,#25465f,#1a3042);box-shadow:0 3px 10px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.1)}
 .mrow.act>i{width:50px;height:50px;border-radius:14px;background:rgba(255,255,255,.12);font-size:27px;line-height:50px}.mrow.act .mt b{font-size:18px}.mrow.act .mt small{color:#b9cad3}
@@ -434,7 +440,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.85</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.92</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -500,6 +506,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="devrow devcarte"><i>🚲</i><button id="btTrainer" class="dev" type="button">Connecter le home-trainer</button><span id="stTrainer" class="st">Non connecté : puissance au clavier</span></div>
       <div class="devrow devcarte"><i>❤️</i><button id="btHr" class="dev" type="button">Connecter la ceinture cardio</button><span id="stHr" class="st">Non connectée</span></div>
       <button type="button" class="mrow" data-aller="autres"><i>➕</i><span class="mt"><b>Autre appareil</b><small data-etat="autres"></small></span><em>›</em></button>
+      <button type="button" class="mrow" data-aller="manettes"><i>🎮</i><span class="mt"><b>Boutons des manettes</b><small>Zwift Ride : choisir ce que fait chaque bouton</small></span><em>›</em></button>
       <details class="more autoBox"><summary>Reconnecter tout seul à l'ouverture</summary>
       <p class="note" id="btAuto" hidden></p>
       </details></div><div><h2>Mon vélo et moi</h2>
@@ -619,7 +626,11 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="devrow devcarte"><i>🔄</i><button id="btCad" class="dev" type="button">Connecter un capteur de cadence</button><span id="stCad" class="st">Non connecté</span><details class="more"><summary>En savoir plus</summary><p class="note">Capteur de cadence : seulement si votre home-trainer n'affiche pas la cadence (Xplova Noza S, certains Elite…). Capteur sur la manivelle (Garmin, Wahoo RPM, Magene…).</p></details></div>
       <div class="devrow devcarte"><i>⛰️</i><button id="btClimb" class="dev" type="button">Connecter le Wahoo CLIMB</button><span id="stClimb" class="st">Non connecté</span><details class="more"><summary>En savoir plus</summary><p class="note">Le KICKR CLIMB lève et baisse l'avant du vélo selon la vraie pente de la route, de −10 à +20 %. S'il suit déjà votre home-trainer KICKR, il marche sans le connecter ici. Connecté ici, il suit la route même en séance ou avec les vitesses virtuelles : verrouillez alors sa télécommande (appui court sur le bouton du milieu) pour que le KICKR ne le commande pas en même temps.</p></details></div>
       <div class="devrow devcarte"><i>🏔️</i><button id="btAlpine" class="dev" type="button">J'ai un Tacx Alpine</button><span id="stAlpine" class="st">Non utilisé</span><details class="more"><summary>En savoir plus</summary><p class="note">Le Tacx Alpine n'a pas à être connecté à l'appli : c'est le home-trainer (NEO 2T ou NEO 3M) qui l'incline, d'après la pente envoyée par l'appli. Associez l'Alpine au home-trainer dans l'appli Tacx Training, fermez-la, puis connectez ici le home-trainer. Il suit le réglage « Pentes ressenties » et ne bouge pas pendant une séance à puissance imposée.</p></details></div>
-      <div class="devrow devcarte"><i>🎮</i><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span><details class="more"><summary>En savoir plus</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). A = pause / reprendre (dans le menu : Rouler). B = menu. Y = caméra suivante, ◀ ▶ = caméra précédente / suivante. ▲ ▼ = intensité en séance (sinon ±10 W au clavier). Z = étape suivante d'une séance (sinon son coupé / remis). Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details></div>
+      <div class="devrow devcarte"><i>🎮</i><button id="btZr" class="dev" type="button">Connecter les manettes Zwift Ride</button><button id="btZrOff" class="dev" type="button" hidden>Déconnecter les manettes</button><button id="btZrAll" class="dev" type="button">Recherche élargie (si « Zwift Ride » n'apparaît pas)</button><span id="stZr" class="st">Non connectées</span><details class="more"><summary>En savoir plus</summary><p class="note" id="zrHelp">Changement de vitesse : boutons de droite = plus dur, boutons de gauche = plus facile (avec « Plateaux et cassette » : droite = pignons, gauche = plateaux ; avec les vraies vitesses du vélo, chaque vitesse change la pente ressentie de 1 % ; sans home-trainer : ±10 W). Croix de gauche et boutons de couleur : à votre choix dans Matériel > Boutons des manettes. Boutons « power-up » = pause. Les deux palettes serrées = frein.</p></details></div>
+    </section>
+    <section class="tab sous" data-tab="manettes" data-titre="Boutons des manettes" data-parent="appareils" hidden>
+      <div class="devs" id="mnBox"></div>
+      <p class="note">« Vitesse / intensité » et « Son / étape suivante » : le second rôle sert pendant une séance. Les boutons de vitesses ne changent pas. Boutons orange « power-up » = pause, les deux palettes serrées = frein. Dans le menu, A lance la sortie.</p>
     </section>
     <section class="tab sous" data-tab="poids" data-titre="Poids et sacoches" data-parent="appareils" hidden>
       <div class="devs"><b class="mptitle">Le cycliste et son vélo</b>
@@ -966,7 +977,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.85';
+  var V = '12.92';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1023,7 +1034,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
-// 12.85 (Patrick : « mettre des petits drapeaux de nationalité à côté du nom de l'utilisateur ») : pays choisi près du pseudo (ou aucun), drapeau au-dessus des cyclistes, dans la liste du groupe, sur le graphique, dans les courses et au café (drapeaux.js) ; courses et café : serveur ≥ 1.15.0
+// 12.92 (Patrick : « mettre des petits drapeaux de nationalité à côté du nom de l'utilisateur ») : pays choisi près du pseudo (ou aucun), drapeau au-dessus des cyclistes, dans la liste du groupe, sur le graphique, dans les courses et au café (drapeaux.js) ; courses et café : serveur ≥ 1.15.0
+// 12.86 (Patrick : « un menu pour attribuer la fonction des petits boutons colorés à droite et la croix à gauche sur Zwift Ride ») : Matériel > Boutons des manettes, avec le dessin des deux manettes (manettes.js) ; réglages d'usine inchangés, choix suivis par le compte.
 // 12.84 (Patrick) : fantôme de son meilleur chrono quand on refait un parcours (fantome.js).
 // 12.83 (deux utilisateurs, « la carte est devenue noire à l'agrandissement ainsi que le graphique, puis c'est reparti à 0 km ») : grande carte redessinée sur des toiles neuves et contrôlées (routemap.js) ; tracés des autres tronçons lus au menu, jamais pendant une sortie sur iPhone/iPad ; les 5 sorties précédentes gardées et envoyables sur Strava (recorder.js, page Rouler)
 // 12.82 (Patrick : « mettre le bouton Strava à la place de TERMINER ») : barre du bas, « ■ Strava » dès que l'envoi direct est possible, avec confirmation ; sinon « ■ Terminer ».
@@ -1111,8 +1123,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.85"></script>
-<script src="data-ortho.js?v=12.85"></script>
-<script src="app.js?v=12.85"></script>
+<script src="data.js?v=12.92"></script>
+<script src="data-ortho.js?v=12.92"></script>
+<script src="app.js?v=12.92"></script>
 </body>
 </html>

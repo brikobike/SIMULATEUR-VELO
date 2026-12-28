@@ -33,7 +33,7 @@ function h(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
   return e;
 }
-const nom = (p) => [drapeauEl(paysDe(p)), p];   // 12.85 : pseudo précédé de son drapeau, s'il en a choisi un
+const nom = (p) => [drapeauEl(paysDe(p)), p];   // 12.92 : pseudo précédé de son drapeau, s'il en a choisi un
 const choixPays = () => { const s = h('select', { class: 'pays', 'aria-label': 'Drapeau à côté du pseudo' }); remplirPays(s); return s; };
 const fmt = (v, d = 0) => (v ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min`; };
