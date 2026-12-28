@@ -713,10 +713,10 @@ async function eauFor(pts, ms) {
 // tout de suite : au menu avec tout le décor (arbres retirés des cimetières), en roulant sans toucher au reste.
 const NO_RUE = NO_REGION || new URLSearchParams(location.search).has('norue');
 let vie = null; const vieJobs = new Map();
-async function vieFor(pts, ms) {
+async function vieFor(pts, ms, essai = 0) {
   if (NO_RUE || !pts || pts.length < 2) return null;
   const k = 'rue|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === RUE_V ? old : null;
-  if (keep && (keep.ok || Date.now() - keep.at < 3600e3)) return keep;
+  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
   if (navigator.onLine === false) return keep;
   let job = vieJobs.get(k);
   if (!job) {
@@ -724,7 +724,10 @@ async function vieFor(pts, ms) {
       if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('RUE', `${r.S.length} commerces, ${r.C.length} cimetières, ${r.W.length} points d'eau${r.ok ? '' : ' (incomplet)'}`); return r; }
       return keep;
     }).catch(e => { jlog('RUE', 'échec : ' + (e?.message || e)); return keep; }).finally(() => vieJobs.delete(k));
-    vieJobs.set(k, job); job.then(r => { if (r && regPts === pts && r !== vie && real !== defaultReal) { vie = r; if (!recharger()) { placeRue(); drawProfile(true); drawMap(true); } } });
+    vieJobs.set(k, job);
+    // serveurs publics souvent saturés quelques minutes : redemandé tout seul, trois fois au plus, tant que ce parcours est ouvert
+    job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) vieFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
+    job.then(r => { if (r && regPts === pts && r !== vie && real !== defaultReal) { vie = r; if (!recharger()) { placeRue(); drawProfile(true); drawMap(true); } } });
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }

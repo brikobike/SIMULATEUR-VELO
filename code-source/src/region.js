@@ -80,7 +80,9 @@ export async function wfs(type, cql, boxes, geo = 'geometrie', props = '') {   /
   const seen = new Set(); return (await pool(jobs, 3)).flat().filter(f => f.geometry && !seen.has(f.properties.cleabs) && seen.add(f.properties.cleabs));
 }
 // serveurs publics partagés : une seule demande à la fois, et on attend quand ils disent « trop de demandes » (429)
-export async function overpass(q) {
+let file = Promise.resolve();   // lieux connus, cours d'eau et commerces du même parcours : chacun son tour
+export function overpass(q) { const r = file.then(() => overpassUn(q)); file = r.catch(() => {}); return r; }
+async function overpassUn(q) {
   let err;
   for (let k = 0; k < 2; k++) {
     for (const u of OSM) try { const j = await get(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 60000); if (j.remark && /error/i.test(j.remark)) throw new Error(j.remark); return j.elements || []; } catch (e) { err = e; }
