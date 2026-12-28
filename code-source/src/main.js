@@ -87,6 +87,7 @@ import { CoachEffort } from './coach-effort.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
 import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
+import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS } from './manettes.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
 // Patrick (10.79) : le Cap Corse intégré démarre après Bastia et Pietranera (ancien km 14,5), centre-ville évité
@@ -3028,21 +3029,43 @@ function shift(d, front = false) {
 zr.onpress = (k) => {
   if (tvMode || cafeOuvert()) return;
   if (bienvenue.ouvert) { if (k === 'a' && bienvenue.etape === 2 && bienvenue.pret) bienvenue.fermer(); return; }   // l'appui qui réveille les manettes ne lance pas la sortie
+  if (!$('menu').hidden && pageCur === 'manettes') { manettes.montrer(k); return; }   // page de réglage : le bouton appuyé s'éclaire, rien ne démarre
   if (!running || !$('menu').hidden) { if (k === 'a') ($('grpStart').hidden ? $('go') : $('grpStartBtns').firstChild).click(); return; }
   switch (k) {
     case 'shiftUpR': shift(+1); break;
     case 'shiftDnR': shift(vg.mode === 'cass' ? -1 : +1); break;
     case 'shiftUpL': shift(vg.mode === 'cass' ? +1 : -1, true); break;
     case 'shiftDnL': shift(-1, true); break;
-    case 'a': case 'powerL': case 'powerR': ACT.pause(); break;
-    case 'b': if (performance.now() - (zr.bAt || 0) < 3000) { zr.bAt = 0; ACT.menu(); } else { zr.bAt = performance.now(); toast(t('Appuyez encore sur B pour revenir au menu'), 3); } break;   // un seul appui par mégarde ne coupe plus la sortie
-    case 'y': case 'right': ACT.cam(); break;
-    case 'left': ACT.camPrev(); break;
-    case 'up': ACT.up(false); break;
-    case 'down': ACT.down(false); break;
-    case 'z': if (wk && !wk.done) ACT.skip(); else ACT.snd(); break;
+    case 'powerL': case 'powerR': ACT.pause(); break;
+    default: if (ZR_NOMS[k]) zrAction(actionDe(k), k);   // croix et boutons de couleur : au choix (manettes.js)
   }
 };
+// 12.86 : fonctions attribuables ; celles qui durent tant que le bouton est tenu sont arrêtées par onrelease
+const zrTenu = {};   // bouton tenu → action en cours
+function zrTient(a, on) { if (a === 'regG') regard.left = on; else if (a === 'regD') regard.right = on; else if (a === 'frein') bike.brake = on; }
+zr.onrelease = (k) => { const a = zrTenu[k]; if (!a) return; delete zrTenu[k]; if (!Object.values(zrTenu).includes(a)) zrTient(a, false); };
+function zrAction(a, k) {
+  switch (a) {
+    case 'pause': ACT.pause(); break;
+    case 'menu':   // un seul appui par mégarde ne coupe pas la sortie
+      if (performance.now() - (zr.menuAt || 0) < 3000) { zr.menuAt = 0; ACT.menu(); } else { zr.menuAt = performance.now(); toast(t('Appuyez encore sur {b} pour revenir au menu', { b: ZR_NOMS[k] }), 3); } break;
+    case 'cam': ACT.cam(); break;
+    case 'camPrev': ACT.camPrev(); break;
+    case 'regG': case 'regD': case 'frein': zrTenu[k] = a; zrTient(a, true); break;
+    case 'plus': ACT.up(false); break;
+    case 'moins': ACT.down(false); break;
+    case 'etape': if (wk && !wk.done) ACT.skip(); else ACT.snd(); break;
+    case 'son': ACT.snd(); break;
+    case 'photo': ACT.photo(); break;
+    case 'video': ACT.video(); break;
+    case 'carte': if (rideMapOpen()) closeRouteMap(); else if (!finished && route && !routeMapOpen()) rideMapCharge(true); break;
+    case 'compteurs': ACT.feel(); break;
+    case 'sacoches': if (!kitF.fermer()) kitOpen(); break;
+    case 'feux': if (feuxAuto()) toast(t('Feux automatiques : ils s\'allument seuls à la nuit (réglage dans Matériel).'), 4); else if (!feuxPris()) kitOpen(); else { feuxRegle(!feuxOn); toast(t(feuxOn ? 'Feux allumés' : 'Feux éteints')); } break;
+    case 'voix': if ($('voixBox').hidden) ACT.voix(); else voixFerme(); break;
+  }
+}
+const manettes = manettesInstaller($('mnBox'));
 const zrPad = {};   // dernière valeur de chaque palette (les deux manettes peuvent l'envoyer séparément)
 zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const on = Object.values(zrPad).filter(v => Math.abs(v) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
 // manettes : la gauche et la droite peuvent être deux appareils Bluetooth séparés → on les connecte l'une après l'autre
@@ -4346,6 +4369,7 @@ function saveUI() {
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 function restoreUI() {
+  manettes.relire();
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
   if (!o) { hudStyleUi(); return; }
   // 12.59 (Patrick : « le mettre par défaut pour tout le monde ») : réglages d'avant cette version → bandeau, une seule fois ; ensuite le choix de chacun est gardé

@@ -45,7 +45,7 @@ const ZWIFT_CO = 0x094a, RIDE_LEFT = 0x08;
 const DEV_INFO = '0000180a-0000-1000-8000-00805f9b34fb', FW_REV = '00002a26-0000-1000-8000-00805f9b34fb';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 export class ZwiftRideCtl {
-  constructor() { this.devs = []; this.onpress = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; this.lastMsg = 0; }
+  constructor() { this.devs = []; this.onpress = null; this.onrelease = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; this.lastMsg = 0; }
   get connected() { return this.devs.some(d => d.ok); }
   get count() { return this.devs.length; }
   get retrying() { return this.devs.some(d => d.retrying); }
@@ -116,7 +116,10 @@ export class ZwiftRideCtl {
   }
   // liaison coupée sans qu'on l'ait demandé (manette en veille, trop loin, Bluetooth occupé) :
   // reconnexion toute seule au même appareil, sans fenêtre de choix, pendant 15 min
+  // liaison coupée bouton tenu : il compte comme relâché (sinon la tête resterait tournée, ou le frein serré)
+  lacher(d) { const p = d.prev; d.prev = 0; for (const k in BTN) if (p & BTN[k]) this.onrelease?.(k); }
   lost(d) {
+    this.lacher(d);
     const was = d.ok; d.ok = false; d.gen++;
     if (d.manual) return;
     if (d.retrying) return;
@@ -130,14 +133,15 @@ export class ZwiftRideCtl {
     };
     setTimeout(again, 700);
   }
-  disconnect() { for (const d of this.devs.splice(0)) { d.manual = true; d.ok = false; try { d.dev.gatt.disconnect(); } catch (e) {} } }
+  disconnect() { for (const d of this.devs.splice(0)) { d.manual = true; d.ok = false; this.lacher(d); try { d.dev.gatt.disconnect(); } catch (e) {} } }
   // un message reçu (aussi utilisé par les tests : window.__zr.feed([...]))
   feed(bytes, d = this.devs[0] || (this._t ||= { prev: 0, side: null })) {
     this.lastMsg = performance.now();
     if (!bytes.length || bytes[0] !== 0x23) return;
     const { pressed, paddles } = parseKeypad(bytes.subarray(1));
-    const down = pressed & ~d.prev; d.prev = pressed;
+    const down = pressed & ~d.prev, up = d.prev & ~pressed; d.prev = pressed;
     if (down && !d.side) { const side = down & LEFT_KEYS ? 'gauche' : down & RIGHT_KEYS ? 'droite' : null; if (side) { d.side = side; this.onchange?.('côté', d); } }
+    for (const k in BTN) if (up & BTN[k]) this.onrelease?.(k);
     for (const k in BTN) if (down & BTN[k]) this.onpress?.(k);
     this.onpaddle?.(paddles);
   }
