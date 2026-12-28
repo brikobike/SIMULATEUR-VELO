@@ -642,15 +642,51 @@ export function makeRider(jersey = 0, look = {}) {
   root.userData.velo = velo;
   root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, jeuRoue: new THREE.Line3(BB, headBot).closestPointToPoint(frontHub, true, V(0, 0, 0)).distanceTo(frontHub) - R - 0.031, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
   root.userData.aeroW = () => aeroW;
-  // ---------- lampe frontale sur le casque ----------
+  // ---------- lampe frontale sur le casque, feu avant sous le compteur ----------
+  // 12.75 : visibles de jour aussi (prises dans les sacoches, voir nightlights.js), donc posées contre le casque et fixées au cintre
   {
     const c = B.headCenter, sz = B.headSize;
-    const lamp = new THREE.Group(); lamp.position.set(c.x, c.y + sz.y * 0.38, c.z + sz.z * 0.5 + 0.01); lamp.rotation.x = 0.35; hat.add(lamp);
-    const box = mesh(new THREE.BoxGeometry(0.05, 0.032, 0.03), mat.sole); lamp.add(box);
-    const lensM = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0xfff6e0, emissiveIntensity: 0 });
-    const ln = new THREE.Mesh(new THREE.CircleGeometry(0.011, 14), lensM); ln.position.z = 0.0155; lamp.add(ln);
-    box.visible = ln.visible = false;   // la frontale n'apparaît que la nuit (voir nightlights.js)
-    root.userData.headlamp = { anchor: lamp, lensM, parts: [box, ln] };
+    const verre = () => new THREE.MeshStandardMaterial({ color: 0xd9e2ea, roughness: 0.12, metalness: 0.35, emissive: 0xfff6e0, emissiveIntensity: 0 });
+    const boitier = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.45, metalness: 0.2 }), cerclage = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.3, metalness: 0.75 });
+    // surface du casque : points au repos, repère de l'os de la tête
+    const pts = [];
+    if (B.glb) {
+      const P = B.mesh.geometry.attributes.position, h0 = B.restHead[B.bi.head];
+      for (let i = 0; i < P.count; i++) { const y = P.getY(i) - h0.y; if (y > c.y && y < c.y + sz.y) { const x = P.getX(i) - h0.x, z = P.getZ(i) - h0.z; if (Math.abs(x - c.x) < sz.x && Math.abs(z - c.z) < sz.z) pts.push(x, y, z); } }
+    } else {
+      hat.updateMatrix(); const h = hat.children[0]; h.updateMatrix(); const P = h.geometry.attributes.position, v = V();
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(h.matrix); pts.push(v.x, v.y, v.z); }
+    }
+    const devant = (y, e) => { let z = -9; for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i] - c.x) < 0.03 && Math.abs(pts[i + 1] - y) < e && pts[i + 2] > z) z = pts[i + 2]; return z; };
+    let haut = -9; for (let i = 1; i < pts.length; i += 3) if (pts[i] > haut) haut = pts[i];
+    const y0 = haut - 0.075, z0 = devant(y0, 0.01), pente = Math.atan2(devant(y0 - 0.02, 0.01) - devant(y0 + 0.02, 0.01), 0.04);
+    const lamp = new THREE.Group(); lamp.position.set(c.x, y0, z0); hat.add(lamp);
+    const vis = new THREE.Group(); vis.visible = false; lamp.add(vis);
+    // sangle : fait le tour du casque, un peu plus basse derrière
+    const N = 28, PL = 0.12, r = new Array(N).fill(0), zc = c.z;
+    for (let i = 0; i < pts.length; i += 3) {
+      const x = pts[i] - c.x, z = pts[i + 2] - zc; if (Math.abs(pts[i + 1] - (y0 + (z - (z0 - zc)) * PL)) > 0.013) continue;
+      const k = Math.round(Math.atan2(x, z) / TAU * N + N) % N, d = Math.hypot(x, z); if (d > r[k]) r[k] = d;
+    }
+    for (let k = 0; k < N; k++) if (!r[k]) r[k] = Math.max(r[(k + 1) % N], r[(k + N - 1) % N]) || z0 - zc;
+    const tour = r.map((d, k) => { const m = Math.max(d, (r[(k + 1) % N] + r[(k + N - 1) % N]) / 2), t = k / N * TAU; return V(Math.sin(t) * m, 0, Math.cos(t) * m); });
+    const sg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tour, true), 72, 0.0035, 6, true); sg.scale(1, 2.4, 1);
+    { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (p.getZ(i) - (z0 - zc)) * PL); }
+    const sangle = mesh(sg, boitier); sangle.position.z = zc - z0; vis.add(sangle);
+    // lampe : platine contre le casque, boîtier rond, cerclage, verre clair ; orientée vers la route
+    const plat = mesh(new THREE.BoxGeometry(0.046, 0.034, 0.012), boitier); plat.rotation.x = -pente; vis.add(plat);
+    const corps = new THREE.Group(); corps.position.set(0, 0, 0.004); corps.rotation.x = 0.2; vis.add(corps);
+    const fut = mesh(new THREE.CylinderGeometry(0.0185, 0.021, 0.034, 20), boitier); fut.rotation.x = Math.PI / 2; fut.position.z = 0.012; corps.add(fut);
+    const ann = mesh(new THREE.TorusGeometry(0.0165, 0.0028, 8, 24), cerclage); ann.position.z = 0.029; corps.add(ann);
+    const lensM = verre(), ln = new THREE.Mesh(new THREE.CircleGeometry(0.0158, 20), lensM); ln.position.z = 0.0298; corps.add(ln);
+    root.userData.headlamp = { anchor: lamp, lensM, parts: [vis] };
+    // feu avant : sous le compteur, au bout du même support (au-dessus de la sacoche de cintre, sous les prolongateurs)
+    const feu = new THREE.Group(); feu.visible = false; feu.position.copy(stemEnd).add(V(0, -0.006, 0.105)); bike.add(feu);
+    const fc = mesh(new THREE.CylinderGeometry(0.0175, 0.0155, 0.07, 20), boitier); fc.rotation.x = Math.PI / 2; feu.add(fc);
+    const fa = mesh(new THREE.TorusGeometry(0.0155, 0.003, 8, 24), cerclage); fa.position.z = 0.035; feu.add(fa);
+    const fm = verre(), fl = new THREE.Mesh(new THREE.CircleGeometry(0.0148, 20), fm); fl.position.z = 0.036; feu.add(fl);
+    const patte = mesh(new THREE.BoxGeometry(0.014, 0.02, 0.03), boitier); patte.position.set(0, 0.018, -0.012); feu.add(patte);
+    root.userData.frontLight = { group: feu, lensM: fm };
   }
   // ---------- 🎒 équipement : sac d'hydratation (dos) et vestes (imperméable, doudoune) ----------
   {

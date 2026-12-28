@@ -66,7 +66,7 @@ const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.lef
 function placeZones() { placeHaut(); degageGroupe(); placeBulles(); }
 // bulles de conversation (Patrick : « en latéral à gauche ») : colonne de gauche, dans le premier espace libre assez haut entre les fenêtres
 // présentes, sinon dans le plus grand ; s'il est trop petit, les plus anciennes se cachent
-const AUTOUR = ['#hud .meter', '#hud .stats', '#hud .mapbox', '#bdo', '#zbar', '#mplist', '#wk', '#turn', '#raceHud', '#chainBan', '#crsAlert', '#toast', '#ctrls', '#hud .bottom', '#sos', '#voixBox'];
+const AUTOUR = ['#hud .meter', '#hud .stats', '#hud .mapbox', '#bdo', '#zbar', '#mplist', '#wk', '#turn', '#raceHud', '#chainBan', '#crsAlert', '#feuxMsg', '#toast', '#ctrls', '#hud .bottom', '#sos', '#voixBox'];
 export function placeBulles() {
   const m = $('cafeMsgs'); if (!m || !shown(m)) return;
   const L = [...m.children]; for (const d of L) d.style.display = '';
