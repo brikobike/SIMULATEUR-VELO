@@ -43,6 +43,7 @@ echo "== volumes route et nature séparés"; node tests/regression/volumes-son.c
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== coach (conseils d'effort)"; node tests/regression/coach-effort.mjs || ok=1; node tests/regression/coach.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
+echo "== fantôme du meilleur chrono"; node tests/regression/fantome.mjs || ok=1; node tests/regression/fantome.cjs || ok=1
 echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-vitesses.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
