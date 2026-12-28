@@ -6,7 +6,7 @@ import { Synchro, empreinte } from './synchro.js';
 import { libList, libGet, libDel, libPatch, libNoms, parsePack, unwrapPack } from './pack.js';
 
 // réglages suivis (localStorage) ; la dernière modification gagne, clé par clé
-export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:sex', 'simvelo:jersey',
+export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:pays', 'simvelo:sex', 'simvelo:jersey',
   'simvelo:bags', 'simvelo:frontal', 'simvelo:sos', 'simvelo:sosKin', 'simvelo:sosAddr', 'simvelo:sosMail', 'simvelo:snd', 'simvelo:tod', 'simvelo:group',
   'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog', 'simvelo:tenue', 'simvelo:secu',
   'simvelo:sess'];   // 11.28 : sortie en cours, pour la reprendre sur un autre appareil (Patrick : PC puis téléphone)

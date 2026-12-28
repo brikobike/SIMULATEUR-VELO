@@ -4,6 +4,7 @@
 //   - sujets créés par l'administrateur (Patrick), auxquels tout le monde répond ;
 //   - partager une sortie en image (Instagram, TikTok, Facebook, WhatsApp…) et lien vers la page Facebook.
 // Serveur ≥ 1.11.0 (cafe_social.py).
+import { drapeauEl, paysDe } from './drapeaux.js';
 import { jeton } from './compte.js';
 import { api, serveur } from './cafe-api.js';
 import { boutonDictee } from './dictee.js';
@@ -14,6 +15,7 @@ let chargeT = 0, enCours = false;
 
 export function initComptoir(outils) { X = outils; }
 export const comptoirCache = () => CPT;
+const nom = (p) => [drapeauEl(paysDe(p)), p];
 export const urlPhoto = (n) => serveur() + '/api/cafe/photo/' + encodeURIComponent(n);
 
 export async function chargerComptoir() {
@@ -56,7 +58,7 @@ function cartePost(p, complet) {
   const kids = [];
   kids.push(h('div', { class: 'phead' },
     h('div', { class: 'av' }, (p.de || '?').charAt(0).toUpperCase()),
-    h('div', { class: 'who', onclick: () => ficheProfil(p.de) }, h('b', {}, p.de), h('span', {}, (p.genre === 'sujet' ? 'Sujet · ' : '') + quand(p.quand))),
+    h('div', { class: 'who', onclick: () => ficheProfil(p.de) }, h('b', {}, nom(p.de)), h('span', {}, (p.genre === 'sujet' ? 'Sujet · ' : '') + quand(p.quand))),
     p.epingle ? h('span', { class: 'epingle', title: 'épinglé' }, '📌') : null,
     h('button', { class: 'ghost plus', 'aria-label': 'Plus', onclick: () => menuPost(p) }, '⋯')));
   if (p.genre === 'sujet') kids.push(h('div', { class: 'ptitre' }, p.titre));
@@ -82,7 +84,7 @@ function cartePost(p, complet) {
     p.sortie || p.genre === 'sujet' ? h('button', { class: 'act', onclick: () => partager(p) }, '📤 Partager') : null,
     p.moi && p.genre === 'sortie' && !complet ? h('button', { class: 'act', onclick: () => editeur(p) }, '📷 Photos') : null));
   if (p.qui_bravo?.length) kids.push(h('div', { class: 'small mute' }, '👏 ' + p.qui_bravo.join(', ') + (p.bravos > p.qui_bravo.length ? ` et ${p.bravos - p.qui_bravo.length} autres` : '')));
-  if (p.comm?.length) kids.push(h('div', { class: 'comms' }, p.comm.map(c => h('div', { class: 'cm' }, h('b', { onclick: () => ficheProfil(c.de) }, c.de), ' ', c.texte,
+  if (p.comm?.length) kids.push(h('div', { class: 'comms' }, p.comm.map(c => h('div', { class: 'cm' }, h('b', { onclick: () => ficheProfil(c.de) }, nom(c.de)), ' ', c.texte,
     complet ? h('button', { class: 'ghost mini', onclick: () => menuComm(p, c) }, '⋯') : null))));
   if (!complet && p.n_comm > (p.comm?.length || 0)) kids.push(h('button', { class: 'lien', onclick: () => fichePost(p.id) }, `Voir les ${p.n_comm} commentaires`));
   if (!complet) kids.push(h('button', { class: 'lien', onclick: () => fichePost(p.id, true) }, '💬 Écrire un commentaire…'));
@@ -187,7 +189,7 @@ async function ficheProfil(pseudo) {
     try { await api('/suivre', { methode: 'POST', corps: { pseudo: r.pseudo, oui: !r.suivi } }); X.toast(r.suivi ? 'Vous ne suivez plus ' + r.pseudo : 'Vous suivez ' + r.pseudo + ' : ses sorties arrivent au comptoir'); await rafraichirComptoir(); ficheProfil(r.pseudo); }
     catch (e) { X.toast(e.message); }
   } }, r.suivi ? '✓ Suivi · ne plus suivre' : '➕ Suivre ' + r.pseudo);
-  X.feuille(h('h2', {}, r.pseudo),
+  X.feuille(h('h2', {}, nom(r.pseudo)),
     h('div', { class: 'tiles' },
       h('div', { class: 'tile w' }, h('b', {}, fmt(r.sorties)), h('span', {}, 'sorties')),
       h('div', { class: 'tile v' }, h('b', {}, fmt(r.km)), h('span', {}, 'km')),

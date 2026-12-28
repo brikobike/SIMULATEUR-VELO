@@ -15,6 +15,9 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- drapeaux ----
+  "Drapeau à côté du nom": ["Flag next to your name", "Flagge neben dem Namen", "Bandiera accanto al nome", "Bandera junto al nombre"],
+  "Aucun drapeau": ["No flag", "Keine Flagge", "Nessuna bandiera", "Sin bandera"],
   // ---- conseils de santé et de sécurité ----
   "Avant de rouler": ["Before you ride", "Vor der Fahrt", "Prima di pedalare", "Antes de rodar"],
   "J'ai compris": ["I understand", "Verstanden", "Ho capito", "Entendido"],
