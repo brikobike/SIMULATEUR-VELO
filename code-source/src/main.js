@@ -1038,8 +1038,9 @@ async function jumpTo(s, friend) {
 }
 // ---------- mémoire de la dernière position ----------
 const posKey = () => 'simvelo:pos:' + route.name + ':' + Math.round(route.length);
-let lastSave = 0;
+let lastSave = 0, visite = false, visiteT = null;   // visite : voir visiteReelle
 function savePos(force) {
+  if (visite && force !== 'oui') return;   // visite : la place de la vraie sortie reste mémorisée
   const now = performance.now(); if (!force && now - lastSave < 5000) return; lastSave = now;
   try { localStorage.setItem(posKey(), String(Math.round(bike.s))); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
 }
@@ -1319,6 +1320,7 @@ let menuDraw = 0;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
     if (race && raceWait()) { src.setGrade(0); climb.follow(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
+    if (visite && mesuree()) visiteReelle();
     const st0 = sampleAt(route, bike.s), r0 = route, s0 = bike.s;
     let target = null;
     if (wk && !wk.done) {
@@ -1342,16 +1344,34 @@ function simStep(dt, at = Date.now()) {
     // distance vraiment faite pendant ce pas (0 si l'on attend au bout d'un tronçon ; changement de tronçon : autre repère)
     { const ds = route === r0 ? bike.s - s0 : bike.v * dt; if (ds > V_ARRET * dt) { moy.d += ds; moy.t += dt; } }
     if (race && !race.fin && bike.s >= race.c.d1) { const over = (bike.s - race.c.d1) / Math.max(1, bike.v); race.fin = race.live.fin = Math.max(1, elapsed - over); bike.s = race.c.d1; finished = true; showRaceFinish(); return; }
-    if (bike.s >= route.length) { bike.s = route.length; finished = true; try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
+    if (bike.s >= route.length) { bike.s = route.length; finished = true; if (!visite) try { localStorage.removeItem(posKey()); } catch (e) {} showFinish(); }
 }
 
 // ---------- sortie en cours : survit au passage sur une autre appli (appel, musique) ----------
 // la page continue de rouler en arrière-plan (pas de pause auto), et la sortie est sauvée
 // toutes les 10 s : si le téléphone ferme la page, on la reprend là où elle en était.
 const SESS = 'simvelo:sess';
+// 12.88 (Patrick : « celle qui tourne toute seule n'a pas besoin d'être enregistrée, c'est juste pour visiter ») : sortie lancée sans
+// aucun appareil (ni home-trainer, ni pédales, ni ceinture, ni capteur de cadence) = visite. Rien n'est gardé ni envoyé (sortie en cours,
+// points, place sur le parcours, café) : elle ne peut plus gêner une vraie sortie du même compte sur un autre appareil.
+// Dès qu'un appareil est là, la sortie devient vraie et le RESTE, même s'il se déconnecte ensuite ; une reprise est toujours vraie.
+// Essai : ?reel = toujours une vraie sortie.
+const REEL = new URLSearchParams(location.search).has('reel');
+const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
+function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
+  visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart();
+  cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
+  toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
+}
+// fin d'une visite : la dernière vraie sortie revient en mémoire (récapitulatif, Strava)
+async function visiteFinie() {
+  if (!visite) return;
+  if (rec.pts.length) visiteT = [rec.pts[0][0], rec.pts[rec.pts.length - 1][0]];   // ses photos restent affichées dans le menu
+  visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
+}
 let sessT = 0, bgLast = 0;
 function saveSession() {
-  if (!running || tvMode || !route || finished || race) return;
+  if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
@@ -1492,14 +1512,15 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   $('grpStart').hidden = true;
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
-  else clearSession();
+  visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
+  if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
   if (chain && chain.state !== 'missing') chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (!resume) banners.videMots(); banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
-  if (!race && !resume && !tvMode) garderRepere(km * 1000);
+  if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
@@ -1530,15 +1551,16 @@ async function prepareAndStart(resume = null) {
   botsApply(); bots.reset();
   boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }
-  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
+  $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
   running = true; feuxOn = false; feuxFerme(); kitHint.night = 0;
-  jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)}${resume ? garde ? ` · ${rec.pts.length} points gardés` : ' · enregistrement repris à zéro' : ''} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
+  jlog('SORTIE', `${resume ? 'reprise' : visite ? 'visite (rien n\'est enregistré), départ' : 'départ'} km ${fmt(bike.s / 1000, 1)}${resume ? garde ? ` · ${rec.pts.length} points gardés` : ' · enregistrement repris à zéro' : ''} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
   alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: 0 });
   keepAwake();
+  if (visite) toast(t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.'), 7);
   // salon ouvert du parcours : on voit tous ceux qui roulent ici, sans organiser de groupe
   if (race) { group.useCourse(race.live); raceHudOn(); }
   else if ($('mpAll').checked && !group.active && !tvMode) {
@@ -1548,7 +1570,7 @@ async function prepareAndStart(resume = null) {
 }
 
 function showRide() {
-  const ok = rec.pts.length >= 30;
+  const ok = rec.pts.length >= 30 && !visite;
   $('ride').hidden = !ok; $('exp2').hidden = !ok; stvLabel?.();
   $('rideDet').open = innerWidth > 700 && innerHeight > 600;   // téléphone : replié (une ligne), le menu reste lisible
   // Strava : seulement pour une vraie sortie au home-trainer (pas au clavier)
@@ -1592,7 +1614,7 @@ for (const id of ['stvHow', 'stvHow2']) $(id).addEventListener('click', () => op
 // ---------- envoi direct sur Strava ----------
 const stvRet = strava.catchReturn();
 function stvLabel() {
-  const on = strava.available && rec.pts.length >= 30;
+  const on = strava.available && rec.pts.length >= 30 && !visite;
   for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
 }
 // 12.82 (Patrick : Strava à la place de « Terminer » dans la barre du bas) : seulement si l'envoi direct est possible tout de suite
@@ -1685,13 +1707,14 @@ function showFinish(manual = false) {
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
   if (captures.filming) captures.stopVideo();
-  clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
-  $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) });
+  if (!visite) { clearSession(); rec.save(); }
+  showRide(); showSummary($('sumFin'));
+  $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) }) + (visite ? ' · ' + t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.') : '');
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
   { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
     if (show) { savePos(true); $('memTxt').textContent = t('Mémoriser l\'endroit (km {km}) pour reprendre la suite la prochaine fois ?', { km: fmt(sNow / 1000, 1) }); }
-    else if (!manual) { try { localStorage.removeItem(posKey()); } catch (e) {} } }
+    else if (!manual && !visite) { try { localStorage.removeItem(posKey()); } catch (e) {} } }
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
 }
 
@@ -1982,7 +2005,8 @@ async function capSave(list, box) {
 }
 // vignettes à la fin de la sortie et dans « Dernière sortie »
 async function capShow() {
-  const p = rec.pts; const list = p.length ? await captures.list(p[0][0] - 10000, p[p.length - 1][0] + 120000) : [];
+  const p = rec.pts, w = visiteT || (p.length ? [p[0][0], p[p.length - 1][0]] : null), list = w ? await captures.list(w[0] - 10000, w[1] + 120000) : [];
+  if (visiteT && list.length && $('ride').hidden) { $('ride').hidden = false; $('ridetxt').textContent = '📷 ' + list.length; }   // photos d'une visite, sans sortie gardée
   for (const id of ['capBox', 'capBox2']) {
     const box = $(id); if (!box) continue;
     box.hidden = !list.length; if (!list.length) continue;
@@ -2035,7 +2059,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running && visite) { restorePos(); $('startkm').value = Math.floor(bike.s / 100) / 10; visiteFinie(); } else if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -3269,9 +3293,9 @@ function finSortie() {
 }
 $('stopYes').addEventListener('click', finSortie);
 $('stopStv').addEventListener('click', () => { finSortie(); sendStrava(); $('expmsg2').scrollIntoView({ block: 'nearest' }); });
-$('memYes').addEventListener('click', () => { savePos(true); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
-$('memNo').addEventListener('click', () => { try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
-$('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showTab('rouler'); showSessBox(); });
+$('memYes').addEventListener('click', () => { savePos('oui'); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
+$('memNo').addEventListener('click', () => { if (!visite) try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
+$('again').addEventListener('click', () => { raceEnd(); restorePos(); visiteFinie(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showTab('rouler'); showSessBox(); });
 // ---------- packs de parcours (.simvelo) ----------
 
 // ---------- télévision ----------
@@ -3444,7 +3468,7 @@ async function chainSwap() {
   const { p, r, o, g, w, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
-  oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
+  if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
   installPack(p, r, o, g, w);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
@@ -4308,6 +4332,7 @@ async function cafeVoix() {
   $('voixTip')?.remove();
   $('voixbtn').classList.remove('bip');
   if (!jeton()) { voixMontre(t('Connectez-vous à votre compte BRIKO-RIDE pour répondre aux copains.'), [[t('Fermer'), voixFerme]]); return; }
+  if (visite) { voixMontre(t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.'), [[t('Fermer'), voixFerme]]); return; }
   if (!cafeRide.actif) { voixMontre(t('Le café ne suit pas cette sortie (serveur injoignable) : vos copains ne verraient pas la réponse.'), [[t('Fermer'), voixFerme]]); jlog('CAFÉ', 'micro touché, sortie non suivie par le café'); return; }
   const P = window.Capacitor?.Plugins?.SimVelo, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const natif = voixNatifDispo(P);

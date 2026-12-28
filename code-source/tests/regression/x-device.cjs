@@ -21,7 +21,7 @@ async function mock(ctx) {
   const A = await b.newContext({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' }); await mock(A);
   await A.addInitScript(() => { localStorage.setItem('simvelo:jeton', 'J1'); });
   const pa = await A.newPage(); pa.on('pageerror', e => console.log('A ERR', String(e)));
-  await pa.goto('http://localhost:8765/?tod=noon'); await pa.waitForTimeout(5000);
+  await pa.goto('http://localhost:8765/?reel&tod=noon'); await pa.waitForTimeout(5000);
   await pa.setInputFiles('#gpxfile', __dirname + '/packs/siblas.simvelo');
   await pa.waitForFunction(() => __dbg.route().length < 30000, null, { timeout: 60000 }); await pa.waitForTimeout(8000);
   console.log('parcours sur le compte', store.parcours.size);
@@ -36,7 +36,7 @@ async function mock(ctx) {
   const B = await b.newContext({ ...devices['Pixel 7'], locale: 'fr-FR' }); await mock(B);
   await B.addInitScript(() => { localStorage.setItem('simvelo:jeton', 'J1'); });
   const pb = await B.newPage(); pb.on('pageerror', e => console.log('B ERR', String(e)));
-  await pb.goto('http://localhost:8765/?tod=noon'); await pb.waitForTimeout(45000);
+  await pb.goto('http://localhost:8765/?reel&tod=noon'); await pb.waitForTimeout(45000);
   console.log('B parcours chargé', await pb.evaluate(() => __dbg.route().name + ' ' + Math.round(__dbg.route().length)), 'sessBox', await pb.evaluate(() => !document.getElementById('sessBox').hidden && document.getElementById('sessTxt').textContent));
   await pb.screenshot({ path: '/tmp/regression-xdev-telephone.png' });
   await pb.click('#sessGo').catch(e => console.log('sessGo', e.message.split('\n')[0]));

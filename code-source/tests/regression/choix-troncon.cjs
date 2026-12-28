@@ -1,7 +1,7 @@
 // Parcours en tronçons : choisir dans la liste celui à rouler, reprendre ou recommencer, sans perdre l'endroit des autres ;
 // l'enchaînement vers le tronçon suivant continue. CAPT=dossier : captures.
 const { chromium } = require('playwright'), troncons = require('./troncons-fabriques.cjs');
-const URL0 = `http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`, D = process.env.CAPT;
+const URL0 = `http://localhost:${process.env.PORT || 8765}/?reel&tod=noon&sea=summer`, D = process.env.CAPT;
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : JSON.stringify(d)); };
 (async () => {
   const T = await troncons(), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

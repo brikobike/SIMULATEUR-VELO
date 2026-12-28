@@ -2,7 +2,7 @@
 // 1) mémoire graphique reprise : les toiles déjà créées ne se dessinent plus → la carte doit revenir sur des toiles neuves ;
 // 2) aucune toile possible : la carte se referme, la sortie continue ; 3) nouveau départ : la sortie d'avant reste récupérable.
 const { chromium } = require('playwright');
-const URL0 = `http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer&p=250&q=basse&test=20`, D = process.env.CAPT;
+const URL0 = `http://localhost:${process.env.PORT || 8765}/?reel&tod=noon&sea=summer&p=250&q=basse&test=20`, D = process.env.CAPT;
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : JSON.stringify(d)); };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
