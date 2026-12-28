@@ -10,7 +10,7 @@ import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, lib
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
-import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
+import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, ClimbMast, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
 import * as TN from './tenue.js';
@@ -496,7 +496,7 @@ let src = kbd;                           // remplacé par le home-trainer une fo
 const remote = { power: 0, cadence: 0, hr: 0, grade: 0, label: 'Téléphone', setGrade() {}, update() {}, setTarget() {} };
 let tvMode = false, tvState = null, tvStarting = false;
 const rec = new Recorder();
-const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(), pm = new PowerMeter(); trainer.ext = pm.ext = cadS; trainer.pm = pm;       // étape 3 : remplacé par FTMS / ANT+
+const trainer = new FtmsSource(), hrm = new HeartRate(), cadS = new CadenceSensor(), pm = new PowerMeter(), climb = new ClimbMast(); trainer.ext = pm.ext = cadS; trainer.pm = pm;       // étape 3 : remplacé par FTMS / ANT+
 // puissance mesurée (home-trainer ou pédales à capteur de puissance), et non donnée au clavier
 const realPower = () => src === trainer ? trainer.connected || pm.connected : src === pm && pm.connected;
 // home-trainer perdu ou déconnecté : les pédales prennent le relais si elles sont là, sinon le clavier
@@ -1318,7 +1318,7 @@ const NOCULL = new URLSearchParams(location.search).has('nocull');   // ?nocull 
 let menuDraw = 0;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
-    if (race && raceWait()) { src.setGrade(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
+    if (race && raceWait()) { src.setGrade(0); climb.follow(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
     const st0 = sampleAt(route, bike.s), r0 = route, s0 = bike.s;
     let target = null;
     if (wk && !wk.done) {
@@ -1329,7 +1329,7 @@ function simStep(dt, at = Date.now()) {
     }
     const vgOn = vgActive() && target == null;
     if (!vgOn) { src.setTarget?.(target); trainer.vgEff = null; } else src.setTarget?.(null);
-    src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); src.update(dt);
+    src.setGrade(wk && !wk.done && wk.step.free ? 0 : st0.grade); climb.follow(st0.grade); src.update(dt);
     bike.cda = 0.33 - 0.06 * (rider.userData.aeroW?.() || 0) + kitDrag();   // allongé sur les prolongateurs : moins de traînée ; vestes et sac 🎒 : un peu plus
     bike.wind = trainer.wind = liveHeadwind(st0.head);
     if (vgOn) vgStep(dt, st0.grade);
@@ -1654,6 +1654,7 @@ const sumF = fenetre('sum', 'sumMenu');
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
 function showFinish(manual = false) {
   if (rideMapOpen()) closeRouteMap();
+  climb.level();   // Wahoo CLIMB : vélo remis à plat
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
@@ -1859,12 +1860,12 @@ function menuEtats() {
     if (S) el.textContent = t('Tronçon {n}/{tot} · départ au km {k}', { n: S.n, tot: S.total, k: fmt((S.km0 || 0) + (parseFloat($('startkm').value) || 0), 1) }); }
   if ($('menu').hidden) return;
   const choix = (id) => ($(id).selectedOptions[0]?.textContent || '').replace(/\s*\(.*\)/, '').trim(), kg = (id) => fmt(parseFloat($(id).value) || 0, (parseFloat($(id).value) || 0) % 1 ? 1 : 0) + ' kg';
-  const app = [[trainer, 'Home-trainer'], [hrm, 'Ceinture cardio']], plus = [[pm, 'Pédales'], [cadS, 'Cadence'], [{ connected: zr.count > 0 }, 'Manettes']];
+  const app = [[trainer, 'Home-trainer'], [hrm, 'Ceinture cardio']], plus = [[pm, 'Pédales'], [cadS, 'Cadence'], [{ connected: zr.count > 0 }, 'Manettes'], [climb, 'CLIMB'], [{ connected: alpineSuit() }, 'Alpine']];
   const lies = (l) => l.filter(([a]) => a.connected).map(([, n]) => t(n)).join(' · '), tous = lies([...app, ...plus]), autres = lies(plus);
   let proche = false; try { proche = !!($('sosKin').value.trim() || $('sosMail').value.trim()); } catch (e) {}
   const E = {
     materiel: [tous ? '✓ ' + tous : t('Aucun appareil connecté'), !!tous],
-    autres: [autres ? '✓ ' + autres : t('Pédales, cadence, manettes'), !!autres],
+    autres: [autres ? '✓ ' + autres : t('Pédales, cadence, manettes, pente'), !!autres],
     seance: [choix('prog')], decor: [[choix('tod'), choix('wx'), choix('sndMode')].join(' · ')],
     poids: [t('Vous : {c}, vélo : {v}', { c: kg('mass'), v: kg('bmass') }) + (parseFloat($('bags').value) > 0 ? ' · ' + t('sacoches : {s}', { s: kg('bags') }) : '')],
     vitesses: [t('Pentes ressenties') + ' : ' + choix('difficulty')],
@@ -2834,7 +2835,7 @@ function btNoteUpdate() {
   $('btDiag').textContent = t('Bluetooth du navigateur : {s}', { s: t(ok ? 'disponible' : 'absent') }) + (/Bluefy/i.test(ua) ? ' · Bluefy' : '') + (iosV ? ' · iOS ' + iosV : '') + (trainer.connected ? '\n' + trainer.cadInfo + ' · ' + fmt(trainer.cadence) + ' tr/min' : '') + (cadS.connected ? '\n' + cadS.label + ' · ' + fmt(cadS.fresh ? cadS.cadence : 0) + ' tr/min' : '')
     + (pm.connected ? '\n' + pm.label + ' · ' + fmt(pm.power) + ' W' + (pm.hasCad ? ' · ' + fmt(pm.cadence) + ' tr/min' : '') + (trainer.connected ? ' (' + t('home-trainer : {w} W', { w: fmt(trainer._power || 0) }) + ')' : '') : '');
 }
-setInterval(() => { if (trainer.connected || cadS.connected || pm.connected) btNoteUpdate(); }, 2000);
+setInterval(() => { if (trainer.connected || cadS.connected || pm.connected || climb.connected) btNoteUpdate(); }, 2000);
 btNoteUpdate(); setTimeout(btNoteUpdate, 1500); setTimeout(btNoteUpdate, 4000);
 // erreurs inattendues : affichées dans l'onglet Appareils pour pouvoir nous les envoyer (capture d'écran)
 const diagErr = (m) => { const e = $('btErr'); if (!e) return; e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + t('Erreur : {m}', { m: String(m).slice(0, 200) }); };
@@ -2923,6 +2924,40 @@ cadS.onchange = (s) => {
   else if (s === 'reconnecté') cadOn();
   else if (s === 'déconnecté') cadOff(t('Liaison perdue'), 'err');
 };
+// ---------- simulateurs de pente (12.80, Patrick) : Wahoo CLIMB et Tacx Alpine ----------
+const climbOff = (txt, cls) => { setSt('stClimb', txt, cls); $('btClimb').classList.remove('on'); $('btClimb').textContent = t('Connecter le Wahoo CLIMB'); };
+const climbOn = () => { setSt('stClimb', t('{name} connecté : il suit la pente de la route', { name: climb.label }), 'ok'); $('btClimb').classList.add('on'); $('btClimb').textContent = t('Déconnecter'); };
+$('btClimb').addEventListener('click', async () => {
+  if (climb.connected || climb.retrying) { climb.disconnect(); btKnown.forget('climb'); climbOff(t('Non connecté')); return; }
+  if (!btAvailable() && !await btReady()) { btNoteUpdate(); setSt('stClimb', btHelp(), 'err'); return; }
+  setSt('stClimb', t('Recherche… choisissez « KICKR CLIMB » dans la fenêtre'));
+  try { await connectClimb(); }
+  catch (e) { setSt('stClimb', e.name === 'NotFoundError' ? t('Aucun appareil choisi') : btErrTxt(e), 'err'); }
+});
+window.__climb = climb;
+async function connectClimb(known) {
+  const name = await climb.connect(known);
+  jlog('BLUETOOTH', `simulateur de pente connecté${known ? ' tout seul' : ''} : ${name}`); climbOn();
+}
+climb.onchange = (s) => {
+  if (s !== 'connecté') jlog('BLUETOOTH', `simulateur de pente : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion') setSt('stClimb', t('Liaison perdue : reconnexion automatique…'), 'err');
+  else if (s === 'reconnecté') climbOn();
+  else if (s === 'déconnecté') climbOff(t('Liaison perdue'), 'err');
+};
+// Tacx Alpine : Garmin ne publie pas de commande Bluetooth. C'est le home-trainer (NEO 2T ou NEO 3M) qui l'incline, d'après la
+// pente que l'appli lui envoie déjà. Rien à connecter : on note qu'il est là, et on dit si la pente lui arrive vraiment.
+let alpine = false; try { alpine = localStorage.getItem('simvelo:alpine') === '1'; } catch (e) {}
+const alpineOkHt = () => trainer.connected && !!trainer.cp && /tacx|neo/i.test(trainer.label);
+function alpineSuit() { return alpine && alpineOkHt(); }
+function alpineUI() {
+  const b = $('btAlpine'), txt = t(alpine ? "Je n'ai plus de Tacx Alpine" : "J'ai un Tacx Alpine"); if (b.textContent !== txt) b.textContent = txt; b.classList.toggle('on', alpine);
+  const [s, c] = !alpine ? [t('Non utilisé'), ''] : alpineOkHt() ? [t('{name} lui transmet la pente de la route', { name: trainer.label }), 'ok']
+    : trainer.connected ? [t("L'Alpine demande un home-trainer Tacx NEO 2T ou NEO 3M"), 'err'] : [t("Connectez votre home-trainer Tacx : c'est lui qui incline l'Alpine"), ''];
+  if ($('stAlpine').textContent !== s) setSt('stAlpine', s, c);
+}
+$('btAlpine').addEventListener('click', () => { alpine = !alpine; try { alpine ? localStorage.setItem('simvelo:alpine', '1') : localStorage.removeItem('simvelo:alpine'); } catch (e) {} alpineUI(); });
+alpineUI(); setInterval(alpineUI, 1000);
 // ---------- vitesses virtuelles (pignon unique ou plateaux + cassette) ----------
 const vg = new VGear(); window.__vg = vg;
 let vgNeed = 0, vgCad = 0;
@@ -3054,7 +3089,7 @@ let autoBtBusy = false; const autoBtT0 = Date.now();
 async function autoBt() {
   if (autoBtBusy || !canAutoConnect() || Date.now() - autoBtT0 > 15 * 60e3) return;
   const K = btKnown.all();
-  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !pm.connected && !pm.retrying && !pm.manual) || (K.cad && !cadS.connected && !cadS.retrying && !cadS.manual);
+  const need = (K.trainer && !trainer.connected && !trainer.retrying && !trainer.manual) || (K.hr && !hrm.connected && !hrm.retrying && !hrm.manual) || ((K.zr || []).length && !zr.count) || (K.pm && !pm.connected && !pm.retrying && !pm.manual) || (K.cad && !cadS.connected && !cadS.retrying && !cadS.manual) || (K.climb && !climb.connected && !climb.retrying && !climb.manual);
   if (!need) return;
   autoBtBusy = true;
   try {
@@ -3080,6 +3115,9 @@ async function autoBt() {
     }
     if (K.pm && !pm.connected && !pm.retrying && !pm.manual && by(K.pm.id)) {
       try { const d = by(K.pm.id); if (await seen(d, 5000)) await connectPm(d); } catch (e) {}
+    }
+    if (K.climb && !climb.connected && !climb.retrying && !climb.manual && by(K.climb.id)) {
+      try { const d = by(K.climb.id); if (await seen(d, 5000)) await connectClimb(d); } catch (e) {}
     }
   } finally { autoBtBusy = false; }
 }
@@ -3983,7 +4021,7 @@ async function acctSync(manual = false) {
       }
     }
     // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || climb.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
     if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => { if (cafeOuvert()) restoreUI(); else location.reload(); }, 900); }
   } catch (e) {
     if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
@@ -4024,6 +4062,8 @@ const bienvenue = new Bienvenue({
     { cle: 'zr', bouton: 'btZr', large: 'btZrAll', etat: 'stZr', connecte: () => zr.connected, mesure: () => zr.devs[0]?.battery != null ? t('batterie {b} %', { b: zr.devs[0].battery }) : '' },
     { cle: 'cad', bouton: 'btCad', etat: 'stCad', facultatif: true, connecte: () => cadS.connected, mesure: () => cadS.fresh && cadS.cadence ? fmt(cadS.cadence) + ' ' + t('tr/min') : cadS.label },
     { cle: 'pm', bouton: 'btPm', etat: 'stPm', facultatif: true, connecte: () => pm.connected, mesure: () => pm.power ? fmt(pm.power) + ' W' : pm.label },
+    // une seule icône pour les deux simulateurs de pente : elle ouvre le choix CLIMB / Alpine
+    { cle: 'pente', bouton: 'btClimb', etat: 'stClimb', facultatif: true, choix: 'bvPente', connecte: () => climb.connected || alpineSuit(), mesure: () => climb.connected ? climb.label : 'Tacx Alpine', attente: () => alpine ? t("Connectez votre home-trainer Tacx : c'est lui qui incline l'Alpine") : '' },
   ],
   compteOk: () => { let non = false; try { non = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {} return non || !!jeton(); },
   bluetoothOk: () => { const ok = btAvailable(); if (!ok) $('bvBtTxt').textContent = btHelp(); return ok; },

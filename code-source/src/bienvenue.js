@@ -3,7 +3,7 @@
 //             aussi pour ceux qui ont déjà un compte, retenue avec les réglages du compte (simvelo:secu) ;
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
-//             capteur de cadence et pédales à capteur de puissance en plus (12.03, 12.08), facultatifs : jamais demandés ;
+//             capteur de cadence, pédales à capteur de puissance et simulateur de pente en plus (12.03, 12.08, 12.80), facultatifs : jamais demandés ;
 //             « Suivant » apparaît dès qu'UN appareil est connecté (12.21, retour d'un utilisateur : home-trainer au vert mais pas de
 //             ceinture ni de manettes = aucun bouton), ou quand tous sont marqués « Je n'en ai pas ».
 // L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
@@ -36,7 +36,7 @@ export class Bienvenue {
     for (const a of appareils) {
       const c = a.carte = document.querySelector(`#bvDevs [data-dev="${a.cle}"]`);
       a.gros = c.querySelector('.bvbig'); a.txt = c.querySelector('.bvst'); a.non = c.querySelector('.bvnon'); a.plus = c.querySelector('.bvplus');
-      a.gros.addEventListener('click', () => { if (!a.connecte() && !a.occupe) this.chercher(a, a.bouton); });
+      a.gros.addEventListener('click', () => { if (a.connecte() || a.occupe) return; if (a.choix) this.choisir(a); else this.chercher(a, a.bouton); });
       a.plus?.addEventListener('click', () => { if (!a.occupe) this.chercher(a, a.large); });
       a.non?.addEventListener('click', () => {
         const l = sansAppareil(), i = l.indexOf(a.cle); if (i < 0) { l.push(a.cle); a.touche = false; } else l.splice(i, 1);
@@ -52,6 +52,13 @@ export class Bienvenue {
   get ouvert() { return this.etape > 0; }
   get occupe() { return this.app.some(a => a.occupe); }
   chercher(a, bouton) { a.touche = true; $(bouton).click(); }
+  // une icône pour plusieurs appareils (Wahoo CLIMB ou Tacx Alpine, 12.80) : petite fenêtre ; chaque choix appuie sur le bouton de Matériel
+  choisir(a) {
+    const f = $(a.choix); for (const b of f.querySelectorAll('[data-bouton]')) b.classList.toggle('on', $(b.dataset.bouton).classList.contains('on'));
+    f.hidden = false; f.querySelector('button').focus({ preventScroll: true });
+    f.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); f.hidden = true; } };
+    f.onclick = (e) => { const b = e.target.closest('button'); if (!b && e.target !== f) return; f.hidden = true; if (b?.dataset.bouton) this.chercher(a, b.dataset.bouton); this.maj(); };
+  }
   // conseils de santé d'abord, puis la suite (compte et appareils, ou le menu)
   secu(suite) { this.suite = suite; this.montrer(3); }
   secuLue() {
@@ -87,7 +94,7 @@ export class Bienvenue {
       a.occupe = !on && !err && /…/.test(st.textContent);
       const etat = on ? 'on' : a.occupe ? 'busy' : non && !(err && a.touche) ? 'non' : err ? 'err' : 'off';
       a.carte.dataset.etat = etat;
-      const txt = on ? [t('Connecté'), a.mesure()].filter(Boolean).join(' · ') : etat === 'busy' || etat === 'err' ? st.textContent : non ? t("Je n'en ai pas") : t(a.facultatif ? 'Facultatif' : 'Touchez pour connecter');
+      const txt = on ? [t('Connecté'), a.mesure()].filter(Boolean).join(' · ') : etat === 'busy' || etat === 'err' ? st.textContent : non ? t("Je n'en ai pas") : a.attente?.() || t(a.facultatif ? 'Facultatif' : 'Touchez pour connecter');
       if (a.txt.textContent !== txt) a.txt.textContent = txt;
       a.gros.setAttribute('aria-pressed', on);
       if (a.non) { a.non.hidden = on || etat === 'busy'; const nt = t(non ? 'Finalement, j\'en ai' : "Je n'en ai pas"); if (a.non.textContent !== nt) a.non.textContent = nt; }
