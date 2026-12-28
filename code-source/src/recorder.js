@@ -4,8 +4,20 @@ const KEY = 'simvelo:ride';
 const DB = 'simvelo-ride', ST = 'ride';
 let dbP = null;
 const db = () => dbP || (dbP = new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => { dbP = null; rej(r.error); }; }));
-const idbPut = async (v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, 'last'); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
-const idbGet = async () => { const d = await db(); return new Promise((res) => { const r = d.transaction(ST).objectStore(ST).get('last'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); };
+// Une autre sortie déjà gardée n'est jamais écrasée (12.83) : elle est rangée à côté (« a<id> », les 5 dernières de plus de 2 min),
+// quoi qu'il se soit passé avant (nouveau départ, reprise manquée, appli rechargée). Tout dans la même transaction.
+const GARDEES = 5, cle = (r) => r.id || r.flat[0];
+const idbPut = async (v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction(ST, 'readwrite'), S = t.objectStore(ST), q = S.get('last');
+  q.onsuccess = () => {
+    const o = q.result;
+    if (o && o.n >= 120 && cle(o) !== cle(v)) {
+      S.put(o, 'a' + cle(o));
+      const k = S.getAllKeys(); k.onsuccess = () => { const l = k.result.filter(x => x[0] === 'a').sort((a, b) => b.slice(1) - a.slice(1)); for (const x of l.slice(GARDEES)) S.delete(x); };
+    }
+    S.delete('a' + cle(v)); S.put(v, 'last');
+  };
+  t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
+const idbGet = async (k = 'last') => { const d = await db(); return new Promise((res) => { const r = d.transaction(ST).objectStore(ST).get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); };
 export class Recorder {
   constructor() { this.pts = []; this.name = ''; this.t0 = 0; this.acc = 0; this.id = 0; this.at = 0; this.kz = 110540; }
   start(route) {
@@ -18,7 +30,7 @@ export class Recorder {
   async reprendre(o, route, s) {
     const lui = () => this.pts.length > 0 && (o.rid ? this.id === o.rid
       : this.name === o.rn || (this.at >= o.t - 60000 && this.pts[this.pts.length - 1][0] <= o.t + 15000));   // sortie commencée avant la 12.81
-    if (!(o.rid && lui()) && !(await this.load() && lui())) return false;
+    if (!(o.rid && lui()) && !(await this.load() && lui()) && !(o.rid && await this.load('a' + o.rid) && lui())) return false;
     this.setRoute(route); this.acc = 1; this.s0 = s - this.meters;
     return true;
   }
@@ -56,13 +68,21 @@ export class Recorder {
     return this.saving;
   }
   // relit la dernière sortie (IndexedDB, sinon ancienne sauvegarde localStorage) ; ignorée si une nouvelle sortie a démarré entre-temps
-  async load() {
+  // k : 'last', ou 'a<id>' pour une sortie précédente
+  async load(k = 'last') {
     const t0 = this.t0;
     let o = null;
-    try { const r = await idbGet(); if (r && r.n) { const pts = new Array(r.n); for (let i = 0; i < r.n; i++) pts[i] = Array.from(r.flat.subarray(i * 10, i * 10 + 10)); o = { name: r.name, id: r.id, at: r.at, pts }; } } catch (e) {}
-    if (!o) try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    try { const r = await idbGet(k); if (r && r.n) { const pts = new Array(r.n); for (let i = 0; i < r.n; i++) pts[i] = Array.from(r.flat.subarray(i * 10, i * 10 + 10)); o = { name: r.name, id: r.id, at: r.at, pts }; } } catch (e) {}
+    if (!o && k === 'last') try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (this.t0 !== t0 || !o || !o.pts || !o.pts.length) return false;
-    this.name = o.name; this.pts = o.pts; this.id = o.id || 0; this.at = o.at || 0; return true;
+    this.name = o.name; this.pts = o.pts; this.id = o.id || o.pts[0][0]; this.at = o.at || 0; return true;
+  }
+  // sorties précédentes encore gardées, la plus récente d'abord : { k, id, name, m, sec }
+  async precedentes() {
+    try {
+      const d = await db(), l = await new Promise((res) => { const S = d.transaction(ST).objectStore(ST), out = [], c = S.openCursor(); c.onsuccess = () => { const u = c.result; if (!u) return res(out); if (u.key[0] === 'a') out.push([u.key, u.value]); u.continue(); }; c.onerror = () => res(out); });
+      return l.map(([k, r]) => ({ k, id: cle(r), name: r.name, m: r.flat[(r.n - 1) * 10 + 4], sec: (r.flat[(r.n - 1) * 10] - r.flat[0]) / 1000 })).filter(r => r.id !== this.id).sort((a, b) => b.id - a.id);
+    } catch (e) { return []; }
   }
   toTCX() {
     const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), p = this.pts;
