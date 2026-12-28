@@ -62,14 +62,14 @@ const pret = (p) => p.waitForFunction(() => document.getElementById('boot').hidd
   await p.waitForFunction(() => __bienvenue.app[0].connecte()); await p.waitForTimeout(700);
   await p.evaluate(() => { window.__refus = true; }); await p.click('[data-dev=hr] .bvbig');
   await p.waitForFunction(() => document.querySelector('[data-dev=hr]').dataset.etat === 'err', null, { timeout: 15000 }).catch(() => {});   // pas un délai fixe : machine chargée
-  ok('fenêtre fermée sans choisir : signalé, on peut recommencer', await etats(p) === 'on,err,off,off,off');
+  ok('fenêtre fermée sans choisir : signalé, on peut recommencer', await etats(p) === 'on,err,off,off,off,off');
   await p.evaluate(() => { window.__refus = false; }); await p.click('[data-dev=hr] .bvbig'); await p.waitForFunction(() => __bienvenue.app[1].connecte()); await p.waitForTimeout(600);
-  ok('deux appareils au vert, manettes sans réponse : Suivant est là (12.21)', await etats(p) === 'on,on,off,off,off' && await vu(p, 'bvSuivant') && !await vu(p, 'bvPasser')); await photo(p, 'pc-3-deux-connectes');
+  ok('deux appareils au vert, manettes sans réponse : Suivant est là (12.21)', await etats(p) === 'on,on,off,off,off,off' && await vu(p, 'bvSuivant') && !await vu(p, 'bvPasser')); await photo(p, 'pc-3-deux-connectes');
   await p.click('[data-dev=zr] .bvbig'); await p.waitForFunction(() => __bienvenue.app[2].connecte()); await p.waitForTimeout(1200);
-  ok('tout au vert : Suivant apparaît', await etats(p) === 'on,on,on,off,off' && await vu(p, 'bvSuivant')); await photo(p, 'pc-4-tout-connecte');
+  ok('tout au vert : Suivant apparaît', await etats(p) === 'on,on,on,off,off,off' && await vu(p, 'bvSuivant')); await photo(p, 'pc-4-tout-connecte');
   ok('fenêtre Bluetooth toujours ouverte par un vrai appui (plein écran ne le prend pas)', await p.evaluate(() => __btGestes.length === 4 && __btGestes.every(Boolean)));
   await p.click('[data-dev=trainer] .bvbig'); await p.waitForTimeout(300);
-  ok('toucher un appareil connecté ne le déconnecte pas', await etats(p) === 'on,on,on,off,off');
+  ok('toucher un appareil connecté ne le déconnecte pas', await etats(p) === 'on,on,on,off,off,off');
   await p.evaluate(() => __appuiA()); await p.waitForTimeout(400);
   ok('bouton A des manettes = Suivant, sans lancer la sortie', !await vu(p, 'bienvenue') && await vu(p, 'menu') && !await vu(p, 'hud'));
   await photo(p, 'pc-5-menu');
@@ -88,7 +88,7 @@ const pret = (p) => p.waitForFunction(() => document.getElementById('boot').hidd
   ok('téléphone : fenêtre Bluetooth ouverte par un vrai appui', await p.evaluate(() => __btGestes.every(Boolean)));
   await p.waitForTimeout(600); ok('home-trainer seul : Suivant visible à l\'écran (12.21)', await vu(p, 'bvSuivant') && await p.evaluate(() => { const r = document.getElementById('bvSuivant').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); await photo(p, 'tel-3-home-trainer-seul');
   await p.tap('[data-dev=hr] .bvnon'); await p.tap('[data-dev=zr] .bvnon'); await p.waitForTimeout(900);
-  ok('« Je n\'en ai pas » : Suivant apparaît', await etats(p) === 'on,non,non,off,off' && await vu(p, 'bvSuivant')); await photo(p, 'tel-4-sans-ceinture');
+  ok('« Je n\'en ai pas » : Suivant apparaît', await etats(p) === 'on,non,non,off,off,off' && await vu(p, 'bvSuivant')); await photo(p, 'tel-4-sans-ceinture');
   await p.tap('#bvSuivant'); await p.waitForTimeout(300); ok('menu affiché, sans le panneau compte', await vu(p, 'menu') && !await vu(p, 'bienvenue') && !await vu(p, 'acctPanel'));
   ok('aucune erreur JavaScript (téléphone)', !p.errs.length); await p.context().close();
   // ---- serveur injoignable, navigateur sans Bluetooth, téléphone couché
@@ -106,14 +106,14 @@ const pret = (p) => p.waitForFunction(() => document.getElementById('boot').hidd
       await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); await photo(p, `tel-${w}x${h}-${l.slice(0, 2)}`);
       const m = await p.evaluate(() => { const e = document.getElementById('bienvenue'), r = [...document.querySelectorAll('.bvdev')].map(x => x.getBoundingClientRect());
         return { reste: e.scrollHeight - e.clientHeight, parLigne: r.filter(x => Math.abs(x.top - r[0].top) < 3).length, bas: Math.round(Math.max(...r.map(x => x.bottom))), haut: Math.round(document.querySelector('#bvAppareils .bvbas').getBoundingClientRect().top) }; });
-      ok(`téléphone ${w} × ${h} ${l} : tout visible sans défiler`, m.reste <= 1 && m.bas <= m.haut + 1 && m.parLigne === (w < h ? 2 : 5) && await large(p), JSON.stringify(m));
+      ok(`téléphone ${w} × ${h} ${l} : tout visible sans défiler`, m.reste <= 1 && m.bas <= m.haut + 1 && m.parLigne === (w < h ? 2 : 6) && await large(p), JSON.stringify(m));
     }
     await p.context().close();
   }
   // ---- langues
   if (lot('langues')) for (const l of ['en-GB', 'de-DE', 'it-IT', 'es-ES']) {
     p = await nouveau({ viewport: { width: 390, height: 844 }, locale: l }); await p.goto(URL0); await pret(p); const a = await p.innerText('#bvCompte'); await p.click('#bvSans'); await p.waitForTimeout(200);
-    const x = a + await p.innerText('#bvAppareils'); ok('traduit ' + l, !/Bienvenue|Touchez|Connectez|n'en ai|Passer|Recevoir|Ceinture|Manettes|Pédales|Facultatif|Capteur/.test(x) && await large(p)); if (l === 'de-DE') await photo(p, 'tel-de'); await p.context().close();
+    const x = a + await p.innerText('#bvAppareils'); ok('traduit ' + l, !/Bienvenue|Touchez|Connectez|n'en ai|Passer|Recevoir|Ceinture|Manettes|Pédales|Facultatif|Simulateur|Capteur/.test(x) && await large(p)); if (l === 'de-DE') await photo(p, 'tel-de'); await p.context().close();
   }
   await b.close(); process.exit(chk.every(Boolean) ? 0 : 1);
 })().catch(e => { console.log('ÉCHEC ', e); process.exit(1); });

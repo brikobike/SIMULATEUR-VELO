@@ -429,6 +429,61 @@ export class CadenceSensor extends PowerMeter {
   }
 }
 
+// Wahoo KICKR CLIMB (12.78, Patrick) : le mât qui lève et baisse l'avant du vélo. D'habitude c'est un home-trainer KICKR qui lui
+// transmet la pente (liaison ANT entre eux, sans l'appli) ; connecté ici, il reçoit directement la VRAIE pente de la route,
+// même en séance ERG ou avec les vitesses virtuelles, où la pente envoyée au home-trainer n'est plus celle de la route.
+// Protocole relevé sur un vrai CLIMB (micrologiciel 1.0.4) par le projet libre openclimb, docs/climb/bluetooth.md :
+//   service a026ee01, caractéristique a026e002 (écouter AVANT d'écrire) ;
+//   30 12 <pente en % × 100 + 20000> = aller à cette pente : le mât s'arrête 3 s après le dernier ordre, donc on répète
+//   jusqu'à la réponse 01 30 01 12 01 (arrivé) ; 30 09 = arrêt.
+// Ne JAMAIS envoyer d'autres ordres : 30 05 n'a pas de butée, 30 07 efface le réglage d'usine.
+const CLIMB_SVC = 'a026ee01-0a7d-4ab3-97fa-f1500f9feb8b', CLIMB_CMD = 'a026e002-0a7d-4ab3-97fa-f1500f9feb8b';
+export class ClimbMast extends PowerMeter {
+  constructor() { super(); this.label = 'KICKR CLIMB'; this.target = 0; this.until = 0; this.sent = null; this.there = true; }
+  async connect(known) {
+    const dev = known || await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'KICKR CLIMB' }, { namePrefix: 'Wahoo CLIMB' }], optionalServices: [CLIMB_SVC] });
+    this.device = dev; this.label = dev.name || 'KICKR CLIMB'; this.manual = false;
+    if (!dev.__climbWired) { dev.__climbWired = true; dev.addEventListener('gattserverdisconnected', () => this.lost(dev)); }
+    try { await this.setup(dev, 3); } catch (e) { this.device = null; this.gen++; try { dev.gatt.disconnect(); } catch (x) {} throw e; }
+    btKnown.set('climb', dev);
+    this.onchange?.('connecté');
+    return this.label;
+  }
+  async setup(dev, tries) {
+    let server = null, err = null;
+    for (let k = 0; k < tries && !server; k++) { try { server = await gattConnect(dev); } catch (e) { err = e; await new Promise(r => setTimeout(r, 800)); } }
+    if (!server) throw err;
+    const g = this.gen, ch = await (await server.getPrimaryService(CLIMB_SVC)).getCharacteristic(CLIMB_CMD);
+    ch.addEventListener('characteristicvaluechanged', (e) => {
+      const v = e.target.value; if (g !== this.gen || v.byteLength < 5 || v.getUint8(0) !== 1 || v.getUint8(1) !== 0x30 || v.getUint8(3) !== 0x12) return;
+      if (v.getUint8(2) === 1 && v.getUint8(4) === 1 && !this.there && performance.now() - this.sentT > 150) { this.there = true; this.stop = true; }
+    });
+    await ch.startNotifications();
+    if (g !== this.gen) throw new Error(COUPE);
+    this.ch = ch; this.busy = false; this.sent = null; this.there = true; this.stop = false; this.connected = true;
+    clearInterval(this.timer); this.timer = setInterval(() => this.tick(), 500);
+  }
+  // pente de la route (0,05 = 5 %), rappelée à chaque pas de la sortie : en pause, plus d'appel, donc plus de mouvement
+  follow(g) { this.target = Math.max(-10, Math.min(20, g * 100)); this.until = performance.now() + 2500; }
+  // fin de sortie : retour à plat, 20 s au plus
+  level() { this.target = 0; this.until = performance.now() + 20000; }
+  tick() {
+    const now = performance.now(); if (!this.connected) { clearInterval(this.timer); return; }
+    if (this.stop && !this.busy) { this.stop = false; if (this.there) this.write([0x30, 0x09]); }   // arrivé : arrêt, dès que l'écriture précédente est finie
+    if (now > this.until) { if (!this.there) this.sent = null; return; }   // pause en plein mouvement : l'ordre repart à la reprise
+    // nouvelle pente seulement si elle a changé de 0,3 % : le moteur ne travaille pas sans arrêt
+    if (this.sent === null || Math.abs(this.target - this.sent) >= 0.3 || (this.target === 0 && this.sent !== 0)) { this.sent = this.target; this.there = false; this.sentT = this.t0 = now; }
+    if (this.there || now - this.t0 > 20000) return;   // arrivé, ou bloqué : on n'insiste pas
+    this.write([0x30, 0x12, ...le16(Math.round(this.sent * 100) + 20000)]);
+  }
+  async write(b) {
+    if (this.busy) return; this.busy = true; const ch = this.ch;
+    try { await Promise.race([(ch.writeValueWithoutResponse || ch.writeValue).call(ch, new Uint8Array(b)), new Promise(r => setTimeout(r, 3000))]); } catch (e) { console.warn('CLIMB', e); }
+    if (ch === this.ch) this.busy = false;
+  }
+  async disconnect() { const on = this.connected, d = this.device; this.manual = true; this.connected = false; clearInterval(this.timer); if (on) { this.busy = false; await this.write([0x30, 0x09]); } try { d?.gatt?.disconnect(); } catch (e) {} }
+}
+
 export class HeartRate {
   constructor() { this.bpm = 0; this.connected = false; this.device = null; this.onchange = null; this.last = 0; this.gen = 0; }
   async connect(known) {
