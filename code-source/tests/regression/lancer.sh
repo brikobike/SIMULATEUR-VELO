@@ -50,6 +50,7 @@ echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== lampe frontale et feu avant (feux automatiques)"; node tests/regression/feux.cjs || ok=1
 echo "== Sacoches, TV, Votre sortie (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
+echo "== maisons et mosquées du Maroc"; node tests/regression/maroc.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1

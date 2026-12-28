@@ -63,7 +63,7 @@ import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { Sights } from './sights.js';
 import { CORSE_SIGHTS } from './sightsCorse.js';
-import { fetchRegion, REGION_V } from './region.js';
+import { fetchRegion, regionV } from './region.js';
 import { fetchWater, WATER_V } from './waterdata.js';
 import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
@@ -756,7 +756,7 @@ const regJobs = new Map();
 // rend vite : le décor gardé sur l'appareil, sinon la réponse en ligne si elle arrive en moins de « ms » ; après, il s'ajoute tout seul
 async function regionFor(pts, ms) {
   if (NO_REGION || !pts || pts.length < 2) return null;
-  const k = regKey(pts), old = await regionGet(k), keep = old && old.v === REGION_V ? old : null;
+  const k = regKey(pts), old = await regionGet(k), keep = old && old.v === regionV(pts) ? old : null;
   if (keep && (keep.ok || Date.now() - keep.at < 6 * 3600e3)) return keep;
   if (navigator.onLine === false) return keep;
   let part = null, job = regJobs.get(k);
