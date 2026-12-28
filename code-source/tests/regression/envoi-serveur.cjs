@@ -11,7 +11,7 @@ async function essai(b, nom, port, ancien) {
     const S = 'http://localhost:' + port; await attendre(() => fetch(S + '/api/sante').then(() => true, () => false));
     const c = await b.newContext({ viewport: { width: 900, height: 600 }, locale: 'fr-FR', userAgent: UA });
     await c.addInitScript((s) => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); localStorage.setItem('simvelo:convSrv', s); }, S);
-    const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
+    const p = await c.newPage(); p.setDefaultTimeout(150000); p.on('pageerror', e => ok('erreur', false, String(e)));   // machine lente : un clic dépassait 30 s
     await p.goto('http://localhost:8765/'); await p.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 120000 });
     await p.click('#bvSecuOk');   // 12.69 : « Avant de rouler » d'abord, une fois
     await p.fill('#bvMail', 'nouveau@example.com'); await p.click('#bvCodeBtn');
