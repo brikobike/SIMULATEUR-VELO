@@ -6,6 +6,7 @@ import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { NIGHT } from './daylight.js';
 import { townRadius } from './townsigns.js';
+import { auMaroc } from './region.js';
 
 const LAMP_COL = 0xffc27a;
 
@@ -44,12 +45,14 @@ export function bikeLights(rider, withLights) {
 
 // (Patrick, 2026-12-27) : pas de lampadaire hors agglomération, sauf 1 km avant et après ; aucun en montagne. Un lieu nommé ne
 // suffit pas (lieu-dit, cap, refuge, mas isolé) : il faut un vrai bourg près de la route, d'après les bâtiments du parcours.
+// Maroc (Patrick, 2026-12-28 : « y a-t-il des lampadaires dans les bleds comme ça ») : villes seulement (importance 1 ou 2), sans la marge
+// d'1 km ; aucun dans les villages et les hameaux.
 const LAMP_MARGIN = 1000;
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldlamps');   // essais : lampadaires d'avant (tous les lieux nommés)
 export function lampTowns(route, terrain) {
-  const real = terrain.real, known = !!real?.bcell?.size, out = [];
+  const real = terrain.real, known = !!real?.bcell?.size, out = [], maroc = auMaroc(route.lat0, route.lon0);
   for (const p of route.places || []) {
-    if (p.typ !== 0) continue;
+    if (p.typ !== 0 || (maroc && p.imp > 2)) continue;
     if (known) {
       const i = Math.max(0, Math.min(route.n - 1, Math.round(p.s / route.step))), b = real.builtAround(route.x[i], route.z[i], 400);
       if (!(b.big >= 50 || (b.big >= 25 && b.church))) continue;   // 50 bâtiments, ou 25 autour d'une église
@@ -74,9 +77,9 @@ export class StreetLamps {
     this.lights = [];
     for (let i = 0; i < nLights; i++) { const L = new THREE.PointLight(LAMP_COL, 0, 28, 1.6); L.position.set(0, -1000, 0); scene.add(L); this.lights.push(L); }
   }
-  setRoute(route, terrain) { this.route = route; this.terrain = terrain; this.built = -1e9; this.towns = lampTowns(route, terrain); this.zones = (route.places || []).filter(p => p.typ !== 1 && p.typ !== 4 && !p.auto).map(p => [p.s - 380, p.s + 380]); this.clear(); }
+  setRoute(route, terrain) { this.route = route; this.terrain = terrain; this.built = -1e9; this.towns = lampTowns(route, terrain); this.marge = auMaroc(route.lat0, route.lon0) ? 0 : LAMP_MARGIN; this.zones = (route.places || []).filter(p => p.typ !== 1 && p.typ !== 4 && !p.auto).map(p => [p.s - 380, p.s + 380]); this.clear(); }
   clear() { if (this.mesh) { this.scene.remove(this.mesh, this.bulbs); this.mesh.dispose(); this.bulbs.dispose(); this.mesh = this.bulbs = null; } this.lamps = []; }
-  inVillage(s) { return this.zones.some(([a, b]) => s > a && s < b) && (OLD || this.towns.some(t => s > t.a - LAMP_MARGIN && s < t.b + LAMP_MARGIN)); }
+  inVillage(s) { return this.zones.some(([a, b]) => s > a && s < b) && (OLD || this.towns.some(t => s > t.a - this.marge && s < t.b + this.marge)); }
   build(s) {
     this.clear(); this.built = s;
     const R = this.route, T = this.terrain, pts = [];

@@ -4,11 +4,13 @@ const { chromium } = require('playwright'), path = require('path'), fs = require
 (async () => {
   let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + n, d); };
   const D = fs.mkdtempSync(path.join(os.tmpdir(), 'maroc-')), S = path.join(__dirname, '../../src');
-  fs.writeFileSync(D + '/e.js', `export { batiAt } from '${S}/batistyle.js'; export { auMaroc, fetchRegion, regionV } from '${S}/region.js';`);
-  execFileSync(path.join(__dirname, '../../node_modules/.bin/esbuild'), [D + '/e.js', '--bundle', '--format=esm', '--outfile=' + D + '/m.mjs', '--log-level=error']); const { batiAt, auMaroc, fetchRegion, regionV } = await import(D + '/m.mjs');
+  fs.writeFileSync(D + '/e.js', `export { batiAt } from '${S}/batistyle.js'; export { lampTowns } from '${S}/nightlights.js'; export { auMaroc, fetchRegion, regionV } from '${S}/region.js';`);
+  execFileSync(path.join(__dirname, '../../node_modules/.bin/esbuild'), [D + '/e.js', '--bundle', '--format=esm', '--outfile=' + D + '/m.mjs', '--loader:.webp=empty', '--loader:.bin=empty', '--log-level=error']); globalThis.location = { search: '', hostname: '' }; const { batiAt, lampTowns, auMaroc, fetchRegion, regionV } = await import(D + '/m.mjs');
   for (const [n, la, lo, alt, nom] of [['Amizmiz', 31.22, -8.25, 1000, 'atlas'], ['Toulkine', 31.1, -8.35, 1500, 'atlas'], ['Marrakech', 31.63, -8, 460, 'haouz'], ['Essaouira', 31.51, -9.76, 10, 'maroc'], ['Tanger', 35.77, -5.8, 50, 'maroc'],
     ['Tarifa', 36.02, -5.6, 10, 'andalousie'], ['Oran', 35.7, -0.64, 100, 'maghreb'], ['Tenerife', 28.3, -16.5, 1100, 'maghreb'], ['Bastia', 42.7, 9.45, 10, 'corse'], ['Bédoin', 44.12, 5.18, 300, 'provence']]) dit(`${n} : style ${nom}`, batiAt(la, lo, alt).nom === nom, batiAt(la, lo, alt).nom);
   dit('Maroc sans Canaries, Espagne ni Algérie', auMaroc(33.57, -7.6) && !auMaroc(28.1, -15.4) && !auMaroc(36.14, -5.35) && !auMaroc(34.88, -1.3));
+  const bourgs = (lat0, lon0) => lampTowns({ lat0, lon0, n: 100, step: 100, x: [], z: [], places: [1, 2, 3, 4].map(imp => ({ s: imp * 2000, name: 'v' + imp, imp, typ: 0 })) }, { real: { bcell: { size: 1 }, builtAround: () => ({ big: 300, church: false }) } }).map(t => t.name).join();
+  dit('lampadaires : villes seulement au Maroc, villages gardés ailleurs', bourgs(31.22, -8.25) === 'v1,v2' && bourgs(42.7, 9.45) === 'v1,v2,v3,v4', bourgs(31.22, -8.25) + ' / ' + bourgs(42.7, 9.45));
   // mosquées : lues au Maroc seulement
   const sq = (la, lo) => [[la, lo], [la, lo + 2e-4], [la + 1e-4, lo + 2e-4], [la + 1e-4, lo], [la, lo]].map(([lat, lon]) => ({ lat, lon })), q = [];
   const lire = async (la, lo) => { globalThis.fetch = async (u, o) => { if (o?.body) q.push(decodeURIComponent(o.body)); return { ok: true, json: async () => String(u).includes('wikidata') ? { results: { bindings: [] } } : { elements: [{ type: 'way', id: 1, tags: { building: 'yes', amenity: 'place_of_worship', religion: 'muslim' }, geometry: sq(la, lo) }] } }; }; return fetchRegion([[la, lo], [la + 0.004, lo]], {}); };
