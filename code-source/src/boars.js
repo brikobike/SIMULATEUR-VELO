@@ -10,18 +10,21 @@ import { regionXZ, pickAnimal } from './regions.js';
 // (Patrick, 2026-12-22 : « des vaches au milieu des immeubles ») : jamais d'animal dans une agglomération.
 // Trois contrôles : entre les panneaux d'entrée et de sortie (avec une marge), près d'un bâtiment, et bâti dense autour
 // (villes et lotissements sans nom dans le pack). Une ferme isolée reste possible.
-const TOWN_MARGIN = 120;
+// 12.79 (Patrick, 2026-12-28, sur téléphone : « je ne vois plus un seul ni vache ni cochon ») : la règle de la 11.61 laissait jusqu'à
+// 8 km sans animal (départ de Bastia, montée du Ventoux). Toujours rien entre les panneaux ni dans le bâti, mais une grande ferme
+// ou des cabanons ne comptent plus comme une ville, et les animaux sont plus fréquents en campagne.
+const TOWN_MARGIN = 40;
 export function inTown(terrain, towns, s, x, z) {
   for (const t of towns || []) if (s > t.a - TOWN_MARGIN && s < t.b + TOWN_MARGIN) return true;
   const real = terrain.real; if (!real?.builtAround) return false;
   const b = real.builtAround(x, z, 180);
-  return b.near < 45 || b.n >= 7 || b.area > 3000 || real.builtAround(x, z, 350).n >= 30;
+  return b.near < 45 || b.big >= 7 || b.n >= 10 || (b.area > 3000 && b.big >= 4) || real.builtAround(x, z, 350).big >= 30;
 }
 
 // Gestion des hardes le long du parcours
 export class Boars {
   constructor(scene) { this.scene = scene; this.herds = []; this.nextAt = 400; this.enabled = true; this.r = rng(4242); }
-  reset(s) { for (const h of this.herds) for (const a of h.animals) this.drop(a); this.herds = []; this.nextAt = s + 200 + this.r() * 400; }
+  reset(s) { for (const h of this.herds) for (const a of h.animals) this.drop(a); this.herds = []; this.nextAt = s + 30 + this.r() * 120; }
   drop(a) { this.scene.remove(a.obj); a.obj.userData.dispose?.(); }     // géométries et matières sont partagées entre animaux
   // renvoie false si l'endroit ne convient pas (mer, falaise) : on réessaie un peu plus loin
   spawn(route, terrain, s) {
@@ -53,6 +56,7 @@ export class Boars {
       for (let k = 0; k < n; k++) add(k > 0 && r() < 0.25 && kind !== 'donkey', k === 0 || r() < 0.3);
     }
     // une fois sur deux, la harde traverse la route quand le cycliste approche
+    this.onSpawn?.(kind, animals.length, at);
     this.herds.push({ at, side, animals, kind, cross: r() < 0.75, state: 'graze', rx, rz, ax: st.x, az: st.z, tx: 0, tz: 0, t: 0 });
     return true;
   }
@@ -79,7 +83,7 @@ export class Boars {
   // rider = { x, z, head, v } : position du cycliste, pour que les animaux se dégagent
   update(dt, route, terrain, s, rider = null) {
     if (!this.enabled || !route) return;
-    if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 700 + this.r() * 1300 : 60);
+    if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 450 + this.r() * 900 : 30);
     for (const h of this.herds) {
       h.t += dt;
       const ahead = h.at - s;
