@@ -29,7 +29,7 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.13.7'
+VERSION = '1.14.0'
 
 
 def _ip(environ):
@@ -549,6 +549,21 @@ def _api_cafe(environ, start, parts, meth):
         code, obj = S.recevoir_photo(c, corps)
     elif r == ['pseudo'] and meth == 'POST':
         code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
+    elif r[:1] == ['alertes']:   # 1.14.0 : alertes « un copain part rouler »
+        import alertes as A
+        cx = F.db()
+        if r == ['alertes'] and meth == 'GET':
+            code, obj = '200 OK', A.lire(cx, c['id'], q.get('cle'))
+        elif r == ['alertes', 'abonner'] and meth == 'POST':
+            code, obj = A.abonner(cx, c['id'], _corps_json(environ, 4000))
+        elif r == ['alertes', 'desabonner'] and meth == 'POST':
+            code, obj = A.desabonner(cx, c['id'], _corps_json(environ, 4000))
+        elif r == ['alertes', 'copain'] and meth == 'POST':
+            code, obj = A.regler_copain(cx, c['id'], _corps_json(environ, 2000))
+        elif r == ['alertes', 'essai'] and meth == 'POST':
+            code, obj = A.essai(cx, c['id'])
+        else:
+            code, obj = '404 Not Found', {'erreur': 'inconnu'}
     elif r == ['statut'] and meth == 'POST':
         code, obj = F.statut(c, _corps_json(environ, 40000))
     elif len(r) == 2 and r[0] == 'trace' and meth == 'GET':
@@ -595,7 +610,7 @@ def application(environ, start):
                                                     'verrou': droits.exige(), 'verrou_depuis': droits.depuis(),
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True})
+                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True, 'alertes': True})
         if parts == ['api', 'sos'] and meth == 'POST':
             import sos
             code, obj = sos.alerter(_corps_json(environ, 4000), _ip(environ), _compte(environ))

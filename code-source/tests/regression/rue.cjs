@@ -1,4 +1,4 @@
-// Commerces, terrasses, cimetières et points d'eau réels (12.76). Patrick : « aux endroits réels ». Rien ne doit déborder sur la
+// Commerces, terrasses, cimetières et points d'eau réels (12.77). Patrick : « aux endroits réels ». Rien ne doit déborder sur la
 // chaussée ni entrer dans une maison, et le décor doit rester léger. Cap Corse, données intégrées (hors ligne).
 const { chromium } = require('playwright');
 (async () => {

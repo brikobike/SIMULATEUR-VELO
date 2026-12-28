@@ -13,6 +13,7 @@ import { proposerConvertisseur } from './convertisseur-pc.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
+import { carteAlertes } from './cafe-alertes.js';
 import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
 import { presence } from './presence.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
@@ -523,6 +524,7 @@ function vueCopains() {
       h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Non'))))));
   out.push(h('div', { class: 'card' }, h('h2', {}, `👥 Mes copains (${D.copains.length})`),
     D.copains.length ? h('div', { class: 'pals' }, D.copains.map(ligneCopain)) : h('div', { class: 'empty' }, h('span', { class: 'big' }, '🤝'), 'Ajoutez vos copains avec leur pseudo : vous verrez quand ils roulent, et vous pourrez les encourager pendant leur sortie.')));
+  out.push(carteAlertes(h, api, toast));   // 12.76 : alertes « un copain part rouler »
   if (D.envoyees.length) out.push(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Demandes en attente'),
     h('div', { class: 'pals' }, D.envoyees.map(p => h('div', { class: 'pal' }, h('div', { class: 'av', style: 'opacity:.5' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, p), h('span', {}, 'attend sa réponse')),
       h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Annuler'))))));

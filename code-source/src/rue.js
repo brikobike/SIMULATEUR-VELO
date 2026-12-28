@@ -1,4 +1,4 @@
-// Commerces, terrasses, cimetières et points d'eau réels du parcours (12.76), d'après ruedata.js (ou rueCorse.js, hors ligne).
+// Commerces, terrasses, cimetières et points d'eau réels du parcours (12.77), d'après ruedata.js (ou rueCorse.js, hors ligne).
 //  - devantures : posées sur le vrai mur du vrai bâtiment (gabarit de buildings.js), avec le nom du commerce ;
 //  - terrasses : tables et parasols devant les cafés et restaurants, seulement là où il y a la place, jamais sur la chaussée ;
 //  - cimetières : mur, portail et tombes dans l'emprise réelle ;

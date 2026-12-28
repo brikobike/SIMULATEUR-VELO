@@ -224,7 +224,7 @@ function drawNow() {
     }
     c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
   }
-  // points d'eau (12.76) : eau potable en bleu plein, simple fontaine en blanc ; de loin, seulement l'eau potable et sans les serrer
+  // points d'eau (12.77) : eau potable en bleu plein, simple fontaine en blanc ; de loin, seulement l'eau potable et sans les serrer
   { const mis = [], R0 = zoom >= 13 ? 7 : 5; for (const q of s.font.slice().sort((a, b) => b.k - a.k)) { if (q.k !== 2 && zoom < 13) continue; const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 20 || mis.some(m => Math.hypot(m[0] - x, m[1] - y) < R0 * 2.4)) continue; mis.push([x, y]); c.fillStyle = q.k === 2 ? '#fff' : '#0d5eaf'; dessinGoutte(c, x, y, R0); c.fillStyle = q.k === 2 ? '#0d5eaf' : '#fff'; dessinGoutte(c, x, y, R0 - 1.8); } }
   // noms des cours d'eau et des ponts, là où il reste de la place
   { c.font = 'italic 600 12px system-ui,sans-serif'; const vus = new Set();

@@ -709,7 +709,7 @@ async function eauFor(pts, ms) {
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
-// 12.76 : commerces, terrasses, cimetières et points d'eau, cherchés et gardés de la même façon. Une réponse tardive s'ajoute
+// 12.77 : commerces, terrasses, cimetières et points d'eau, cherchés et gardés de la même façon. Une réponse tardive s'ajoute
 // tout de suite : au menu avec tout le décor (arbres retirés des cimetières), en roulant sans toucher au reste.
 const NO_RUE = NO_REGION || new URLSearchParams(location.search).has('norue');
 let vie = null; const vieJobs = new Map();
@@ -876,7 +876,7 @@ function drawProfile(rebuild) {
       c.fillStyle = 'rgba(255,255,255,.9)'; c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * dpr;
       c.fillText(K0() ? fmt(k + K0(), 1) : String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
     }
-    // eau potable le long du parcours (12.76) : gouttes posées sur le relief, jamais serrées
+    // eau potable le long du parcours (12.77) : gouttes posées sur le relief, jamais serrées
     { let last = -1e9; for (const p of rue.pass) { if (p.k !== 2) continue; const x = p.s / route.length * W; if (x - last < 11 * dpr) continue; last = x; const y = Math.max(9 * dpr, Y(route.e[Math.min(route.n - 1, Math.round(p.s / route.step))]) - 7 * dpr); c.fillStyle = '#fff'; dessinGoutte(c, x, y, 4.2 * dpr); c.fillStyle = '#1b7fd6'; dessinGoutte(c, x, y, 3 * dpr); } }
     // noms des lieux : les plus importants d'abord, sans chevauchement (2 lignes)
     if (route.places?.length && H >= 40 * dpr) {
@@ -1080,7 +1080,7 @@ function drawMap(rebuild) {
       for (const [w, col] of [[5.5, '#111'], [3.2, '#fff']]) { c.strokeStyle = col; c.lineWidth = w * kd; c.beginPath(); c.moveTo(u - dx * (h + (w > 4 ? kd : 0)), v - dz * (h + (w > 4 ? kd : 0))); c.lineTo(u + dx * (h + (w > 4 ? kd : 0)), v + dz * (h + (w > 4 ? kd : 0))); c.stroke(); } }
     const seen = new Set();   // lieux connus
     for (const p of route.places || []) if (p.typ === 4 && !seen.has(p.name)) { seen.add(p.name); const [u, v] = P(p.x, p.z), k = devicePixelRatio; c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 1.5 * k; c.beginPath(); c.arc(u, v, 2.6 * k, 0, 7); c.fill(); c.stroke(); }
-    // eau potable (12.76) : gouttes bleues, sans les serrer
+    // eau potable (12.77) : gouttes bleues, sans les serrer
     { const mis = [], k = devicePixelRatio; for (const o of rue.eaux) { if (o.k !== 2) continue; const [u, v] = P(o.x, o.z); if (mis.some(m => Math.hypot(m[0] - u, m[1] - v) < 7 * k)) continue; mis.push([u, v]); c.fillStyle = '#fff'; dessinGoutte(c, u, v, 3.6 * k); c.fillStyle = '#0d5eaf'; dessinGoutte(c, u, v, 2.5 * k); } }
   }
   mctx.clearRect(0, 0, S, S); mctx.drawImage(mapCache, 0, 0);
@@ -4263,6 +4263,9 @@ async function cafeGuet() {
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => allerCafe());
+// 12.76 : toucher l'alerte « un copain part rouler » dans l'appli Android ouvre le café (si on n'est pas en pleine sortie)
+try { const PN = window.Capacitor?.isPluginAvailable?.('PushNotifications') && window.Capacitor.Plugins.PushNotifications;
+  PN?.addListener('pushNotificationActionPerformed', () => { if (!running && !tvMode) allerCafe(); })?.catch?.(() => {}); } catch (e) {}
 // 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
 // ce que le rechargement de la page faisait : compte, parcours convertis ou ajoutés au café, « Rejoindre » un copain.
 function allerCafe(auto = false) {
