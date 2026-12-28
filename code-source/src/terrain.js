@@ -3,6 +3,7 @@
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
 import { inChurch } from './churches.js';
 import { inSight, inView } from './sights.js';
+import { inRue } from './rue.js';
 import { inRock } from './calanques.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
@@ -383,7 +384,7 @@ export function scatterTrees(tile, ox, oz, size, density, terrain) {
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
     const q = j * B + i, d = D[q], h = H[q];
-    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inChurch(x, z) || inSight(x, z) || inRock(x, z)) continue;
+    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inChurch(x, z) || inSight(x, z) || inRue(x, z, 1.5) || inRock(x, z)) continue;
     const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
     if (slope > 1.1) continue;
     let kind;
@@ -429,7 +430,7 @@ export function scatterClumps(tile, ox, oz, size, step, terrain) {
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
-    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRock(ox + u, oz + w)) continue;
+    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (rnd() > p) continue;

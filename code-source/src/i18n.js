@@ -1309,6 +1309,22 @@ const D = {
   "Vous : {c}, vélo : {v}": ["You: {c}, bike: {v}", "Sie: {c}, Rad: {v}", "Tu: {c}, bici: {v}", "Tú: {c}, bici: {v}"],
   "sacoches : {s}": ["bags: {s}", "Taschen: {s}", "borse: {s}", "bolsas: {s}"],
   "« {n} » est prêt.": ["“{n}” is ready.", "„{n}“ ist bereit.", "«{n}» è pronto.", "«{n}» está lista."],
+  "Eau potable": ["Drinking water", "Trinkwasser", "Acqua potabile", "Agua potable"],
+  "Fontaine": ["Fountain", "Brunnen", "Fontana", "Fuente"],
+  "Café": ["Café", "Café", "Caffè", "Café"],
+  "Restaurant": ["Restaurant", "Restaurant", "Ristorante", "Restaurante"],
+  "Boulangerie": ["Bakery", "Bäckerei", "Panetteria", "Panadería"],
+  "Épicerie": ["Grocery", "Lebensmittel", "Alimentari", "Ultramarinos"],
+  "Boucherie": ["Butcher", "Metzgerei", "Macelleria", "Carnicería"],
+  "Tabac Presse": ["Newsagent", "Tabak Presse", "Tabacchi", "Estanco"],
+  "Fleuriste": ["Florist", "Blumen", "Fiorista", "Floristería"],
+  "Cycles": ["Bike shop", "Fahrräder", "Biciclette", "Bicicletas"],
+  "Coiffeur": ["Hairdresser", "Friseur", "Parrucchiere", "Peluquería"],
+  "Librairie": ["Bookshop", "Buchhandlung", "Libreria", "Librería"],
+  "Pharmacie": ["Pharmacy", "Apotheke", "Farmacia", "Farmacia"],
+  "Banque": ["Bank", "Bank", "Banca", "Banco"],
+  "Boutique": ["Shop", "Laden", "Negozio", "Tienda"],
+  "Commerces, cimetières et points d'eau : © les contributeurs d'OpenStreetMap (ODbL), IGN BD TOPO.": ["Shops, cemeteries and water points: © OpenStreetMap contributors (ODbL), IGN BD TOPO.", "Geschäfte, Friedhöfe und Wasserstellen: © OpenStreetMap-Mitwirkende (ODbL), IGN BD TOPO.", "Negozi, cimiteri e punti d'acqua: © i contributori di OpenStreetMap (ODbL), IGN BD TOPO.", "Comercios, cementerios y puntos de agua: © los colaboradores de OpenStreetMap (ODbL), IGN BD TOPO."],
 };
 
 export function t(fr, vars) {

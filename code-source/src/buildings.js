@@ -74,45 +74,53 @@ function roofPhoto(photo, pts, cx, cz) {
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
+// gabarit d'un bâtiment : emprise, murs avec le sol à leur pied, hauteur, étages ; null si le bâtiment n'est pas dessiné.
+// Sert aussi aux devantures des vrais commerces (rue.js), qui doivent tomber sur le même mur et au même étage.
+export function gabarit(terrain, b) {
+  let pts = b.pts.slice();
+  if (pts.length < 3) return null;
+  if (polyArea(pts) < 0) pts.reverse();        // même sens pour tous : murs tournés vers l'extérieur
+  pts = tidy(pts);
+  const area = polyArea(pts);
+  if (pts.length < 3 || area < 6) return null;
+  let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
+  if (MASK.length && MASK.some(([x, z, r, a, L, W]) => { const u = cx - x, v = cz - z; return Math.hypot(u, v) < r || (L && Math.abs(u * Math.cos(a) + v * Math.sin(a)) < L * 0.45 && Math.abs(v * Math.cos(a) - u * Math.sin(a)) < W * 0.45); })) return null;
+  // sol au pied de chaque mur (tous les 2,5 m, au ras du mur et 0,8 m devant)
+  let ymin = Infinity, ymax = -Infinity, tooClose = false;
+  const W = [];
+  for (let i = 0; i < pts.length && !tooClose; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L;
+    const m = Math.max(1, Math.round(L / 12)), k = Math.max(1, Math.ceil(L / m / 2.5));
+    for (let j = 0; j < m; j++) {
+      let hi = -Infinity, lo = Infinity, d = Infinity;
+      for (let s = 0; s <= k; s++) { const t = (j + s / k) / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; const g = terrain.sample(x, z), g2 = terrain.sample(x + nx * 0.8, z + nz * 0.8); if (g.d < ROAD_HALF + 1.2) tooClose = true; hi = Math.max(hi, g.h, g2.h); lo = Math.min(lo, g.h, g2.h); d = Math.min(d, g2.d); }
+      ymin = Math.min(ymin, lo); ymax = Math.max(ymax, hi);
+      W.push({ a: [p[0] + (q[0] - p[0]) * j / m, p[1] + (q[1] - p[1]) * j / m], b: [p[0] + (q[0] - p[0]) * (j + 1) / m, p[1] + (q[1] - p[1]) * (j + 1) / m], L: L / m, wall: i, hi, lo, d, nx, nz, seg: j });
+    }
+  }
+  if (tooClose || ymin < 0.3) return null;
+
+  const plain = PLAINZ.some(([x, z, r]) => Math.hypot(x - cx, z - cz) < r);
+  let H = clamp(b.h || 6, 2.2, 60); if (plain) H = Math.min(H, 6.5);
+  const steep = ymax - ymin, annexe = b.use === 6 || (area < 28 && H < 4), usine = b.use === 4 || (H < 14 && area > 900 && b.use !== 3 && b.use !== 1), ferme = b.use === 2;
+  // petite construction d'un seul niveau en montagne : cabane en pierre et lauzes, encastrée dans la pente (11.30/11.31, Ventoux km 16)
+  const low = H < 4.6 && area < 220, hut = low && ymin > 1000 && b.use !== 1;
+  const st = hut ? CABANE : batiXZ(cx, cz, ymin);
+  // niveaux : nombre entier, comptés depuis le haut du terrain ; la hauteur IGN est respectée à moins d'un demi-étage près
+  let top = plain ? Math.max(ymin + H, (ymin + ymax) / 2 + 3.5) : low ? Math.max(ymin + H, ymax + 0.9, (ymin + ymax) / 2 + 2.8) : Math.max(ymin + H, ymax + 2.6);
+  const av = top - ymax, nF = low || usine ? 1 : Math.max(1, Math.round(av / ETAGE)), eh = low ? Math.min(ETAGE, Math.max(2.5, H)) : usine ? Math.min(av, 4) : clamp(av / nF, 2.6, 3.3);
+  if (!low && !usine) top = ymax + nF * eh;
+  const base = top - nF * eh, floors = Math.round(H / ETAGE);
+  return { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors };
+}
+
 // detail = false (tuiles lointaines) : sans sous-face ni épaisseur de toit, invisibles à cette distance
 export function buildBuildings(terrain, list, photo = null, detail = true) {
   const B = new Buf();
   for (const b of list) {
-    let pts = b.pts.slice();
-    if (pts.length < 3) continue;
-    if (polyArea(pts) < 0) pts.reverse();        // même sens pour tous : murs tournés vers l'extérieur
-    pts = tidy(pts);
-    const area = polyArea(pts);
-    if (pts.length < 3 || area < 6) continue;
-    let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; } cx /= pts.length; cz /= pts.length;
-    if (MASK.length && MASK.some(([x, z, r, a, L, W]) => { const u = cx - x, v = cz - z; return Math.hypot(u, v) < r || (L && Math.abs(u * Math.cos(a) + v * Math.sin(a)) < L * 0.45 && Math.abs(v * Math.cos(a) - u * Math.sin(a)) < W * 0.45); })) continue;
-    // sol au pied de chaque mur (tous les 2,5 m, au ras du mur et 0,8 m devant)
-    let ymin = Infinity, ymax = -Infinity, tooClose = false;
-    const W = [];
-    for (let i = 0; i < pts.length && !tooClose; i++) {
-      const p = pts[i], q = pts[(i + 1) % pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L;
-      const m = Math.max(1, Math.round(L / 12)), k = Math.max(1, Math.ceil(L / m / 2.5));
-      for (let j = 0; j < m; j++) {
-        let hi = -Infinity, lo = Infinity, d = Infinity;
-        for (let s = 0; s <= k; s++) { const t = (j + s / k) / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; const g = terrain.sample(x, z), g2 = terrain.sample(x + nx * 0.8, z + nz * 0.8); if (g.d < ROAD_HALF + 1.2) tooClose = true; hi = Math.max(hi, g.h, g2.h); lo = Math.min(lo, g.h, g2.h); d = Math.min(d, g2.d); }
-        ymin = Math.min(ymin, lo); ymax = Math.max(ymax, hi);
-        W.push({ a: [p[0] + (q[0] - p[0]) * j / m, p[1] + (q[1] - p[1]) * j / m], b: [p[0] + (q[0] - p[0]) * (j + 1) / m, p[1] + (q[1] - p[1]) * (j + 1) / m], L: L / m, wall: i, hi, lo, d, nx, nz, seg: j });
-      }
-    }
-    if (tooClose || ymin < 0.3) continue;
-
+    const gab = gabarit(terrain, b); if (!gab) continue;
+    const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors } = gab;
     const h0 = hashi(b.id + 1), rnd = (k) => (hashi(h0 + k * 7919) % 1000) / 1000, pick = (L, k) => L[Math.min(L.length - 1, rnd(k) * L.length | 0)];
-    const plain = PLAINZ.some(([x, z, r]) => Math.hypot(x - cx, z - cz) < r);
-    let H = clamp(b.h || 6, 2.2, 60); if (plain) H = Math.min(H, 6.5);
-    const steep = ymax - ymin, annexe = b.use === 6 || (area < 28 && H < 4), usine = b.use === 4 || (H < 14 && area > 900 && b.use !== 3 && b.use !== 1), ferme = b.use === 2;
-    // petite construction d'un seul niveau en montagne : cabane en pierre et lauzes, encastrée dans la pente (11.30/11.31, Ventoux km 16)
-    const low = H < 4.6 && area < 220, hut = low && ymin > 1000 && b.use !== 1;
-    const st = hut ? CABANE : batiXZ(cx, cz, ymin);
-    // niveaux : nombre entier, comptés depuis le haut du terrain ; la hauteur IGN est respectée à moins d'un demi-étage près
-    let top = plain ? Math.max(ymin + H, (ymin + ymax) / 2 + 3.5) : low ? Math.max(ymin + H, ymax + 0.9, (ymin + ymax) / 2 + 2.8) : Math.max(ymin + H, ymax + 2.6);
-    const av = top - ymax, nF = low || usine ? 1 : Math.max(1, Math.round(av / ETAGE)), eh = low ? Math.min(ETAGE, Math.max(2.5, H)) : usine ? Math.min(av, 4) : clamp(av / nF, 2.6, 3.3);
-    if (!low && !usine) top = ymax + nF * eh;
-    const base = top - nF * eh, floors = Math.round(H / ETAGE);
     // genre de bâtiment
     const tour = !plain && !usine && b.use !== 3 && (floors >= 7 || (floors >= 4 && area > 700)), ville = !tour && !plain && !usine && floors >= 3 && b.use !== 3;
     let mat, tint;

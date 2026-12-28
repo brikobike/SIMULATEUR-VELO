@@ -2,6 +2,7 @@
 // Carte maison sur <canvas> (pas de bibliothèque) : fonds Plan IGN / photo IGN en France, OpenStreetMap ailleurs,
 // tracé complet, départ / arrivée, repères kilométriques, profil d'altitude relié à la carte.
 import { t, LOCALE } from './i18n.js';
+import { dessinGoutte } from './rue.js';
 
 const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const R = 6371000, rad = Math.PI / 180;
@@ -223,6 +224,8 @@ function drawNow() {
     }
     c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); c.stroke();
   }
+  // points d'eau (12.76) : eau potable en bleu plein, simple fontaine en blanc ; de loin, seulement l'eau potable et sans les serrer
+  { const mis = [], R0 = zoom >= 13 ? 7 : 5; for (const q of s.font.slice().sort((a, b) => b.k - a.k)) { if (q.k !== 2 && zoom < 13) continue; const x = (q.x - s.cx) * k + W / 2, y = (q.y - s.cy) * k + H / 2; if (x < -10 || y < -10 || x > W + 10 || y > H + 20 || mis.some(m => Math.hypot(m[0] - x, m[1] - y) < R0 * 2.4)) continue; mis.push([x, y]); c.fillStyle = q.k === 2 ? '#fff' : '#0d5eaf'; dessinGoutte(c, x, y, R0); c.fillStyle = q.k === 2 ? '#0d5eaf' : '#fff'; dessinGoutte(c, x, y, R0 - 1.8); } }
   // noms des cours d'eau et des ponts, là où il reste de la place
   { c.font = 'italic 600 12px system-ui,sans-serif'; const vus = new Set();
     for (const [x, y, n] of lieuxEau) { const w = c.measureText(n).width, bx = [x - w / 2 - 5, y - 10, x + w / 2 + 5, y + 10]; if (vus.has(n) || taken.some(r => bx[0] < r[2] && bx[2] > r[0] && bx[1] < r[3] && bx[3] > r[1])) continue; vus.add(n); taken.push(bx); c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,255,255,.92)'; c.strokeText(n, x - w / 2, y); c.fillStyle = '#17598c'; c.fillText(n, x - w / 2, y); } }
@@ -289,7 +292,7 @@ export function showRouteMap(pts, opts = {}) {
   const T = lire(pts), { box, eMax, hasEle, pts: P, total: d } = T, ride = opts.ride || null;
   const france = inFrance(box), lat0 = (box.n + box.s) / 2;
   ui.st = { ...T, ride, pos: null, follow: !!ride, depart: true, arrivee: true, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
-    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0, eau: eauPx(opts.eau) };
+    mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0, eau: eauPx(opts.eau), font: (opts.fontaines || []).map(q => ({ k: q.k, x: mx(q.lo), y: my(q.la) })) };
   const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
   const km = opts.km || d / 1000; s.kmShown = km;
   ui.$('rmapName').textContent = opts.name || '';

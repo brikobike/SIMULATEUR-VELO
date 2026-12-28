@@ -65,6 +65,9 @@ import { Sights } from './sights.js';
 import { CORSE_SIGHTS } from './sightsCorse.js';
 import { fetchRegion, REGION_V } from './region.js';
 import { fetchWater, WATER_V } from './waterdata.js';
+import { fetchRue, RUE_V } from './ruedata.js';
+import { Rue, dessinGoutte } from './rue.js';
+import { CORSE_RUE } from './rueCorse.js';
 import { Rivers } from './rivers.js';
 import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
 import { Bridges } from './bridges.js';
@@ -474,7 +477,7 @@ boars.onCross = (k) => amb.call(k);
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
-const sights = new Sights(scene);
+const sights = new Sights(scene), rue = new Rue(scene);
 const calanques = new Calanques(scene, SPL);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
@@ -535,7 +538,7 @@ const dynRes = {
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows);
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); rue.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
   sideRoads.setCell(TILE / (q.nearSeg || 40));
   const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
@@ -706,6 +709,28 @@ async function eauFor(pts, ms) {
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
+// 12.76 : commerces, terrasses, cimetières et points d'eau, cherchés et gardés de la même façon. Une réponse tardive s'ajoute
+// tout de suite : au menu avec tout le décor (arbres retirés des cimetières), en roulant sans toucher au reste.
+const NO_RUE = NO_REGION || new URLSearchParams(location.search).has('norue');
+let vie = null; const vieJobs = new Map();
+async function vieFor(pts, ms) {
+  if (NO_RUE || !pts || pts.length < 2) return null;
+  const k = 'rue|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === RUE_V ? old : null;
+  if (keep && (keep.ok || Date.now() - keep.at < 3600e3)) return keep;
+  if (navigator.onLine === false) return keep;
+  let job = vieJobs.get(k);
+  if (!job) {
+    job = fetchRue(pts, { log: (m) => jlog('RUE', m) }).then(async (r) => {
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('RUE', `${r.S.length} commerces, ${r.C.length} cimetières, ${r.W.length} points d'eau${r.ok ? '' : ' (incomplet)'}`); return r; }
+      return keep;
+    }).catch(e => { jlog('RUE', 'échec : ' + (e?.message || e)); return keep; }).finally(() => vieJobs.delete(k));
+    vieJobs.set(k, job); job.then(r => { if (r && regPts === pts && r !== vie && real !== defaultReal) { vie = r; if (!recharger()) { placeRue(); drawProfile(true); drawMap(true); } } });
+  }
+  return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
+}
+function placeRue() { rue.setRoute(NO_RUE || !realOn ? null : real === defaultReal ? CORSE_RUE : vie, route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
+// points d'eau du parcours chargé, pour la grande carte
+function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
 // cours d'eau et ponts du parcours chargé, pour la grande carte
 function eauCarte() {
   if (!rivers.on) return null; const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lines = rivers.map.lines;
@@ -772,7 +797,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -848,6 +873,8 @@ function drawProfile(rebuild) {
       c.fillStyle = 'rgba(255,255,255,.9)'; c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * dpr;
       c.fillText(K0() ? fmt(k + K0(), 1) : String(k), x + 3 * dpr, 3 * dpr); c.shadowBlur = 0;
     }
+    // eau potable le long du parcours (12.76) : gouttes posées sur le relief, jamais serrées
+    { let last = -1e9; for (const p of rue.pass) { if (p.k !== 2) continue; const x = p.s / route.length * W; if (x - last < 11 * dpr) continue; last = x; const y = Math.max(9 * dpr, Y(route.e[Math.min(route.n - 1, Math.round(p.s / route.step))]) - 7 * dpr); c.fillStyle = '#fff'; dessinGoutte(c, x, y, 4.2 * dpr); c.fillStyle = '#1b7fd6'; dessinGoutte(c, x, y, 3 * dpr); } }
     // noms des lieux : les plus importants d'abord, sans chevauchement (2 lignes)
     if (route.places?.length && H >= 40 * dpr) {
       const fs = (H >= 70 * dpr ? 11 : 10) * dpr, rows = H >= 70 * dpr ? [H - 4 * dpr, H - 4 * dpr - fs * 1.25] : [H - 4 * dpr];
@@ -1050,6 +1077,8 @@ function drawMap(rebuild) {
       for (const [w, col] of [[5.5, '#111'], [3.2, '#fff']]) { c.strokeStyle = col; c.lineWidth = w * kd; c.beginPath(); c.moveTo(u - dx * (h + (w > 4 ? kd : 0)), v - dz * (h + (w > 4 ? kd : 0))); c.lineTo(u + dx * (h + (w > 4 ? kd : 0)), v + dz * (h + (w > 4 ? kd : 0))); c.stroke(); } }
     const seen = new Set();   // lieux connus
     for (const p of route.places || []) if (p.typ === 4 && !seen.has(p.name)) { seen.add(p.name); const [u, v] = P(p.x, p.z), k = devicePixelRatio; c.fillStyle = '#fff'; c.strokeStyle = '#6b3f1d'; c.lineWidth = 1.5 * k; c.beginPath(); c.arc(u, v, 2.6 * k, 0, 7); c.fill(); c.stroke(); }
+    // eau potable (12.76) : gouttes bleues, sans les serrer
+    { const mis = [], k = devicePixelRatio; for (const o of rue.eaux) { if (o.k !== 2) continue; const [u, v] = P(o.x, o.z); if (mis.some(m => Math.hypot(m[0] - u, m[1] - v) < 7 * k)) continue; mis.push([u, v]); c.fillStyle = '#fff'; dessinGoutte(c, u, v, 3.6 * k); c.fillStyle = '#0d5eaf'; dessinGoutte(c, u, v, 2.5 * k); } }
   }
   mctx.clearRect(0, 0, S, S); mctx.drawImage(mapCache, 0, 0);
   const st = sampleAt(route, bike.s), [u, v] = P(st.x, st.z);
@@ -1428,7 +1457,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
@@ -3344,18 +3373,18 @@ async function chainSwap() {
   drawLib(); await chainInit(); saveSession();
 }
 async function readPack(buf, wait = 6000) {
-  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait);
+  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait);
   const [r] = await Promise.all([loadRealData(p.terrain), Promise.race([loadCalanques(p.route.pts), new Promise(res => setTimeout(res, 15000))])]);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
-  return { p, r, o, g: await rg, w: await rw };
+  return { p, r, o, g: await rg, w: await rw, v: await rv };
 }
 async function applyPack(buf, remember) {
-  const { p, r, o, g, w } = await readPack(buf);
-  installPack(p, r, o, g, w);
+  const { p, r, o, g, w, v } = await readPack(buf);
+  installPack(p, r, o, g, w, v);
   if (remember) await savePack(buf);
 }
-function installPack(p, r, o, g, w) {
-  region = g || null; eau = w || null; regPts = p.route.pts;
+function installPack(p, r, o, g, w, v) {
+  region = g || null; eau = w || null; vie = v || null; regPts = p.route.pts;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -3374,7 +3403,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
@@ -3611,7 +3640,7 @@ async function rideMapCharge(ouvrir) {
   if (ouvrir) {
     if (!running || finished) return;
     const [pts, ride] = rideMapInfos(), sg = curLib === 'corse' ? CORSE_SIGHTS : region?.sights;
-    showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: eauCarte(), current: true, ride });
+    showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: eauCarte(), fontaines: eauxCarte(), current: true, ride });
   } else if (!autres.length) rideMapPts(...rideMapInfos());
   let dessin = performance.now();
   for (const e of autres) {
@@ -3628,7 +3657,7 @@ async function libMap(e, btn) {
   try {
     const pts = await libMapPts(e), cur = e.id === curLib || (e.ids || []).includes(curLib);
     const sg = e.id === 'corse' ? CORSE_SIGHTS : e.id === curLib ? region?.sights : e.km < 250 ? (await regionFor(pts, 2500))?.sights : region?.sights;
-    showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: cur ? eauCarte() : null, name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); if ((e.ids || [e.id]).includes(curLib)) parcoursChoisi(); } });
+    showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: cur ? eauCarte() : null, fontaines: cur ? eauxCarte() : null, name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); if ((e.ids || [e.id]).includes(curLib)) parcoursChoisi(); } });
   } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
   btn.textContent = old; delete btn.dataset.busy;
 }
@@ -4281,7 +4310,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
