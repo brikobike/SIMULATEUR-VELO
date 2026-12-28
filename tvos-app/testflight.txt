@@ -1,1 +1,1 @@
-Envoi TestFlight demandé le 2026-12-28 10:22 UTC (version 1.0, écran de démarrage sombre avec le logo)
+Envoi TestFlight demandé le 2026-12-28 19:55 UTC (version 1.0, Apple TV Bluetooth corrigé)
