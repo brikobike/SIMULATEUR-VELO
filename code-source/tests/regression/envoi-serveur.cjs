@@ -4,6 +4,17 @@ const { chromium } = require('playwright'), { spawn } = require('child_process')
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, d); };
 const attendre = async (f, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await f(); if (v) return v; await new Promise(r => setTimeout(r, 200)); } return null; };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+// 2026-12-28 : applis installées PC/Mac (page briko://app) : la réponse du serveur doit autoriser PUT, sinon « Failed to fetch »
+async function applisInstallees() {
+  const D = fs.mkdtempSync(path.join(os.tmpdir(), 'heb-')), S = 'http://localhost:8793';
+  const srv = spawn('python3', [path.join(__dirname, 'faux-hebergeur.py'), '8793', D], { stdio: ['ignore', 'inherit', 'inherit'] });
+  try {
+    await attendre(() => fetch(S + '/api/sante').then(() => true, () => false));
+    const r = await fetch(S + '/api/compte/code', { method: 'OPTIONS', headers: { Origin: 'briko://app' } }), autre = await fetch(S + '/api/sante', { headers: { Origin: 'https://exemple.com' } });
+    ok('appli PC/Mac : envois acceptés', r.headers.get('access-control-allow-origin') === 'briko://app' && /PUT/.test(r.headers.get('access-control-allow-methods') || ''));
+    ok('site inconnu : toujours refusé', !autre.headers.get('access-control-allow-origin'));
+  } finally { srv.kill(); fs.rmSync(D, { recursive: true, force: true }); }
+}
 async function essai(b, nom, port, ancien) {
   const D = fs.mkdtempSync(path.join(os.tmpdir(), 'heb-')), lu = (f) => { try { return fs.readFileSync(path.join(D, f), 'utf8'); } catch (e) { return ''; } };
   const srv = spawn('python3', [path.join(__dirname, 'faux-hebergeur.py'), port, D, ...(ancien ? ['ancien'] : [])], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -35,6 +46,6 @@ async function essai(b, nom, port, ancien) {
 }
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  await Promise.all([essai(b, 'protection o2switch', '8791', false), essai(b, 'ancien serveur', '8792', true)]);
+  await Promise.all([applisInstallees(), essai(b, 'protection o2switch', '8791', false), essai(b, 'ancien serveur', '8792', true)]);
   await b.close(); process.exit(ko ? 1 : 0);
 })();
