@@ -85,8 +85,22 @@ function suivre(on) { const s = ui.st; if (!s?.ride) return; s.follow = on; ui.$
 function centrer(s) { if (!s.follow || !s.pos) return; const f = Math.max(0, Math.min(1, s.z - s.fz)); s.cx = s.fcx + (s.pos.x - s.fcx) * f; s.cy = s.fcy + (s.pos.y - s.fcy) * f; }
 function refit() { const s = ui.st, z = s.z, cx = s.cx, cy = s.cy, zoome = s.ride && z > s.fz + 0.01; fit(); if (zoome && z > s.fz) { s.z = z; s.cx = cx; s.cy = cy; } }
 function layBtn() { const s = ui.st, b = ui.$('rmapLay'); b.hidden = !s.france; b.textContent = s.layer === 'plan' ? '🛰️' : '🗺️'; b.title = s.layer === 'plan' ? t('Vue photo') : t('Vue plan'); }
-function size() {
-  const dpr = Math.min(devicePixelRatio || 1, 2.5);
+// Toiles neuves à chaque ouverture (12.83) : quand un iPad reprend la mémoire graphique à la page, une toile déjà créée peut rester
+// vide pour toujours (deux utilisateurs, 2026-12-28 : grande carte et graphique noirs). Contrôle : un point peint doit se relire.
+let noter = () => {}; export const routeMapJournal = (f) => { noter = f; };
+function toilesNeuves() { for (const k of ['cv', 'pcv']) { const a = ui[k], n = document.createElement('canvas'); n.id = a.id; a.width = a.height = 0; a.replaceWith(n); ui[k] = n; } }
+const vivante = (c) => { try { const g = c.getContext('2d'); if (!g || g.isContextLost?.()) return false; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); const ok = g.getImageData(0, 0, 1, 1).data[3] === 255; g.clearRect(0, 0, 1, 1); return ok; } catch (e) { return false; } };
+function ouvrirToiles() {
+  for (const maxi of [2.5, 1.5, 1]) {   // toujours vide : plus petite, elle demande moins de mémoire
+    toilesNeuves(); size(maxi); if (vivante(ui.cv) && vivante(ui.pcv)) { if (maxi < 2.5) noter(`grande carte réduite (densité ${maxi}), mémoire graphique insuffisante`); return true; }
+  }
+  noter('grande carte impossible à dessiner : toiles vides'); return false;
+}
+// mémoire graphique rendue pendant que la carte est ouverte : on la redessine sur des toiles neuves
+export function routeMapRefaire() { if (!routeMapOpen()) return; if (ouvrirToiles()) { refit(); draw(); } else closeRouteMap(); }
+function size(maxi = ui.maxi || 2.5) {
+  ui.maxi = maxi;
+  const dpr = Math.min(devicePixelRatio || 1, maxi);
   for (const c of [ui.cv, ui.pcv]) { const r = c.getBoundingClientRect(); c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr)); }
   ui.dpr = dpr; ui.W = ui.cv.width / dpr; ui.H = ui.cv.height / dpr;
 }
@@ -305,9 +319,11 @@ export function showRouteMap(pts, opts = {}) {
   if (ride) { ui.$('rmapBack').textContent = t('Retour à la sortie'); Object.assign(s, bornes(ride, T)); placer(); }
   ui.d.hidden = false;
   try { if (!history.state?.rmap) history.pushState({ rmap: 1 }, ''); } catch (e) {}
-  size(); fit(); drawNow();
+  if (!ouvrirToiles()) { closeRouteMap(); return false; }
+  fit(); drawNow();
   if (ride) document.activeElement?.blur?.();   // Espace reste la pause
   else (opts.current ? ui.$('rmapClose') : go).focus?.({ preventScroll: true });
+  return true;
 }
 // ---------- pendant la sortie : ride = { total, premier, dernier, boite, pos() → { lat, lon, d, e, txt } } ----------
 const bornes = (r, T) => {
@@ -320,6 +336,6 @@ export function rideMapTick() { if (routeMapOpen() && ui.st?.ride) { placer(); d
 export function rideMapPts(pts, ride) { const s = ui?.st; if (!s?.ride) return; const T = lire(pts); Object.assign(s, T, { ride }, bornes(ride, T)); placer(); refit(); draw(); }
 export const rideMapOpen = () => routeMapOpen() && !!ui.st?.ride;
 export function closeRouteMap() { if (!ui || ui.d.hidden) return false; const h = history.state?.rmap; hide(); if (h) history.back(); return true; }
-function hide() { if (ui && !ui.d.hidden) { ui.d.hidden = true; ui.st = null; anim++; } }
+function hide() { if (ui && !ui.d.hidden) { ui.d.hidden = true; ui.st = null; anim++; ui.cv.width = ui.cv.height = ui.pcv.width = ui.pcv.height = 0; } }   // toiles vidées : la mémoire est rendue tout de suite
 export const routeMapOpen = () => !!ui && !ui.d.hidden;
 window.__rideMap = { state: () => (ui && !ui.d.hidden ? ui.st : null) }; window.__routeMap = showRouteMap;   // essais
