@@ -55,6 +55,8 @@ import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setS
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
+import * as FAN from './fantome.js';
+import { enFantome, matiere as matiereFantome } from './fantome3d.js';
 import { analyse, renderSummary, enRoulant, V_ARRET } from './summary.js';
 import { Coast } from './coast.js';
 import { CORSE_COAST } from './coastCorse.js';
@@ -945,6 +947,12 @@ function drawProfile(rebuild) {
       pctx.fillStyle = '#fff'; pctx.fillText(p.name, x0 + 5 * dpr, y + 1.5 * dpr);
     }
   }
+  if (fan.r && fan.ici != null && running) {   // fantôme du meilleur chrono
+    const s = Math.max(0, Math.min(route.length, fan.ici)), gx = s / route.length * W, pad = 6 * dpr, span = route.maxE - route.minE || 1;
+    const gy = H - pad - (route.e[Math.min(route.n - 1, Math.round(s / route.step))] - route.minE) / span * (H - 2 * pad);
+    pctx.fillStyle = '#8fe3ff'; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
+    pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
+  }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
     const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, profDrag).up))} m` + (near ? ' · ' + placeLabel(near) : '');
@@ -1017,7 +1025,7 @@ async function jumpTo(s, friend) {
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
   try {
   startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
-  rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false;
+  fanFin(); rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false; fanDepart();
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
   $('loadbar').style.width = '0%'; $('loading').hidden = false;
@@ -1336,6 +1344,7 @@ function simStep(dt, at = Date.now()) {
     else bike.step(dt, src.power, st0.grade);
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
+    fan.tr?.pas(dt, bike.s, elapsed, realPower(), src.power);
     coachTick(dt, st0.grade);
     conseils.pas(elapsed);
     if (chain) chainCheck();
@@ -1356,7 +1365,7 @@ function saveSession() {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
-  rec.save(); savePos(true);
+  rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
 }
 // « null » plutôt qu'effacer : l'effacement part aussi sur le compte (sinon l'autre appareil proposerait une sortie finie)
@@ -1475,6 +1484,7 @@ function frame(now) {
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
   if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
+  fanUpdate(dt, dash);
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
@@ -1503,6 +1513,7 @@ async function prepareAndStart(resume = null) {
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
+  fanDepart(garde);
   coachE.depart();
   startWorkout();
   startUp = sampleAt(route, bike.s).up;
@@ -1661,6 +1672,7 @@ function showFinish(manual = false) {
   if (captures.filming) captures.stopVideo();
   clearSession(); rec.save(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) });
+  fanBilan(fanFin());
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
   { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
@@ -2680,9 +2692,69 @@ function updateGroup(dt, bgOnly = false) {
   let shown = rows;
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>';
+  el.classList.remove('seul');
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + fanLigne();
   el.hidden = false;
   // sa place (sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
+}
+
+// ---------- fantôme du meilleur chrono (12.84, voir fantome.js) ----------
+// tr = passages de la sortie en cours ; r = chrono suivi ; T0 = son temps à l'endroit où l'on est parti ; ici = où il est ; ecart = avance (+) ou retard (−) en secondes
+const fan = window.__fan = { tr: null, r: null, T0: 0, ici: null, ecart: null, obj: null, mat: null, sex: '', hud: 0 };
+function fanDepart(reprise = false) {
+  fan.r = fan.ici = fan.ecart = null; fan.tr = null;
+  if (race || tvMode) return;
+  const k = FAN.cle(route);
+  fan.tr = reprise ? FAN.reprendre(rec.id, k) : null;
+  if (!fan.tr) { FAN.solder(); fan.tr = new FAN.Trace(k, route.length, bike.s); }
+  fan.r = FAN.choisir(FAN.lire(k), fan.tr.a);
+  if (fan.r) { fan.T0 = FAN.temps(fan.r, fan.tr.a); jlog('FANTÔME', `chrono du km ${fmt(fan.r.a / 1000, 1)} au km ${fmt(fan.r.b / 1000, 1)} en ${hms(FAN.total(fan.r))}`); }
+}
+function fanFin() {
+  const tr = fan.tr; fan.tr = fan.r = fan.ici = fan.ecart = null; if (!tr) return null;
+  FAN.oublier(); const b = tr.finir();
+  if (b) jlog('FANTÔME', `${b.garde ? 'chrono gardé' : 'chrono non gardé'} : ${hms(b.temps)}` + (b.gain != null ? ` (${fmt(b.gain, 1)} s)` : ''));
+  return b;
+}
+const duree = (s) => { s = Math.round(Math.abs(s)); return s < 60 ? s + '\u00a0s' : s < 3600 ? `${Math.floor(s / 60)}\u00a0min\u00a0${String(s % 60).padStart(2, '0')}` : hms(s); };
+function fanBilan(b) {
+  const el = $('finFan'); el.hidden = true; if (!b || !$('ghostOn').checked) return;
+  if (b.gain != null) el.textContent = b.garde ? t('👻 Nouveau meilleur chrono : {t}, {d} de mieux !', { t: hms(b.temps), d: duree(b.gain) }) : t('👻 À {d} de votre meilleur chrono', { d: duree(b.gain) });
+  else if (b.garde) el.textContent = t('👻 Chrono enregistré : votre fantôme roulera avec vous la prochaine fois.');
+  else return;
+  el.hidden = false;
+}
+const fanVu = () => !!fan.r && running && !finished && fan.ici != null && $('ghostOn').checked && !race;
+function fanTexte() {
+  if (fan.ecart == null) return t('Fantôme arrivé');
+  const s = Math.round(fan.ecart); return !s ? t('à égalité') : t(s > 0 ? '{d} d\'avance' : '{d} de retard', { d: duree(s) });
+}
+const fanLigne = () => fanVu() ? `<div class="fan ${fan.ecart < -0.5 ? 'ret' : 'av'}" title="${t('Votre meilleur chrono')}"><span>👻</span><b>${fanTexte()}</b></div>` : '';
+function fanUpdate(dt, dash) {
+  if (fan.r && fan.tr) {
+    const c = fan.tr.chrono(elapsed), T = FAN.temps(fan.r, bike.s);
+    fan.ici = FAN.position(fan.r, fan.T0 + c); fan.ecart = T == null ? null : T - fan.T0 - c;
+    if (T == null && bike.s > fan.r.b + 50) fan.ici = null;   // son enregistrement s'arrête là
+  }
+  const vu = fanVu();
+  if (performance.now() - fan.hud >= 500) {   // en temps réel : à l'heure aussi sur un appareil lent
+    fan.hud = performance.now(); const el = $('mplist');
+    if (!group.active) { if (vu) { el.classList.add('seul'); el.innerHTML = fanLigne(); el.hidden = false; } else if (el.classList.contains('seul')) { el.classList.remove('seul'); el.hidden = true; } }
+  }
+  const d = vu ? fan.ici - bike.s : 1e9;
+  if (dash || Math.abs(d) > 450) { if (fan.obj) fan.obj.visible = false; return; }
+  const sx = $('sex').value === 'f' ? 'f' : 'm';
+  if (!fan.obj || fan.sex !== sx) {
+    if (fan.obj) scene.remove(fan.obj);
+    fan.mat ||= matiereFantome(); fan.obj = enFantome(makeRider(0, { sex: sx }), fan.mat); fan.obj.userData.setAero?.(false); fan.sex = sx; scene.add(fan.obj);
+  }
+  const s = Math.max(0, Math.min(route.length, fan.ici)), st = sampleAt(route, s), c = fan.tr.chrono(elapsed);
+  const v = c > 0 && !paused ? Math.max(0, FAN.position(fan.r, fan.T0 + c + 1) - fan.ici) : 0;
+  seatOnRoad(fan.obj, st, s, laneAt(s, group.active ? group.peers.size + 1 : 1), v);
+  // tout près de la caméra il s'efface, pour ne jamais boucher la vue
+  const loin = camera.position.distanceTo(fan.obj.position); fan.mat.userData.op.value = Math.max(0, Math.min(1, (loin - 1.6) / 2));
+  fan.obj.visible = loin > 1.7 && botInView(fan.obj);
+  if (fan.obj.visible) fan.obj.userData.animate(paused ? 0 : dt, v, v > 0.5 ? 85 : 0, st.grade, 180);
 }
 
 // ---------- courses en ligne (serveur ≥ 1.5.0) : départ groupé, classement en direct, points ----------
@@ -3400,12 +3472,13 @@ async function chainSwap() {
   const { p, r, o, g, w, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
+  fanFin();
   oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
   installPack(p, r, o, g, w);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
-  rec.setRoute(route); rec.jump(ns - oldS);
+  rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
   setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
@@ -4339,7 +4412,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = 1;
