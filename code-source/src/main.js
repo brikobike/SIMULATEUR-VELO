@@ -4205,6 +4205,9 @@ async function cafeGuet() {
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => allerCafe());
+// 12.75 : toucher l'alerte « un copain part rouler » dans l'appli Android ouvre le café (si on n'est pas en pleine sortie)
+try { const PN = window.Capacitor?.isPluginAvailable?.('PushNotifications') && window.Capacitor.Plugins.PushNotifications;
+  PN?.addListener('pushNotificationActionPerformed', () => { if (!running && !tvMode) allerCafe(); })?.catch?.(() => {}); } catch (e) {}
 // 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
 // ce que le rechargement de la page faisait : compte, parcours convertis ou ajoutés au café, « Rejoindre » un copain.
 function allerCafe(auto = false) {

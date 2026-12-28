@@ -61,6 +61,8 @@ def db():
                 c.execute(f'ALTER TABLE seances ADD COLUMN {col} {typ}')
             except sqlite3.OperationalError:
                 pass
+    import alertes   # 1.14.0 : alertes « un copain part rouler »
+    alertes.tables(c)
     return c
 
 
@@ -197,6 +199,10 @@ def statut(compte, b):
         c.execute('''INSERT OR REPLACE INTO seances (compte, appareil, plateforme, debut, vu, fini, parcours, km, km_total, watts, kmh, fc)
                      VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)''',
                   (cid, v['appareil'], v['plateforme'], t, t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc']))
+        moi = _profil(c, cid)
+        if moi and not moi['banni']:   # 1.14.0 : nouvelle sortie → alerte aux copains abonnés
+            import alertes
+            alertes.depart(cid, moi['pseudo'], v['parcours'], v['plateforme'])
     else:
         c.execute('''UPDATE seances SET appareil = ?, plateforme = ?, vu = ?, parcours = ?, km = ?, km_total = ?, watts = ?, kmh = ?, fc = ?
                      WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
@@ -405,6 +411,8 @@ def effacer_compte(cid):
         c.execute(sql, (cid,) * sql.count('?'))
     import cafe_social
     cafe_social.effacer_compte(c, cid)
+    import alertes
+    alertes.effacer_compte(c, cid)
 
 
 # ---------------- modération (page réservée à Patrick, même clé que /stats) ----------------
