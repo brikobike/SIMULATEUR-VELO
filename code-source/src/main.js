@@ -1579,6 +1579,16 @@ function stvLabel() {
   const on = strava.available && rec.pts.length >= 30;
   for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
 }
+// 12.82 (Patrick : Strava à la place de « Terminer » dans la barre du bas) : seulement si l'envoi direct est possible tout de suite
+// (Strava connecté, sortie au home-trainer d'une minute au moins) ; sinon le bouton reste « Terminer ».
+const stvPret = () => strava.available && strava.connected && rec.pts.length >= 30 && rec.trainerOK;
+function stopUi() {
+  const on = stvPret(), b = $('stopbtn');
+  if (b.classList.contains('stv') === on) return;
+  b.classList.toggle('stv', on); b.textContent = t(on ? '■ Strava' : '■ Terminer');
+  if (on) b.setAttribute('aria-label', t('Terminer et envoyer sur Strava')); else b.removeAttribute('aria-label');
+}
+setInterval(() => { if (running && !finished && !tvMode) stopUi(); }, 2000);
 async function sendStrava() {
   if (!rec.trainerOK) return;
   const msg = (txt) => { for (const id of ['expmsg', 'expmsg2']) { $(id).textContent = txt; $(id).hidden = false; } };
@@ -1997,7 +2007,13 @@ const ACT = {
     if (jump) { jump.was = !jump.was; $('pause').hidden = !jump.was; $('pausebtn').textContent = t(jump.was ? 'Reprendre' : 'Pause'); return; }   // pendant un saut : appliqué à la fin du chargement
     paused = !paused; $('pause').hidden = !paused; $('pausebtn').textContent = t(paused ? 'Reprendre' : 'Pause'); if (paused) { saveSession(); if (acctReady) pushSettings(convSrv(), true); } },
   cam() { camMode = (camMode + 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); lookHint(); saveUI(); },
-  stop() { if (!paused) ACT.pause(); $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished); },
+  stop() {
+    if (!paused) ACT.pause();
+    stopUi(); const on = stvPret();
+    $('stopStv').hidden = !on; $('stopYes').classList.toggle('sobre', on); $('stopYes').textContent = t(on ? 'Terminer sans envoyer' : 'Terminer');
+    $('stopTxt').textContent = t(on ? 'Elle est enregistrée : vous verrez le résumé dans les deux cas.' : "Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.");
+    $('stopPanel').hidden = false; $('stopRace').hidden = !(race && !finished);
+  },
   camPrev() { camMode = (camMode + CAMS.length - 1) % CAMS.length; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); lookHint(); saveUI(); },
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
@@ -3181,12 +3197,14 @@ for (const id of ['mass', 'bmass', 'bags', 'frontal', 'aero']) $(id).addEventLis
 $('frontal').addEventListener('change', kitUI);
 applyMass();
 $('stopNo').addEventListener('click', () => { $('stopPanel').hidden = true; if (paused) ACT.pause(); });
-$('stopYes').addEventListener('click', () => {
+function finSortie() {
   $('stopPanel').hidden = true; savePos(true); finished = true; paused = false; if (jump) jump.was = false; $('pause').hidden = true; $('pausebtn').textContent = t('Pause');
   if (src === trainer && trainer.connected) { trainer.setTarget(null); trainer.setRoadFeel(0, 0); }
   if (race) { raceAbandon(); return; }
   showFinish(true);
-});
+}
+$('stopYes').addEventListener('click', finSortie);
+$('stopStv').addEventListener('click', () => { finSortie(); sendStrava(); $('expmsg2').scrollIntoView({ block: 'nearest' }); });
 $('memYes').addEventListener('click', () => { savePos(true); $('memTxt').textContent = t('Endroit mémorisé : la prochaine sortie repartira de là.'); $('memYes').parentElement.hidden = true; });
 $('memNo').addEventListener('click', () => { try { localStorage.removeItem(posKey()); } catch (e) {} $('startkm').value = 0; $('memBox').hidden = true; });
 $('again').addEventListener('click', () => { raceEnd(); restorePos(); $('finish').hidden = true; $('sos').hidden = true; running = false; $('hud').hidden = true; $('menu').hidden = false; showTab('rouler'); showSessBox(); });
@@ -4324,7 +4342,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
 ctrlImages = surveillerImages(canvas, () => { daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
