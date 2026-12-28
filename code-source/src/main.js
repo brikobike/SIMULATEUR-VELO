@@ -3554,7 +3554,7 @@ async function drawLib() {
     const row = document.createElement('div'); row.className = 'librow' + (e.id === curLib ? ' cur' : '');
     const nm = document.createElement('span'); nm.className = 'libname libmap'; nm.title = t('Voir le parcours sur la carte');
     nm.onclick = () => libMap(e, nm);
-    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + ' km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + ' m D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
+    nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + '\u00a0km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + '\u00a0m\u00a0D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
     if (e.pretFin) { const c = document.createElement('span'); c.className = 'libpret'; c.textContent = '⏳ ' + (e.pretDe ? t('prêté par {p} jusqu\'au {d}', { p: e.pretDe, d: jourFin(e.pretFin) }) : t('prêté jusqu\'au {d}', { d: jourFin(e.pretFin) })); row.append(c); }
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
@@ -3581,8 +3581,9 @@ async function drawLib() {
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
       row.append(del);
     }
-    box.append(row);
-    if (e.members && e.serie.total > 1) box.append(ligneTroncons(e));
+    const item = document.createElement('div'); item.className = 'libitem' + (e.id === curLib ? ' cur' : ''); item.append(row);   // une carte par parcours (12.89)
+    if (e.members && e.serie.total > 1) { item.append(ligneTroncons(e)); if (troncOuvert === e.serie.id) item.classList.add('ouvert'); }
+    box.append(item);
   }
 }
 // ---------- choisir le tronçon à rouler (Patrick, « comment recommencer le tronçon 2 quand je suis dans le 3 ») ----------
