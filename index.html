@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.81">
+<link rel="icon" href="icon-192.png?v=12.83">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -187,7 +187,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 .capit{position:relative;border-radius:8px;overflow:hidden;background:#000;aspect-ratio:16/10}.capit img,.capit video{width:100%;height:100%;object-fit:cover;display:block}
 .capkm{position:absolute;left:4px;bottom:4px;font-size:11px;background:#0009;color:#fff;padding:1px 5px;border-radius:6px;pointer-events:none}
 .capit .capsv,.capit .capdel{position:absolute;top:4px;width:28px;height:28px;min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;line-height:28px;text-align:center;cursor:pointer}.capplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:26px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}.capsv{right:36px}.capdel{right:4px}
-#ctrls .stopb{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:700}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+#ctrls .stopb{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:700}#ctrls .stopb.stv{background:#fc4c02;border-color:#fc4c02}.stopstv{width:100%;margin:8px 0 0;padding:16px 14px;border-radius:12px;border:0;background:#fc4c02;color:#fff;font-size:18px;font-weight:700;cursor:pointer}.stopstv[hidden]{display:none}#stopNo{margin-top:0}.stopyes.sobre{background:#4a5257}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
 .stvhow{background:transparent;border:1px solid rgba(252,76,2,.6);color:#ffb08a}
 .stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
 .stvtabs{display:flex;gap:6px;margin-top:10px}.stvtabs button{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.stvtabs button.on{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
@@ -434,7 +434,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.81</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.83</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -448,6 +448,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <button type="button" class="mrow" data-aller="ambiance"><i>☀️</i><span class="mt"><b>Décor et son</b><small data-etat="decor"></small></span><em>›</em></button>
       </div>
       <div id="ride" class="ride" hidden><details id="rideDet"><summary><span id="ridetxt"></span></summary><div class="ridebtns"><button id="sumOpen" class="dev" type="button">Voir le récapitulatif</button><button id="stv" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp" class="dev strava" type="button">Enregistrer pour Strava</button><button id="stvHow" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg" class="lab" hidden></p></div></details></div>
+      <details id="precBox" class="ride" hidden><summary><span id="precTxt"></span></summary><div id="precList" class="ridebtns"></div></details>
       <input id="startkm" type="number" min="0" step="0.1" value="0" hidden>
     </section>
     <section class="tab" data-tab="parcours" data-titre="Parcours" hidden>
@@ -803,7 +804,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <div class="glass mapbox" role="button" title="Agrandir la carte" aria-label="Agrandir la carte"><canvas id="map"></canvas><span class="mapzoom" aria-hidden="true">⤢</span></div>
     </div>
   </div>
-  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="photo" aria-label="Photo" title="Prendre une photo">📷</button><button data-act="video" id="vidbtn" aria-label="Vidéo" title="Filmer (30 s au plus)">🎥</button><button data-act="voix" id="voixbtn" hidden aria-label="Répondre en parlant" title="Répondre aux copains en parlant">🎤</button><button data-act="ban" id="banbtn" aria-label="Encourager un copain" title="Encourager un copain sur une banderole de sa route">📣</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb">■ Terminer</button><button data-act="menu">Menu</button></div>
+  <div class="glass hint" id="ctrls"><button data-act="more" class="more" aria-label="Boutons">☰</button><button data-act="down" aria-label="Moins de puissance">− 10 W</button><button data-act="up" aria-label="Plus de puissance">+ 10 W</button><button data-act="cam">Caméra : <span id="cam">Poursuite</span></button><button data-act="pause" id="pausebtn">Pause</button><button data-act="snd" id="sndbtn" aria-label="Son">🔊</button><button data-act="skip" hidden>Étape suivante</button><button data-act="feel" id="feelbtn" aria-label="Cacher les compteurs" title="Cacher / montrer les compteurs (H)">👁</button><button data-act="kit" aria-label="Sacoches">🎒</button><button data-act="photo" aria-label="Photo" title="Prendre une photo">📷</button><button data-act="video" id="vidbtn" aria-label="Vidéo" title="Filmer (30 s au plus)">🎥</button><button data-act="voix" id="voixbtn" hidden aria-label="Répondre en parlant" title="Répondre aux copains en parlant">🎤</button><button data-act="ban" id="banbtn" aria-label="Encourager un copain" title="Encourager un copain sur une banderole de sa route">📣</button><button data-act="tv" class="tvb">TV</button><button data-act="stop" class="stopb" id="stopbtn">■ Terminer</button><button data-act="menu">Menu</button></div>
   <div id="voixBox" class="glass" hidden><div id="voixTxt"></div><div id="voixBtns"></div></div>
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
@@ -954,14 +955,15 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 </div></div>
 <div id="tvBadge" class="glass" hidden>La route s'affiche sur la TV</div>
 <div id="stopPanel" class="panel" hidden style="z-index:25"><div class="card glass" style="width:min(420px,100%);text-align:center">
-  <h1>Terminer la sortie ?</h1><p class="mid">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
+  <h1>Terminer la sortie ?</h1><p class="mid" id="stopTxt">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
+  <button id="stopStv" type="button" class="stopstv" hidden>Terminer et envoyer sur Strava</button>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
 <div id="capFlash" hidden></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.81';
+  var V = '12.83';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1018,6 +1020,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 12.83 (deux utilisateurs, « la carte est devenue noire à l'agrandissement ainsi que le graphique, puis c'est reparti à 0 km ») : grande carte redessinée sur des toiles neuves et contrôlées (routemap.js) ; tracés des autres tronçons lus au menu, jamais pendant une sortie sur iPhone/iPad ; les 5 sorties précédentes gardées et envoyables sur Strava (recorder.js, page Rouler)
+// 12.82 (Patrick : « mettre le bouton Strava à la place de TERMINER ») : barre du bas, « ■ Strava » dès que l'envoi direct est possible, avec confirmation ; sinon « ■ Terminer ».
 // 12.81 (utilisateur sur iPad, « impossible d'importer sur Strava ») : une sortie qui avait changé de tronçon perdait tout son enregistrement au premier « Reprendre » après un retour au menu ; reconnue maintenant à son identifiant et non au nom du parcours (recorder.js, reprendre) ; km de l'écran de fin comptés sur toute la sortie
 // 12.80 (Patrick : « ajouter le Wahoo Climb et le Tacx Climber » dans la liste du matériel) : CLIMB piloté directement en Bluetooth avec la vraie pente (ClimbMast, bluetooth.js) ; Tacx Alpine incliné par le home-trainer Tacx ; icône « Simulateur de pente » sur la page de connexion.
 // 12.79 (Patrick, sur téléphone : « je ne vois plus un seul ni vache ni cochon ») : animaux plus fréquents en campagne (boars.js), plus près du bord quand le téléphone est tenu droit, toujours aucun dans les agglomérations ; première harde et refus de la puce graphique notés au journal
@@ -1102,8 +1106,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.81"></script>
-<script src="data-ortho.js?v=12.81"></script>
-<script src="app.js?v=12.81"></script>
+<script src="data.js?v=12.83"></script>
+<script src="data-ortho.js?v=12.83"></script>
+<script src="app.js?v=12.83"></script>
 </body>
 </html>
