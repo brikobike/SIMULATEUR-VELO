@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 // x = printemps, y = automne, z = hiver (0..1), w = limite de la neige (m ; > 8000 = pas de neige)
-export const SEASON_U = { uSea: { value: new THREE.Vector4(0, 0, 0, 9000) } };
+export const SEASON_U = { uSea: { value: new THREE.Vector4(0, 0, 0, 9000) }, uDry: { value: 0 } };   // uDry = sécheresse de la région (climat.js), 0 en France
 
 const DAY = 86400e3;
 const bell = (d, c, w) => { let x = Math.abs(d - c); x = Math.min(x, 365 - x); return Math.max(0, 1 - x / w); };
@@ -40,7 +40,7 @@ export function setSeason(s) {
 
 // ---------- GLSL commun ----------
 const COMMON = `
-uniform vec4 uSea;
+uniform vec4 uSea; uniform float uDry;
 float seaH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float seaN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(seaH(i), seaH(i + vec2(1.0, 0.0)), f.x), mix(seaH(i + vec2(0.0, 1.0)), seaH(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -95,12 +95,13 @@ export function seasonize(mat, kind) {
     Object.assign(sh.uniforms, SEASON_U);
     sh.vertexShader = 'varying vec3 vSeaW; varying vec3 vSeaI;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_WP);
     sh.fragmentShader = 'varying vec3 vSeaW; varying vec3 vSeaI;\n' + COMMON + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-    if (uSea.x + uSea.y + uSea.z > 0.001 || uSea.w < 8000.0) {
+    if (uSea.x + uSea.y + uSea.z > 0.001 || uSea.w < 8000.0 || uDry > 0.0) {
       vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15));
       float leaf = clamp((c.g - c.r) * 14.0 + 0.35, 0.0, 1.0);
       float h = seaH(floor(vSeaI.xz * 0.5) + 0.37), h2 = seaH(floor(vSeaI.xz * 0.5) + 5.1);
       ${uvBlock(kind)}
       float sn = seaSnow(vSeaI, 0.0);
+      ${dryBlock(kind)}
       ${snowBlock(kind)}
       diffuseColor.rgb = c;
     }`);
@@ -137,6 +138,12 @@ function uvBlock(kind) {
       c = mix(c, c * vec3(0.95, 1.06, 0.9), uSea.x * leaf);
       c = mix(c, c * vec3(0.85, 0.9, 0.95), uSea.z * leaf * 0.6);`;
   return uv + 'float n = seaN(suv * 9.0);';
+}
+// régions sèches : herbe paille, feuillage gris-vert (chêne vert, genévrier, arganier) au lieu du vert tendre
+function dryBlock(kind) {
+  if (kind === 'grass' || kind === 'flower') return 'if (uDry > 0.0) { float dl = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); c = mix(c, vec3(1.45, 1.1, 0.6) * dl * 1.25, min(1.0, uDry * 1.3)); }';
+  if (kind === 'rock') return 'c = mix(c, c * vec3(1.15, 0.95, 0.76), uDry * 0.8);';
+  return 'if (uDry > 0.0) { float dl = dot(c, vec3(0.3, 0.55, 0.15)); c = mix(c, vec3(1.1, 1.04, 0.62) * dl * 1.5, uDry * 0.9); }';
 }
 function snowBlock(kind) {
   if (kind === 'rock') return 'c = mix(c, SEA_SNOW, sn * 0.75);';
