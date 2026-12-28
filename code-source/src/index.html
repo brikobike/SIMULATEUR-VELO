@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.78">
+<link rel="icon" href="icon-192.png?v=12.80">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -296,7 +296,7 @@ html.ios #rmap{padding:var(--sat) var(--sar) var(--sab) var(--sal)}
  .bvliens,.bvin .bvliens button{min-height:34px;font-size:13.5px}
  .bvbas{min-height:52px}.bvin #bvSuivant{min-height:52px;font-size:19px}
  .bvok{width:28px;height:28px;font-size:18px}.bvin form{flex-direction:column}.bvin form input{flex:none}.bvin .bvgo,#bvSuivant{width:100%!important}.bvbas{width:100%}}
-/* 12.78 : six icônes sur un téléphone peu haut */
+/* 12.80 : six icônes sur un téléphone peu haut */
 @media(max-width:640px) and (max-height:700px){.bvin button.bvbig{padding:7px 4px 6px}.bvico svg{width:46px}.bvin main{gap:6px}}
 @media(max-height:520px){.bvbas{position:sticky;bottom:0;width:100%;background:linear-gradient(transparent,#0c1418 35%)}}
 @media(max-height:520px) and (min-width:641px){.bvin{gap:6px;padding-top:calc(8px + var(--sat));padding-bottom:calc(8px + var(--sab))}.bvin main{gap:6px}.bvin h1{font-size:24px}.bvin main>p{font-size:14px}.bvin header img{width:30px;height:30px}#bvDevs{margin:0;gap:12px}
@@ -434,7 +434,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.78</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.80</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -961,7 +961,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.78';
+  var V = '12.80';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1018,7 +1018,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
-// 12.78 (Patrick : « ajouter le Wahoo Climb et le Tacx Climber » dans la liste du matériel) : CLIMB piloté directement en Bluetooth avec la vraie pente (ClimbMast, bluetooth.js) ; Tacx Alpine incliné par le home-trainer Tacx ; icône « Simulateur de pente » sur la page de connexion.
+// 12.80 (Patrick : « ajouter le Wahoo Climb et le Tacx Climber » dans la liste du matériel) : CLIMB piloté directement en Bluetooth avec la vraie pente (ClimbMast, bluetooth.js) ; Tacx Alpine incliné par le home-trainer Tacx ; icône « Simulateur de pente » sur la page de connexion.
+// 12.79 (Patrick, sur téléphone : « je ne vois plus un seul ni vache ni cochon ») : animaux plus fréquents en campagne (boars.js), plus près du bord quand le téléphone est tenu droit, toujours aucun dans les agglomérations ; première harde et refus de la puce graphique notés au journal
 // 12.77 (Patrick, « devantures de magasins et terrasses de café aux endroits réels, cimetières à leur place, points d'eau réels ») : ruedata.js, rue.js, rueCorse.js, cherchés à l'ouverture du parcours ; gouttes bleues sur les cartes et le profil. Essai : ?norue.
 // 12.76 (Patrick, « des alertes sur le téléphone lorsqu'un ami commence une session ») : café, onglet Copains, carte 🔔 (src/cafe-alertes.js) : alertes même appli fermée, Web Push avec alertes-sw.js (aucune mise en cache) dans les navigateurs, Firebase dans l'APK 1.9 ; case par copain ; serveur 1.14.0 (alertes.py) ; toucher l'alerte dans l'APK ouvre le café
 // 12.75 (Patrick, « lampe frontale et feu avant toujours sur le vélo lorsqu'ils sont cochés ») : visibles aussi le jour, éteints ; réglage « Feux automatiques » dans Matériel (oui d'office) ; sur non, message à la tombée de la nuit pour les allumer (kitHints, main.js)
@@ -1100,8 +1101,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.78"></script>
-<script src="data-ortho.js?v=12.78"></script>
-<script src="app.js?v=12.78"></script>
+<script src="data.js?v=12.80"></script>
+<script src="data-ortho.js?v=12.80"></script>
+<script src="app.js?v=12.80"></script>
 </body>
 </html>

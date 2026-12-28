@@ -429,7 +429,7 @@ export class CadenceSensor extends PowerMeter {
   }
 }
 
-// Wahoo KICKR CLIMB (12.78, Patrick) : le mât qui lève et baisse l'avant du vélo. D'habitude c'est un home-trainer KICKR qui lui
+// Wahoo KICKR CLIMB (12.80, Patrick) : le mât qui lève et baisse l'avant du vélo. D'habitude c'est un home-trainer KICKR qui lui
 // transmet la pente (liaison ANT entre eux, sans l'appli) ; connecté ici, il reçoit directement la VRAIE pente de la route,
 // même en séance ERG ou avec les vitesses virtuelles, où la pente envoyée au home-trainer n'est plus celle de la route.
 // Protocole relevé sur un vrai CLIMB (micrologiciel 1.0.4) par le projet libre openclimb, docs/climb/bluetooth.md :

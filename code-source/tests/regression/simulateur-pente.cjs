@@ -1,4 +1,4 @@
-// 12.78 (Patrick) : Wahoo CLIMB piloté directement (vraie pente, à plat en fin de sortie, arrêt en pause) et Tacx Alpine incliné par le home-trainer.
+// 12.80 (Patrick) : Wahoo CLIMB piloté directement (vraie pente, à plat en fin de sortie, arrêt en pause) et Tacx Alpine incliné par le home-trainer.
 // Faux CLIMB fidèle au protocole relevé (openclimb, docs/climb/bluetooth.md) : muet tant qu'on ne l'écoute pas, mât arrêté 3 s après le dernier ordre.
 // CAPT=dossier : enregistre aussi des captures.
 const { chromium } = require('playwright');

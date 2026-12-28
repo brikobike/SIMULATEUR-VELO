@@ -3,7 +3,7 @@
 //             aussi pour ceux qui ont déjà un compte, retenue avec les réglages du compte (simvelo:secu) ;
 //   étape 1 : compte e-mail, seulement la première fois (ni compte sur l'appareil, ni « Continuer sans compte ») ;
 //   étape 2 : gros boutons home-trainer / ceinture cardio / manettes Zwift Ride, qui passent au vert une fois connectés ;
-//             capteur de cadence, pédales à capteur de puissance et simulateur de pente en plus (12.03, 12.08, 12.78), facultatifs : jamais demandés ;
+//             capteur de cadence, pédales à capteur de puissance et simulateur de pente en plus (12.03, 12.08, 12.80), facultatifs : jamais demandés ;
 //             « Suivant » apparaît dès qu'UN appareil est connecté (12.21, retour d'un utilisateur : home-trainer au vert mais pas de
 //             ceinture ni de manettes = aucun bouton), ou quand tous sont marqués « Je n'en ai pas ».
 // L'étape 2 revient à chaque ouverture de l'appli (le Bluetooth est à reconnecter), une seule fois par session.
@@ -52,7 +52,7 @@ export class Bienvenue {
   get ouvert() { return this.etape > 0; }
   get occupe() { return this.app.some(a => a.occupe); }
   chercher(a, bouton) { a.touche = true; $(bouton).click(); }
-  // une icône pour plusieurs appareils (Wahoo CLIMB ou Tacx Alpine, 12.78) : petite fenêtre ; chaque choix appuie sur le bouton de Matériel
+  // une icône pour plusieurs appareils (Wahoo CLIMB ou Tacx Alpine, 12.80) : petite fenêtre ; chaque choix appuie sur le bouton de Matériel
   choisir(a) {
     const f = $(a.choix); for (const b of f.querySelectorAll('[data-bouton]')) b.classList.toggle('on', $(b.dataset.bouton).classList.contains('on'));
     f.hidden = false; f.querySelector('button').focus({ preventScroll: true });

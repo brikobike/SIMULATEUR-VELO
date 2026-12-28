@@ -1302,7 +1302,7 @@ const D = {
   "Clavier, journal, confidentialité": ["Keyboard, log, privacy", "Tastatur, Protokoll, Datenschutz", "Tastiera, registro, privacy", "Teclado, registro, privacidad"],
   "Retrouver ses parcours partout": ["Find your routes everywhere", "Strecken überall wiederfinden", "Ritrova i tuoi percorsi ovunque", "Tus rutas en todas partes"],
   "Aucun appareil connecté": ["No device connected", "Kein Gerät verbunden", "Nessun dispositivo collegato", "Ningún dispositivo conectado"],
-  // ---- simulateurs de pente (12.78) ----
+  // ---- simulateurs de pente (12.80) ----
   "Pédales, cadence, manettes, pente": ["Pedals, cadence, controllers, gradient", "Pedale, Trittfrequenz, Controller, Steigung", "Pedali, cadenza, comandi, pendenza", "Pedales, cadencia, mandos, pendiente"],
   "Simulateur de pente": ["Gradient simulator", "Steigungssimulator", "Simulatore di pendenza", "Simulador de pendiente"],
   "Connecter le Wahoo CLIMB": ["Connect the Wahoo CLIMB", "Wahoo CLIMB verbinden", "Collega il Wahoo CLIMB", "Conectar el Wahoo CLIMB"],
