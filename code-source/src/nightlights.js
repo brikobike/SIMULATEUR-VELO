@@ -12,9 +12,8 @@ const LAMP_COL = 0xffc27a;
 // feux du vélo (sur le groupe du cycliste : avant = +z)
 export function bikeLights(rider, withLights) {
   const g = new THREE.Group();
-  const front = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff6e0, emissiveIntensity: 0 });
+  const fl = rider.userData.frontLight;   // dessiné avec le vélo (rider.js)
   const rear = new THREE.MeshStandardMaterial({ color: 0x441111, emissive: 0xff1a10, emissiveIntensity: 0 });
-  const f = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.06, 10), front); f.rotation.x = Math.PI / 2; f.position.set(0, 0.93, 0.6); g.add(f);
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.02), rear); b.position.set(0, 0.78, -0.42); g.add(b);
   let spot = null, red = null;
   if (withLights) {
@@ -29,14 +28,16 @@ export function bikeLights(rider, withLights) {
     head = new THREE.SpotLight(0xf4f6ff, 0, 60, 0.3, 0.6, 1.4); head.position.set(0, 0, 0.02);
     head.target.position.set(0, -0.15, 10); hl.anchor.add(head, head.target);
   }
-  return (night, t, frontal = true, frontOn = true, yaw = 0) => {   // yaw : tête tournée (regard.js, + = droite)
-    const on = night > 0.3 ? 1 : night / 0.3, fo = frontOn ? on : 0;   // frontOn : feu avant pris dans les sacoches 🎒
-    front.emissiveIntensity = 3 * fo; rear.emissiveIntensity = 2 * on;
-    f.visible = frontOn;
+  // frontal, frontOn : lampe et feu avant pris dans les sacoches 🎒, visibles jour et nuit (12.75) ; yaw : tête tournée (regard.js, + = droite)
+  // allume : null = feux automatiques (suivent la nuit), true / false = interrupteur du cycliste ; le feu arrière suit toujours la nuit
+  return (night, t, frontal = true, frontOn = true, yaw = 0, allume = null) => {
+    const on = night > 0.3 ? 1 : night / 0.3, feu = allume == null ? on : allume ? Math.max(on, 0.25) : 0, verre = allume ? 1 : feu, fo = frontOn ? feu : 0;
+    if (fl) { fl.group.visible = frontOn; fl.lensM.emissiveIntensity = frontOn ? 3 * verre : 0; }
+    rear.emissiveIntensity = 2 * on;
     const at = rider.userData.rearLight?.(); if (at) { b.position.copy(at); if (red) red.position.set(0, at.y, at.z - 0.08); }   // 11.67 : le feu flottait derrière la selle
     if (spot) { spot.intensity = 900 * fo; red.intensity = 1.5 * on; }
-    const h = frontal ? on : 0;
-    if (hl) { hl.lensM.emissiveIntensity = 3 * h; for (const p of hl.parts || []) p.visible = frontal && night > 0.12; }
+    const h = frontal ? feu : 0;
+    if (hl) { hl.lensM.emissiveIntensity = frontal ? 3 * verre : 0; for (const p of hl.parts || []) p.visible = frontal; }
     if (head) { head.intensity = 500 * h; head.target.position.set(-Math.sin(yaw) * 10, -0.15, Math.cos(yaw) * 10); }
   };
 }

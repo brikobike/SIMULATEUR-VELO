@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.74">
+<link rel="icon" href="icon-192.png?v=12.76">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -210,7 +210,8 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 #raceHud.go .rcbig{font-size:64px;color:#fff;text-shadow:0 0 18px #ff8a2a}
 .rcwarn{color:#ffb37a;font-size:13px}
 #crsAlert{position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:8;padding:10px 14px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-weight:700;box-shadow:0 0 0 2px #ff8a2a inset;max-width:94vw}#crsAlert .dev{width:auto;margin:0}#crsAlert .lab{font-weight:400;font-size:12px}
-@media(max-width:560px){#crsAlert{top:252px;font-size:13px}}
+#feuxMsg{position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:7;padding:10px 14px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;font-weight:700;box-shadow:0 0 0 2px #f4d35e inset;width:max-content;max-width:min(94vw,420px)}#feuxMsg .dev{width:auto;margin:0;min-height:44px}#feuxMsg .devrow{justify-content:center}#feuxMsg:has(~ #crsAlert:not([hidden])){display:none}body.tvmode #feuxMsg{display:none}
+@media(max-width:560px){#feuxMsg{top:252px;font-size:14px}#crsAlert{top:252px;font-size:13px}}
 @media(max-width:560px){#raceHud{top:252px;font-size:12px;padding:5px 12px;min-width:0;max-width:94vw}#raceHud .rcbig{font-size:22px}#raceHud .lab{display:none}#raceHud.go .rcbig{font-size:48px}}
 #hud.feel .hint{left:auto!important;right:10px!important;transform:none!important;bottom:10px!important;width:auto!important;padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 #hud.feel .hint button:not(#feelbtn){display:none!important}
@@ -221,7 +222,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 :root{--sat:0px;--sar:0px;--sab:0px;--sal:0px}
 html.ios{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
 #hud .top,#hud .bottom,#mplist{margin:var(--sat) var(--sar) var(--sab) var(--sal)}
-.hint{margin:0 var(--sar) var(--sab) 0}#wk,#turn,#raceHud,#crsAlert,.chainban{margin-top:var(--sat);margin-bottom:var(--sab)}
+.hint{margin:0 var(--sar) var(--sab) 0}#wk,#turn,#raceHud,#crsAlert,#feuxMsg,.chainban{margin-top:var(--sat);margin-bottom:var(--sab)}
 #sos{margin:0 var(--sar) 0 0}#sos.placed{margin:0}
 .panel{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))}
 @media(max-width:560px),(max-height:500px){
@@ -412,7 +413,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 @media(max-width:350px){.bdo{font-size:12px}}
 @media(min-width:1140px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
 @media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:3px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
-#hud.bdhaut .chainban,#hud.bdhaut #crsAlert{top:max(110px,calc(var(--bb,130px) + 60px))}
+#hud.bdhaut .chainban,#hud.bdhaut #crsAlert,#hud.bdhaut #feuxMsg{top:max(110px,calc(var(--bb,130px) + 60px))}
 /* choix des données */
 #bdoVue{margin:14px auto 0;width:min(480px,100%)}#bdoVue button.vide{min-height:2em;min-width:2.6em}#bdoVue button.vide::after{content:"+";font-size:1.4em;color:var(--mute)}#bdoVue .choisie{background:rgba(255,255,255,.2);box-shadow:0 0 0 2px #fff inset;border-radius:.9em}
 .bdlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px}.bdlist button.dev{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;text-align:left;padding:4px 12px}.bdlist #bdoDepart{grid-column:1/-1;justify-content:center;margin-top:6px}.bdlist span{flex:1}.bdlist em{font-style:normal;font-weight:400;font-size:13px;color:var(--mute);white-space:nowrap}.bdlist button.dev.on{border-color:var(--acc);color:var(--acc);background:rgba(244,211,94,.12)}
@@ -429,7 +430,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.74</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 12.76</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -500,6 +501,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <button type="button" class="mrow" data-aller="poids"><i>⚖️</i><span class="mt"><b>Poids et sacoches</b><small data-etat="poids"></small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="vitesses"><i>🔀</i><span class="mt"><b>Vitesses et sensations</b><small data-etat="vitesses"></small></span><em>›</em></button>
       <button type="button" class="mrow" data-aller="tenue"><i>👕</i><span class="mt"><b>Tenue et couleurs</b><small>Vélo, maillot, logo du club</small></span><em>›</em></button>
+      <label class="mrow mlang"><i>💡</i><span class="mt"><b>Feux automatiques</b><small>Lampe frontale et feu avant : ils s'allument seuls à la tombée de la nuit</small></span><select id="feuxAuto"><option value="oui" selected>Oui</option><option value="non">Non</option></select></label>
       </div></div>
     </section>
     <section class="tab" data-tab="reglages" data-titre="Réglages" hidden>
@@ -714,6 +716,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <span><kbd>↑</kbd> <kbd>↓</kbd></span><span>plus ou moins de puissance (10 W, 50 W avec <kbd>Maj</kbd>)</span>
       <span><kbd>1</kbd> à <kbd>7</kbd></span><span>puissance directe : 100, 150, 200, 250, 300, 400, 600 W (<kbd>0</kbd> roue libre)</span>
       <span><kbd>B</kbd></span><span>freiner (maintenir)</span>
+      <span><kbd>L</kbd></span><span>allumer ou éteindre les feux (si « Feux automatiques » est sur Non)</span>
       <span><kbd>C</kbd></span><span>changer de caméra</span>
       <span><kbd>←</kbd> <kbd>→</kbd></span><span>regarder à gauche ou à droite (maintenir)</span>
       <span><kbd>Espace</kbd></span><span>pause</span>
@@ -771,6 +774,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div id="mplist" class="glass" hidden></div>
   <div id="cafeMsgs" hidden></div>
   <div id="raceHud" class="glass" hidden></div>
+  <div id="feuxMsg" class="glass" role="status" hidden><span id="feuxTxt"></span><div class="devrow"><button id="feuxGo" type="button" class="dev crgo">Allumer</button><button id="feuxNo" type="button" class="dev">Plus tard</button></div></div>
   <div id="crsAlert" class="glass" hidden><span id="crsAlertTxt"></span><div class="devrow"><button id="crsAlertGo" type="button" class="dev crgo">Rejoindre la course</button><button id="crsAlertNo" type="button" class="dev">Plus tard</button></div><span class="lab">Votre sortie en cours est gardée : vous pourrez la reprendre ensuite.</span></div>
   <div id="bdo" class="bdo"></div>
   <div id="zbar" class="glass" aria-hidden="true" hidden></div>
@@ -945,7 +949,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.74';
+  var V = '12.76';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1002,6 +1006,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 12.76 (Patrick, « des alertes sur le téléphone lorsqu'un ami commence une session ») : café, onglet Copains, carte 🔔 (src/cafe-alertes.js) : alertes même appli fermée, Web Push avec alertes-sw.js (aucune mise en cache) dans les navigateurs, Firebase dans l'APK 1.9 ; case par copain ; serveur 1.14.0 (alertes.py) ; toucher l'alerte dans l'APK ouvre le café
+// 12.75 (Patrick, « lampe frontale et feu avant toujours sur le vélo lorsqu'ils sont cochés ») : visibles aussi le jour, éteints ; réglage « Feux automatiques » dans Matériel (oui d'office) ; sur non, message à la tombée de la nuit pour les allumer (kitHints, main.js)
 // 12.58 (utilisateur sur iPad, « le cycliste est devenu transparent ») : images du cycliste vidées par l'appareil, décodées à nouveau dès que l'affichage 3D revient (imagesperdues.js) ; reflets du ciel refaits aussi. Essai : ?oldimg.
 // 12.56 (Patrick, « comment recommencer le tronçon 2 quand je suis dans le 3 ») : Parcours > Choisir le tronçon à rouler (reprendre ou recommencer au début), endroit gardé pour chaque tronçon ; tronçon et km de départ affichés sur la page Rouler
 // 12.54 (Patrick, « le bouton SOS dérange certains utilisateurs ») : case « Afficher le bouton SOS » dans Contacts d'urgence, cochée au départ ; décochée, SOS disparaît du menu, de la sortie et du café, l'alerte reste possible dans Contacts d'urgence
@@ -1080,8 +1086,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.74"></script>
-<script src="data-ortho.js?v=12.74"></script>
-<script src="app.js?v=12.74"></script>
+<script src="data.js?v=12.76"></script>
+<script src="data-ortho.js?v=12.76"></script>
+<script src="app.js?v=12.76"></script>
 </body>
 </html>

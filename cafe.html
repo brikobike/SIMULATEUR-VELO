@@ -71,6 +71,9 @@ nav .pastille[hidden]{display:none}
 .bullePris{position:relative;margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:#f6c945;color:#2a1d0e;font-size:15px;line-height:1.35;text-align:left}
 .bullePris::before{content:'';position:absolute;top:-8px;left:24px;border:8px solid transparent;border-top:0;border-bottom-color:#f6c945}
 input.pris{border-color:#f6c945!important}
+/* 12.76 : alertes */
+.alertes label.pal{display:flex;align-items:center;gap:12px;cursor:pointer}
+.alertes label.pal input{width:22px;height:22px;margin:0;flex:none;accent-color:#f6c945}
 .pals{display:flex;flex-direction:column;gap:2px}
 .pal{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}.pal:last-child{border-bottom:0}
 .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#fff;background:var(--cara);flex:0 0 auto;position:relative;font-size:18px;text-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -184,6 +187,6 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
   <a id="csosSms" class="go sms" href="sms:" hidden>SMS à un proche</a>
   <p style="font-size:14px;margin:12px 0 0;opacity:.85">Aide facultative pour prévenir un proche. Ne remplace pas le 15 ou le 112, envoi non garanti.</p>
   <button id="csosNon" type="button" class="ghost non">Annuler</button></div></div>
-<script src="cafe.js?v=12.62"></script>
+<script src="cafe.js?v=12.76"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Service worker des alertes « un copain part rouler » (12.75, demande Patrick). Il ne fait QUE les notifications :
+// Service worker des alertes « un copain part rouler » (12.76, demande Patrick). Il ne fait QUE les notifications :
 // aucune mise en cache, aucune interception des pages (les mises à jour de l'appli arrivent comme avant).
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

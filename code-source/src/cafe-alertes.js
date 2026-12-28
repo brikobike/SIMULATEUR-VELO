@@ -1,4 +1,4 @@
-// Café, onglet Copains : « 🔔 Alertes quand un copain part rouler » (12.75, demande Patrick 2026-12-28).
+// Café, onglet Copains : « 🔔 Alertes quand un copain part rouler » (12.76, demande Patrick 2026-12-28).
 // Reçues même appli fermée (serveur 1.14.0, alertes.py) :
 //   - appli Android récente : vraie notification Android (Firebase, plugin PushNotifications de Capacitor) ;
 //   - navigateurs : Web Push avec le service worker alertes-sw.js (aucune mise en cache) ;

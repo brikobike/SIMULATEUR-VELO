@@ -1426,7 +1426,7 @@ function frame(now) {
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
-    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0);
+    bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
@@ -1495,7 +1495,7 @@ async function prepareAndStart(resume = null) {
   document.activeElement?.blur?.(); window.focus();
   powerBtns(); rider.userData.ftp = getFtp();
   applyMass();
-  running = true;
+  running = true; feuxOn = false; feuxFerme(); kitHint.night = 0;
   jlog('SORTIE', `${resume ? 'reprise' : 'départ'} km ${fmt(bike.s / 1000, 1)} · ${route.name} · qualité ${$('quality').value} · ${src === trainer && trainer.connected ? 'home-trainer ' + trainer.label + ' (' + trainer.mode + ')' : src === pm ? 'sans home-trainer' : 'clavier'}${pm.connected ? ' · pédales ' + pm.label : ''}`);
   alive(true, { km: fmt(bike.s / 1000, 1), ver: APPV, q: $('quality').value, fps: 0 });
   keepAwake();
@@ -1981,6 +1981,7 @@ const onKey = (e) => {
   if (k === 'Space' || e.key === ' ') { ACT.pause(); e.preventDefault(); }
   else if (k === 'KeyC' || e.key === 'c' || e.key === 'C') ACT.cam();
   else if (k === 'KeyS') ACT.snd();
+  else if (k === 'KeyL') { if (!feuxAuto() && feuxPris()) feuxRegle(!feuxOn); }
   else if (k === 'ArrowUp') { ACT.up(e.shiftKey); e.preventDefault(); }
   else if (k === 'ArrowDown') { ACT.down(e.shiftKey); e.preventDefault(); }
   else if ((k === 'ArrowLeft' || k === 'ArrowRight') && canLook() && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { regard[k === 'ArrowLeft' ? 'left' : 'right'] = true; e.preventDefault(); }
@@ -3066,19 +3067,21 @@ function kitWatts(k) {
 const KIT_ITEMS = [
   ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
   ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['feux', '🔆', 'Allumer mes feux', 'Lampe frontale et feu avant.'],   // seulement si « Feux automatiques » est sur Non
   ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
   ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
   ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
   ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
   ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
 ];
-const kitOn = (k) => k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
+const kitOn = (k) => k === 'feux' ? feuxOn : k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
   const l = $('kitList'), haut = l.scrollTop;
-  l.innerHTML = KIT_ITEMS.map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw">${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
+  l.innerHTML = KIT_ITEMS.filter(([k]) => k !== 'feux' || (!feuxAuto() && feuxPris())).map(([k, ic, name, d]) => `<button type="button" class="kititem${kitOn(k) ? ' on' : ''}" data-kit="${k}"><i>${ic}</i><span><b>${t(name)}</b><small>${t(d)}</small><small class="kitw"${k === 'feux' ? ' hidden' : ''}>${KIT_CDA[k] ? kitWatts(k) : t('Pas de frein : 0 W')}</small></span><em>${k === 'feux' ? t(feuxOn ? 'Allumés' : 'Éteints') : kitOn(k) ? t('Porté') : t('Prendre')}</em></button>`).join('');
   l.scrollTop = haut;   // la liste reste où elle était
 }
 function kitToggle(k) {
+  if (k === 'feux') { feuxRegle(!feuxOn); return; }
   if (k === 'aero') { $('aero').checked = !$('aero').checked; $('aero').dispatchEvent(new Event('change', { bubbles: true })); kitUI(); return; }
   if (k === 'lamp') $('frontal').checked = !$('frontal').checked;
   else if (k === 'light') kit.light = !kit.light;
@@ -3092,10 +3095,33 @@ $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[dat
 const kitF = fenetre('kit', 'kitList');
 function kitOpen() { kitUI(); kitF.ouvrir(); }
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
-const kitHint = { night: false, rain: false, cold: false }; let kitHintT = 0;
+const kitHint = { night: 0, rain: false, cold: false }; let kitHintT = 0;
+// 12.75 (Patrick) : « Feux automatiques » (Matériel), oui d'office : la lampe frontale et le feu avant pris s'allument avec la nuit.
+// Non : le cycliste les allume lui-même (message à la tombée de la nuit, 🎒 Sacoches, touche L). Sans aucune lampe, le message propose de les prendre.
+var feuxOn = false, feuxT = 0;
+function feuxAuto() { return $('feuxAuto').value !== 'non'; }
+function feuxPris() { return kit.light || $('frontal').checked; }
+function feuxRegle(on) { feuxOn = on; if (on) feuxFerme(); kitUI(); }
+function feuxFerme() { feuxT = 0; $('feuxMsg').hidden = true; }
+function feuxMessage() {
+  const l = $('frontal').checked, f = kit.light;
+  $('feuxTxt').textContent = l && f ? t('🌙 La nuit tombe : allumez votre lampe frontale et votre feu avant.') : l ? t('🌙 La nuit tombe : allumez votre lampe frontale.') : f ? t('🌙 La nuit tombe : allumez votre feu avant.') : t('🌙 La nuit tombe et vous n\'avez pas de lampe.');
+  $('feuxGo').textContent = l || f ? t('Allumer') : t('Prendre et allumer');
+  $('feuxMsg').hidden = false; feuxT = 25;
+}
+$('feuxGo').addEventListener('click', () => {
+  if (!feuxPris()) { $('frontal').checked = kit.light = true; try { localStorage.setItem('simvelo:kit', JSON.stringify(kit)); } catch (e) {} applyMass(); }
+  feuxRegle(true);
+});
+$('feuxNo').addEventListener('click', feuxFerme);
+$('feuxAuto').addEventListener('change', () => { feuxFerme(); kitHint.night = 0; kitUI(); });
 function kitHints(night, W) {
+  if (!$('feuxMsg').hidden && (!running || finished || tvMode || night < 0.05 || (feuxAuto() && feuxPris()))) feuxFerme();
   if (!running || paused || (kitHintT -= 0.2) > 0) return; kitHintT = 2;
-  if (night > 0.35 && !kitHint.night && !(kit.light && $('frontal').checked)) { kitHint.night = true; toast(t('La nuit tombe : 🎒 prenez la lampe et le feu avant.'), 6); }
+  if (feuxT > 0 && (feuxT -= 2) <= 0) feuxFerme();
+  if (night < 0.05) kitHint.night = 0;   // nouveau jour : le message reviendra le soir suivant
+  const noir = !feuxPris() || (!feuxAuto() && !feuxOn), n = night > 0.6 ? 2 : night > 0.12 ? 1 : 0;   // au crépuscule, puis une 2e fois quand il fait nuit
+  if (noir && n > kitHint.night && !tvMode) { kitHint.night = n; feuxMessage(); }
   else if (W.rain > 0.3 && !kitHint.rain && kit.coat !== 'rain') { kitHint.rain = true; toast(t('Il pleut : 🎒 enfilez l\'imperméable.'), 6); }
   else if (night > 0.6 && !kitHint.cold && kit.coat === 'none') { kitHint.cold = true; toast(t('Il fait frais la nuit : 🎒 une doudoune ?'), 6); }
 }
@@ -4205,7 +4231,7 @@ async function cafeGuet() {
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => allerCafe());
-// 12.75 : toucher l'alerte « un copain part rouler » dans l'appli Android ouvre le café (si on n'est pas en pleine sortie)
+// 12.76 : toucher l'alerte « un copain part rouler » dans l'appli Android ouvre le café (si on n'est pas en pleine sortie)
 try { const PN = window.Capacitor?.isPluginAvailable?.('PushNotifications') && window.Capacitor.Plugins.PushNotifications;
   PN?.addListener('pushNotificationActionPerformed', () => { if (!running && !tvMode) allerCafe(); })?.catch?.(() => {}); } catch (e) {}
 // 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
@@ -4233,7 +4259,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = 1;
