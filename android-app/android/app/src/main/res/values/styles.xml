@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Capacitor (SystemBars) peint avec cette couleur les bandes en haut et en bas : blanches sans elle -->
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
     </style>
 
 

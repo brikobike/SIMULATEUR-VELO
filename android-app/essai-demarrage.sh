@@ -16,7 +16,8 @@ filmer() {
 adb shell cmd uimode night no
 if [ -f avant.apk ]; then adb install avant.apk; filmer com.brikobike.simulateurvelo demarrage-avant; fi
 filmer $P demarrage-apres
-adb shell input keyevent HOME; sleep 3; adb shell input swipe 500 1900 500 500 300; sleep 4
+adb uninstall com.brikobike.simulateurvelo || true
+adb shell input keyevent HOME; sleep 5; adb shell input swipe 540 1500 540 300 250; sleep 4
 adb exec-out screencap -p > demarrage/icones.png
 adb shell am force-stop $P
 adb logcat -c

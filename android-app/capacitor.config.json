@@ -18,7 +18,8 @@
   },
   "plugins": {
     "SystemBars": {
-      "insetsHandling": "disable"
+      "insetsHandling": "disable",
+      "style": "DARK"
     }
   }
 }
