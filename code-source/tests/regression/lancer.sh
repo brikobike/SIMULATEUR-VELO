@@ -14,6 +14,7 @@ echo "== pas de message au passage des lieux connus"; node tests/regression/anno
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
+echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== cours d'eau et ponts hors de France"; node tests/regression/rivieres-osm.mjs || ok=1
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
@@ -21,6 +22,7 @@ echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT
 echo "== Mes parcours sur toutes les tailles d'écran"; P=(); for l in pc grand tel; do LOT=$l node tests/regression/liste-parcours.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
@@ -43,6 +45,7 @@ echo "== volumes route et nature séparés"; node tests/regression/volumes-son.c
 echo "== barre des zones de puissance"; node tests/regression/barre-zones.cjs || ok=1
 echo "== coach (conseils d'effort)"; node tests/regression/coach-effort.mjs || ok=1; node tests/regression/coach.cjs || ok=1
 echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
+echo "== fantôme du meilleur chrono"; node tests/regression/fantome.mjs || ok=1; node tests/regression/fantome.cjs || ok=1
 echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-vitesses.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
@@ -53,6 +56,7 @@ echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== lampe frontale et feu avant (feux automatiques)"; node tests/regression/feux.cjs || ok=1
 echo "== Sacoches, TV, Votre sortie (Fermer toujours visible)"; node tests/regression/sacoches.cjs || ok=1
 echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments.cjs || ok=1
+echo "== maisons et mosquées du Maroc"; node tests/regression/maroc.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
@@ -60,7 +64,9 @@ echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== café : bouton SOS déplaçable, titre entier"; node tests/regression/cafe-sos.cjs || ok=1
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
+echo "== boutons des manettes Zwift Ride au choix"; P=(); for l in telephone paysage petit pc sortie; do LOT=$l node tests/regression/manettes.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1

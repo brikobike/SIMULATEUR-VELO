@@ -3,12 +3,13 @@
 // et après un ajout ou une suppression de parcours (jamais en boucle, jamais onglet caché).
 import { jeton } from './compte.js';
 import { Synchro, empreinte } from './synchro.js';
+import { synchroniser as syncFantomes } from './fantome.js';
 import { libList, libGet, libDel, libPatch, libNoms, parsePack, unwrapPack } from './pack.js';
 
 // réglages suivis (localStorage) ; la dernière modification gagne, clé par clé
-export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:sex', 'simvelo:jersey',
+export const SYNC_KEYS = ['simvelo:ui', 'simvelo:ftp', 'simvelo:ftphist', 'simvelo:lang', 'simvelo:name', 'simvelo:pays', 'simvelo:sex', 'simvelo:jersey',
   'simvelo:bags', 'simvelo:frontal', 'simvelo:sos', 'simvelo:sosKin', 'simvelo:sosAddr', 'simvelo:sosMail', 'simvelo:snd', 'simvelo:tod', 'simvelo:group',
-  'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog', 'simvelo:tenue', 'simvelo:secu',
+  'simvelo:gcode', 'simvelo:relay', 'simvelo:mpAll', 'simvelo:prog', 'simvelo:tenue', 'simvelo:secu', 'simvelo:zrBtn',
   'simvelo:sess'];   // 11.28 : sortie en cours, pour la reprendre sur un autre appareil (Patrick : PC puis téléphone)
 const SNAP = 'simvelo:syncsnap', LIBH = 'simvelo:libh', LAST = 'simvelo:synclast';
 const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } };
@@ -140,6 +141,7 @@ export function syncNow(serveur, hooks) {
     const lib = await syncLib(s, st, hooks);
     let noms = 0;
     try { await anciensNoms(); noms = await etape('noms', () => syncNoms(s, donnees)); } catch (e) { console.warn('noms des parcours non synchronisés', e); }
+    if (donnees) try { await etape('chronos', () => syncFantomes(s, donnees)); } catch (e) { console.warn('chronos non synchronisés', e); }
     const res = { changed, noms, ...lib, place: st.place, n: (st.parcours || []).length + lib.up, at: Date.now() };
     if (errReg) { res.fail = (res.fail || 0); res.err = ('réglages : ' + String(errReg.status || errReg.message || errReg)).slice(0, 120) + (res.err ? ' · ' + res.err : ''); res.regFail = true; }
     setJ(LAST, res);

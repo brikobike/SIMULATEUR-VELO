@@ -72,6 +72,7 @@ function roofPhoto(photo, pts, cx, cz) {
   const med = (i) => S.map(c => c[i]).sort((a, b) => a - b)[S.length >> 1];
   return [med(0), med(1), med(2)];
 }
+const y0toit = (y) => y - 0.6;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // gabarit d'un bâtiment : emprise, murs avec le sol à leur pied, hauteur, étages ; null si le bâtiment n'est pas dessiné.
@@ -102,16 +103,20 @@ export function gabarit(terrain, b) {
 
   const plain = PLAINZ.some(([x, z, r]) => Math.hypot(x - cx, z - cz) < r);
   let H = clamp(b.h || 6, 2.2, 60); if (plain) H = Math.min(H, 6.5);
-  const steep = ymax - ymin, annexe = b.use === 6 || (area < 28 && H < 4), usine = b.use === 4 || (H < 14 && area > 900 && b.use !== 3 && b.use !== 1), ferme = b.use === 2;
+  // Maroc : maison ancienne en terre ou récente en ciment ; hauteur presque jamais relevée (1 m dans les parcours convertis) : estimée
+  const s0 = plain ? null : batiXZ(cx, cz, ymin), maroc = !!s0?.terre, rm = (k) => (hashi(hashi(b.id + 1) + k * 7919) % 1000) / 1000;
+  const vieux = maroc && b.use !== 4 && b.use !== 3 && rm(21) < s0.terre[0] + (s0.terre[1] - s0.terre[0]) * clamp((ymin - 800) / 700, 0, 1);
+  if (maroc && !(b.h > 1.01) && b.use !== 6) { const q = rm(22); H = area < 30 ? 2.8 : vieux ? (q < 0.72 || area < 45 ? 3.2 : 6) : area > 420 ? (q < 0.6 ? 3.4 : 6.2) : q < 0.38 ? 3.4 : q < 0.84 ? 6.3 : 9.2; }
+  const steep = ymax - ymin, annexe = b.use === 6 || (area < 28 && H < 4), usine = b.use === 4 || (!maroc && H < 14 && area > 900 && b.use !== 3 && b.use !== 1), ferme = b.use === 2;
   // petite construction d'un seul niveau en montagne : cabane en pierre et lauzes, encastrée dans la pente (11.30/11.31, Ventoux km 16)
-  const low = H < 4.6 && area < 220, hut = low && ymin > 1000 && b.use !== 1;
-  const st = hut ? CABANE : batiXZ(cx, cz, ymin);
+  const low = H < 4.6 && area < 220, hut = low && ymin > 1000 && b.use !== 1 && !maroc;
+  const st = hut ? CABANE : s0 || batiXZ(cx, cz, ymin);
   // niveaux : nombre entier, comptés depuis le haut du terrain ; la hauteur IGN est respectée à moins d'un demi-étage près
   let top = plain ? Math.max(ymin + H, (ymin + ymax) / 2 + 3.5) : low ? Math.max(ymin + H, ymax + 0.9, (ymin + ymax) / 2 + 2.8) : Math.max(ymin + H, ymax + 2.6);
   const av = top - ymax, nF = low || usine ? 1 : Math.max(1, Math.round(av / ETAGE)), eh = low ? Math.min(ETAGE, Math.max(2.5, H)) : usine ? Math.min(av, 4) : clamp(av / nF, 2.6, 3.3);
   if (!low && !usine) top = ymax + nF * eh;
   const base = top - nF * eh, floors = Math.round(H / ETAGE);
-  return { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors };
+  return { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux };
 }
 
 // detail = false (tuiles lointaines) : sans sous-face ni épaisseur de toit, invisibles à cette distance
@@ -119,13 +124,14 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
   const B = new Buf();
   for (const b of list) {
     const gab = gabarit(terrain, b); if (!gab) continue;
-    const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors } = gab;
+    const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux } = gab;
     const h0 = hashi(b.id + 1), rnd = (k) => (hashi(h0 + k * 7919) % 1000) / 1000, pick = (L, k) => L[Math.min(L.length - 1, rnd(k) * L.length | 0)];
     // genre de bâtiment
     const tour = !plain && !usine && b.use !== 3 && (floors >= 7 || (floors >= 4 && area > 700)), ville = !tour && !plain && !usine && floors >= 3 && b.use !== 3;
     let mat, tint;
     if (plain) { mat = 'beton'; tint = '#eeece6'; }
     else if (usine) { mat = rnd(1) < 0.6 ? 'tole' : 'beton'; tint = pick(['#d8d9d6', '#c3c8ca', '#e6e3da', '#a9b2b6', '#cfc6b4'], 2); }
+    else if (vieux) { mat = rnd(1) < 0.25 + 0.35 * clamp((ymin - 900) / 900, 0, 1) ? 'meuliere' : 'pise'; tint = pick(st.sol, 2); }
     else if (tour) { mat = rnd(1) < 0.75 ? 'enduit' : 'beton'; tint = pick(['#ece6da', '#e0d6c4', '#d9d6cf', '#e9dcc4', '#d3cabb'], 2); }
     else {
       const list = ville && st.bois ? st.walls.filter(w => w[0] !== 'chalet') : ferme && st.walls.some(w => w[0] === 'pierre') ? st.walls.filter(w => w[0] === 'pierre') : st.walls;
@@ -135,24 +141,25 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
       if (b.use === 3) { const p = st.walls.find(w => w[0] !== 'enduit' && w[0] !== 'chalet' && w[0] !== 'colombage'); if (p) { mat = p[0]; tint = pick(p[1], 2); } }
     }
     const vol = rgb(tour ? '#8f969a' : pick(st.vol, 3)), soubois = st.bois && mat === 'chalet';
-    const set = plain ? 4 : usine || annexe ? 4 : ferme ? 5 : b.use === 3 ? 4 : tour ? 3 : st.ouv === 'volets' ? 1 : 2;
-    const shop = (b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < 0.45);
+    const set = maroc && !usine ? (vieux ? 6 : 7) : plain ? 4 : usine || annexe ? 4 : ferme ? 5 : b.use === 3 ? 4 : tour ? 3 : st.ouv === 'volets' ? 1 : 2;
+    const shop = (b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < (maroc ? 0.2 : 0.45));
     // porte : mur qui regarde la route, au plus près du sol
     let door = null, bs = -1e9;
     for (const w of W) { w.n = w.L < 2.1 ? 0 : Math.max(1, Math.round(w.L / BAIE)); w.g = Math.max(Math.ceil((w.hi - 0.35 - base) / eh), -6); w.gap = base + w.g * eh - w.lo; if (w.n && w.g < nF && w.gap < 0.75) { const s = Math.min(w.L, 9) * 0.5 - Math.min(w.d, 80) * 0.25 - w.gap * 3; if (s > bs) { bs = s; door = w; } } }
     const y0 = ymin - 0.8;
     const front = door ? door.wall : -1;
     // longue façade ancienne : plusieurs maisons mitoyennes de couleurs différentes
-    const mito = ville && W.some(w => w.seg > 0) && rnd(6) < 0.7;
+    const mito = !maroc && ville && W.some(w => w.seg > 0) && rnd(6) < 0.7;
     W.forEach((w, wi) => {
       let m = mat, t = rgb(tint), v = vol;
       if (mito && w.seg > 0) { const k = st.walls[0]; m = k[0]; t = rgb(k[1][hashi(h0 + w.wall * 31 + w.seg) % k[1].length]); v = rgb(st.vol[hashi(h0 + w.seg * 7) % st.vol.length]); }
       const s = SCALE[m], L = w.L, opt = (shop && (w.wall === front || w.d < 25) ? O_SHOP : 0) | ((ville || tour) && rnd(7) < (tour ? 0.75 : 0.5) ? O_BALC : 0) | (w.wall !== front && !tour && !ville && L < 7.5 ? O_SIDE : 0) | (w.n ? clamp(Math.round((L / w.n / BAIE - 1) / 0.05), 0, 15) << 4 : 0);
       const isD = w === door, dc = isD ? Math.floor(rnd(8) * w.n) : -1, gc = isD && w.n >= 3 && !ville && !tour && !ferme && set !== 4 && rnd(9) < 0.5 ? (dc === 0 ? w.n - 1 : 0) : (annexe && isD ? dc : -1);
       const D = [annexe ? -1 : dc, gc, w.g, nF], seed = hashi(h0 + w.wall * 131 + (tour ? 0 : w.seg)) % 97;
-      const wall = (ya, yb, mt, tt, st2) => { if (yb - ya < 0.05) return; const sc = SCALE[mt]; B.poly([[w.a[0], ya, w.a[1]], [w.b[0], ya, w.b[1]], [w.b[0], yb, w.b[1]], [w.a[0], yb, w.a[1]]], [w.nx, 0, w.nz], [[0, (ya - base) / sc], [L / sc, (ya - base) / sc], [L / sc, (yb - base) / sc], [0, (yb - base) / sc]], [[0, (ya - base) / eh], [w.n || 1, (ya - base) / eh], [w.n || 1, (yb - base) / eh], [0, (yb - base) / eh]], [LAY[mt], w.n ? st2 : 0, seed, opt], D, tt, v); };
+      const wall = (ya, yb, mt, tt, st2) => { if (yb - ya < 0.05) return; const sc = SCALE[mt]; B.poly([[w.a[0], ya, w.a[1]], [w.b[0], ya, w.b[1]], [w.b[0], yb, w.b[1]], [w.a[0], yb, w.a[1]]], [w.nx, 0, w.nz], [[0, (ya - base) / sc], [L / sc, (ya - base) / sc], [L / sc, (yb - base) / sc], [0, (yb - base) / sc]], [[0, (ya - base) / eh], [w.n || 1, (ya - base) / eh], [w.n || 1, (yb - base) / eh], [0, (yb - base) / eh]], [LAY[mt], w.n ? st2 : vieux ? 8 : 0, seed, opt], D, tt, v); };
       const cut = base + (nF > 1 ? eh : 0.9);
-      if ((soubois || m === 'bardage' && st.nom === 'jura') && cut < top) { wall(y0, cut, soubois && rnd(5) < 0.5 ? 'pierre' : 'enduit', soubois ? rgb('#e9e4d8') : rgb('#e6dfd0'), nF > 1 ? set : 0); wall(cut, top, m, t, set); }   // chalet : soubassement maçonné
+      if (vieux && mat === 'pise' && cut < top) { wall(y0, base + 0.75, 'meuliere', t, 8); wall(base + 0.75, top, m, t, set); }   // terre sur un soubassement de pierre
+      else if ((soubois || m === 'bardage' && st.nom === 'jura') && cut < top) { wall(y0, cut, soubois && rnd(5) < 0.5 ? 'pierre' : 'enduit', soubois ? rgb('#e9e4d8') : rgb('#e6dfd0'), nF > 1 ? set : 0); wall(cut, top, m, t, set); }   // chalet : soubassement maçonné
       else wall(y0, top, m, t, set);
     });
 
@@ -192,6 +199,30 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
         const dx = F[1][0] - F[0][0], dz = F[1][2] - F[0][2], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, brick = /brique/.test(mat) || (st.pente > 38 && rnd(15) < 0.6);
         const at = st.chemPignon && R[0].pignons.length === 2 && L > 5 ? [0.45 / L, 1 - 0.45 / L] : ville ? [0.2, 0.7] : [0.2 + rnd(16) * 0.5];
         for (const f of at) { const off = st.chemPignon ? 0 : 0.5 + rnd(17) * 0.6; emitBox(B, F[0][0] + dx * f - uz * off, F[0][2] + dz * f + ux * off, top + R[0].rise - 0.9, top + R[0].rise + 0.75, 0.42, 0.28, st.chemPignon ? -uz : ux, st.chemPignon ? ux : uz, brick ? LAY.brique : LAY.enduit, brick ? [168, 96, 76] : rgb(tint)); }
+      }
+    } else if (maroc) {   // toit plat du Maroc
+      const T = rgb(tint), quad = (a, c, ya, yb, n, lay2, col2, s2) => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; B.poly([[a[0], ya, a[1]], [c[0], ya, c[1]], [c[0], yb, c[1]], [a[0], yb, a[1]]], n, [[0, 0], [L / s2, 0], [L / s2, (yb - ya) / s2], [0, (yb - ya) / s2]], null, [lay2, 0, 0, O_ROOF], D0, col2, col2); };
+      const N = (a, c) => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [(c[1] - a[1]) / L, 0, -(c[0] - a[0]) / L]; }, neg = (n) => [-n[0], 0, -n[2]];
+      const plat = (P, Q, y) => { for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length; B.poly([[P[i][0], y, P[i][1]], [P[j][0], y, P[j][1]], [Q[j][0], y, Q[j][1]], [Q[i][0], y, Q[i][1]]], [0, 1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], null, [LAY.enduit, 0, 0, O_ROOF], D0, dessus, dessus); } };
+      let dessus = T;
+      if (vieux) {   // branchages et terre battue, à peine en débord, de la couleur du sol
+        const E = offset(pts, 0.2) || pts, y = top + 0.24, bord = T.map(v => v * 0.72);
+        for (let i = 0; i < E.length; i++) { const a = E[i], c = E[(i + 1) % E.length]; quad(a, c, top - 0.02, y, N(a, c), LAY.pise, bord, 1.2); if (detail) { const p = pts[i], q = pts[(i + 1) % E.length]; B.poly([[p[0], top - 0.02, p[1]], [q[0], top - 0.02, q[1]], [c[0], top - 0.02, c[1]], [a[0], top - 0.02, a[1]]], [0, -1, 0], [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], null, [LAY.planches, 0, 0, O_ROOF], D0, [92, 68, 50], bord); } }
+        emitLid(B, E, y, mix(T, [214, 178, 150], 0.35));
+      } else {   // terrasse bordée d'un muret, liseré blanc une fois sur deux, cage d'escalier
+        const h = usine ? 0.3 : 0.75, y = top + h, E = offset(pts, 0.07) || pts, I = offset(pts, -0.16), blanc = rnd(23) < 0.55; dessus = blanc ? [238, 232, 222] : T.map(v => v * 0.92);
+        for (let i = 0; i < pts.length; i++) {
+          const j = (i + 1) % pts.length, n = N(pts[i], pts[j]); quad(pts[i], pts[j], top, y - 0.14, n, LAY[mat], T, SCALE[mat]); quad(E[i], E[j], y - 0.14, y, n, LAY.enduit, dessus, 5);
+          if (I) quad(I[j], I[i], top, y, neg(n), LAY.enduit, T, 5);
+          if (detail && blanc && nF > 1 && rnd(24) < 0.6) {   // arêtes blanches
+            const L = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]), u = [(pts[j][0] - pts[i][0]) / L, (pts[j][1] - pts[i][1]) / L], o = (d) => [pts[i][0] + u[0] * d + n[0] * 0.03, pts[i][1] + u[1] * d + n[2] * 0.03];
+            if (L > 2.5) { quad(o(-0.03), o(0.17), y0toit(ymin), y - 0.14, n, LAY.enduit, dessus, 5); quad(o(L - 0.17), o(L + 0.03), y0toit(ymin), y - 0.14, n, LAY.enduit, dessus, 5); }
+          }
+        }
+        if (I) plat(E, I, y);
+        emitLid(B, I || pts, top + 0.04, [178, 168, 154]);
+        const R0 = nF > 1 && area > 55 && rects(pts), r0 = R0 && R0[0];
+        if (r0 && r0.w > 5 && r0.l > 6 && rnd(25) < 0.6) { const p = r0.p, L = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), u = [(p[1][0] - p[0][0]) / L, (p[1][1] - p[0][1]) / L], q = [p[3][0] - p[0][0], p[3][1] - p[0][1]], W = Math.hypot(...q), v = [q[0] / W, q[1] / W]; emitBox(B, p[0][0] + u[0] * 2 + v[0] * 1.6, p[0][1] + u[1] * 2 + v[1] * 1.6, top, top + 2.3, 1.6, 1.25, u[0], u[1], LAY.enduit, T); }
       }
     } else {   // toit-terrasse : corniche en débord et étanchéité
       const E = offset(pts, 0.22) || pts, y = top + 0.28, cor = mix(rgb(tint), [245, 243, 238], 0.45), I = [LAY.beton, 0, 0, O_ROOF];

@@ -29,7 +29,12 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.14.0'
+VERSION = '1.15.0'
+# 1.15.0 : drapeaux de nationalité à côté des pseudos (courses et café, voir cafe.avec_drapeaux)
+# 1.14.1 : page des applis installées sur PC et Mac (Electron, schéma briko:). Toujours acceptée ici, même si SIMVELO_ORIGINES
+# ou origines_en_plus sont réglés : ces applis ajoutaient elles-mêmes l'autorisation, mais sans PUT, donc plus aucun envoi
+# (code de connexion, synchro, café…) ne passait depuis l'appli 12.18 (« Failed to fetch »).
+ORIGINES_APPLIS = ('briko://app',)
 
 
 def _ip(environ):
@@ -39,7 +44,7 @@ def _ip(environ):
 
 def _cors(environ):
     o = environ.get('HTTP_ORIGIN', '')
-    if o and (o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
+    if o and (o in ORIGINES_APPLIS or o in C.ORIGINES or '*' in C.ORIGINES or o in (C.reglages().get('origines_en_plus') or [])):
         return [('Access-Control-Allow-Origin', o), ('Vary', 'Origin'),
                 ('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS'),
                 ('Access-Control-Allow-Headers', 'Content-Type, X-Nom-Fichier, Authorization'),
@@ -549,6 +554,8 @@ def _api_cafe(environ, start, parts, meth):
         code, obj = S.recevoir_photo(c, corps)
     elif r == ['pseudo'] and meth == 'POST':
         code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
+    elif r == ['pays'] and meth == 'POST':
+        code, obj = F.choisir_pays(c, _corps_json(environ, 2000))
     elif r[:1] == ['alertes']:   # 1.14.0 : alertes « un copain part rouler »
         import alertes as A
         cx = F.db()
@@ -584,6 +591,8 @@ def _api_cafe(environ, start, parts, meth):
         code, obj = F.signaler(c, _corps_json(environ, 4000))
     else:
         code, obj = '404 Not Found', {'erreur': 'introuvable'}
+    if code.startswith('200'):
+        obj = F.avec_drapeaux(obj)
     return _json(start, environ, code, obj)
 
 

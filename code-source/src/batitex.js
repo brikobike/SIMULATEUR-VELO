@@ -9,11 +9,11 @@ import { NIGHT } from './daylight.js';
 const S = 256;
 export const LAYERS = ['enduit', 'pierre', 'granit', 'meuliere', 'brique', 'clin', 'bardage', 'chalet', 'colombage', 'beton', 'tole',
   'canal', 'plate', 'ardoise', 'lauze', 'bardeau', 'metal', 'chinoise', 'gravier', 'planches',
-  'v_ouvert', 'v_ferme', 'v_balcon', 'c_fen', 'c_fen2', 'c_balcon', 'm_fen', 'm_large', 'm_loggia', 'petite', 'porte', 'porte2', 'garage', 'vitrine', 'vitrine2', 'grange'];
+  'v_ouvert', 'v_ferme', 'v_balcon', 'c_fen', 'c_fen2', 'c_balcon', 'm_fen', 'm_large', 'm_loggia', 'petite', 'porte', 'porte2', 'garage', 'vitrine', 'vitrine2', 'grange', 'k_fen', 'k_porte', 'pise'];   // Maroc en dernier : les numéros et dessins des autres pays ne bougent pas
 export const LAY = Object.fromEntries(LAYERS.map((n, i) => [n, i]));
 // taille réelle (m) couverte par une image de mur ou de toit
 export const SCALE = { enduit: 5, pierre: 2.6, granit: 2.8, meuliere: 2.2, brique: 1.5, clin: 2.4, bardage: 2.4, chalet: 2.8, colombage: 3, beton: 6, tole: 3,
-  canal: 2.2, plate: 2, ardoise: 2.2, lauze: 3.2, bardeau: 2.4, metal: 2.4, chinoise: 2.2, gravier: 5, planches: 2 };
+  canal: 2.2, plate: 2, ardoise: 2.2, lauze: 3.2, bardeau: 2.4, metal: 2.4, chinoise: 2.2, gravier: 5, planches: 2, pise: 3.4 };
 
 // deux toiles peintes en même temps : clarté (gris) et rôle (rouge = vitre, vert = mur, bleu = volets/bois, noir = neutre) + opacité
 class Pot {
@@ -64,6 +64,9 @@ const M = {
   metal: p => { full(p, 212); for (let x = 0; x < S; x += 64) p.light(x, 0, 3, S, 0.5).shade(x + 3, 0, 4, S, 0.3); p.blob(16, 14, 50, 0.07); p.grain(5); },
   chinoise: p => { full(p, 190); for (let x = 0; x < S; x += 32) { const g = p.l.createLinearGradient(x, 0, x + 32, 0); g.addColorStop(0, '#444'); g.addColorStop(0.5, '#eee'); g.addColorStop(1, '#444'); p.l.fillStyle = g; p.l.fillRect(x, 0, 32, S); } for (let y = 0; y < S; y += 32) p.shade(0, y + 28, S, 4, 0.35); p.grain(10); },
   gravier: p => { full(p, 200); p.blob(20, 20, 70, 0.08); p.grain(60); },
+  // terre banchée : lits d'environ 85 cm, joints décalés, trous de banchage, cailloux et paille, coulures
+  pise: p => { full(p, 208); p.blob(34, 10, 46, 0.1); for (let j = 0; j < 4; j++) { const y = j * 64, d = (p.r() - 0.5) * 0.14; d > 0 ? p.light(0, y, S, 64, d) : p.shade(0, y, S, 64, -d); for (let x = 0; x < S; x += 4) p.shade(x, y + 60 + (p.r() - 0.5) * 3, 4, 2 + p.r() * 2, 0.1 + p.r() * 0.14); const a = (j % 2) * 128 + 30 + p.r() * 60; p.shade(a, y, 2, 62, 0.16); for (const x of [a + 36, a + 100]) p.set(92, 'mur').rect(x % 250, y + 46, 6, 6); }
+    for (let k = 0; k < 520; k++) { const v = p.r(); v < 0.55 ? p.shade(p.r() * S, p.r() * S, 1 + p.r() * 4, 1 + p.r() * 3, 0.1 + p.r() * 0.16) : p.light(p.r() * S, p.r() * S, 1 + p.r() * 6, 1 + p.r() * 1.5, 0.1 + p.r() * 0.14); } p.grain(20); },
   planches: p => { full(p, 210); for (let y = 0; y < S; y += 32) p.shade(0, y, S, 3, 0.4); p.grain(12); },
 };
 // ouvertures : image = une travée de 3,3 m × un étage de 2,9 m (78 px/m en largeur, 88 px/m en hauteur)
@@ -99,6 +102,9 @@ const O = {
   garage: p => { p.set(80, 'neutre').rect(24, 58, 208, 198); p.set(216, 'bois').rect(28, 62, 200, 194); for (let y = 62; y < 256; y += 24) p.shade(28, y, 200, 3, 0.26).light(28, y + 3, 200, 1.5, 0.2); p.shade(28, 62, 200, 10, 0.35); },
   vitrine: p => { p.set(214, 'bois').rect(8, 18, 240, 238); p.light(16, 24, 224, 34, 0.25); vitre(p, 20, 74, 142, 150, 70, 2); vitre(p, 172, 74, 62, 176, 70, 1); p.shade(8, 66, 240, 8, 0.4).shade(8, 226, 158, 4, 0.2); },
   vitrine2: p => { p.set(60, 'neutre').rect(8, 60, 240, 196); vitre(p, 18, 76, 220, 170, 90, 3); for (let x = 4; x < 252; x += 31) p.set((x / 31 | 0) % 2 ? 236 : 200, (x / 31 | 0) % 2 ? 'neutre' : 'bois').path(g => { g.moveTo(x, 34); g.lineTo(x + 31, 34); g.lineTo(x + 31, 78); g.lineTo(x, 78); }); p.shade(4, 74, 248, 14, 0.4).light(4, 34, 248, 8, 0.15); },
+  // Maroc : fenêtre à grille de fer et tour blanc (le tour est retiré dans les maisons de terre) ; porte de fer peinte
+  k_fen: p => { p.set(236, 'neutre').rect(84, 58, 88, 114); p.shade(84, 170, 88, 2, 0.3); p.set(150, 'bois').rect(94, 68, 68, 92); p.set(58, 'vitre').rect(99, 73, 58, 82); p.shade(94, 68, 68, 8, 0.45); p.set(30, 'neutre'); for (let x = 103; x < 156; x += 10) p.rect(x, 70, 2, 88); for (const y of [84, 113, 142]) p.rect(95, y, 66, 2); },
+  k_porte: p => { p.set(232, 'neutre').rect(76, 44, 104, 212); p.set(196, 'bois').rect(86, 54, 84, 202); p.shade(127, 54, 2, 202, 0.5); for (const [y, h] of [[62, 52], [122, 60], [190, 56]]) for (const x of [93, 133]) p.shade(x, y, 30, h, 0.16).light(x + 3, y + 3, 24, h - 6, 0.12); p.set(60, 'neutre').rect(120, 158, 4, 12); p.shade(86, 54, 84, 9, 0.4); },
   grange: p => { p.set(70, 'neutre').rect(20, 26, 216, 230); p.set(178, 'bois').rect(25, 31, 206, 225); for (let x = 25; x < 231; x += 14) p.shade(x, 31, 2, 225, 0.35); p.shade(126, 31, 4, 225, 0.5); for (const y of [70, 200]) p.shade(25, y, 206, 7, 0.22); p.shade(25, 31, 206, 12, 0.4); },
 };
 let ARR = null;
@@ -125,6 +131,7 @@ export function batiTexture() {
 
 // ---------- matériau unique ----------
 // aI = (matière, jeu d'ouvertures, graine, options) ; aD = (colonne porte, colonne garage, étage du rez-de-chaussée, nombre d'étages)
+// 6 maison de terre (rares petites fenêtres), 7 maison marocaine récente, 8 mur de terre sans ouverture
 // jeux : 0 rien, 1 volets, 2 encadrements, 3 moderne, 4 petites ouvertures (annexe, hangar), 5 grange
 // options : bits 4 à 7 = largeur de travée au-delà de 3,3 m (pas de 5 %) ; 1 boutiques au rez-de-chaussée, 2 balcons, 4 mur de côté (moins de fenêtres), 8 toit (pas d'ombre de pied de mur)
 export const O_SHOP = 1, O_BALC = 2, O_SIDE = 4, O_ROOF = 8;
@@ -145,15 +152,19 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
   vec2 gx = dFdx(vCell), gy = dFdy(vCell);
   vec3 c = 1.6 * pow(w.r, 2.2) * (vec3(0.94, 0.91, 0.85) * max(0.0, 1.0 - w.g - w.b) + vT * w.g + vV * w.b);
   bGlass = 0.0; bLit = 0.0;
-  int opt = int(vI.w + 0.5), set = int(vI.y + 0.5);
-  if (set > 0) {
+  int opt = int(vI.w + 0.5), set = int(vI.y + 0.5); bool terre = set == 6 || set == 8;
+  if (terre && abs(vI.x - ${LAY.meuliere}.0) < 0.5) w.r = mix(w.r, 0.77, 0.45);   // pierres et mortier de la même terre : peu de contraste
+  if (terre) c = 1.6 * pow(w.r, 2.2) * vT * mix(0.88, 1.0, w.g);   // mortier de terre : pas de joint clair
+  if (set > 0 && set != 8) {
     vec2 cell = floor(vCell); float gr = vD.z;
     float hc = bH(vec2(cell.x + 3.0, vI.z + 11.0)), hr = bH(vec2(cell.x + cell.y * 17.0 + 5.0, vI.z + 47.0));
     float ly = -1.0; bool ground = abs(cell.y - gr) < 0.5;
     if (cell.y > gr - 0.5 && cell.y < vD.w - 0.5) {
-      if (ground && abs(cell.x - vD.x) < 0.5) ly = set == 5 ? ${LAY.grange}.0 : hc < 0.5 ? ${LAY.porte}.0 : ${LAY.porte2}.0;
+      if (ground && abs(cell.x - vD.x) < 0.5) ly = set == 5 ? ${LAY.grange}.0 : set == 7 || (set == 6 && hc < 0.4) ? ${LAY.k_porte}.0 : set == 6 ? ${LAY.porte2}.0 : hc < 0.5 ? ${LAY.porte}.0 : ${LAY.porte2}.0;
       else if (ground && abs(cell.x - vD.y) < 0.5) ly = ${LAY.garage}.0;
       else if (ground && (opt & 1) != 0) ly = hc < 0.55 ? ${LAY.vitrine}.0 : ${LAY.vitrine2}.0;
+      else if (set == 6) ly = hc < 0.42 ? ${LAY.k_fen}.0 : -1.0;
+      else if (set == 7) ly = hc < (ground ? 0.5 : 0.8) ? ${LAY.k_fen}.0 : -1.0;
       else if (set >= 4) ly = hc < (set == 5 ? 0.35 : 0.5) ? ${LAY.petite}.0 : -1.0;
       else if (set == 3) ly = (opt & 2) != 0 && !ground && hc < 0.5 ? ${LAY.m_loggia}.0 : hc < 0.72 ? ${LAY.m_fen}.0 : ${LAY.m_large}.0;
       else if (mod(cell.x + vI.z, 2.0) < 0.5 && hc < ((opt & 4) != 0 ? 0.6 : 0.1)) ly = -1.0;   // jamais deux travées aveugles de suite
@@ -165,12 +176,13 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
       float k = 1.0 + float(opt >> 4) * 0.05, u = (fract(vCell.x) - 0.5) * k + 0.5;   // travée large : l'ouverture garde sa taille
       vec4 o = textureGrad(uBati, vec3(clamp(u, 0.003, 0.997), vCell.y, ly), gx * vec2(k, 1.0), gy * vec2(k, 1.0));
       if (u < 0.003 || u > 0.997) o.a = 0.0;
+      if (set == 6) { float v = fract(vCell.y); if (ly == ${LAY.k_fen}.0 && (u < 0.365 || u > 0.635 || v < 0.373 || v > 0.735)) o.a = 0.0; if (ly == ${LAY.k_porte}.0 && (u < 0.335 || u > 0.665 || v > 0.79)) o.a = 0.0; }
       vec3 oc = pow(o.r, 2.2) * (vec3(0.96, 0.94, 0.9) * max(0.0, 1.0 - o.g - o.b) + vV * o.g + vec3(0.62, 0.78, 0.92) * o.b);
       c = mix(c, oc, o.a); bGlass = o.b * o.a;
       bLit = bGlass * step(0.62, hr);
     }
   }
-  if ((opt & 8) == 0) {
+  if ((opt & 8) == 0 && set < 6) {
     c *= mix(0.6, 1.0, smoothstep(0.0, 0.16, vD.w - vCell.y + (vCell.y > vD.w ? 9.0 : 0.0)));   // ombre sous le débord du toit
   }
   diffuseColor.rgb = c;
@@ -179,6 +191,6 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uNight > 0.02) totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * 2.2 * uNight * bLit;`);
   };
-  m.customProgramCacheKey = () => 'bati';
+  m.customProgramCacheKey = () => 'bati2';
   return m;
 }

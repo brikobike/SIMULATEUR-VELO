@@ -1,5 +1,6 @@
 // Briko-ride café (11.13) : appels au serveur (≥ 1.10.0), partagés par l'appli qui roule (main.js) et la page café (cafe.html).
 import { jeton } from './compte.js';
+import { noterDrapeaux } from './drapeaux.js';
 import { adresseServeur } from './convert.js';
 
 export const serveur = adresseServeur;
@@ -28,6 +29,7 @@ export async function api(chemin, { methode = 'GET', corps, delai = 15000 } = {}
     const r = await fetch(serveur() + '/api/cafe' + chemin, { method: methode, headers: h, body: corps ? JSON.stringify(corps) : undefined, cache: 'no-store', signal: ctl.signal });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(j.erreur || 'erreur ' + r.status); e.status = r.status; throw e; }
+    noterDrapeaux(j.drapeaux);
     return j;
   } finally { clearTimeout(tm); }
 }

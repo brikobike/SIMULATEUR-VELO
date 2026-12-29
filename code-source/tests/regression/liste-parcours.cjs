@@ -1,4 +1,4 @@
-// « Mes parcours » (12.89, Patrick : « afficher tous les parcours sans avoir besoin de scroller », « adapter à chaque taille d'écran ») :
+// « Mes parcours » (12.95, Patrick : « afficher tous les parcours sans avoir besoin de scroller », « adapter à chaque taille d'écran ») :
 // pas de zone qui défile à part, rien ne déborde ni ne se chevauche, tout tient d'un coup sur un écran de PC. LOT=pc, grand ou tel : une partie. CAPT=dossier : captures.
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`, D = process.env.CAPT;
