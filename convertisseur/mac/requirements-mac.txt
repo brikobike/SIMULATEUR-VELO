@@ -1,0 +1,8 @@
+# Versions figées : ce sont celles dont on sait fabriquer une version « universelle » (Intel + Apple Silicon).
+# cryptography : la 48 est la dernière livrée pour Mac Intel.
+numpy==2.5.5
+pillow==13.0.0
+cffi==2.1.1
+cryptography==48.0.1
+requests>=2.31
+tkinterdnd2==0.7.0
