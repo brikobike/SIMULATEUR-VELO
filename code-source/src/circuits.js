@@ -4,14 +4,15 @@
 // envoyé sur le compte ni partageable, puis effacé. La date est prolongée à chaque ouverture tant que l'accès est valable.
 // Dossiers (serveur 1.18.0) : une vignette par dossier, puis les circuits non classés ; Retour ramène du dossier à cette liste.
 // Compte administrateur (serveur 1.19.0) : fichiers .simvelo déposés sur un dossier ou dans la page, rangés en brouillon, puis « Publier ».
-// Dans Mes parcours (13.17) : l'administrateur glisse un de ses parcours (ou un fichier) sur un dossier Premium, ou bouton ⛰️ ;
+// Dans Mes parcours (13.19) : l'administrateur glisse un de ses parcours (ou un fichier) sur un dossier Premium, ou bouton ⛰️ ;
 // pour tout le monde, un fichier déposé ailleurs dans la page est ajouté à Mes parcours.
 // Pas de prix, de lien ni de bouton d'achat ici : règles de Google Play et d'Apple (la vente se fait sur le site).
 import { t, LOCALE } from './i18n.js';
 import { libList, libGet, libAdd, libPatch, parsePack, unwrapPack } from './pack.js';
 const el = (tag, cl, txt) => { const e = document.createElement(tag); if (cl) e.className = cl; if (txt != null) e.textContent = txt; return e; };
 const nb = (x, d = 0) => Number(x).toLocaleString(LOCALE, { maximumFractionDigits: d });
-const CSS = `.cpbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin-top:12px}#menu section.tab.sous[data-tab=circuits]{max-width:none}
+const CSS = `#menu #cpRow{min-height:62px;padding:5px 14px;margin:8px 0}#cpRow b{font-size:17px}#cpRow small{font-size:14px;line-height:1.25}
+.cpbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin-top:12px}#menu section.tab.sous[data-tab=circuits]{max-width:none}
 .cpc{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.06)}
 .cpi{position:relative;aspect-ratio:16/9;background:linear-gradient(#35566b,#22343a)}.cpf{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.cpf::-webkit-scrollbar{display:none}
 .cpf img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start}.cpc.ferme .cpf img{filter:saturate(.7) brightness(.85)}
@@ -50,10 +51,10 @@ export function initCircuits(h) {
   const sec = el('section', 'tab sous'); Object.assign(sec.dataset, { tab: 'circuits', titre: 'Circuits Premium', parent: 'parcours' }); sec.hidden = true;
   const etat = el('p', 'note'), box = el('div', 'cpbox'); const depot = el('div', 'cpa'); depot.hidden = true; sec.append(etat, depot, box);
   const parcours = document.querySelector('section.tab[data-tab=parcours]'); parcours.after(sec);
-  const b = el('button', 'mrow'); b.type = 'button'; b.id = 'cpRow'; b.hidden = true; b.style.marginBottom = '10px';
-  b.innerHTML = '<i>⛰️</i><span class="mt"><b></b><small></small></span><em>›</em>';
-  b.querySelector('b').textContent = t('Circuits Premium'); b.querySelector('small').textContent = t('Des circuits préparés et soignés par BRIKO-RIDE');
-  parcours.prepend(b);
+  const b = el('button', 'mrow'); b.type = 'button'; b.id = 'cpRow'; b.hidden = true;
+  b.innerHTML = '<span class="mt"><b></b><small></small></span><em>›</em>';
+  b.querySelector('b').textContent = '⛰️ ' + t('Circuits Premium'); b.querySelector('small').textContent = t('Des circuits préparés et soignés par BRIKO-RIDE');
+  document.getElementById('autresBox').append(b);   // avec les parcours officiels et entre amis (Patrick, 13.19)
   b.addEventListener('click', () => { aller(null); charger(); });
   let courant = null, dossiers = [];   // dossier ouvert (id), null = liste des dossiers
   function montrer() {
