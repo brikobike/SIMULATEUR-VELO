@@ -2706,7 +2706,7 @@ function nameLabel(text, color, pays = '') {
 // Le café note {pseudo, lib} puis ouvre cette page : on charge son parcours (on l'a forcément, sinon pas de bouton),
 // on propose de partir juste derrière lui, puis on le voit rouler à côté de soi d'après sa position au café
 // (envoyée toutes les 15 s par son appli, avancée à sa vitesse entre deux). Rien à faire de son côté.
-const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false, etape: null, veut: false, route: null };   // etape (13.15) : 'charge' (parcours en cours d'ouverture), 'pret' (« Rouler » part à côté de lui)
+const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false, etape: null, veut: false, route: null };   // etape (13.17) : 'charge' (parcours en cours d'ouverture), 'pret' (« Rouler » part à côté de lui)
 async function cafeCopLire() {
   const c = cafeCop; if (!c.pseudo || !jeton()) return null;
   try {
@@ -2749,7 +2749,7 @@ function cafeCopUpdate(dt) {
   c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1), c.v);
   c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
 }
-// 13.15 (Patrick : « ne devrait-elle pas m'envoyer à côté de mon ami ? Je l'ai rejoint au début de la map ») : il restait un second
+// 13.17 (Patrick : « ne devrait-elle pas m'envoyer à côté de mon ami ? Je l'ai rejoint au début de la map ») : il restait un second
 // choix à faire dans le menu, et le gros bouton « Rouler » partait du début. Maintenant : appareil connecté = départ direct à côté
 // de lui ; sinon « Rouler » fait la même chose, même appuyé pendant que le parcours s'ouvre encore.
 function cafeCopOublie(msg, sec) { const c = cafeCop; c.etape = null; c.veut = false; if (msg) { jlog('CAFÉ', 'rejoindre impossible : ' + msg); toast(msg, sec || 8); } }
