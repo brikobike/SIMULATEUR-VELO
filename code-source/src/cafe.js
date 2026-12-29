@@ -14,7 +14,7 @@ import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
 import { carteAlertes, entretenirAlertes } from './cafe-alertes.js';
-import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
+import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements, MARQUE_ROUTE, ROUTE_MAX, pourRoute, apercuRoute } from './banderole.js';
 import { drapeauEl, paysDe, paysChoisi, garderPays, remplirPays } from './drapeaux.js';
 import { presence } from './presence.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
@@ -261,24 +261,28 @@ function carteSeance(s, titre) {
 
 // Encouragement écrit sur une banderole de SA route (demande Patrick) : texte court, aperçu avant l'envoi.
 // Passe par le fil de la sortie : visible par ses copains, on peut le signaler comme les autres messages.
-const boutonBanderole = (p, inp) => h('button', { class: 'ghost ride ban', onclick: () => feuilleBanderole(p, inp) }, '📣 Écrire sur une banderole de sa route');
-function feuilleBanderole(p, source) {
+// 13.05 : ou peint sur la chaussée, comme au Tour de France (sol = true).
+const boutonBanderole = (p, inp) => h('div', { class: 'ban2' },
+  h('button', { class: 'ghost ride ban', onclick: () => feuilleBanderole(p, inp) }, '📣 Écrire sur une banderole de sa route'),
+  h('button', { class: 'ghost ride ban sol', onclick: () => feuilleBanderole(p, inp, true) }, '🖌️ Peindre un mot sur sa route'));
+function feuilleBanderole(p, source, sol = false) {
+  const court = sol ? pourRoute : pourBanderole, max = sol ? ROUTE_MAX : BAN_MAX;
   const roule = (SV.get(p)?.s || D?.copains.find(c => c.pseudo === p)?.seance)?.en_cours;
   if (!roule) { toast(`${p} ne roule plus en ce moment.`); return; }
-  const vue = h('canvas', { width: BAN_W, height: BAN_H, class: 'banvue', role: 'img', 'aria-label': 'Aperçu de la banderole' });
-  const inp = h('input', { maxlength: BAN_MAX, placeholder: 'Votre encouragement', enterkeyhint: 'send', value: pourBanderole(source?.value) || encouragements(p)[0] });
+  const vue = h('canvas', { width: BAN_W, height: sol ? 560 : BAN_H, class: 'banvue', role: 'img', 'aria-label': sol ? 'Aperçu de la peinture sur la route' : 'Aperçu de la banderole' });
+  const inp = h('input', { maxlength: max, placeholder: 'Votre encouragement', enterkeyhint: 'send', value: court(source?.value) || encouragements(p)[0] });
   const reste = h('span', {});
-  const maj = () => { dessineBanderole(vue.getContext('2d'), pourBanderole(inp.value) || '…', D?.pseudo); reste.textContent = `${inp.value.length} / ${BAN_MAX}`; };
+  const maj = () => { const t = court(inp.value) || '…'; if (sol) apercuRoute(vue, t, D?.pseudo); else dessineBanderole(vue.getContext('2d'), t, D?.pseudo); reste.textContent = `${inp.value.length} / ${max}`; };
   const go = h('button', { class: 'main ride', onclick: async () => {
-    const t = pourBanderole(inp.value); if (!t || go.disabled) return; go.disabled = true;
-    try { await api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: MARQUE + t } }); if (source) source.value = ''; fermerFeuille(); toast(`📣 ${p} le verra sur une prochaine banderole`, 4); lireSuivis(); }
+    const t = court(inp.value); if (!t || go.disabled) return; go.disabled = true;
+    try { await api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: (sol ? MARQUE_ROUTE : MARQUE) + t } }); if (source) source.value = ''; fermerFeuille(); toast(sol ? `🖌️ ${p} le verra peint sur sa route` : `📣 ${p} le verra sur une prochaine banderole`, 4); lireSuivis(); }
     catch (e) { toast(e.message); go.disabled = false; }
   } }, `Envoyer à ${p}`);
   inp.addEventListener('input', maj); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
-  feuille(h('h2', {}, `📣 Une banderole pour ${p}`), vue,
+  feuille(h('h2', {}, sol ? `🖌️ Un mot peint sur la route de ${p}` : `📣 Une banderole pour ${p}`), vue,
     h('div', { class: 'bans' }, encouragements(p).map(x => h('button', { class: 'ghost', onclick: () => { inp.value = x; maj(); } }, x))),
     h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast)),
-    h('p', { class: 'mute small' }, 'Elle apparaît au-dessus ou au bord de sa route, avec votre pseudo, puis disparaît après son passage. ', reste), go);
+    h('p', { class: 'mute small' }, sol ? 'Il apparaît en grand sur la chaussée, un peu devant, avec votre pseudo, puis s\'efface après son passage. ' : 'Elle apparaît au-dessus ou au bord de sa route, avec votre pseudo, puis disparaît après son passage. ', reste), go);
   maj();
 }
 function blocFil(qui, invite) {
