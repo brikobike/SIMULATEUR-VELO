@@ -60,11 +60,12 @@ const ICON = {
   mill: (g) => { g.beginPath(); g.moveTo(-26, 50); g.lineTo(-17, -10); g.lineTo(17, -10); g.lineTo(26, 50); g.fill(); g.lineWidth = 9; for (const a of [0.6, 0.6 + Math.PI / 2]) { g.beginPath(); g.moveTo(-Math.cos(a) * 52, -12 - Math.sin(a) * 52); g.lineTo(Math.cos(a) * 52, -12 + Math.sin(a) * 52); g.stroke(); } },
   castle: (g) => { g.fillRect(-46, -8, 92, 58); for (const x of [-46, -18, 10]) g.fillRect(x, -30, 20, 24); g.fillRect(34, -30, 12, 24); g.save(); g.fillStyle = BROWN; g.beginPath(); g.arc(0, 26, 13, Math.PI, 0); g.lineTo(13, 50); g.lineTo(-13, 50); g.fill(); g.restore(); },
   church: (g) => { g.fillRect(-44, 8, 88, 42); g.beginPath(); g.moveTo(-50, 10); g.lineTo(0, -22); g.lineTo(50, 10); g.fill(); g.fillRect(-5, -56, 10, 40); g.fillRect(-17, -46, 34, 9); },
+  mosque: (g) => { g.fillRect(-50, 6, 66, 44); g.beginPath(); g.arc(-17, 8, 24, Math.PI, 0); g.fill(); g.fillRect(24, -34, 22, 84); g.fillRect(29, -48, 12, 12); g.fillRect(33, -60, 4, 12); },
   light: (g) => { g.beginPath(); g.moveTo(-20, 50); g.lineTo(-11, -24); g.lineTo(11, -24); g.lineTo(20, 50); g.fill(); g.fillRect(-14, -44, 28, 16); g.lineWidth = 7; for (const s of [-1, 1]) for (const d of [-14, 2]) { g.beginPath(); g.moveTo(s * 24, -36); g.lineTo(s * 54, -36 + d); g.stroke(); } },
   nature: (g) => { g.beginPath(); g.moveTo(-54, 46); g.lineTo(-12, -34); g.lineTo(8, 4); g.lineTo(22, -14); g.lineTo(54, 46); g.fill(); },
   star: (g) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 22 : 52; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); },
 };
-const BROWN = '#6b3f1d', PICT = { mill: 'mill', castle: 'castle', fort: 'castle', tower: 'castle', gate: 'castle', ruins: 'castle', church: 'church', abbey: 'church', light: 'light', nature: 'nature', peak: 'nature', fall: 'nature', cave: 'nature', garden: 'nature', view: 'nature' };
+const BROWN = '#6b3f1d', PICT = { mill: 'mill', castle: 'castle', fort: 'castle', tower: 'castle', gate: 'castle', ruins: 'castle', church: 'church', mosque: 'mosque', abbey: 'church', light: 'light', nature: 'nature', peak: 'nature', fall: 'nature', cave: 'nature', garden: 'nature', view: 'nature' };
 function signTex(b, dist) {
   const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 400, g = c.getContext('2d');
   g.fillStyle = '#fff'; g.beginPath(); g.roundRect(0, 0, W, H, 40); g.fill(); g.fillStyle = BROWN; g.beginPath(); g.roundRect(16, 16, W - 32, H - 32, 28); g.fill();
@@ -93,7 +94,7 @@ export function inView(x, z) {
   }
   return false;
 }
-const SEEN = { mill: 1, light: 1, tower: 1, fort: 1, church: 1, castle: 1, abbey: 1, megalith: 1 };
+const SEEN = { mill: 1, light: 1, tower: 1, fort: 1, church: 1, mosque: 1, castle: 1, abbey: 1, megalith: 1 };
 
 export class Sights {
   constructor(scene) { this.scene = scene; this.models = new THREE.Group(); this.signs = new THREE.Group(); scene.add(this.models, this.signs); this.list = []; this.pass = []; this.built = -1e9; this.tex = new Map(); this.plane = new THREE.PlaneGeometry(1, 1);

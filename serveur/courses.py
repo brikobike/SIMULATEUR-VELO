@@ -10,7 +10,7 @@
 #   POST /api/courses/<id>/pack           (organisateur) envoyer le pack (corps = fichier brut)
 #   POST /api/courses/<id>/modifier       (organisateur) changer titre, texte, heure…
 #   POST /api/courses/<id>/annuler        (organisateur)
-#   POST /api/courses/<id>/inscription    {pseudo, maillot, sexe, tenue} -> {dossard, cle}
+#   POST /api/courses/<id>/inscription    {pseudo, maillot, sexe, tenue, pays} -> {dossard, cle}
 #   GET  /api/courses/<id>/tenues         tenues personnalisées des inscrits (voir tenues.py)
 #   POST /api/courses/<id>/desinscription
 #   POST /api/courses/<id>/direct         {k: clé de dossard, d, v, p, c, h, ht, f} -> classement en direct
@@ -53,6 +53,7 @@ def db():
         place INTEGER, temps REAL, distance REAL, statut TEXT, points INTEGER, clavier INTEGER);
     CREATE TABLE IF NOT EXISTS points (id INTEGER PRIMARY KEY, compte INTEGER NOT NULL, quand REAL NOT NULL, points INTEGER NOT NULL,
         motif TEXT NOT NULL, ref TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS pays_inscrits (course TEXT NOT NULL, compte INTEGER NOT NULL, pays TEXT NOT NULL, PRIMARY KEY (course, compte));
     CREATE INDEX IF NOT EXISTS points_compte ON points(compte);
     ''')
     return c
@@ -223,10 +224,12 @@ def detail(cid, compte=None):
     c = db()
     v = _vue(r, c)
     v['maintenant'] = time.time()
-    v['engages'] = [dict(x) for x in c.execute('SELECT dossard, pseudo, maillot FROM inscrits WHERE course = ? ORDER BY dossard', (cid,)).fetchall()]
+    v['engages'] = [dict(x) for x in c.execute("SELECT i.dossard, i.pseudo, i.maillot, COALESCE(p.pays, '') AS pays FROM inscrits i "
+                                                 'LEFT JOIN pays_inscrits p ON p.course = i.course AND p.compte = i.compte WHERE i.course = ? ORDER BY i.dossard', (cid,)).fetchall()]
     if r['etat'] == 'finie':
         v['resultats'] = [dict(x) for x in c.execute(
-            'SELECT place, dossard, pseudo, maillot, temps, distance, statut, points, clavier FROM resultats WHERE course = ? ORDER BY place', (cid,)).fetchall()]
+            "SELECT r.place, r.dossard, r.pseudo, r.maillot, r.temps, r.distance, r.statut, r.points, r.clavier, COALESCE(p.pays, '') AS pays "
+            'FROM resultats r LEFT JOIN pays_inscrits p ON p.course = r.course AND p.compte = r.compte WHERE r.course = ? ORDER BY r.place', (cid,)).fetchall()]
     if compte:
         m = c.execute('SELECT dossard FROM inscrits WHERE course = ? AND compte = ?', (cid, compte['id'])).fetchone()
         v['mon_dossard'] = m[0] if m else None
@@ -245,6 +248,8 @@ def inscrire(cid, compte, b):
     sexe = 'f' if b.get('sexe') == 'f' else 'm'
     import tenues
     tenue = tenues.code_valide(b.get('tenue'))
+    import cafe
+    pays = cafe.pays_valide(b.get('pays'))   # drapeau (1.15.0) ; table à part : la base reste lisible par un serveur plus ancien
     c = db()
     c.execute('BEGIN IMMEDIATE')
     try:
@@ -259,6 +264,7 @@ def inscrire(cid, compte, b):
                 return '403 Forbidden', {'erreur': 'course complète'}
             dossard = n[1] + 1
             c.execute('INSERT INTO inscrits VALUES (?,?,?,?,?,?,?)', (cid, compte['id'], pseudo, maillot, sexe, dossard, time.time()))
+        c.execute('INSERT OR REPLACE INTO pays_inscrits VALUES (?,?,?)', (cid, compte['id'], pays))
         c.execute('COMMIT')
     except Exception:
         c.execute('ROLLBACK')
@@ -276,6 +282,10 @@ def inscrire(cid, compte, b):
             L.setdefault('tenues', {})[str(dossard)] = tenue
         else:
             L.get('tenues', {}).pop(str(dossard), None)
+        if pays:
+            L.setdefault('pays', {})[str(dossard)] = pays
+        else:
+            L.get('pays', {}).pop(str(dossard), None)
     _live_maj(cid, maj, r)
     return '200 OK', {'dossard': dossard, 'cle': cle}
 
@@ -289,6 +299,7 @@ def desinscrire(cid, compte):
     c = db()
     m = c.execute('SELECT dossard FROM inscrits WHERE course = ? AND compte = ?', (cid, compte['id'])).fetchone()
     c.execute('DELETE FROM inscrits WHERE course = ? AND compte = ?', (cid, compte['id']))
+    c.execute('DELETE FROM pays_inscrits WHERE course = ? AND compte = ?', (cid, compte['id']))
     if m:
         def maj(L):
             for k, v in list(L.get('cles', {}).items()):
@@ -408,7 +419,8 @@ def direct(cid, b):
 def tenues_course(cid):
     if not ID_RE.match(cid or ''):
         return '404 Not Found', {'erreur': 'course inconnue'}
-    return '200 OK', {'tenues': _lire_live(cid).get('tenues', {})}
+    L = _lire_live(cid)
+    return '200 OK', {'tenues': L.get('tenues', {}), 'pays': L.get('pays', {})}
 
 
 def _lire_live(cid):
@@ -557,5 +569,6 @@ def effacer_compte(compte_id):
     """RGPD : le compte supprimé disparaît des inscriptions et des points ; les résultats passés restent, sans lien."""
     c = db()
     c.execute('DELETE FROM inscrits WHERE compte = ?', (compte_id,))
+    c.execute('DELETE FROM pays_inscrits WHERE compte = ?', (compte_id,))
     c.execute('DELETE FROM points WHERE compte = ?', (compte_id,))
     c.execute('UPDATE resultats SET compte = NULL WHERE compte = ?', (compte_id,))

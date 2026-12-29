@@ -13,6 +13,7 @@ import { gabarit } from './buildings.js';
 import { NIGHT } from './daylight.js';
 import { stoneTex } from './landmarks.js';
 import { t } from './i18n.js';
+import { auMaroc } from './region.js';
 
 const CELL = 200, BLEU = '#0d5eaf';
 const hash = (n) => { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -141,13 +142,14 @@ export class Rue {
   setRoute(D, route, terrain, eviter = []) {
     this.clear(); VIDE = new Map(); this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.murs = new Map(); this.gab = new Map(); this.route = route; this.terrain = terrain; this.grid = new Map();
     this.on = !!(D && terrain.real?.bcell); if (!this.on) return; this.init();
+    this.maroc = auMaroc(route.lat0, route.lon0);
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, f = kx / (Math.cos(D.la0 * Math.PI / 180) * 111320), ox = (D.lo0 - route.lon0) * kx, oz = -(D.la0 - route.lat0) * 110540;
     const P = (x, z) => [x * f + ox, z + oz], put = (x, z, q, o) => { const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); let c = this.grid.get(k); if (!c) this.grid.set(k, c = { S: [], C: [], W: [] }); c[q].push(o); };
     D.S.forEach((s, i) => { const [x, z] = P(s[0] / 10, s[1] / 10), o = { x, z, k: KIND[s[2]] ? s[2] : 'boutique', n: s[3], t: s[4], i }; this.shops.push(o); put(x, z, 'S', o); const r = s[4] ? 9 : 5; vide({ x, z, r }, x - r, x + r, z - r, z + r); });
     for (const c of D.C) {
       const R = []; let x = 0, z = 0; for (let i = 1; i + 1 < c.length; i += 2) { x += c[i]; z += c[i + 1]; R.push(P(x / 4, z / 4)); }
       if (R.length > 3 && Math.hypot(R[0][0] - R[R.length - 1][0], R[0][1] - R[R.length - 1][1]) < 0.6) R.pop(); if (R.length < 3) continue;
-      const X = R.map(q => q[0]), Z = R.map(q => q[1]), b = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)], o = { P: R, k: c[0], x: (b[0] + b[1]) / 2, z: (b[2] + b[3]) / 2, b };
+      const X = R.map(q => q[0]), Z = R.map(q => q[1]), b = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)], o = { P: R, k: this.maroc && c[0] === 3 ? 0 : c[0], x: (b[0] + b[1]) / 2, z: (b[2] + b[3]) / 2, b };
       this.cems.push(o); put(o.x, o.z, 'C', o); vide(o, b[0] - 4, b[1] + 4, b[2] - 4, b[3] + 4);
     }
     D.W.forEach((w, i) => { const [x, z] = P(w[0] / 10, w[1] / 10), o = { x, z, k: w[2], n: w[3], i }; this.placeEau(o); if (o.d > 150) return; this.eaux.push(o); put(o.x, o.z, 'W', o); vide({ x: o.x, z: o.z, r: 2 }, o.x - 4, o.x + 4, o.z - 4, o.z + 4); });
@@ -236,7 +238,7 @@ export class Rue {
       for (let k = 0; k < n; k++) { const w = p.w / n, x = -p.w / 2 + (k + 0.5) * w, col = ray && k % 2 ? '#efe8d8' : c1, dy = y - yb, a = Math.atan2(dy, 1.15), g = new THREE.PlaneGeometry(w, Math.hypot(1.15, dy)); g.rotateX(-Math.PI / 2 + a); g.translate(x, (y + yb) / 2, 0.14 + 0.575); piece(paint(g, col)); const v = new THREE.PlaneGeometry(w, 0.2); v.translate(x, yb - 0.1, 1.29); piece(paint(v, col)); }
     }
     // enseignes en drapeau : croix verte de la pharmacie, carotte rouge du tabac
-    if (o.k === 'pharmacie' || o.k === 'tabac') { const y = p.y1 + 0.55, x = p.w / 2 - 0.4, add = (w, h, c, d = 0.1) => { const g = box(c, 0, 0, 0, w, h, d); g.rotateY(Math.PI / 2); g.translate(x, y, 0.62); g.rotateY(ry); g.translate(p.x, 0, p.z); K.vif.push(g); }; if (o.k === 'pharmacie') { add(0.75, 0.26, '#1fae4e'); add(0.26, 0.75, '#1fae4e', 0.11); } else { const g = new THREE.CylinderGeometry(0.28, 0.28, 0.12, 4); g.rotateZ(Math.PI / 2); g.scale(1, 1.6, 0.8); g.translate(x, y, 0.55); g.rotateY(ry); g.translate(p.x, 0, p.z); K.vif.push(paint(g, '#c8201c')); } piece(box('#333333', x, y, 0.2, 0.04, 0.04, 0.4)); }
+    if (o.k === 'pharmacie' || o.k === 'tabac' && !this.maroc) { const y = p.y1 + 0.55, x = p.w / 2 - 0.4, add = (w, h, c, d = 0.1) => { const g = box(c, 0, 0, 0, w, h, d); g.rotateY(Math.PI / 2); g.translate(x, y, 0.62); g.rotateY(ry); g.translate(p.x, 0, p.z); K.vif.push(g); }; if (o.k === 'pharmacie') { add(0.75, 0.26, '#1fae4e'); add(0.26, 0.75, '#1fae4e', 0.11); } else { const g = new THREE.CylinderGeometry(0.28, 0.28, 0.12, 4); g.rotateZ(Math.PI / 2); g.scale(1, 1.6, 0.8); g.translate(x, y, 0.55); g.rotateY(ry); g.translate(p.x, 0, p.z); K.vif.push(paint(g, '#c8201c')); } piece(box('#333333', x, y, 0.2, 0.04, 0.04, 0.4)); }
     // étal de fleurs ou de fruits contre la vitrine
     if (o.k === 'fleurs' || o.k === 'epicerie') for (let s = -p.w / 2 + 0.45, k = 0; s < p.w / 2 - 0.3; s += 0.62, k++) {
       if (Math.abs(s) < 0.65) continue; const c = p.X(s, 0.62), h = this.libre(p.near, c[0], c[1], 0.3); if (h == null || Math.abs(h - p.y0) > 0.5) continue; const G = [];

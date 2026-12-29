@@ -153,8 +153,11 @@ input[type=checkbox]{width:auto;margin:0}a.fb{display:block;margin-top:10px;text
 img.apercu{width:62%;display:block;margin:6px auto 12px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
 /* 11.46 (Patrick : « ajouter le bouton dans le café quand on roule sur PC ») : URGENCE, le téléphone envoie le SMS */
-#csos{position:fixed;right:10px;top:46%;z-index:8;width:64px;height:64px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(208,24,24,.92)!important;color:#fff!important;font:800 17px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}
-#csos small{font-size:8px;margin-top:2px}#csos[hidden]{display:none}
+#csos{position:fixed;right:10px;bottom:calc(100px + var(--sab));touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;z-index:8;width:64px;height:64px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(208,24,24,.92)!important;color:#fff!important;font:800 17px/1 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#csos small{font-size:8px;margin-top:2px}#csos[hidden]{display:none}#csos.drag{opacity:.8;transition:none}
+/* titre entier sur téléphone (il était coupé à droite) */
+@media(max-width:560px){header{gap:8px;padding-left:12px;padding-right:12px}header h1{font-size:min(30px,6vw)!important}}
+@media(max-width:410px){header .retour{font-size:13px;padding:8px 10px}}
 #csosP{position:fixed;inset:0;z-index:90;background:rgba(60,0,0,.78);display:flex;align-items:center;justify-content:center;padding:16px}#csosP[hidden]{display:none}
 #csosP .box{width:min(420px,100%);background:#1d2823;border:3px solid #d01818;border-radius:18px;padding:18px;text-align:center;color:#f4efe2}
 #csosP h2{color:#ff6b6b;margin:0 0 6px;font-size:26px}#csosP .num{font-size:40px;font-weight:800;margin:8px 0}
@@ -167,6 +170,8 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
 .shead .x{padding:4px 10px;min-height:0;font-size:14px}.tiles.six{grid-template-columns:repeat(3,1fr)}.tile.d b{color:#c98a4b}.tile.p b{color:#9fd3a8}
 .card.live .tile.d b{color:#e0a96d}.rejoindre{width:100%;margin-top:12px;font-size:17px}.sfil{padding:10px 12px;margin-top:-6px}.smsgs{display:flex;flex-direction:column;gap:6px}
 .smsgs:empty{display:none}.sfil .write{margin-top:8px}html.grand .tiles.six{grid-template-columns:repeat(6,1fr)}
+/* 12.92 : drapeau à côté du pseudo */
+.lpays{display:block;margin-top:10px}select.pays{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;color:var(--txt);background:rgba(0,0,0,.25);border:1.5px solid rgba(244,239,226,.3);border-radius:14px;padding:11px 12px}select.pays option{color:#1b1b1b;background:#fff}
 </style>
 </head>
 <body>
@@ -187,6 +192,6 @@ nav button{font-size:14px!important}nav .pastille{right:calc(50% - 26px)}
   <a id="csosSms" class="go sms" href="sms:" hidden>SMS à un proche</a>
   <p style="font-size:14px;margin:12px 0 0;opacity:.85">Aide facultative pour prévenir un proche. Ne remplace pas le 15 ou le 112, envoi non garanti.</p>
   <button id="csosNon" type="button" class="ghost non">Annuler</button></div></div>
-<script src="cafe.js?v=12.76"></script>
+<script src="cafe.js?v=12.92"></script>
 </body>
 </html>

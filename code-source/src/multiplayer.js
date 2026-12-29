@@ -2,6 +2,7 @@
 // (sans compte), dans un « salon » = parcours + nom de groupe. Les autres positions sont reçues et
 // extrapolées entre deux messages (position + vitesse × temps écoulé).
 import mqtt from 'mqtt';
+import { paysOk } from './drapeaux.js';
 
 export const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
 const TIMEOUT = 12000;   // un cycliste sans nouvelles depuis 12 s disparaît
@@ -62,7 +63,7 @@ export class Group {
     const isNew = !p;
     if (!p) { p = { id, s: m.s, shown: m.s }; this.peers.set(id, p); }
     p.name = String(m.n || 'Cycliste').slice(0, 20); p.s = m.s; p.v = +m.v || 0; p.power = +m.p || 0; p.cad = +m.c || 0; p.hr = +m.h || 0;
-    p.jersey = (+m.j || 1); p.sex = m.x === 'f' ? 'f' : 'm'; p.paused = !!m.z; p.k = typeof m.k === 'string' ? m.k.slice(0, 100) : ''; p.r = typeof m.r === 'string' ? m.r.slice(0, 12) : ''; p.rn = typeof m.rn === 'string' ? m.rn.slice(0, 30) : ''; p.at = performance.now();
+    p.pays = paysOk(m.y); p.jersey = (+m.j || 1); p.sex = m.x === 'f' ? 'f' : 'm'; p.paused = !!m.z; p.k = typeof m.k === 'string' ? m.k.slice(0, 100) : ''; p.r = typeof m.r === 'string' ? m.r.slice(0, 12) : ''; p.rn = typeof m.rn === 'string' ? m.rn.slice(0, 30) : ''; p.at = performance.now();
     if (isNew) this.onpeers?.(this.peers);
   }
   // à chaque image : publier (1/s) et mettre à jour les positions estimées
@@ -71,6 +72,7 @@ export class Group {
     if (this.connected && now - this.lastPub > 1000) {
       this.lastPub = now;
       const msg = { n: this.name, s: Math.round(me.s * 10) / 10, v: Math.round(me.v * 100) / 100, p: Math.round(me.power), c: Math.round(me.cad), h: me.hr || 0, j: this.jersey, x: this.sex === 'f' ? 'f' : 'm', z: me.paused ? 1 : 0 };
+      if (this.pays) msg.y = this.pays;   // drapeau (drapeaux.js) ; les versions plus anciennes l'ignorent
       if (this.tenue) msg.k = this.tenue;   // tenue et vélo personnalisés (tenue.js)
       if (me.r) { msg.r = me.r; msg.rn = String(me.rn || '').slice(0, 30); }   // parcours roulé (pour signaler un parcours différent)
       try { this.client.publish(this.topic, JSON.stringify(msg), { qos: 0 }); } catch (e) {}

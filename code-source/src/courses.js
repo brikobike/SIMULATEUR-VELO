@@ -4,6 +4,7 @@
 // - CourseLive : la course en direct. Même interface que les groupes (peers, tick, leave…), branchée dans GroupHub :
 //   les autres coureurs s'affichent comme les copains d'un groupe. Une requête toutes les 2 à 3 s (serveur mutualisé).
 import { jeton } from './compte.js';
+import { drapeauHtml, paysOk } from './drapeaux.js';
 import { t, LOCALE } from './i18n.js';
 
 export const coursesOk = (v) => { const [a, b] = String(v || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 5); };
@@ -28,10 +29,10 @@ async function api(serveur, chemin, { methode = 'GET', corps, auth = true } = {}
 
 // ---------------------------------------------------------------- course en direct
 export class CourseLive {
-  constructor(serveur, course, cle, dossard, { name, jersey, sex, tenue = '' }) {
+  constructor(serveur, course, cle, dossard, { name, jersey, sex, tenue = '', pays = '' }) {
     this.serveur = serveur; this.c = course; this.cle = cle; this.dossard = dossard;
-    this.name = name; this.jersey = jersey; this.sex = sex; this.tenue = tenue;
-    this.tenues = {}; this.tenuesT = -1e9;   // tenues personnalisées des coureurs (dossard -> code), relues toutes les 30 s
+    this.name = name; this.jersey = jersey; this.sex = sex; this.tenue = tenue; this.pays = pays;
+    this.tenues = {}; this.paysC = {}; this.tenuesT = -1e9;   // tenues personnalisées des coureurs (dossard -> code), relues toutes les 30 s
     this.peers = new Map(); this.rows = []; this.connected = false; this.running = true;
     this.offset = 0; this.bestRtt = 1e9; this.intervalle = 2000; this.lastPub = -1e9; this.enVol = false; this.echecs = 0;
     this.etat = 'prevue'; this.fin = null; this.rank = 0; this.total = 0;
@@ -88,7 +89,7 @@ export class CourseLive {
       let q = this.peers.get(id);
       const s = this.c.d0 + d;
       if (!q) { q = { id, s, shown: s }; this.peers.set(id, q); }
-      Object.assign(q, { name: String(pseudo || 'Cycliste').slice(0, 20), s, v: f != null ? 0 : +v || 0, power: f != null ? 0 : +p || 0, cad: v > 0.5 ? 85 : 0, jersey: +maillot || 0, k: this.tenues[dos] || '', sex: sexe === 'f' ? 'f' : 'm', paused: f != null || (+v || 0) < 0.3, fin: f, at: now - Math.min(8, +age || 0) * 1000, dos });
+      Object.assign(q, { name: String(pseudo || 'Cycliste').slice(0, 20), s, v: f != null ? 0 : +v || 0, power: f != null ? 0 : +p || 0, cad: v > 0.5 ? 85 : 0, jersey: +maillot || 0, k: this.tenues[dos] || '', pays: paysOk(this.paysC[dos]), sex: sexe === 'f' ? 'f' : 'm', paused: f != null || (+v || 0) < 0.3, fin: f, at: now - Math.min(8, +age || 0) * 1000, dos });
     }
     let changed = false;
     for (const id of [...this.peers.keys()]) if (!seen.has(id)) { this.peers.delete(id); changed = true; }
@@ -99,7 +100,7 @@ export class CourseLive {
   async lireTenues() {
     try {
       const r = await fetch(`${this.serveur}/api/courses/${this.c.id}/tenues`, { cache: 'no-store' });
-      if (r.ok) { const j = await r.json(); if (j && typeof j.tenues === 'object') this.tenues = j.tenues; }
+      if (r.ok) { const j = await r.json(); if (j && typeof j.tenues === 'object') this.tenues = j.tenues; if (j && j.pays && typeof j.pays === 'object') this.paysC = j.pays; }
     } catch (e) {}
   }
   tick(dt, me) {
@@ -175,10 +176,10 @@ export class CoursesUI {
     if (fini && d.resultats) {
       if (!d.resultats.length) return esc(t('Aucun classé.'));
       return '<table class="crtab"><tr><th>#</th><th>' + esc(t('Coureur')) + '</th><th>' + esc(t('Temps')) + '</th><th>' + esc(t('Points')) + '</th></tr>' +
-        d.resultats.slice(0, 100).map(r => `<tr${r.dossard === d.mon_dossard ? ' class="me"' : ''}><td>${r.place}</td><td>${esc(r.pseudo)}${r.clavier ? ' <span class="lab">⌨</span>' : ''}</td><td>${r.statut === 'fini' ? hms(r.temps) : esc(t('abandon')) + ' · ' + fmt(r.distance / 1000, 1) + ' km'}</td><td>${r.points || ''}</td></tr>`).join('') + '</table>';
+        d.resultats.slice(0, 100).map(r => `<tr${r.dossard === d.mon_dossard ? ' class="me"' : ''}><td>${r.place}</td><td>${drapeauHtml(r.pays)}${esc(r.pseudo)}${r.clavier ? ' <span class="lab">⌨</span>' : ''}</td><td>${r.statut === 'fini' ? hms(r.temps) : esc(t('abandon')) + ' · ' + fmt(r.distance / 1000, 1) + ' km'}</td><td>${r.points || ''}</td></tr>`).join('') + '</table>';
     }
     if (!d.engages?.length) return esc(t('Personne pour l\'instant.'));
-    return '<div class="creng">' + d.engages.map(e => `<span${e.dossard === d.mon_dossard ? ' class="me"' : ''}>#${e.dossard} ${esc(e.pseudo)}</span>`).join('') + '</div>';
+    return '<div class="creng">' + d.engages.map(e => `<span${e.dossard === d.mon_dossard ? ' class="me"' : ''}>#${e.dossard} ${drapeauHtml(e.pays)}${esc(e.pseudo)}</span>`).join('') + '</div>';
   }
   dessiner() {
     const box = this.h.box, D = this.data;
@@ -304,13 +305,13 @@ export class CoursesUI {
     this.msg = t('Téléchargement du parcours de la course…'); this.dessiner();
     const libId = await prepPack(S, c, this.h, (x) => { this.msg = t('Téléchargement du parcours de la course : {p} %', { p: Math.round(x * 100) }); this.dessiner(); });
     this.msg = ''; this.dessiner();
-    const live = new CourseLive(S, { ...c }, k.cle, k.dossard, { name: this.h.pseudo(), jersey: this.h.maillot(), sex: this.h.sexe(), tenue: this.h.tenue?.() || '' });
+    const live = new CourseLive(S, { ...c }, k.cle, k.dossard, { name: this.h.pseudo(), jersey: this.h.maillot(), sex: this.h.sexe(), tenue: this.h.tenue?.() || '', pays: this.h.pays?.() || '' });
     await this.h.courir(c, live, libId);
   }
 }
 
 async function inscrire(S, id, h) {
-  const r = await api(S, `/api/courses/${id}/inscription`, { methode: 'POST', corps: { pseudo: h.pseudo(), maillot: h.maillot(), sexe: h.sexe(), tenue: h.tenue?.() || '' } });
+  const r = await api(S, `/api/courses/${id}/inscription`, { methode: 'POST', corps: { pseudo: h.pseudo(), maillot: h.maillot(), sexe: h.sexe(), tenue: h.tenue?.() || '', pays: h.pays?.() || '' } });
   const k = { cle: r.cle, dossard: r.dossard }; ls.set(CLE(id), k); return k;
 }
 

@@ -5,18 +5,22 @@
 // ailleurs (forme exacte des bâtiments, rivage).
 // Ce fichier ne dépend ni du moteur 3D ni de la page (essais dans node). Le résultat est gardé sur l'appareil.
 export const REGION_V = 1;
+// au Maroc, les mosquées sont demandées en plus (12.85) : seuls les parcours du Maroc sont relus en ligne
+export const regionV = (pts) => pts.some((p, i) => i % 50 === 0 && auMaroc(+p[0], +p[1])) ? 2 : REGION_V;
 export const IGN = 'https://data.geopf.fr/wfs/ows';
 const OSM = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 const WD = 'https://query.wikidata.org/sparql';
 export const KZ = 110540, kxAt = (la) => Math.cos(la * Math.PI / 180) * 111320;
 export const FRANCE = [[41.2, -5.3, 51.2, 9.7], [15.7, -61.9, 18.2, -60.9], [14.3, -61.3, 15, -60.7], [2, -54.7, 6, -51.5], [-21.5, 55.1, -20.8, 55.9], [-13.1, 44.9, -12.6, 45.4]];
+// Maroc (contour simplifié, sans les Canaries, l'Espagne ni l'Algérie) : maisons, mosquées et cimetières du pays
+export const auMaroc = (la, lo) => la > 27.6 && la < 35.93 && lo > -13.2 && lo < (la > 32 ? -1.7 : la > 30.5 ? -3 : la > 29 ? -5.5 : -8.7);
 export const inFrance = (la, lo) => FRANCE.some(b => la > b[0] && la < b[2] && lo > b[1] && lo < b[3]);
 
 // catégories : [intérêt de base, distance maximale à la route (m), importance Wikidata pleinement comptée]
 const cut = (n) => n.length <= 60 ? n : n.slice(0, 59).replace(/[\s,]+\S*$/, '') + '…';   // nom trop long : coupé entre deux mots
 export const KINDS = {
   mill: [42, 1500], castle: [36, 2500], fort: [38, 2500], abbey: [40, 2500], church: [14, 1500], antique: [46, 1500], megalith: [34, 700],
-  monument: [22, 700], light: [44, 3000], tower: [24, 1500], view: [30, 500], museum: [22, 600], bridge: [26, 700], fall: [42, 900], cave: [38, 900],
+  monument: [22, 700], mosque: [14, 1500], light: [44, 3000], tower: [24, 1500], view: [30, 500], museum: [22, 600], bridge: [26, 700], fall: [42, 900], cave: [38, 900],
   gate: [24, 500], ruins: [24, 1000], peak: [20, 3000], garden: [24, 700], zoo: [26, 900], dam: [28, 1200], site: [24, 1000], nature: [22, 2500],
 };
 const SHOW = 40;            // en dessous : pas assez connu pour un panneau
@@ -24,7 +28,7 @@ const SHOW = 40;            // en dessous : pas assez connu pour un panneau
 // ---------- tracé : points tous les ~400 m, distance à la route ----------
 export class Trace {
   constructor(pts) {
-    this.la0 = pts[0][0]; this.lo0 = pts[0][1]; this.kx = kxAt(this.la0); this.p = []; this.g = new Map();
+    this.src = pts; this.la0 = pts[0][0]; this.lo0 = pts[0][1]; this.kx = kxAt(this.la0); this.p = []; this.g = new Map();
     let last = null;
     for (const q of pts) { const x = (q[1] - this.lo0) * this.kx, z = -(q[0] - this.la0) * KZ; if (last && Math.hypot(x - last[0], z - last[1]) < 60) continue; last = [x, z]; this.p.push(last); }
     if (this.p.length < 2) this.p.push([this.p[0][0] + 1, this.p[0][1]]);
@@ -206,13 +210,13 @@ const oring = (e) => (e.geometry || []).filter(Boolean).map(g => [g.lon, g.lat])
 async function osm(T, lang) {
   const line = thin(T.p, 150), hop = [];   // tracé allégé : 400 points au plus par requête
   for (let i = 0; i < line.length; i += 250) hop.push(line.slice(i, i + 251)); if (hop.length > 1 && hop[hop.length - 1].length < 2) hop.pop();
-  const S = [], ch = [], tw = [], coast = [], beach = [], seen = new Set();
+  const ma = regionV(T.src) === 2, S = [], ch = [], tw = [], coast = [], beach = [], seen = new Set();
   for (const part of hop) {
     const P = part.map(([x, z]) => (T.la0 - z / KZ).toFixed(4) + ',' + (T.lo0 + x / T.kx).toFixed(4)).join(','), A = (r) => `(around:${r},${P})`;
     const q = `[out:json][timeout:50];(nwr["man_made"~"^(windmill|lighthouse)$"]${A(3000)};nwr["historic"]["wikidata"]${A(2500)};nwr["historic"~"^(castle|fort|monastery|city_gate|archaeological_site|tower|monument|ruins|aqueduct)$"]["name"]${A(1500)};`
       + `nwr["tourism"~"^(attraction|viewpoint|museum|zoo|aquarium|theme_park)$"]["name"]${A(1200)};nwr["amenity"="place_of_worship"]["wikidata"]${A(2500)};nwr["waterway"~"^(waterfall|dam)$"]["name"]${A(1200)};`
       + `node["natural"="cave_entrance"]["wikidata"]${A(1000)};node["natural"="peak"]["wikidata"]${A(3000)};nwr["man_made"="bridge"]["wikidata"]${A(800)};nwr["leisure"="garden"]["wikidata"]${A(800)};);out tags center;`
-      + `(way["building"~"^(church|cathedral|chapel|basilica)$"]${A(1500)};way["amenity"="place_of_worship"]["religion"="christian"]["building"]${A(1500)};way["natural"="coastline"]${A(1700)};way["natural"="beach"]${A(1700)};way["building"="windmill"]${A(1500)};);out tags geom;`;
+      + `(way["building"~"^(church|cathedral|chapel|basilica)$"]${A(1500)};way["amenity"="place_of_worship"]["religion"="christian"]["building"]${A(1500)};way["natural"="coastline"]${A(1700)};way["natural"="beach"]${A(1700)};way["building"="windmill"]${A(1500)};${ma ? `way["building"="mosque"]${A(1500)};way["amenity"="place_of_worship"]["religion"="muslim"]["building"]${A(1500)};` : ''});out tags geom;`;
     for (const e of await overpass(q)) {
       const id = e.type + e.id + (e.geometry ? 'g' : ''); if (seen.has(id)) continue; seen.add(id); const t = e.tags || {};
       if (e.geometry) {
@@ -220,10 +224,11 @@ async function osm(T, lang) {
         if (t.natural === 'beach') { beach.push([/pebble|gravel|shingle|stone|rock/.test(t.surface || '') ? 2 : 1, r]); continue; }
         if (r.length < 4) continue; const o = obb(r); if (!o || o.area < 25) continue;
         if (t.building === 'windmill') { S.push({ la: o.la, lo: o.lo, k: 'mill', n: t.name || null, add: 0, h: +t.height || 0, r: Math.sqrt(o.area / Math.PI), q: t.wikidata, b: 1 }); continue; }
+        if (ma && (t.religion === 'muslim' || t.building === 'mosque')) { ch.push([R(o.la, 6), R(o.lo, 6), 4, R(o.ang, 2), R(o.L, 1), R(o.W, 1), R(parseFloat(t.height) || 0, 1)]); continue; }
         if (t.religion && t.religion !== 'christian') continue;
         ch.push([R(o.la, 6), R(o.lo, 6), t.building === 'chapel' || o.area < 90 ? 2 : 1, R(o.ang, 2), R(o.L, 1), R(o.W, 1), R(parseFloat(t.height) || 0, 1)]); continue;
       }
-      const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t); if (la == null || !k) continue;
+      const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k0 = osmKind(t), k = ma && k0 === 'church' && t.religion !== 'christian' ? 'mosque' : k0; if (la == null || !k) continue;
       if (/^(plaque|stolperstein|stone|cross)$/.test(t.memorial || '') || h0(t)) continue;
       const h = parseFloat(t.height) || 0; if (k === 'light') tw.push([R(la, 6), R(lo, 6), 2, h || 18, 3]);
       S.push({ la, lo, k, n: t['name:' + lang] || t.name || null, add: (t.wikipedia ? 6 : 0) + (t.heritage ? 6 : 0) + (t.tourism === 'attraction' ? 8 : 0), q: t.wikidata, h });
@@ -256,7 +261,7 @@ async function wikidata(T, lang) {
     for (const r of j.results.bindings) { const c = /Point\(([-\d.e]+) ([-\d.e]+)\)/i.exec(r.c.value); if (!c) continue; const id = r.i.value, o = m.get(id) || m.set(id, { la: +c[2], lo: +c[1], n: /^Q\d+$/.test(r.iLabel?.value || '') ? null : r.iLabel?.value, links: +r.n.value, T: new Set() }).get(id); o.T.add(r.tl.value); }
   }), 2);
   const S = [];
-  for (const [id, o] of m) { const k = wdKind([...o.T]); if (k && o.n) S.push({ la: o.la, lo: o.lo, k: k === 'cath' ? 'church' : k, n: o.n, links: o.links, add: k === 'cath' ? 22 : 0, q: id.split('/').pop(), w: 1 }); }
+  for (const [id, o] of m) { let k = wdKind([...o.T]); if (k === 'church' && regionV(T.src) === 2 && [...o.T].some(x => /mosque/i.test(x))) k = 'mosque'; if (k && o.n) S.push({ la: o.la, lo: o.lo, k: k === 'cath' ? 'church' : k, n: o.n, links: o.links, add: k === 'cath' ? 22 : 0, q: id.split('/').pop(), w: 1 }); }
   return S;
 }
 
@@ -298,6 +303,6 @@ function assemble(T, A, B, W, ok) {
   for (const m of all) out.push({ la: R(m.la, 6), lo: R(m.lo, 6), k: m.k, n: cut(cap((m.n || '').trim())), sc: Math.round(m.sc), ...(m.h ? { h: R(m.h, 1) } : {}), ...(m.r ? { r: R(m.r, 1) } : {}), ...(m.b ? { b: 1 } : {}), ...(m.ring && m.k === 'fort' ? { ring: m.ring.map(p => [R(p[0], 6), R(p[1], 6)]) } : {}) });
   // gardés : les lieux assez connus, plus ceux que l'appli sait dessiner (moulins, forts, mégalithes…)
   const drawn = { mill: 1, fort: 1, megalith: 1 };
-  return { v: REGION_V, ok, sights: out.filter(s => (s.n && s.sc >= SHOW) || (drawn[s.k] && s.b) || (s.n && s.k === 'megalith')).slice(0, 400), ch: dup(A?.ch || [], B?.ch || [], 30), tw: dup(A?.tw || [], B?.tw || [], 60), co: A?.co || B?.co || null };
+  return { v: regionV(T.src), ok, sights: out.filter(s => (s.n && s.sc >= SHOW) || (drawn[s.k] && s.b) || (s.n && s.k === 'megalith')).slice(0, 400), ch: dup(A?.ch || [], B?.ch || [], 30), tw: dup(A?.tw || [], B?.tw || [], 60), co: A?.co || B?.co || null };
 }
 export const SIGHT_MIN = SHOW;

@@ -7,8 +7,8 @@ import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
 import { churchMaterial, toCell, BLANK } from './churchart.js';
 
-const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xc08262, slate: 0x565c66, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f, art: 0xffffff };
-const MAT = { slate: 'tile', ochre: 'plaster', cream: 'plaster', rose: 'plaster', stone: 'stone', tile: 'tile' };
+const COLORS = { ochre: 0xe2bd7e, cream: 0xeee2c6, rose: 0xdfae93, stone: 0xb3a68f, trim: 0xf3eee1, tile: 0xc08262, slate: 0x565c66, wood: 0x5a3a24, bell: 0x9a7a35, iron: 0x24221f, terre: 0xb98672, creme: 0xe6d5bb, vert: 0x3f7a5c, art: 0xffffff };
+const MAT = { slate: 'tile', ochre: 'plaster', cream: 'plaster', rose: 'plaster', terre: 'plaster', creme: 'plaster', stone: 'stone', tile: 'tile' };
 const WALLS = ['ochre', 'cream', 'rose', 'stone', 'cream', 'ochre'];
 function plaster(kind) {   // enduit patiné, ou moellons
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), r = rng(kind === 'stone' ? 91 : 23);
@@ -126,6 +126,30 @@ function chapel(K, o) {
   if (L > 7 && H > 3.2) for (const q of [-1, 1]) K.window('glass' + (q + 1) / 2, 0.55, 1.2, H * 0.48, W / 2, q * Math.PI / 2, 0, -L * 0.55);
 }
 
+// mosquée marocaine : salle basse à toit plat et muret crénelé, minaret carré à lanternon, arcs, tuiles vertes, trois boules
+// dorées au sommet. Porte à l'ouest : la prière se fait vers l'est, comme au Maroc.
+function mosque(K, o) {
+  const { W, L, H, wall, base } = o, w = o.tw, x = o.tower * (W / 2 - w / 2 + 0.05), z = -w / 2 + 0.05, T = o.th;
+  K.box(wall, 0, -base, -L / 2, W, H + base, L); K.box('trim', 0, H - 0.1, -L / 2, W + 0.16, 0.2, L + 0.16);
+  for (const [a, n, turn] of [[W, 0, 0], [W, 0, 2], [L, 1, 1], [L, 1, 3]]) {   // muret et merlons
+    const s = turn > 1 ? -1 : 1, k = Math.max(2, Math.round(a / 1.3)); if (n) K.box(wall, s * (W / 2 - 0.12), H, -L / 2, 0.24, 0.5, L); else K.box(wall, 0, H, turn ? -L + 0.12 : -0.12, W, 0.5, 0.24);
+    for (let i = 0; i < k; i++) { const u = (i + 0.5) / k * a; if (n) K.box('trim', s * (W / 2 - 0.12), H + 0.5, -u, 0.24, 0.35, 0.55); else K.box('trim', u - W / 2, H + 0.5, turn ? -L + 0.12 : -0.12, 0.55, 0.35, 0.24); }
+  }
+  const dx = -o.tower * w * 0.5, dh = Math.min(3, H * 0.66), dw = Math.min(1.9, W * 0.22), add = (g) => { g.translate(dx, 0, 0); return g; };
+  K.add('trim', add(new THREE.ExtrudeGeometry(arch(dw + 0.9, dh + 0.55), { depth: 0.14, bevelEnabled: false, curveSegments: 8 }))); K.add('wood', add(new THREE.ExtrudeGeometry(arch(dw, dh), { depth: 0.2, bevelEnabled: false, curveSegments: 8 })));
+  K.box('vert', dx, dh + 0.75, 0.3, dw + 1.7, 0.16, 0.8); K.box('stone', dx, -2.6, 0.4, dw + 0.8, 2.68, 1);
+  const n = Math.max(1, Math.round(L / 4.5)), baie = (cw, ch, y, d, turn, X = 0, Z = 0) => { for (const [k, a, b, t] of [['trim', cw + 0.3, ch + 0.3, 0.05], ['iron', cw, ch, 0.09]]) { const g = new THREE.ShapeGeometry(arch(a, b), 6); g.translate(0, y - (a - cw) / 2, d + t); g.rotateY(turn); g.translate(X, 0, Z); K.add(k, g); } };
+  for (const q of [-1, 1]) for (let k = 1; k <= n; k++) { const zz = -L * k / (n + 1); if (q === o.tower && -zz < w + 1) continue; baie(0.75, Math.min(1.5, H * 0.36), H * 0.42, W / 2, q * Math.PI / 2, 0, zz); }
+  K.box(wall, x, -base, z, w, T + base, w);   // minaret
+  for (const y of [T * 0.62, T - 0.9]) K.box('trim', x, y, z, w + 0.12, 0.16, w + 0.12);
+  for (let f = 0; f < 4; f++) { baie(w * 0.2, w * 0.5, T * 0.4, w / 2, f * Math.PI / 2, x, z); for (const u of [-0.23, 0.23]) baie(w * 0.26, T * 0.2, T * 0.66, w / 2, f * Math.PI / 2, x + Math.cos(f * Math.PI / 2) * u * w, z - Math.sin(f * Math.PI / 2) * u * w); }
+  K.box('vert', x, T - 0.62, z, w + 0.14, 0.42, w + 0.14); K.box('trim', x, T, z, w + 0.2, 0.18, w + 0.2);
+  for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) K.box('trim', x + a * (w / 2 - 0.16), T + 0.18, z + b * (w / 2 - 0.16), 0.36, 0.5, 0.36);
+  const l = w * 0.48, h = w * 0.85; K.box(wall, x, T, z, l, h, l); K.box('trim', x, T + h, z, l + 0.2, 0.16, l + 0.2); for (let f = 0; f < 4; f++) baie(l * 0.4, h * 0.55, T + h * 0.3, l / 2, f * Math.PI / 2, x, z);
+  { const g = new THREE.SphereGeometry(l * 0.44, 10, 6, 0, 7, 0, Math.PI / 2); g.translate(x, T + h + 0.16, z); K.add('vert', g); }
+  const y = T + h + l * 0.44; K.box('bell', x, y, z, 0.07, 1.5, 0.07); [0.2, 0.15, 0.1].forEach((r, i) => { const g = new THREE.SphereGeometry(r, 8, 6); g.translate(x, y + 0.42 + i * 0.4, z); K.add('bell', g); });
+}
+
 let CLEAR = new Map();
 export function inChurch(x, z) {
   const c = CLEAR.size && CLEAR.get(Math.floor(x / 64) + ',' + Math.floor(z / 64)); if (!c) return false;
@@ -146,7 +170,7 @@ export class Churches {
   // points [x, z, rayon] où le bâtiment ordinaire n'est pas dessiné ; terrain : pour écarter celles qui touchent la route
   maskFor(list, route, terrain) {
     const free = o => [-1, 1].every(i => [-1, 0, 1].every(j => terrain.sample(o.x + Math.cos(o.a) * j * o.L / 2 - Math.sin(o.a) * i * o.W / 2, o.z + Math.sin(o.a) * j * o.L / 2 + Math.cos(o.a) * i * o.W / 2).d > ROAD_HALF + 0.9));
-    this.style = churchStyle(route.lat0, route.lon0);
+    this.style = churchStyle(route.lat0, route.lon0); this.rouge = route.lat0 < 32.2 && route.lat0 > 30.4 && route.lon0 < -6.9;
     this.list = this.local(list, route).filter(o => {
       if (terrain.sample(o.x, o.z).h <= 0.3) return false;
       if (free(o)) return true;
@@ -175,7 +199,10 @@ export class Churches {
       let lo = Infinity, hi = -Infinity;
       for (const u of [0, 0.5, 1]) for (const v of [-0.5, 0.5]) { const h = terrain.sample(fx - dx * o.L * u + side[0] * o.W * v, fz - dz * o.L * u + side[1] * o.W * v).h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
       const y = Math.max(terrain.sample(fx + dx, fz + dz).h, lo + (hi - lo) * 0.4), base = y - lo + 1.5, wall = st ? 'stone' : WALLS[seed % WALLS.length];
-      if (o.k === 3) belfry(K, wall, 0, -o.L / 2, Math.min(6, Math.max(3, o.W)), Math.max(16, Math.min(30, o.h || 20)), base, seed % 2);
+      if (o.k === 4) {   // mosquée (Maroc)
+        const W = Math.max(5, o.W), H = Math.min(6.5, Math.max(4, (o.h > 2 ? o.h : 4.6))), tw = Math.min(4, Math.max(2.4, W * 0.26));
+        mosque(K, { W, L: Math.max(5, o.L), H, wall: this.rouge ? 'terre' : 'creme', base, tower: seed % 2 ? 1 : -1, tw, th: Math.max(H + 5, Math.min(19, 8.5 + W * 0.45)) });
+      } else if (o.k === 3) belfry(K, wall, 0, -o.L / 2, Math.min(6, Math.max(3, o.W)), Math.max(16, Math.min(30, o.h || 20)), base, seed % 2);
       else if (big && o.L * o.W > 60) {
         const H = Math.min(13, Math.max(5.5, (o.h || 8.5) * 0.85)), tw = Math.min(5, Math.max(3, o.W * 0.34)); let tower = 0;
         if (!this.list.some(q => q.k === 3 && Math.hypot(q.x - o.x, q.z - o.z) < o.L / 2 + 25)) for (const s of seed % 2 ? [1, -1] : [-1, 1]) {   // clocher : du côté libre, jamais sur la route

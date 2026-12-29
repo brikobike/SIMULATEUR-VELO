@@ -1,6 +1,7 @@
 // Aspect du bâti selon le lieu réel (11.71) : murs, volets, toits, pente et débord par région.
 // Une quarantaine de zones : régions de France, puis pays voisins, puis reste du monde (styles de regions.js).
 import { toLatLon, regionAt } from './regions.js';
+import { auMaroc } from './region.js';
 
 // murs : [matière, couleurs, poids] ; plinthe et volets : couleurs ; toit : tuile (photo rouge) / gris (photo grise)
 // pente en degrés ; gable : part de toits à deux pans (le reste à quatre pans) ; over / verge : débord à l'égout / au pignon (m)
@@ -51,6 +52,12 @@ const S = {
   est: { walls: [['enduit', ['#efe4c8', '#e9cf9c', '#dfe0cc', '#f0eadc', '#e3c0a0'], 8], ['brique', ['#a8604a'], 2]], vol: ['#6a4a34', '#4f6b4a', '#f0eee8'], ouv: 'cadre', red: 'plate', grey: 'metal', tuile: ['#a0533c', '#8d4a38'], ard: ['#6a6e72'], pente: 40, gable: 0.8, over: 0.5, verge: 0.3, chem: 1 },
   scandi: { walls: [['bardage', ['#8f3128', '#a03a2c', '#c9a050', '#ece9e0', '#5a6e7c', '#8f3128'], 1]], vol: ['#f4f2ec'], ouv: 'cadre', red: 'plate', grey: 'ardoise', tuile: ['#9a4f3a', '#8a4636'], ard: ['#3f444b', '#4c5056'], pente: 38, gable: 0.95, over: 0.45, verge: 0.35, chem: 1 },
   maghreb: { walls: [['enduit', ['#f0e2c8', '#e3c49c', '#d9a880', '#f5efe0', '#cf9470'], 1]], vol: ['#2f6a9a', '#3f6b4c', '#6a4a34'], ouv: 'cadre', red: 'metal', grey: 'metal', tuile: ['#b08060'], ard: ['#a09a90'], pente: 12, gable: 1, over: 0.3, verge: 0.2, chem: 0, flat: 0.95 },
+  // Maroc : maisons basses en terre (pisé) ou en pierre et terre, toit plat de terre ; à côté, maisons récentes en ciment peint,
+  // toit-terrasse à muret et liserés blancs. Couleurs relevées sur des photos prises près d'Amizmiz et d'Ouirgane (Al Haouz).
+  // terre : part de maisons anciennes [en bas, au-dessus de 1500 m] ; tv : couleurs des portes et volets
+  atlas: { terre: [0.55, 0.85], walls: [['enduit', ['#a66f62', '#a8776a', '#9f6d5e', '#b18473', '#bb9580', '#a26a5c'], 1]], sol: ['#a07060', '#a87967', '#936757', '#a07562', '#ae8571'], vol: ['#6a4a34', '#4f6b7a', '#3f5f4a', '#7a5a42', '#2f5f86'], ouv: 'cadre', red: 'metal', grey: 'metal', tuile: ['#b08060'], ard: ['#a09a90'], pente: 9, gable: 1, over: 0.2, verge: 0.1, chem: 0, flat: 2 },
+  haouz: { terre: [0.3, 0.6], walls: [['enduit', ['#af7d6d', '#b98c7a', '#ab786e', '#c49b88', '#b38373'], 1]], sol: ['#ae8370', '#a37765', '#b78f7c'], vol: ['#6a4a34', '#3f5f4a', '#2f5f86', '#7a5a42'], ouv: 'cadre', red: 'metal', grey: 'metal', tuile: ['#b08060'], ard: ['#a09a90'], pente: 9, gable: 1, over: 0.2, verge: 0.1, chem: 0, flat: 2 },
+  maroc: { terre: [0.15, 0.6], walls: [['enduit', ['#f2e8d7', '#e3d1b7', '#d7b9a0', '#fbf5ea', '#d0ad99'], 1]], sol: ['#bea389', '#b4947a', '#c8af96'], vol: ['#2f6a9a', '#3f6b4c', '#6a4a34', '#4f6b7a'], ouv: 'cadre', red: 'metal', grey: 'metal', tuile: ['#b08060'], ard: ['#a09a90'], pente: 9, gable: 1, over: 0.2, verge: 0.1, chem: 0, flat: 2 },
   afrique: { walls: [['enduit', ['#b9774a', '#c98d5a', '#a8643c', '#d9b48a', '#e6d3b0'], 1]], vol: ['#5a3a22', '#2f6a7a', '#6a6a60'], ouv: 'cadre', red: 'metal', grey: 'metal', tuile: ['#a86a4a'], ard: ['#a9aaa8', '#b8b4ac'], pente: 14, gable: 0.8, over: 0.55, verge: 0.4, chem: 0, flat: 0.4 },
   inde: { walls: [['enduit', ['#e7a0a8', '#9cc4dc', '#efd27a', '#e6e0d2', '#a8d0b4'], 1]], vol: ['#7a3a44', '#2f5a78', '#8a6a20'], ouv: 'cadre', red: 'plate', grey: 'metal', tuile: ['#a8604a'], ard: ['#9a9a96'], pente: 14, gable: 0.8, over: 0.4, verge: 0.3, chem: 0, flat: 0.75 },
   chine: { walls: [['enduit', ['#f0eee8', '#e6e0d4', '#dcd6cc'], 7], ['brique', ['#7c7c80', '#8a8784'], 3]], vol: ['#5a2f22', '#3a2a20', '#7a3a2a'], ouv: 'cadre', red: 'chinoise', grey: 'chinoise', tuile: ['#7a5a4c'], ard: ['#4c5054', '#585c60'], pente: 26, gable: 0.7, over: 0.8, verge: 0.3, chem: 0, flat: 0.25 },
@@ -98,8 +105,11 @@ function france(la, lo, alt) {
   if (la < 44.25 && lo > 0.9) return S.toulouse;
   return S.gascogne;
 }
+// Haut Atlas et son piémont (terre rouge) ; plaine de Marrakech (Haouz, Chichaoua) ; reste du Maroc
+const maroc = (la, lo, alt) => la > 30.55 && la < 32.1 && lo > -9.2 && lo < -6.9 && alt > 650 ? S.atlas : la > 31.1 && la < 32.15 && lo > -9.1 && lo < -7.1 ? S.haouz : S.maroc;
 export function batiAt(la, lo, alt = 0) {
   if (FORCE && S[FORCE]) return S[FORCE];
+  if (auMaroc(la, lo)) return maroc(la, lo, alt);
   if (la > 41.3 && la < 43.1 && lo > 8.5 && lo < 9.65) return S.corse;
   if (inFrance(la, lo)) return france(la, lo, alt);
   if (la > 34 && la < 72 && lo > -11 && lo < 40) {
