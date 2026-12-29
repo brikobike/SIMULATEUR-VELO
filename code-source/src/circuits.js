@@ -4,9 +4,11 @@
 // envoyé sur le compte ni partageable, puis effacé. La date est prolongée à chaque ouverture tant que l'accès est valable.
 // Dossiers (serveur 1.18.0) : une vignette par dossier, puis les circuits non classés ; Retour ramène du dossier à cette liste.
 // Compte administrateur (serveur 1.19.0) : fichiers .simvelo déposés sur un dossier ou dans la page, rangés en brouillon, puis « Publier ».
+// Dans Mes parcours (13.17) : l'administrateur glisse un de ses parcours (ou un fichier) sur un dossier Premium, ou bouton ⛰️ ;
+// pour tout le monde, un fichier déposé ailleurs dans la page est ajouté à Mes parcours.
 // Pas de prix, de lien ni de bouton d'achat ici : règles de Google Play et d'Apple (la vente se fait sur le site).
 import { t, LOCALE } from './i18n.js';
-import { libList, libAdd, libPatch, parsePack, unwrapPack } from './pack.js';
+import { libList, libGet, libAdd, libPatch, parsePack, unwrapPack } from './pack.js';
 const el = (tag, cl, txt) => { const e = document.createElement(tag); if (cl) e.className = cl; if (txt != null) e.textContent = txt; return e; };
 const nb = (x, d = 0) => Number(x).toLocaleString(LOCALE, { maximumFractionDigits: d });
 const CSS = `.cpbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;margin-top:12px}#menu section.tab.sous[data-tab=circuits]{max-width:none}
@@ -20,6 +22,8 @@ const CSS = `.cpbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(m
 #menu .cpd{position:relative;display:block;width:100%;aspect-ratio:16/9;min-height:0;padding:0;margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:linear-gradient(#35566b,#22343a);color:#fff;text-align:left;cursor:pointer}.cpd img{width:100%;height:100%;object-fit:cover;display:block}
 .cpd span{position:absolute;left:0;right:0;bottom:0;padding:34px 14px 12px;background:linear-gradient(transparent,rgba(6,12,15,.88));display:flex;flex-direction:column;gap:2px}.cpd b{font-size:21px;line-height:1.2;overflow-wrap:anywhere}.cpd small{font-size:15px;color:#e4ecef}.cpbox h3{grid-column:1/-1;margin:6px 0 -4px;font-size:18px}.cpbox [hidden],#menu .cpd[hidden]{display:none}
 #menu .cpa{border:2px dashed var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.cpa span{flex:1 1 240px;font-size:15px;line-height:1.4}.cpa .dev{flex:0 0 auto;width:auto;margin:0}.cpa ul{flex:1 1 100%;margin:0;padding-left:20px;font-size:15px;color:var(--warn,#ffb27a)}.cpa ul:empty,.cpa[hidden],.cpa [hidden]{display:none!important}
+body:not(.cpadmin) .cpvers{display:none}body.cpadmin .libitem[draggable=true]{cursor:grab}.libitem.part{opacity:.5}#lib.vise{outline:2px dashed var(--acc);outline-offset:6px;border-radius:10px}
+#menu .cppan{position:fixed;z-index:30;right:16px;bottom:16px;width:min(340px,calc(100vw - 32px));max-height:min(80vh,640px);overflow:auto;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--acc);background:#10191d;box-shadow:0 10px 40px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:8px}#menu .cppan[hidden],.cppan [hidden]{display:none!important}.cppan b{font-size:17px;line-height:1.3;overflow-wrap:anywhere}.cppan p{margin:0;font-size:15px;line-height:1.4}#menu .cppan .dev{width:100%;margin:0;min-height:48px;text-align:left}#menu .cppan .dev.cpfin{text-align:center;min-height:40px}#menu .cppan .dev.vise{outline:3px solid var(--acc);background:rgba(244,211,94,.2)}
 #menu .cpa.vise,#menu .cpd.vise{border:2px solid var(--acc);box-shadow:0 0 0 3px rgba(244,211,94,.35)}.cpb.brouillon{background:#8a5a00}
 #menu .cpt .dev{margin-top:auto;width:100%}.cpt .st:empty{display:none}`;
 function profil(z) {
@@ -40,7 +44,7 @@ function photos(srcs) {
   }
   box.append(n); return box;
 }
-// h : { serveur, jeton, ouvrir(page), telecharger(url, avancement), resume(pack) -> { km, …champs de Mes parcours }, charger(id, nom), enRoute() }
+// h : { serveur, jeton, ouvrir(page), telecharger(url, avancement), resume(pack) -> { km, …champs de Mes parcours }, charger(id, nom), enRoute(), importer(fichiers) }
 export function initCircuits(h) {
   document.head.append(el('style', '', CSS));
   const sec = el('section', 'tab sous'); Object.assign(sec.dataset, { tab: 'circuits', titre: 'Circuits Premium', parent: 'parcours' }); sec.hidden = true;
@@ -64,7 +68,7 @@ export function initCircuits(h) {
     const j = h.jeton(), x = await fetch(h.serveur() + '/api/circuits', { cache: 'no-store', headers: j ? { Authorization: 'Bearer ' + j } : {} });
     if (!x.ok) throw new Error('erreur ' + x.status);
     const r = await x.json(); lu = Date.now(); luJeton = j;
-    b.hidden = !r.circuits.length && !r.admin; admin = !!r.admin;
+    b.hidden = !r.circuits.length && !r.admin; admin = !!r.admin; document.body.classList.toggle('cpadmin', admin); dossiers = r.dossiers || [];
     // droit de rouler prolongé tant que l'accès est valable
     for (const e of await libList()) { const c = e.premId && r.circuits.find(c => c.id === e.premId); if (c?.acces && c.valable > e.pretFin) await libPatch(e.id, { pretFin: c.valable }); }
     return r;
@@ -79,6 +83,7 @@ export function initCircuits(h) {
   const aPublier = () => brouillons.filter(c => !courant || c.dossier === courant).map(c => c.id);
   function majPub() { const n = aPublier().length; dPub.hidden = !n || envoi; dPub.textContent = n > 1 ? `Publier les ${n} brouillons` : 'Publier le brouillon'; }
   const nomDossier = (d) => dossiers.find(x => x.id === d)?.nom;
+  const dire = (m) => { dMsg.textContent = pMsg.textContent = m; };
   async function api(url, body) {
     for (let k = 0; ; k++) {
       let x; try { x = await fetch(h.serveur() + '/api/circuits/' + url, { method: 'POST', headers: { Authorization: 'Bearer ' + h.jeton() }, body }); }
@@ -96,13 +101,14 @@ export function initCircuits(h) {
     while (file.length) {
       const { f, d } = file.shift(); faits++;
       if (!/\.simvelo$/i.test(f.name)) { autres++; continue; }
-      dMsg.textContent = `Envoi ${faits} sur ${faits + file.length} : ${f.name}`;
+      dire(`Envoi ${faits} sur ${faits + file.length} : ${f.name.replace(/\.simvelo$/i, '')}`);
       try { const r = await api('ajouter?dossier=' + (d || ''), f), a = vus.get(r.id); vus.set(r.id, { ...r, d, deja: r.deja && (!a || a.deja) }); } catch (e) { ko.push(`${f.name} : ${e.message}`); }
     }
     envoi = false;
     const V = [...vus.values()], neufs = V.filter(r => !r.deja), D = [...new Set(neufs.map(r => r.d))], s = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
-    dMsg.textContent = [neufs.length ? s(neufs.length, 'circuit') + (neufs.length > 1 ? ' reçus' : ' reçu') + (D.length === 1 && nomDossier(D[0]) ? ` dans « ${nomDossier(D[0])} »` : '') + '.' : '',
-      V.length > neufs.length ? s(V.length - neufs.length, 'circuit') + ' déjà sur le serveur.' : '', autres ? s(autres, 'fichier') + (autres > 1 ? ' ignorés' : ' ignoré') + ' (seuls les .simvelo sont acceptés).' : '', ko.length ? s(ko.length, 'fichier') + (ko.length > 1 ? ' refusés :' : ' refusé :') : ''].filter(Boolean).join(' ');
+    dire([neufs.length ? s(neufs.length, 'circuit') + (neufs.length > 1 ? ' reçus' : ' reçu') + (D.length === 1 && nomDossier(D[0]) ? ` dans « ${nomDossier(D[0])} »` : '') + '.' : '',
+      V.length > neufs.length ? s(V.length - neufs.length, 'circuit') + ' déjà sur le serveur' + (V.length === 1 && nomDossier(V[0].d) ? `, rangé dans « ${nomDossier(V[0].d)} »` : '') + '.' : '', autres ? s(autres, 'fichier') + (autres > 1 ? ' ignorés' : ' ignoré') + ' (seuls les .simvelo sont acceptés).' : '', ko.length ? s(ko.length, 'fichier') + (ko.length > 1 ? ' refusés :' : ' refusé :') : ''].filter(Boolean).join(' '));
+    if (ko.length) pMsg.textContent += ' ' + ko.join(' ; ');
     for (const m of ko) dErr.append(el('li', '', m));
     await charger();
   }
@@ -120,6 +126,64 @@ export function initCircuits(h) {
     for (let p; (p = await new Promise((o, n) => lect.readEntries(o, n))).length;) L.push(...p);
     return (await Promise.all(L.map(contenu))).flat();
   }
+  const fichiers = async (dt) => {   // à appeler sans attendre : le contenu du dépôt disparaît ensuite
+    const I = [...dt.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), F = [...dt.files];
+    return I.some(i => i.isDirectory) ? (await Promise.all(I.map(contenu))).flat().sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })) : F;
+  };
+  // ---------- Mes parcours : panneau des dossiers Premium ----------
+  const pan = el('div', 'cppan'), pTit = el('b'), pMsg = el('p'), pL = el('div'), pFin = el('button', 'dev cpfin', 'Fermer'); pan.hidden = true; pan.setAttribute('role', 'dialog'); pan.setAttribute('aria-label', 'Dossiers des Circuits Premium');
+  pL.style.cssText = 'display:flex;flex-direction:column;gap:8px'; pMsg.setAttribute('role', 'status'); pFin.type = 'button'; pan.append(pTit, pL, pMsg, pFin); parcours.append(pan);
+  let pris = null;   // parcours de la liste en train d'être rangé
+  const fermerPan = () => { pan.hidden = true; pris = null; };
+  function ouvrirPan(titre) {
+    pTit.textContent = titre; pL.textContent = ''; pL.hidden = false; if (!envoi) pMsg.textContent = '';
+    for (const d of [...dossiers, { id: '', nom: 'Sans dossier' }]) {
+      const x = el('button', 'dev', (d.id ? '📁 ' : '') + d.nom); x.type = 'button'; x.dataset.id = d.id;
+      x.addEventListener('click', () => { if (pris) rangerPris(d.id); }); pL.append(x);
+    }
+    pFin.textContent = 'Annuler'; pan.hidden = false;
+  }
+  async function ranger(F, d) { pris = null; pL.hidden = true; pan.hidden = false; pFin.textContent = 'Fermer'; await deposer(F, d); }
+  async function rangerPris(d) {
+    const e = pris, F = []; pris = null;
+    for (const id of e.ids || [e.id]) { const x = await libGet(id), m = e.members?.find(m => m.id === id) || e; if (x) F.push(new File([x], m.name.replace(/\//g, '-') + '.simvelo')); }
+    if (!F.length) { pL.hidden = true; pMsg.textContent = 'Ce parcours n\'est pas sur cet appareil : ouvrez-le une fois, puis recommencez.'; return; }
+    ranger(F, d);
+  }
+  pFin.addEventListener('click', fermerPan);
+  const titreDe = (e) => `Ranger « ${e.serie ? e.serie.nom || e.name.split(' · ')[0] : e.name} » dans :`;
+  // appelé par drawLib pour chaque parcours personnel ; sans effet visible si le compte n'est pas administrateur
+  function glissable(item, row, e) {
+    const x = el('button', 'dev libdel cpvers', '⛰️'); x.type = 'button'; x.title = 'Ajouter aux Circuits Premium'; x.setAttribute('aria-label', x.title);
+    x.addEventListener('click', () => { ouvrirPan(titreDe(e)); pris = e; pL.firstChild.focus(); }); row.append(x);
+    item.addEventListener('pointerenter', () => { item.draggable = admin; });
+    item.addEventListener('dragstart', (ev) => {
+      if (!admin) return;
+      ev.dataTransfer.setData('text/plain', e.name); ev.dataTransfer.effectAllowed = 'copy'; pris = e;
+      setTimeout(() => { item.classList.add('part'); if (pris === e) { ouvrirPan(titreDe(e)); pris = e; } });   // après le départ : changer la page pendant dragstart annule le geste
+    });
+    item.addEventListener('dragend', () => { item.classList.remove('part'); if (pris) fermerPan(); });
+  }
+  const liste = document.getElementById('lib'), enMenu = () => !document.getElementById('menu').hidden, avecFic = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const surPage = (e) => !parcours.hidden && enMenu() && (avecFic(e) || !!pris), caseDe = (e) => e.target.closest?.('.cppan .dev[data-id]');
+  const viserP = (x, fic) => { for (const v of pL.children) v.classList.toggle('vise', v === x); liste.classList.toggle('vise', !!fic && !x); };
+  let quitte = 0;
+  addEventListener('dragover', (e) => {
+    if (!surPage(e)) return;
+    e.preventDefault(); clearTimeout(quitte); const fic = !pris, x = caseDe(e);
+    if (fic && admin && (pan.hidden || pL.hidden)) ouvrirPan('Déposer dans un dossier Premium :');
+    e.dataTransfer.dropEffect = fic || x ? 'copy' : 'none'; viserP(x, fic);
+  });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) { viserP(null); if (!pris && !pL.hidden) quitte = setTimeout(fermerPan, 300); } });
+  addEventListener('drop', async (e) => {
+    if (!surPage(e)) return;
+    e.preventDefault(); const x = caseDe(e); viserP(null);
+    if (pris) { if (x) rangerPris(x.dataset.id); return; }
+    const F = fichiers(e.dataTransfer);
+    if (x) return ranger(await F, x.dataset.id);
+    fermerPan(); h.importer(await F);
+  });
+  // ---------- page Circuits Premium ----------
   const actif = (e) => admin && !sec.hidden && !document.getElementById('menu').hidden && [...(e.dataTransfer?.types || [])].includes('Files');
   const cible = (e) => (e.target.closest?.('.cpd') || depot), viser = (x) => { for (const v of [depot, ...box.querySelectorAll('.cpd')]) v.classList.toggle('vise', v === x); };
   addEventListener('dragover', (e) => { if (!actif(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; viser(cible(e)); });
@@ -127,8 +191,7 @@ export function initCircuits(h) {
   addEventListener('drop', async (e) => {
     if (!actif(e)) return;
     e.preventDefault(); viser(null);
-    const d = cible(e).dataset.id || courant, I = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), F = [...e.dataTransfer.files];   // à lire avant toute attente
-    deposer(I.some(i => i.isDirectory) ? (await Promise.all(I.map(contenu))).flat().sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })) : F, d);
+    const d = cible(e).dataset.id || courant; deposer(await fichiers(e.dataTransfer), d);
   });
   async function telecharger(c, dire) {
     // déjà à moi (parcours personnel de la même série) : on ne l'écrase pas et on ne le télécharge pas
@@ -160,7 +223,7 @@ export function initCircuits(h) {
     const jour = (s) => new Date(s * 1000).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
     etat.textContent = r.abonne ? t('Votre abonnement est actif jusqu\'au {d}.', { d: jour(r.fin) }) : t('Les circuits gratuits sont ouverts à tous. Les autres sont réservés aux abonnés.');
     if (!r.ouvert) etat.textContent = t('Rubrique fermée : vous seul voyez ces circuits.');
-    dossiers = r.dossiers || []; depot.hidden = !admin; brouillons = r.circuits.filter(c => c.publie === false);
+    depot.hidden = !admin; brouillons = r.circuits.filter(c => c.publie === false);
     if (admin && r.incomplets) etat.textContent += ' Tronçons manquants : ' + r.incomplets.map(c => `${c.nom || 'sans nom'} (${c.recus} sur ${c.n || '?'})`).join(', ') + '.';
     for (const d of dossiers) {
       const L = r.circuits.filter(c => c.dossier === d.id), v = el('button', 'cpd'), s = el('span'), c = L.find(c => c.images.length); v.type = 'button'; v.dataset.d = ''; v.dataset.id = d.id;
@@ -188,6 +251,7 @@ export function initCircuits(h) {
     const titre = sec.dataset.titre; montrer(); if (!sec.hidden && titre !== sec.dataset.titre) h.ouvrir('circuits');   // dossier renommé ou supprimé entre-temps
   }
   return {
+    glissable,
     retour() { if (!courant) return false; courant = null; montrer(); return true; },   // vrai : on était dans un dossier
     // page Parcours ouverte : le bouton doit-il apparaître ? (relu au plus toutes les 10 minutes, ou si le compte change)
     verifier() { if (Date.now() - lu > 6e5 || luJeton !== h.jeton()) lire().catch(() => {}); },

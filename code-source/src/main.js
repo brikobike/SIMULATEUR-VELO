@@ -1982,7 +1982,7 @@ function menuEtats() {
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 const circuits = initCircuits({   // circuits Premium : bouton visible seulement si le serveur en propose
   serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, telecharger: (u, f) => dlPack(u, f, true), resume: (p) => ({ km: packKm(p), ...packMeta(p) }),
-  enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
+  importer: (F) => ajouterFichiers(F), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
 });
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
@@ -3792,6 +3792,7 @@ async function drawLib() {
       row.append(del);
     }
     const item = document.createElement('div'); item.className = 'libitem' + (e.id === curLib ? ' cur' : ''); item.append(row);   // une carte par parcours (12.95)
+    if (e.id !== 'corse' && !e.pret && e.kind === 'pack' && !e.pretFin && !e.members?.some(m => m.pretFin)) circuits.glissable(item, row, e);   // vers un dossier Premium (13.17, administrateur)
     if (e.members && e.serie.total > 1) { item.append(ligneTroncons(e)); if (troncOuvert === e.serie.id) item.classList.add('ouvert'); }
     box.append(item);
   }
