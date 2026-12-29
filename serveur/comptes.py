@@ -145,6 +145,11 @@ def supprimer(cid):
         droits.effacer_compte(cid)
     except Exception:
         pass
+    try:
+        import circuits
+        circuits.effacer_compte((lire(cid) or {}).get('email', ''))
+    except Exception:
+        pass
     c = db()
     c.execute('DELETE FROM jetons WHERE compte = ?', (cid,))
     c.execute('DELETE FROM mouvements WHERE compte = ?', (cid,))

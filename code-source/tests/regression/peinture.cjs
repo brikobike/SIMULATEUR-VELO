@@ -1,5 +1,5 @@
 // Message peint sur la route (demande de Patrick, 2026-12-29) : reçu, posé sur le goudron devant le cycliste, jamais sous ses yeux (pixels du mot comptés dans l'image), effacé après le passage,
-// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|decouvre|gravier|ordinateur|telephone|cafe : une partie seulement.
+// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|decouvre|gravier|ordinateur|telephone|cafe : une partie seulement ; KM=3,30 : ces endroits seulement (lot decouvre).
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;
 const lot = (n) => !process.env.LOT || process.env.LOT === n;
@@ -66,7 +66,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
   if (lot('decouvre')) { // le mot n'apparaît ni ne disparaît jamais sous les yeux : lacets, bord de mer, montée ; toutes les vues
     const { c, p } = await nouveau({ viewport: { width: 960, height: 540 } }); await partir(p, '3'); await surveille(p);
     for (const [km, vue] of [[3, 0], [30, 0], [120, 0], [170, 0], [178, 1], [60, 2], [172, 2], [90, 3]]) {
-      if (process.env.KM && +process.env.KM !== km) continue;
+      if (process.env.KM && !process.env.KM.split(',').includes(String(km))) continue;
       const r = await p.evaluate(async ([km, vue]) => {
         const image = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), P = __dbg.peinture;
         for (let k = 0; k < 5 && document.getElementById('cam').textContent !== ['Poursuite', 'Vue cycliste', 'Drone', 'Vue de côté'][vue]; k++) document.querySelector('[data-act=cam]').click();

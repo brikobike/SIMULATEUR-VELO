@@ -5,6 +5,7 @@
 //   const { parcours, donnees, place } = await s.etat();
 //   await s.envoyerParcours(arrayBuffer, nom)      (rien n'est renvoyé si le serveur l'a déjà)
 //   const buf = await s.telechargerParcours(h);  await s.supprimerParcours(h);
+//   await s.corbeille('supprimer' | 'restaurer' | 'effacer', [h, ...], infos)   (serveur ≥ 1.17.0, corbeille de 30 jours)
 //   const fusion = await s.envoyerDonnees({ cle: { v: valeur, t: Date.now() } })   (la plus récente gagne, clé par clé)
 // Le jeton se passe aussi à convertirEnLigne (en-tête Authorization) : le parcours converti rejoint alors le compte.
 // délai maximum par requête : sans lui, une connexion qui ne répond plus laissait « Synchronisation… » affiché pour toujours
@@ -58,5 +59,11 @@ export class Synchro {
     return h;
   }
   telechargerParcours(h, octets = 20e6) { return appel(`${this.url}/parcours/${h}`, { headers: this.h(), binaire: true, delai: delaiPour(octets) }); }
+  // en base64, comme les réglages : un nom de parcours peut faire réagir le pare-feu de l'hébergeur
+  corbeille(action, h, infos = {}) {
+    const octets = new TextEncoder().encode(JSON.stringify({ action, h, infos })); let bin = '';
+    for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode.apply(null, octets.subarray(i, i + 0x8000));
+    return appel(this.url + '/corbeille', { method: 'POST', body: JSON.stringify({ b64: btoa(bin) }), headers: this.h({ 'Content-Type': 'text/plain' }) });
+  }
   supprimerParcours(h) { return appel(`${this.url}/parcours/${h}/supprimer`, { method: 'POST', headers: this.h() }); }
 }
