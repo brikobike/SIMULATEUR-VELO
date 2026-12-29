@@ -553,6 +553,8 @@ const D = {
   "{t} · classement provisoire : les points sont donnés quand tous les coureurs sont arrivés.": ["{t} · provisional ranking: points are awarded once all riders have finished.", "{t} · vorläufige Wertung: Punkte gibt es, wenn alle im Ziel sind.", "{t} · classifica provvisoria: i punti arrivano quando tutti sono arrivati.", "{t} · clasificación provisional: los puntos se dan cuando todos han llegado."],
   "Échauffez-vous : vous restez sur la ligne jusqu'au départ.": ["Warm up: you stay on the line until the start.", "Wärm dich auf: Du bleibst bis zum Start an der Linie.", "Riscaldati: resti in linea fino alla partenza.", "Calienta: te quedas en la línea hasta la salida."],
   // ---- son, bateaux, oiseaux (v10.7) ----
+  'Villes et villages': ['Towns and villages', 'Städte und Dörfer', 'Città e paesi', 'Ciudades y pueblos'],
+  'Passants sur les trottoirs': ['Pedestrians on the pavements', 'Fußgänger auf den Gehwegen', 'Passanti sui marciapiedi', 'Peatones en las aceras'],
   'Bateaux sur l\'eau et oiseaux': ['Boats on the water and birds', 'Boote auf dem Wasser und Vögel', 'Barche sull\'acqua e uccelli', 'Barcos en el agua y pájaros'],
   'Son': ['Sound', 'Ton', 'Audio', 'Sonido'],
   'Ambiance': ['Ambience', 'Klangkulisse', 'Atmosfera', 'Ambiente'],
