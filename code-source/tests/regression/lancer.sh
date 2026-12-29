@@ -21,6 +21,7 @@ echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regr
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
@@ -62,6 +63,7 @@ echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== café : bouton SOS déplaçable, titre entier"; node tests/regression/cafe-sos.cjs || ok=1
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
 echo "== boutons des manettes Zwift Ride au choix"; P=(); for l in telephone paysage petit pc sortie; do LOT=$l node tests/regression/manettes.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1

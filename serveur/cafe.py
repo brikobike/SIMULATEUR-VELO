@@ -7,7 +7,9 @@
 #   - signaler, bloquer, et modération par Patrick (/cafe-admin?cle=…, même clé que /stats) : Apple et Google l'exigent.
 #
 #   GET  /api/cafe/direct?appareil=…   (compte) -> {pseudo, banni, ma_seance, copains, demandes, envoyees, bloques}
-#   POST /api/cafe/pseudo        {pseudo}
+#   POST /api/cafe/pseudo        {pseudo, pays?}
+#   POST /api/cafe/pays          {pays}             drapeau à côté du pseudo (1.15.0) : code de 2 lettres, '' = aucun
+#   Toutes les réponses : « drapeaux » {pseudo: pays} pour les pseudos cités (avec_drapeaux)
 #   POST /api/cafe/statut        {appareil, plateforme, parcours, km, km_total, watts, kmh, fc, lat, lon, dplus, pente, trace?, depuis} -> {messages, trace_ok}
 #   POST /api/cafe/fin           {appareil, parcours, km, dplus, duree, watts}
 #   GET  /api/cafe/fil/<pseudo|moi>?depuis=id   -> {seance, messages}
@@ -61,6 +63,12 @@ def db():
                 c.execute(f'ALTER TABLE seances ADD COLUMN {col} {typ}')
             except sqlite3.OperationalError:
                 pass
+    # 1.15.0 : drapeau de nationalité, choisi par le cycliste (NULL = jamais choisi, '' = aucun)
+    if 'pays' not in {r[1] for r in c.execute('PRAGMA table_info(profils)').fetchall()}:
+        try:
+            c.execute('ALTER TABLE profils ADD COLUMN pays TEXT')
+        except sqlite3.OperationalError:
+            pass
     import alertes   # 1.14.0 : alertes « un copain part rouler »
     alertes.tables(c)
     return c
@@ -165,7 +173,7 @@ def direct(compte, q, admin=False):
     bloques = [r[0] for r in c.execute('SELECT p.pseudo FROM blocages b JOIN profils p ON p.compte = b.b WHERE b.a = ?', (cid,)).fetchall()]
     sorties = [dict(r) for r in c.execute('SELECT quand, parcours, km, dplus, duree, watts FROM sorties WHERE compte = ? ORDER BY quand DESC LIMIT 10',
                                           (cid,)).fetchall()]
-    return '200 OK', {'pseudo': p['pseudo'] if p else None, 'banni': bool(p and p['banni']), 'ma_seance': mine, 'copains': copains,
+    return '200 OK', {'pseudo': p['pseudo'] if p else None, 'pays': p['pays'] if p else None, 'banni': bool(p and p['banni']), 'ma_seance': mine, 'copains': copains,
                       'demandes': demandes, 'envoyees': envoyees, 'bloques': bloques, 'mes_sorties': sorties,
                       'admin': admin, 'comptoir': cafe_social.nouveautes(cafe_social.db(), cid) if p else 0}
 
@@ -182,7 +190,45 @@ def choisir_pseudo(compte, corps):
         c.execute('UPDATE profils SET pseudo = ? WHERE compte = ?', (ps, compte['id']))
     else:
         c.execute('INSERT INTO profils (compte, pseudo, cree) VALUES (?, ?, ?)', (compte['id'], ps, time.time()))
+    if 'pays' in corps:
+        c.execute('UPDATE profils SET pays = ? WHERE compte = ?', (pays_valide(corps.get('pays')), compte['id']))
     return '200 OK', {'pseudo': ps}
+
+
+def pays_valide(x):
+    """Code de pays (2 lettres minuscules), ou '' s'il est absent ou mal formé."""
+    x = str(x or '').lower()
+    return x if re.match(r'^[a-z]{2}\Z', x) else ''
+
+
+def choisir_pays(compte, b):
+    p = pays_valide(b.get('pays'))
+    db().execute('UPDATE profils SET pays = ? WHERE compte = ?', (p, compte['id']))
+    return '200 OK', {'pays': p}
+
+
+def avec_drapeaux(obj):
+    """Ajoute à la réponse le pays de chaque pseudo cité ('' = aucun, pour retirer un ancien drapeau) ; les applis plus anciennes l'ignorent."""
+    noms = set()
+
+    def voir(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ('pseudo', 'de') and isinstance(v, str):
+                    noms.add(v)
+                elif k in ('demandes', 'envoyees') and isinstance(v, list):
+                    noms.update(n for n in v if isinstance(n, str))
+                elif isinstance(v, (dict, list)) and k != 'trace':
+                    voir(v)
+        elif isinstance(x, list):
+            for v in x:
+                voir(v)
+    voir(obj)
+    L = sorted(noms)[:500]
+    if L:
+        r = db().execute(f"SELECT pseudo, COALESCE(pays, '') AS pays FROM profils WHERE pseudo IN ({','.join('?' * len(L))})", L).fetchall()
+        obj['drapeaux'] = {x['pseudo']: x['pays'] for x in r}
+    return obj
 
 
 def statut(compte, b):
@@ -208,6 +254,8 @@ def statut(compte, b):
                      WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
     c.execute('UPDATE seances SET lat = ?, lon = ?, dplus = ?, pente = ? WHERE compte = ?',
               (lat, lon, _nombre(b.get('dplus'), 0, 30000), _nombre(b.get('pente'), -40, 40), cid))
+    if 'pays' in b:   # choisi dans l'appli avant le café (ou avant ce serveur) : repris une seule fois
+        c.execute('UPDATE profils SET pays = ? WHERE compte = ? AND pays IS NULL', (pays_valide(b.get('pays')), cid))
     tr = _trace(b.get('trace'))
     if tr:
         c.execute('UPDATE seances SET trace = ? WHERE compte = ?', (tr, cid))

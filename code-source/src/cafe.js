@@ -15,6 +15,7 @@ import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
 import { carteAlertes } from './cafe-alertes.js';
 import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
+import { drapeauEl, paysDe, paysChoisi, garderPays, remplirPays } from './drapeaux.js';
 import { presence } from './presence.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 import { sosVisible, sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
@@ -32,6 +33,8 @@ function h(tag, attrs, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
   return e;
 }
+const nom = (p) => [drapeauEl(paysDe(p)), p];   // 12.92 : pseudo précédé de son drapeau, s'il en a choisi un
+const choixPays = () => { const s = h('select', { class: 'pays', 'aria-label': 'Drapeau à côté du pseudo' }); remplirPays(s); return s; };
 const fmt = (v, d = 0) => (v ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min`; };
 function quand(ep) {
@@ -109,13 +112,13 @@ function pseudoPris(ps, x) {
 function ecranPseudo(msg) {
   $('nav').hidden = true; $('points').hidden = true;
   const ps = h('input', { maxlength: 20, placeholder: 'Ex. : Patrick du Cap', value: (() => { try { return localStorage.getItem('simvelo:name') || ''; } catch (e) { return ''; } })() });
-  const err = h('div', { class: 'err' }, msg || '');
+  const err = h('div', { class: 'err' }, msg || ''), pays = choixPays();
   $('main').replaceChildren(
     h('div', { class: 'hero' }, h('div', { class: 'logo' }, '👋'), h('h2', {}, 'Votre pseudo au café'),
       h('p', { class: 'mute' }, 'C\'est le seul nom que voient les autres cyclistes (jamais votre e-mail). Vos copains vous retrouvent avec.')),
-    h('div', { class: 'card' }, ps, h('button', { class: 'main ride', onclick: async (e) => {
+    h('div', { class: 'card' }, ps, h('label', { class: 'small mute lpays' }, 'Drapeau à côté du pseudo (facultatif)', pays), h('button', { class: 'main ride', onclick: async (e) => {
       e.target.disabled = true;
-      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); await rafraichir(); montrer('copains'); }
+      try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim(), pays: pays.value } }); garderPays(pays.value); await rafraichir(); montrer('copains'); }
       catch (x) { err.textContent = pseudoPris(ps, x) ? '' : x.message; } finally { e.target.disabled = false; }
     } }, 'C\'est parti'), err),
     charte());
@@ -129,13 +132,14 @@ const charte = () => h('div', { class: 'card small mute' }, h('h2', { style: 'co
 // ---------------- chargement ----------------
 async function rafraichir() {
   D = await api('/direct?appareil=' + appareil());
-  $('me').hidden = !D.pseudo; $('me').textContent = D.pseudo || '';
+  if (D.pays != null && !paysChoisi()) garderPays(D.pays);   // choisi sur un autre appareil du compte
+  $('me').hidden = !D.pseudo; $('me').replaceChildren(...nom(D.pseudo || '').filter(Boolean));
   const live = D.ma_seance && D.ma_seance.en_cours && !D.ma_seance.ici;
   const potes = D.copains.filter(c => c.seance?.en_cours).length;
   $('pLive').hidden = !(live || potes); $('pLive').textContent = live ? '●' : potes;
   $('pDem').hidden = !D.demandes.length; $('pDem').textContent = D.demandes.length;
   $('pCpt').hidden = !D.comptoir || vue === 'comptoir'; $('pCpt').textContent = D.comptoir > 9 ? '9+' : D.comptoir;
-  $('csos').hidden = !(TEL && live && sosVisible());   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
+  $('csos').hidden = !(TEL && live && sosVisible()); csosPlacer();   // 11.44 : bouton URGENCE quand la sortie roule sur le PC / la TV du compte
   return D;
 }
 async function boucle() {
@@ -175,7 +179,7 @@ for (const b of document.querySelectorAll('#nav button')) b.addEventListener('cl
 // Glisser le doigt à gauche / à droite pour changer d'onglet (téléphone).
 {
   let x0 = null, y0 = 0, t0 = 0;
-  const ignorer = (t) => t.closest('.cmap, input, textarea, select, .sheet') || $('nav').hidden;
+  const ignorer = (t) => t.closest('.cmap, input, textarea, select, .sheet, #csos') || $('nav').hidden;
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1 || ignorer(e.target)) { x0 = null; return; }
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
@@ -331,7 +335,7 @@ async function lireFil() {
       filSeance = sig;
       const bas = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
       box.replaceChildren(...(msgs.length ? msgs.map(m => h('div', { class: 'msg' + (m.moi && qui === 'moi' || m.de === D?.pseudo ? ' moi' : '') },
-        h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de, h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte,
+        h('b', {}, m.de === D?.pseudo ? 'Vous' : nom(m.de), h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte,
         m.de !== D?.pseudo ? h('button', { class: 'sig', title: 'Signaler ce message', onclick: () => menuSignaler(m.de, m.id, m.texte) }, '⚑') : null))
         : [h('div', { class: 'mute small' }, qui === 'moi' ? 'Pas encore de message. Ce que vous écrivez ici s\'affiche sur l\'écran où vous roulez, et vos copains le voient.' : 'Pas encore de message : lancez les encouragements !')]));
       if (bas || !filDernier) box.scrollTop = box.scrollHeight;
@@ -403,7 +407,7 @@ const sigSuivi = (s) => JSON.stringify([s.km, s.watts, s.kmh, s.fc, s.depuis_min
 function carteSuivi(p, s) {
   const pct = s.km_total ? Math.min(100, s.km / s.km_total * 100) : 0, coul = couleur(p), lib = monParcours(p, s);
   return h('div', { class: 'card live suivi', 'data-sig': sigSuivi(s), style: `border-color:${coul}` },
-    h('div', { class: 'shead' }, h('span', { class: 'pastille', style: `background:${coul}` }, initiale(p)), h('b', {}, p),
+    h('div', { class: 'shead' }, h('span', { class: 'pastille', style: `background:${coul}` }, initiale(p)), h('b', {}, nom(p)),
       h('span', { class: 'badge' + (s.en_cours ? '' : ' fini') }, s.en_cours ? 'En direct · ' + (NOM_PLATEFORME[s.plateforme] || NOM_PLATEFORME.autre) : 'Sortie terminée'),
       h('button', { class: 'ghost x', title: 'Ne plus suivre', onclick: () => basculerSuivi(p) }, '✕')),
     h('div', { class: 'parcours' }, nomP(s.parcours) || 'Parcours'),
@@ -429,7 +433,7 @@ function filSuivi(p) {
   };
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') envoyer(); });
   return h('div', { class: 'card sfil' },
-    h('div', { class: 'smsgs' }, msgs.slice(-3).map(m => h('div', { class: 'msg' + (m.de === D?.pseudo ? ' moi' : '') }, h('b', {}, m.de === D?.pseudo ? 'Vous' : m.de,
+    h('div', { class: 'smsgs' }, msgs.slice(-3).map(m => h('div', { class: 'msg' + (m.de === D?.pseudo ? ' moi' : '') }, h('b', {}, m.de === D?.pseudo ? 'Vous' : nom(m.de),
       h('time', {}, new Date(m.quand * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))), m.texte))),
     h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast), h('button', { class: 'main', onclick: envoyer }, 'Envoyer')),
     boutonBanderole(p, inp));
@@ -504,7 +508,7 @@ function etatCopain(c) {
 function ligneCopain(c) {
   const on = !!c.seance?.en_cours;
   return h('div', { class: 'pal' }, h('div', { class: 'av' + (on ? ' on' : '') }, initiale(c.pseudo)),
-    h('div', { class: 'who', onclick: () => ficheCopain(c.pseudo) }, h('b', {}, c.pseudo), etatCopain(c)),
+    h('div', { class: 'who', onclick: () => ficheCopain(c.pseudo) }, h('b', {}, nom(c.pseudo)), etatCopain(c)),
     on ? h('button', { class: estSuivi(c.pseudo) ? 'ghost' : 'live', onclick: () => basculerSuivi(c.pseudo) }, estSuivi(c.pseudo) ? '✓ Suivi' : '📍 Suivre')
       : c.seance ? h('button', { onclick: () => ficheCopain(c.pseudo) }, 'Fil') : h('button', { class: 'ghost', onclick: () => menuCopain(c.pseudo), 'aria-label': 'Plus' }, '⋯'));
 }
@@ -519,14 +523,14 @@ function vueCopains() {
   const out = [h('div', { class: 'card' }, h('h2', {}, '➕ Ajouter un copain'), h('div', { class: 'row' }, add, h('button', { class: 'main', onclick: ajouter }, 'Ajouter')), err,
     h('p', { class: 'mute small', style: 'margin:8px 0 0' }, `Donnez-lui votre pseudo : `, h('b', { style: 'color:var(--cara)' }, D.pseudo), '.'))];
   if (D.demandes.length) out.push(h('div', { class: 'card' }, h('h2', {}, '📨 Ils veulent rouler avec vous'),
-    h('div', { class: 'pals' }, D.demandes.map(p => h('div', { class: 'pal' }, h('div', { class: 'av' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, p)),
+    h('div', { class: 'pals' }, D.demandes.map(p => h('div', { class: 'pal' }, h('div', { class: 'av' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, nom(p))),
       h('button', { class: 'main', onclick: async () => { await api('/copains', { methode: 'POST', corps: { pseudo: p } }).catch(e => toast(e.message)); await rafraichir(); dessiner(true); } }, 'Accepter'),
       h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Non'))))));
   out.push(h('div', { class: 'card' }, h('h2', {}, `👥 Mes copains (${D.copains.length})`),
     D.copains.length ? h('div', { class: 'pals' }, D.copains.map(ligneCopain)) : h('div', { class: 'empty' }, h('span', { class: 'big' }, '🤝'), 'Ajoutez vos copains avec leur pseudo : vous verrez quand ils roulent, et vous pourrez les encourager pendant leur sortie.')));
   out.push(carteAlertes(h, api, toast));   // 12.76 : alertes « un copain part rouler »
   if (D.envoyees.length) out.push(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Demandes en attente'),
-    h('div', { class: 'pals' }, D.envoyees.map(p => h('div', { class: 'pal' }, h('div', { class: 'av', style: 'opacity:.5' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, p), h('span', {}, 'attend sa réponse')),
+    h('div', { class: 'pals' }, D.envoyees.map(p => h('div', { class: 'pal' }, h('div', { class: 'av', style: 'opacity:.5' }, initiale(p)), h('div', { class: 'who' }, h('b', {}, nom(p)), h('span', {}, 'attend sa réponse')),
       h('button', { class: 'ghost', onclick: async () => { await api('/copains/retirer', { methode: 'POST', corps: { pseudo: p } }).catch(() => {}); await rafraichir(); dessiner(true); } }, 'Annuler'))))));
   return out;
 }
@@ -537,7 +541,7 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) ferme
 
 function ficheCopain(pseudo) {
   const c = D.copains.find(x => x.pseudo === pseudo); if (!c) return;
-  const kids = [h('h2', { style: 'margin:4px 0 10px' }, c.pseudo)];
+  const kids = [h('h2', { style: 'margin:4px 0 10px' }, nom(c.pseudo))];
   if (c.seance) { kids.push(carteSeance(c.seance, 'sur ' + (NOM_PLATEFORME[c.seance.plateforme] || NOM_PLATEFORME.autre))); if (c.seance.lat != null || c.seance.carte) kids.push(blocCarte(c.pseudo, c.seance, c.pseudo)); kids.push(blocFil(c.pseudo, 'Un mot d\'encouragement (il s\'affiche sur son écran)')); }
   else kids.push(h('p', { class: 'mute' }, c.derniere ? `Dernière sortie ${quand(c.derniere.quand)} : ${c.derniere.parcours || ''}, ${fmt(c.derniere.km, 1)} km${c.derniere.dplus ? ', ' + fmt(c.derniere.dplus) + ' m D+' : ''}${c.derniere.duree ? ' en ' + hm(c.derniere.duree) : ''}${c.derniere.watts ? ', ' + c.derniere.watts + ' W de moyenne' : ''}.` : 'Pas encore de sortie.'));
   kids.push(h('button', { class: 'ghost ride', onclick: () => menuCopain(c.pseudo) }, '⋯ Retirer, bloquer ou signaler'));
@@ -618,11 +622,17 @@ async function convertir(f, reprise = false) {
 // ---------------- Moi ----------------
 function vueMoi() {
   fermerFil();
-  const ps = h('input', { maxlength: 20, value: D.pseudo }), err = h('div', { class: 'err' });
+  const ps = h('input', { maxlength: 20, value: D.pseudo }), err = h('div', { class: 'err' }), pays = choixPays();
+  pays.addEventListener('change', async () => {
+    garderPays(pays.value);
+    try { await api('/pays', { methode: 'POST', corps: { pays: pays.value } }); toast(pays.value ? 'Drapeau changé' : 'Drapeau retiré'); await rafraichir(); }
+    catch (e) { toast(e.status === 404 ? 'Drapeau gardé sur cet appareil. Il s\'affichera au café après la mise à jour du serveur.' : e.message, 5); }
+  });
   let mail = ''; try { mail = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}
   return [
     h('div', { class: 'card' }, h('h2', {}, '👤 Mon pseudo'), h('div', { class: 'row' }, ps, h('button', { onclick: async () => {
       try { await api('/pseudo', { methode: 'POST', corps: { pseudo: ps.value.trim() } }); toast('Pseudo changé'); await rafraichir(); dessiner(true); } catch (e) { err.textContent = pseudoPris(ps, e) ? '' : e.message; } } }, 'Changer')), err,
+      h('label', { class: 'small mute lpays' }, 'Drapeau à côté du pseudo', pays),
       mail ? h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Compte : ' + mail + ' (jamais montré aux autres)') : null),
     h('div', { class: 'card' }, h('h2', {}, '📈 Mes dernières sorties'), D.mes_sorties.length ? h('div', { class: 'list' }, D.mes_sorties.map(s => h('div', { class: 'it' }, h('span', { style: 'font-size:22px' }, '🚴'),
       h('div', {}, h('b', {}, s.parcours || 'Sortie'), h('span', { class: 'small mute' }, `${quand(s.quand)} · ${fmt(s.km, 1)} km${s.dplus ? ' · ' + fmt(s.dplus) + ' m D+' : ''}${s.duree ? ' · ' + hm(s.duree) : ''}${s.watts ? ' · ' + s.watts + ' W' : ''}`)))))
@@ -647,6 +657,34 @@ function vueMoi() {
 // Appli Android : SMS envoyé tout seul + appel ; navigateur : appel, puis SMS déjà écrit à un appui. E-mail au proche en plus.
 // Le fil de la sortie reçoit « 🚨 URGENCE… » : le PC se met en pause et relâche la résistance (≤ 15 s).
 const ID = (x) => x;   // textes du café en français
+// Déplaçable au doigt comme pendant la sortie (Patrick : « il reste au milieu, on ne peut plus le déplacer ») : place retenue,
+// jamais sous l'en-tête ni sur les onglets du bas ; un simple appui ouvre toujours l'alerte.
+function csosMettre(x, y) {
+  const b = $('csos'), w = b.offsetWidth || 64, H = b.offsetHeight || 64, nav = $('nav').hidden ? innerHeight : $('nav').getBoundingClientRect().top;
+  const haut = document.querySelector('header').getBoundingClientRect().bottom + 4;
+  b.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + 'px';
+  b.style.top = Math.max(haut, Math.min(nav - H - 6, y)) + 'px';
+  b.style.right = b.style.bottom = 'auto';
+}
+function csosPlacer() {
+  if ($('csos').hidden || $('csos').classList.contains('drag')) return;
+  try { const p = JSON.parse(localStorage.getItem('simvelo:csosPos') || 'null'); if (p) csosMettre(p[0] * innerWidth, p[1] * innerHeight); } catch (e) {}
+}
+{
+  const b = $('csos'); let st = null, bouge = false;
+  addEventListener('resize', csosPlacer);
+  b.addEventListener('pointerdown', (e) => { if (e.button > 0) return; const r = b.getBoundingClientRect(); st = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY }; bouge = false; try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+  b.addEventListener('pointermove', (e) => {
+    if (!st || (!bouge && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 10)) return;
+    bouge = true; b.classList.add('drag'); csosMettre(e.clientX - st.dx, e.clientY - st.dy);
+  });
+  const fin = () => {
+    if (st && bouge) { const r = b.getBoundingClientRect(); try { localStorage.setItem('simvelo:csosPos', JSON.stringify([r.left / innerWidth, r.top / innerHeight])); } catch (e) {} }
+    b.classList.remove('drag'); st = null;
+  };
+  b.addEventListener('pointerup', fin); b.addEventListener('pointercancel', fin);
+  b.addEventListener('click', (e) => { if (bouge) { e.stopImmediatePropagation(); e.preventDefault(); bouge = false; } }, true);
+}
 let sosPos = null, sosMailOk = false;
 $('csos').addEventListener('click', async () => {
   const n = sosNumero(), kin = sosProche(), adr = sosAdresse();

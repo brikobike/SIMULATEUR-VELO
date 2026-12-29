@@ -36,6 +36,7 @@ import { forestNear } from './crickets.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps } from './nightlights.js';
 import { Banners } from './banners.js';
+import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, remplirPays, monPays, garderPays, paysDe } from './drapeaux.js';
 import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements } from './banderole.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
@@ -940,13 +941,14 @@ function drawProfile(rebuild) {
       const col = (JERSEYS[p.jersey] || JERSEYS[0]).main;
       pctx.fillStyle = col; pctx.strokeStyle = '#fff'; pctx.lineWidth = 1.5 * dpr;
       pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
-      const w = pctx.measureText(p.name).width + 8 * dpr; let y = 22 * dpr;
+      const df = p.pays ? 16 * dpr : 0, w = pctx.measureText(p.name).width + 8 * dpr + df; let y = 22 * dpr;   // df : place du drapeau
       const x0 = Math.min(W - w, Math.max(0, gx - w / 2));
       while (used.some(([a, b, yy]) => yy === y && !(x0 + w < a || x0 > b))) y += 15 * dpr;
       used.push([x0, x0 + w, y]);
       pctx.fillStyle = 'rgba(10,18,22,.8)'; pctx.fillRect(x0, y, w, 14 * dpr);
       pctx.fillStyle = col; pctx.fillRect(x0, y, 3 * dpr, 14 * dpr);
-      pctx.fillStyle = '#fff'; pctx.fillText(p.name, x0 + 5 * dpr, y + 1.5 * dpr);
+      if (df) dessineDrapeau(pctx, p.pays, x0 + 5 * dpr, y + 2.5 * dpr, 9 * dpr);
+      pctx.fillStyle = '#fff'; pctx.fillText(p.name, x0 + 5 * dpr + df, y + 1.5 * dpr);
     }
   }
   if (fan.r && fan.ici != null && running) {   // fantôme du meilleur chrono
@@ -2108,7 +2110,7 @@ function showGroupStart(list) {
   btns.textContent = '';
   for (const p of list) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sessgo';
-    b.textContent = t('Rejoindre {n} (km {k})', { n: p.name, k: fmt(p.shown / 1000, 1) });
+    b.textContent = t('Rejoindre {n} (km {k})', { n: p.name, k: fmt(p.shown / 1000, 1) }); const dr = drapeauEl(p.pays); if (dr) b.prepend(dr);
     b.addEventListener('click', () => {
       const pp = group.peers.get(p.id) || p;   // position à jour au moment de l'appui, juste derrière le copain
       $('startkm').value = (Math.max(0, pp.shown - 8) / 1000).toFixed(3);
@@ -2617,15 +2619,19 @@ $('offPub').addEventListener('click', async () => {
   b.disabled = false;
 });
 function clearGhosts() { for (const g of ghosts.values()) { scene.remove(g.obj); } ghosts.clear(); }
-function nameLabel(text, color) {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-  const g = cv.getContext('2d'); g.font = 'bold 34px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const w = Math.min(250, g.measureText(text).width + 28);
-  g.fillStyle = 'rgba(10,18,22,.75)'; g.beginPath(); g.roundRect(128 - w / 2, 8, w, 48, 14); g.fill();
-  g.fillStyle = color; g.fillRect(128 - w / 2 + 10, 26, 10, 12);
-  g.fillStyle = '#fff'; g.fillText(text, 134, 33);
+function nameLabel(text, color, pays = '') {
+  // avec un drapeau : étiquette plus large, même taille de texte ; un pseudo très long est réduit pour tenir
+  const CW = pays ? 320 : 256, df = pays ? 46 : 0, cv = document.createElement('canvas'); cv.width = CW; cv.height = 64;
+  const g = cv.getContext('2d'); let px = 34; g.font = `bold ${px}px system-ui,sans-serif`;
+  if (pays) { const m = g.measureText(text).width, max = CW - 6 - 28 - df; if (m > max) { px = Math.floor(px * max / m); g.font = `bold ${px}px system-ui,sans-serif`; } }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.min(CW - 6, g.measureText(text).width + 28 + df), x0 = CW / 2 - w / 2;
+  g.fillStyle = 'rgba(10,18,22,.75)'; g.beginPath(); g.roundRect(x0, 8, w, 48, 14); g.fill();
+  g.fillStyle = color; g.fillRect(x0 + 10, 26, 10, 12);
+  g.fillStyle = '#fff'; g.fillText(text, CW / 2 + 6 + df / 2, 33);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); sp.scale.set(1.6, 0.4, 1); sp.position.y = 2.25;
+  if (pays && !dessineDrapeau(g, pays, x0 + 25, 18, 28)) planchePrete().then(() => { if (dessineDrapeau(g, pays, x0 + 25, 18, 28)) t.needsUpdate = true; });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); sp.scale.set(CW / 160, 0.4, 1); sp.position.y = 2.25;
   return sp;
 }
 // ---------- Rejoindre un copain depuis le café (11.55, demande Patrick) ----------
@@ -2655,7 +2661,7 @@ function cafeCopUpdate(dt) {
   if (ok) c.perdu = false;
   c.shown += (cafeCopIci() - c.shown) * Math.min(1, dt * 0.5);   // rattrapage doux entre deux nouvelles
   if (!ok || Math.abs(c.shown - bike.s) > 450) { if (c.g) c.g.visible = false; return; }
-  if (!c.g) { c.g = makeRider(2, lookDe('m', '').look); c.g.add(nameLabel(c.pseudo, couleurDe(2, ''))); c.g.userData.setAero?.(false); scene.add(c.g); }
+  if (!c.g) { c.g = makeRider(2, lookDe('m', '').look); c.g.add(nameLabel(c.pseudo, couleurDe(2, ''), paysDe(c.pseudo))); c.g.userData.setAero?.(false); scene.add(c.g); }
   const ss = Math.max(0, Math.min(route.length, c.shown)), st = sampleAt(route, ss);
   c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1), c.v);
   c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
@@ -2706,11 +2712,11 @@ function updateGroup(dt, bgOnly = false) {
     const near = !other && Math.abs(p.shown - bike.s) < 450 && slot >= 0;
     if (!near) { if (g) g.obj.visible = false; continue; }
     const L = lookDe(p.sex, p.k);
-    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key) {
+    if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key || g.pays !== p.pays) {
       if (g) scene.remove(g.obj);
-      const obj = makeRider(p.jersey, L.look); obj.add(nameLabel(p.name, couleurDe(p.jersey, p.k))); scene.add(obj);
+      const obj = makeRider(p.jersey, L.look); obj.add(nameLabel(p.name, couleurDe(p.jersey, p.k), p.pays)); scene.add(obj);
       obj.userData.setAero?.(false);
-      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, tkey: L.key, lane: null }; ghosts.set(id, g);
+      g = { obj, jersey: p.jersey, sex: p.sex, name: p.name, pays: p.pays, tkey: L.key, lane: null }; ghosts.set(id, g);
     }
     const gs = wait ? p.shown + 3 * (1 + Math.floor(slot / 4)) : p.shown;   // sur la ligne : les autres en grille devant soi
     const st = sampleAt(route, Math.max(0, Math.min(route.length, gs)));
@@ -2727,8 +2733,8 @@ function updateGroup(dt, bgOnly = false) {
   const el = $('mplist');
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
-  const rows = [{ me: true, name: group.name, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, d: p.r && myR && p.r !== myR ? -1e9 : p.shown - bike.s, other: !!(p.r && myR && p.r !== myR), w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
+  const rows = [{ me: true, name: group.name, y: group.pays, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
+  for (const p of group.peers.values()) rows.push({ name: p.name, y: p.pays, d: p.r && myR && p.r !== myR ? -1e9 : p.shown - bike.s, other: !!(p.r && myR && p.r !== myR), w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
@@ -2737,7 +2743,7 @@ function updateGroup(dt, bgOnly = false) {
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
   el.classList.remove('seul');
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + fanLigne();
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${drapeauHtml(r.y)}${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + fanLigne();
   el.hidden = false;
   // sa place (sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
 }
@@ -2863,12 +2869,21 @@ function raceEnd() {
 }
 try { $('crsName').value = localStorage.getItem('simvelo:name') || ''; } catch (e) {}
 $('crsName').addEventListener('change', () => { const v = $('crsName').value.trim(); $('mpName').value = v; try { localStorage.setItem('simvelo:name', v); } catch (e) {} });
+// drapeau à côté du nom (12.92) : un seul choix, montré près du pseudo de groupe et de celui de course ; suit le compte (sync.js)
+langueNoms(LOCALE); group.pays = monPays();
+for (const id of ['mpPays', 'crsPays']) {
+  remplirPays($(id), t('Aucun drapeau'));
+  $(id).addEventListener('change', () => {
+    const v = $(id).value; garderPays(v); $('mpPays').value = $('crsPays').value = v; group.pays = v; if (group.course) group.course.pays = v;
+    if (jeton()) cafeApi('/pays', { methode: 'POST', corps: { pays: v } }).catch(() => {});   // serveur < 1.15 : rien
+  });
+}
 $('mpName').addEventListener('change', () => { $('crsName').value = $('mpName').value.trim(); });
 coursesUI = new CoursesUI({
   serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: { classList: { toggle: (c, on) => { for (const b of [$('crsRow'), document.querySelector('.mnav [data-tab=ensemble]')]) b.classList.toggle(c, on); } } },
   compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
-  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue),
+  maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue), pays: monPays,
   parcoursActuel: () => {
     if (!route) return null;
     if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };
@@ -4335,7 +4350,7 @@ async function banPoste(p, v) {
 function cafeBulle(m) {
   const box = $('cafeMsgs'); if (!box || !running) return;
   const d = document.createElement('div'); d.className = 'cafemsg glass';
-  const b = document.createElement('b'); b.textContent = (m.moi ? t('Vous') : m.de) + ' ';
+  const b = document.createElement('b'); b.textContent = (m.moi ? t('Vous') : m.de) + ' '; const dr = m.moi ? null : drapeauEl(paysDe(m.de)); if (dr) b.prepend(dr);
   const s = document.createElement('span'); s.textContent = m.texte;
   d.append('☕ ', b, s); bulleGauche(d, 14000);
   if (!m.moi && !$('voixbtn').hidden) { const v = $('voixbtn'); v.classList.add('bip'); clearTimeout(v.bipT); v.bipT = setTimeout(() => v.classList.remove('bip'), 15000); voixAstuce(); }

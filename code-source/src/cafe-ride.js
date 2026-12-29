@@ -2,6 +2,7 @@
 // toutes les 15 s (le téléphone du même compte passe alors en café, les copains voient qui roule) et les messages
 // du fil de la sortie reviennent pour s'afficher à l'écran. Rien n'est envoyé sans compte.
 import { jeton } from './compte.js';
+import { monPays, paysChoisi } from './drapeaux.js';
 import { api, appareil, plateforme } from './cafe-api.js';
 
 export class CafeRide {
@@ -23,7 +24,7 @@ export class CafeRide {
       const cle = this.cleTrace ? this.cleTrace() : null;
       if (cle !== this.cle) { this.cle = cle; this.traceOk = false; }
       if (!this.traceOk && this.trace) { const tr = this.trace(); if (tr) e.trace = tr; }
-      const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...e } });
+      const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...(paysChoisi() ? { pays: monPays() } : {}), ...e } });
       this.traceOk = r.trace_ok !== false;
       const m = r.messages || [];
       if (m.length) {
