@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.08">
+<link rel="icon" href="icon-192.png?v=13.09">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -446,7 +446,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.08</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.09</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -650,6 +650,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="vitesses" data-titre="Vitesses et sensations" data-parent="appareils" hidden>
       <div class="devs"><b class="mptitle">Vitesses</b>
       <div class="row"><label><select id="vgMode"><option value="off">Les vraies vitesses de mon vélo</option><option value="cog">Pignon unique : 24 vitesses virtuelles</option><option value="cass">Vitesses virtuelles : plateaux et cassette au choix</option></select></label></div>
+      <p class="note">Choisi tout seul quand le home-trainer se connecte : vitesses virtuelles avec un Zwift Ride, vraies vitesses avec un autre vélo. Pignon unique sans Zwift Ride (Zwift Cog) : choisissez-le ici, l'appli le retient pour ce home-trainer.</p>
       <div id="vgRealRow" hidden><label>Votre VRAI vélo sur le home-trainer<select id="vgRealKind"><option value="zr">Zwift Ride (42 × 14) : rien à régler</option><option value="cog">Zwift Cog 14 dents : choisir le plateau</option><option value="bike">Vélo à dérailleur : où est la chaîne</option></select></label><div class="row"><label id="vgRealFL">Vrai plateau (dents)<select id="vgRealF"></select></label><label id="vgRealCL">Vrai pignon (dents)<select id="vgRealC"></select></label></div><p class="note">Ce n'est pas la vitesse virtuelle : c'est la vraie chaîne, qui ne bouge plus pendant la sortie. Si elle est fausse, les vitesses virtuelles se sentent mal.</p></div>
       <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
       <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : vitesse = cadence × développement, et le home-trainer donne la résistance de la route à cette vitesse. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
@@ -983,7 +984,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '13.08';
+  var V = '13.09';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1044,6 +1045,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 13.08 (Patrick, « supprimer les banderoles briko-bike, finalement ça gâche le décor naturel ») : plus aucune banderole www.briko-bike.com sur les parcours ; restent l'encouragement d'un copain (le temps du passage) et DÉPART / ARRIVÉE d'une course (banners.js)
 // 13.05 (Patrick : « envoyer un message à un ami en écrivant à la peinture directement sur la route comme au tour de france ») : bouton 📣, puis Banderole ou Peint sur la route (et 🖌️ au café) ; le mot est peint sur la chaussée devant l'ami, 110 à 220 m avant lui, signé, puis s'efface après son passage (peinture.js)
 // 13.00 (un ami de Patrick : 94 tr/min au plus, « Cadence max. 194 » sur Strava) : un relevé faux du capteur de cadence est écarté, en direct et dans le fichier envoyé à Strava, y compris pour les sorties déjà gardées (cadence.js) ; une visite de plus d'une minute n'est vraiment plus gardée (recorder.js)
+// 13.09 (Patrick, « désactiver automatiquement la fonction virtuelle lorsqu'un home-trainer autre que le Zwift Ride est connecté ») : vraies vitesses ou vitesses virtuelles choisies toutes seules à la connexion du home-trainer (vgAuto, main.js) ; manettes arrivées en pleine sortie : dureté changée en douceur
 // 12.99 (Patrick, « supprimer le cadran avec les vitesses sous le bandeau du haut lorsque l'on n'utilise pas un Zwift Ride ») : la vitesse enclenchée ne s'affiche sous le rond que si les manettes du Zwift Ride sont connectées
 // 12.96 (Patrick : « celle qui tourne toute seule dans le vide n'a même pas besoin d'être enregistrée, c'est juste pour visiter ») : sortie sans aucun appareil = visite, rien n'est gardé, ni envoyé au compte ou au café ; vraie sortie dès qu'un appareil est connecté, et elle le reste s'il se coupe (main.js, visiteReelle). Essai : ?reel
 // 12.95 (Patrick, « sur version PC afficher tous les parcours sans avoir besoin de scroller à droite », « adapter à chaque taille d'écran ») : Mes parcours en cartes, sur autant de colonnes que l'écran en contient, plus de petite zone à faire défiler ; nom entier ; tronçons en colonnes sur ordinateur
@@ -1140,8 +1142,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.08"></script>
-<script src="data-ortho.js?v=13.08"></script>
-<script src="app.js?v=13.08"></script>
+<script src="data.js?v=13.09"></script>
+<script src="data-ortho.js?v=13.09"></script>
+<script src="app.js?v=13.09"></script>
 </body>
 </html>

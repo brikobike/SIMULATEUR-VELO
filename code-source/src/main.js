@@ -3041,6 +3041,7 @@ async function connectTrainer(known) {
   src = trainer; trainer.difficulty = parseFloat($('difficulty').value);
   setSt('stTrainer', t('{name} connecté', { name }) + (trainer.mode === 'fec' ? t(' (mode Tacx)') : '') + t(trainer.cp ? ' : puissance, cadence et pente' : ' (lecture seule, pente non pilotée)'), 'ok');
   $('btTrainer').classList.add('on'); $('btTrainer').textContent = t('Déconnecter');
+  vgAuto();
 }
 // liaison perdue : reconnexion automatique (bluetooth.js) ; la sortie continue d'être enregistrée comme sortie au home-trainer
 trainer.onchange = (s) => {
@@ -3176,14 +3177,16 @@ function vgStep(dt, grade) {
   const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
   const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force de la route virtuelle à la vitesse v
-  trainer.vgEff = Math.max(-0.1, Math.min(0.2, vgK * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
+  // vitesses virtuelles arrivées en pleine sortie : on part de la dureté de la route (k = 1) et on va en douceur vers celle du rapport
+  const doux = vgDouxT ? Math.min(1, (now - vgDouxT) / VG_DOUX) : 1; if (doux >= 1) vgDouxT = 0;
+  trainer.vgEff = Math.max(-0.1, Math.min(0.2, (1 + (vgK - 1) * doux) * F / m - crr));   // pente qui donne k × F sur le home-trainer (sa résistance au roulement comprise)
   vgNeed = 0;
   if (now - vgLogT > 15000 || (vgShiftAt && vgShiftAt > vgLogT && now - vgShiftAt > 2500)) {   // journal : 15 s et 2,5 s après chaque changement
     vgLogT = now;
     jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · ${fmt(vCad * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} (effet ×${VG_GAIN}) · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
   }
 }
-let vgShiftAt = 0;
+let vgShiftAt = 0, vgDouxT = 0; const VG_DOUX = 12000;
 function vgUI() {
   vg.mode = $('vgMode').value; vg.front = $('vgFront').value; vg.cass = $('vgCass').value;
   $('vgCassRow').hidden = vg.mode !== 'cass'; $('vgNote').hidden = vg.mode === 'off'; $('vgRealRow').hidden = vg.mode === 'off';
@@ -3198,7 +3201,27 @@ $('vgFront').value = '50/34'; $('vgCass').value = '11-30';
 $('vgRealF').innerHTML = [30, 34, 36, 38, 39, 40, 42, 44, 46, 48, 50, 52, 53, 54].map(n => `<option>${n}</option>`).join(''); $('vgRealF').value = '50';
 $('vgRealC').innerHTML = Array.from({ length: 25 }, (_, k) => 10 + k).map(n => `<option>${n}</option>`).join(''); $('vgRealC').value = '17';
 $('vgRealKind').value = 'bike';
-for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealKind', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { vgUI(); saveUI(); });
+for (const id of ['vgMode', 'vgFront', 'vgCass', 'vgRealKind', 'vgRealF', 'vgRealC']) $(id).addEventListener('change', () => { if (id === 'vgMode' && !restaure) vgChoisi(); vgUI(); saveUI(); });
+// Vraies vitesses ou vitesses virtuelles, choisies toutes seules selon le home-trainer (Patrick, 2026-12-29 : elles restaient virtuelles sur
+// son Neo 2T après un essai du Zwift Ride). Virtuelles si les manettes sont là, ou si ce home-trainer a déjà servi avec elles (manettes
+// endormies au départ) ; sinon vraies vitesses, sauf choix fait à la main (Zwift Cog et boutons à l'écran), retenu pour ce home-trainer.
+// Retenu par NOM (« KICKR CORE 1A2B ») : l'identifiant Bluetooth change d'une fois à l'autre dans Chrome.
+const VG_CLE = 'simvelo:vgTrainers'; let vgAttente = null;
+const vgLus = () => { try { return JSON.parse(localStorage.getItem(VG_CLE)) || {}; } catch (e) { return {}; } };
+const vgNom = () => (trainer.connected && (trainer.device?.name || trainer.device?.id)) || '';
+function vgRetenir(mode, cle = vgNom()) { if (!cle) return; try { localStorage.setItem(VG_CLE, JSON.stringify({ ...vgLus(), [cle]: mode })); } catch (e) {} }
+function vgChoisi() { const m = $('vgMode').value; vgDouxT = 0; if (vgNom()) vgRetenir(m); else vgAttente = m; }   // choisi avant de connecter : vaut pour le prochain home-trainer
+function vgAuto() {
+  if (!vgNom()) return;
+  const avant = $('vgMode').value, lus = vgLus(), virt = avant !== 'off' ? avant : lus['*'] || 'cog';
+  const m = zr.count ? virt : vgAttente || lus[vgNom()] || ($('vgRealKind').value === 'cog' ? avant : 'off');
+  if (zr.count || vgAttente) vgRetenir(m); vgAttente = null;
+  if (m === avant) return;
+  if (avant !== 'off') vgRetenir(avant, '*');   // pignon unique ou cassette : retrouvé avec les manettes
+  $('vgMode').value = m; vgUI(); saveUI();
+  jlog('VITESSES', `${vgNom()} : ${m === 'off' ? 'vraies vitesses du vélo' : 'vitesses virtuelles'} (choix automatique)`);
+  if (m === 'off') toast(t('Pas de Zwift Ride : les vraies vitesses de votre vélo sont utilisées.'), 6);
+}
 // ---------- manettes Zwift Ride : vitesses virtuelles, pause, menu, caméra ----------
 const zr = new ZwiftRideCtl(); window.__zr = zr;
 const GEARS = 12, GEAR0 = 6; let gear = GEAR0;
@@ -3272,7 +3295,12 @@ async function zrConnect(broad) {
   catch (e) { jlog('BLUETOOTH', `manettes Zwift Ride : échec${broad ? ' (recherche élargie)' : ''} · ${e.name || '?'} : ${e.message || e}`); zrUI(true); setSt('stZr', e.message === 'SAME' ? t('Cette manette est déjà connectée : choisissez l\'autre « Zwift Ride » de la liste') : e.name === 'NotFoundError' ? t('Aucune manette choisie') + (broad ? '' : t(' — si « Zwift Ride » n\'apparaissait pas, essayez la recherche élargie')) : e.message === 'LOCKED' ? t('Manettes verrouillées : sur un Zwift Ride V2, déverrouillez-les d\'abord une fois dans Zwift, puis réessayez') : t('Échec : {m}', { m: (e.name ? e.name + ' – ' : '') + (e.message || e) }), 'err'); }
 }
 function zrConnected(auto) {
-  if ($('vgMode').value === 'off') { $('vgMode').value = 'cog'; vgUI(); saveUI(); }
+  if ($('vgMode').value === 'off') {
+    $('vgMode').value = vgLus()['*'] || 'cog'; vgUI(); saveUI();
+    // manettes arrivées en pleine sortie : rapport qui garde la vitesse du moment, dureté changée en douceur
+    if (running && src === trainer && trainer.connected) { vgDouxT = performance.now(); vgCad = src.cadence || 0; vg.caler(vgCad > 20 && bike.v > 1 ? bike.v / (vgCad / 60 * WHEEL) : vgReal()); }
+  }
+  vgRetenir($('vgMode').value);
   // vraie chaîne jamais réglée (50 × 17 d'usine) : c'est le Zwift Ride complet (42 × Zwift Cog 14)
   if ($('vgRealKind').value === 'bike' && $('vgRealF').value === '50' && $('vgRealC').value === '17') { $('vgRealKind').value = 'zr'; vgUI(); saveUI(); }
   jlog('BLUETOOTH', `manettes Zwift Ride connectées${auto ? ' toutes seules' : ''} (${zr.count}${zr.devs[0]?.fw ? ', micrologiciel ' + zr.devs[0].fw : ''})`);
@@ -4583,7 +4611,9 @@ function saveUI() {
   o.cam = camMode; o.bandeauOffice = 1;
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
-function restoreUI() {
+let restaure = false;   // réglages relus : pas un choix fait à la main
+function restoreUI() { restaure = true; try { restoreUI2(); } finally { restaure = false; } vgAuto(); }
+function restoreUI2() {
   manettes.relire();
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:ui') || 'null'); } catch (e) {}
   if (!o) { hudStyleUi(); return; }

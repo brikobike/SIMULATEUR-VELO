@@ -52,6 +52,7 @@ echo "== vitesse moyenne"; node tests/regression/vitesse-moyenne.cjs || ok=1
 echo "== fantôme du meilleur chrono"; node tests/regression/fantome.mjs || ok=1; node tests/regression/fantome.cjs || ok=1
 echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patrick; do LOT=$l node tests/regression/bandeau.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-vitesses.cjs || ok=1
+echo "== vraies vitesses ou virtuelles, choisies toutes seules"; node tests/regression/vitesses-auto.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
 echo "== message peint sur la route"; P=(); for l in route gravier ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
