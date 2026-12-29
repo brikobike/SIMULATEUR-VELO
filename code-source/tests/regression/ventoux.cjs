@@ -9,7 +9,9 @@ const { chromium } = require('playwright');
   await p.setInputFiles('#gpxfile', __dirname + '/packs/ventoux-ar.simvelo');
   await p.waitForFunction(() => __dbg.route().length < 30000, null, { timeout: 60000 }); await p.waitForTimeout(3000);
   const r = await p.evaluate(() => ({ turns: __dbg.route().turns.length, places: (__dbg.route().places || []).map(q => q.name) }));
-  await p.click('#go'); await p.waitForTimeout(3000);
+  await p.evaluate(() => document.getElementById('go').click());
+  // 13.17 : les cyclistes virtuels se préparent pendant le chargement (quelques secondes sans carte graphique) : attendre le vrai départ, puis même délai qu'avant
+  await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 60000 }); await p.waitForTimeout(3000);
   const ann = {};
   for (const s of [300, 6800]) { await p.evaluate(s => { __dbg.bike.s = s; }, s); await p.waitForTimeout(3000);
     // l'affichage peut tarder sur une machine chargée : attend l'annonce voulue 20 s au plus (sinon ÉCHEC plus bas)

@@ -1,5 +1,6 @@
 // Route (ruban d'asphalte) construite par tronçons le long du parcours
 import * as THREE from 'three';
+import { dUnBloc, avance } from './etale.js';
 import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
 import { natural, trackGeometry, trackMaterial, reliefAt, rutPos, BASE, WORN } from './gravel.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -121,7 +122,8 @@ export class Road {
     }
     return (this._ov = ov);
   }
-  buildChunk(c, shown) {
+  buildChunk(...a) { return dUnBloc(this.buildChunkG(...a)); }
+  *buildChunkG(c, shown) {
     const r = this.r, i0 = c * this.chunkLen, i1 = Math.min(r.n - 1, i0 + this.chunkLen + 1);
     // centre de chaussée sur-échantillonné (spline de Catmull-Rom, un point tous les 1,25 m) : bords bien ronds dans les virages
     const SUB = 4, C = [];
@@ -143,6 +145,7 @@ export class Road {
       return 0.5 * ((-p0 + p2) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * t + 3 * (-p0 + 3 * p1 - 3 * p2 + p3) * t * t);
     };
     for (let i = i0; i <= i1; i++) for (let k = 0; k < (i < i1 ? SUB : 1); k++) {
+      if (!k && i % 24 === 0) yield;
       // 11.30 (Patrick, sommet du Ventoux : bords « en dents de scie ») : trace GPS bruitée = direction qui oscille d'un
       // point à l'autre, et les bords, à 3-4 m de l'axe, zigzaguaient. La direction est moyennée sur ±1 point (≈ ±5 m),
       // calculée d'après la position sur le parcours seulement : identique des deux côtés d'un raccord de tronçon.
@@ -198,6 +201,7 @@ export class Road {
     }
     for (const run of runs) {
       if (run.C.length < 2 || run.hide) continue;
+      yield;
       if (run.code === 0) {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
         if (r.worn) {   // pays aux petites routes usées (climat.js)
@@ -209,8 +213,8 @@ export class Road {
         // sur l'aller, décalé par le GPS : rives et bas-côtés des deux rubans s'entremêlaient. Un passage posé sur un passage
         // précédent n'est plus dessiné (overlap, run.hide) ; le 2e passage recalé (dup) reste un peu plus bas.
         const lo = run.dp ? -0.018 : 0, loS = lo;
-        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo, 12, true), this.mats[asphVar(c)]); road.receiveShadow = true;
-        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, loS, 12, true), this.matSh);
+        const road = new THREE.Mesh(mk(run.C, -H, H, 0.06 + lo, 12, true), this.mats[asphVar(c)]); road.receiveShadow = true; yield;
+        const l = new THREE.Mesh(mk(run.C, -H - SHOULDER, -H, loS, 12, true), this.matSh); yield;
         const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, loS), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
@@ -261,6 +265,7 @@ export class Road {
         }
       }
     }
+    yield;
     // bornes / poteaux de bord de route tous les 50 m (repère de vitesse)
     const n = Math.floor((i1 - i0 + 1) / 10);
     if (n > 0) {
@@ -277,8 +282,9 @@ export class Road {
     return grp;
   }
   // réglage de qualité changé : maille du sol différente, les talus des pistes sont refaits
-  refresh() { for (const g of this.chunks.values()) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); } this.chunks.clear(); }
-  update(s, ahead, behind) {
+  refresh() { this.job = null; for (const g of this.chunks.values()) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); } this.chunks.clear(); }
+  // fin : heure limite ; un tronçon encore loin devant se prépare sur plusieurs images
+  update(s, ahead, behind, fin = 0) {
     const r = this.r, cl = this.chunkLen;
     const a = Math.max(0, Math.floor((s - behind) / r.step / cl)), b = Math.min(Math.floor((r.n - 1) / cl), Math.floor((s + ahead) / r.step / cl));
     for (const [c, g] of this.chunks) if (c < a - 1 || c > b + 1) {
@@ -287,7 +293,14 @@ export class Road {
     // un tronçon qui cache sa partie posée sur un tronçon précédent (aller-retour) dépend de lui : refait s'il disparaît
     for (const [c, g] of this.chunks) if (g.userData.dep && [...g.userData.dep].some(d => !this.chunks.has(d) && !(d >= a && d <= b))) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); this.chunks.delete(c); }
     const shown = new Set([...this.chunks.keys()]); for (let c = a; c <= b; c++) shown.add(c);
-    for (let c = a; c <= b; c++) if (!this.chunks.has(c)) { const g = this.buildChunk(c, shown); this.scene.add(g); this.chunks.set(c, g); }
+    for (let c = a; c <= b; c++) if (!this.chunks.has(c)) {
+      let g;
+      if (fin && this.chunks.size && c * cl * r.step > s + 500) {
+        if (this.job?.c !== c) this.job = { c, g: this.buildChunkG(c, shown) };
+        const v = avance(this.job.g, fin); if (!v) break; g = v.v; this.job = null;
+      } else { g = this.buildChunk(c, shown); if (this.job?.c === c) this.job = null; }
+      this.scene.add(g); this.chunks.set(c, g);
+    }
   }
   // Repère simple à proximité de la route : voisinage pour la vue du dessus (non utilisé en v0)
 }
