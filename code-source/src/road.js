@@ -272,21 +272,25 @@ export class Road {
       }
     }
     yield;
-    // bornes / poteaux de bord de route tous les 50 m (repère de vitesse)
-    const n = Math.floor((i1 - i0 + 1) / 10);
-    if (n > 0) {
-      const post = new THREE.InstancedMesh(BALISE, BALISE_MAT, n * 2);
-      const m = new THREE.Matrix4(); let q = 0;
-      for (let k = 0; k < n; k++) {
-        const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
-        if (r.worn || (r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
-        for (const s of [-1, 1]) { if (r.trottoirs && (r.trottoirs.largeur(i, s) || (r.trottoirs.double(i) && r.trottoirs.sol(r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3) != null))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); continue; } m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
-      }
-      post.castShadow = true; grp.add(post);
-    }
+    this.poseBalises(c, grp);
     if (dep.size) grp.userData.dep = dep;
     return grp;
   }
+  // balises de bord de route tous les 50 m, seulement sur les routes nationales (Patrick, 2026-12-29) : r.nat, voir nationales.js
+  poseBalises(c, grp) {
+    const r = this.r, i0 = c * this.chunkLen, i1 = Math.min(r.n - 1, i0 + this.chunkLen + 1), n = Math.floor((i1 - i0 + 1) / 10), L = [];
+    if (grp.userData.post) { grp.remove(grp.userData.post); grp.userData.post.dispose(); grp.userData.post = null; }
+    if (!r.nat || r.worn) return;
+    for (let k = 0; k < n; k++) {
+      const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
+      if (!r.nat[i] || (r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) continue;   // pas de balises sur les pistes
+      for (const s of [-1, 1]) if (!(r.trottoirs && (r.trottoirs.largeur(i, s) || (r.trottoirs.double(i) && r.trottoirs.sol(r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3) != null)))) L.push(new THREE.Matrix4().makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)).multiply(new THREE.Matrix4().makeRotationY(-h - Math.PI / 2 * s)));
+    }
+    if (!L.length) return;
+    const post = new THREE.InstancedMesh(BALISE, BALISE_MAT, L.length); L.forEach((m, k) => post.setMatrixAt(k, m)); post.castShadow = true; post.name = 'balises';
+    grp.add(post); grp.userData.post = post;
+  }
+  balises() { for (const [c, g] of this.chunks) this.poseBalises(c, g); }
   // réglage de qualité changé : maille du sol différente, les talus des pistes sont refaits
   refresh() { this.job = null; for (const g of this.chunks.values()) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); } this.chunks.clear(); }
   // fin : heure limite ; un tronçon encore loin devant se prépare sur plusieurs images

@@ -569,6 +569,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
       </div>
+      <div class="devs"><b class="mptitle">Villes et villages</b>
+      <label class="check"><input id="passOn" type="checkbox" checked> Passants sur les trottoirs</label>
+      </div>
       <div class="devs"><b class="mptitle">Autres cyclistes</b>
         <div class="row"><label>Cyclistes virtuels sur la route<select id="botsN"><option value="0">Aucun</option><option value="1">Quelques-uns</option><option value="2" selected>Normal</option><option value="3">Beaucoup</option></select></label></div>
         <span class="st">Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d'autres arrivent en face. Jamais pendant une course.</span>
@@ -820,7 +823,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     </div>
     <div class="side">
       <div class="glass stats">
-        <span class="lab">Au km</span><b><span id="dist">0</span><span class="u">km</span></b>
+        <span class="lab">Roulé</span><b><span id="dist">0</span><span class="u">km</span></b>
         <span class="lab">Reste</span><b><span id="rem">0</span><span class="u">km</span></b>
         <span class="lab">Altitude</span><b><span id="alt">0</span><span class="u">m</span></b>
         <span class="lab">D+</span><b><span id="dplus">0</span><small id="dplusT" class="u"></small><span class="u">m</span></b>
@@ -1046,8 +1049,12 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.19 (Patrick : « le glisser déposé ne fonctionne pas dans mes parcours ») : un parcours de Mes parcours se glisse sur un dossier des Circuits Premium (ou bouton ⛰️), administrateur seulement ; un fichier déposé dans la page est ajouté à Mes parcours, pour tous ; « Circuits Premium » rangé en bas, dans Autres parcours (circuits.js)
+// 13.19 (Patrick : « Les bornes de jalonnement en bordure de route ne sont présentes que sur les routes Nationales ») : balises blanches seulement sur les nationales (nationales.js, classement IGN ; OpenStreetMap hors de France), cherchées à l'ouverture du parcours ; commerces gardés au passage au tronçon suivant. Essai : ?nonat
 // 13.17 (Patrick : « Rejoindre dans le café ne devrait-elle pas m'envoyer à côté de mon ami ? ») : départ juste derrière lui, au bon tronçon, replacé une fois le décor chargé ; « Rouler » ne repart plus du début (main.js, cafeCopPartir)
+// 13.19 (Patrick : « peux-tu mettre des passants sur les trottoirs avec poussette, chien, etc., à condition que cela ne ralentisse pas trop la fluidité », puis « du mobilier urbain, bancs, abribus ») : trottoirs, mobilier et passants dans les vrais villages et villes seulement (trottoirs.js, mobilier.js, passants.js, pietons.js ; corps MakeHuman CC0), case dans Réglages ; essais ?nopassants ?notrottoir ; contrôle passants.cjs
+// 13.19 (un utilisateur, par Patrick : « il a démarré le tronçon 2, le bandeau affiche dès le départ 40 ou 45 km ») : bandeau, compteurs et photos montrent les km roulés ; D+ sans la partie du parcours située avant le départ (main.js, upSaute)
 // 13.16 (Patrick : « faire un glissé déposé directement dans l'appli pc ») : compte administrateur, fichiers .simvelo déposés sur un dossier des Circuits Premium, un circuit par parcours, en brouillon, puis « Publier » (circuits.js, serveur ≥ 1.19.0)
+// 13.19 (Patrick : « en descente l'image a tendance à saccader, il faudrait peut-être que le décor soit chargé en amont ») : sol, arbres, maisons, herbe, routes préparés par petits morceaux sur plusieurs images (etale.js, updateTiles) ; cyclistes virtuels fabriqués et dessinés une fois pendant le chargement (bots.prepare, bots.essai). Décor inchangé.
 // 13.14 (Patrick, col d'Ornon km 6,4 : « route en l'air et bord enneigé anguleux ») : fausses bosses du relief effacées sur les routes goudronnées, le terrain suit ; bas-côté plat et petit talus, le sol ne coupe plus l'accotement
 // 13.13 (un utilisateur, par Patrick : « les vaches, au lieu de monter sur la colline, rentrent carrément à travers la colline ») : les animaux se penchent avec la pente, grimpent sur le relief et longent les pentes trop raides (boars.js)
 // 13.12 (Patrick : circuits préparés, réservés aux abonnés, avec ses photos et ses dossiers) : page « Circuits Premium » de Parcours (circuits.js), montrée seulement si le serveur en propose (≥ 1.16.0, dossiers ≥ 1.18.0) ; rubrique fermée = Patrick seul
