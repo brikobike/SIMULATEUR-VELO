@@ -1524,8 +1524,8 @@ function frame(now) {
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
   if (!dash) {
-  // temps donné au décor : un quart de l'image (4 ms à 60 images/s), 9 ms comme avant tant qu'il reste beaucoup à faire (départ, saut)
-  const tDecor = performance.now(), retard = window.__tp && (__tp.near || __tp.pending > 60), part = retard ? 9 : Math.min(9, Math.max(2.5, rdt * 250)), finDecor = tDecor + part;
+  // temps donné au décor : un quart de l'image (4 ms à 60 images/s), 9 ms au moins tant qu'il reste beaucoup à faire (départ, saut)
+  const tDecor = performance.now(), retard = window.__tp && (__tp.near || __tp.pending > 60), quart = Math.min(60, rdt * 250), part = Math.max(retard ? 9 : 2.5, quart), finDecor = tDecor + part;
   road.update(bike.s, q.radius + 300, 600, tDecor + 2);
   fadeU.uNow.value = performance.now() / 1000;
   setAhead();
@@ -1616,7 +1616,7 @@ async function prepareAndStart(resume = null) {
   }
   botsApply(); bots.reset();
   // cyclistes virtuels fabriqués pendant le chargement (0,2 à 0,4 s chacun) : en roulant, chacun arrêtait l'image une fois
-  for (const tb = performance.now(); performance.now() - tb < 6000 && bots.prepare();) { updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
+  for (let ms = 0, t = performance.now(); ms < 6000 && bots.prepare(); t = performance.now()) { ms += performance.now() - t; updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
   boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; bots.essai = rider.position; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); bots.essai = null; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }   // essai : cyclistes virtuels dessinés une fois sous l'écran de chargement, sinon la carte graphique s'arrêtait au premier croisé
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }

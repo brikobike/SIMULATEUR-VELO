@@ -10,6 +10,10 @@ const { chromium } = require('playwright');
     await p.clock.install({ time: new Date('2026-12-26T14:00:00+01:00') }); await p.clock.resume();
     await p.goto(`http://localhost:8765/?test=37.3&q=haute&p=0&cam=0&nocafe&tod=real&wx=sun&sea=auto${x}`);
     await p.waitForFunction(() => window.__ready, null, { timeout: 180000 }); await p.waitForTimeout(8000);
+    // versant lointain (herbe sèche, beige lui aussi) caché : il n'était pas encore là quand ce seuil a été mesuré, et ce n'est pas du feuillage
+    await p.evaluate(() => { const c = __cam.position, loin = (m) => { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.boundingSphere || m.geometry.boundingSphere; return Math.hypot(s.center.x - c.x, s.center.z - c.z) > 500; };
+      const cacher = () => { for (const t of __dbg.farTiles().values()) { t.mesh.visible = false; for (const m of t.trees || []) m.visible = false; } for (const t of __dbg.tiles().values()) if (loin(t.mesh)) t.mesh.visible = false; requestAnimationFrame(cacher); }; cacher(); __bots.enabled = false; __bots.clear(); });   // ni cycliste virtuel (tenue beige possible)
+    await p.waitForTimeout(3000);
     await p.addStyleTag({ content: 'body>*:not(#view){visibility:hidden!important}' });
     const img = 'data:image/png;base64,' + (await p.screenshot()).toString('base64');
     const r = await p.evaluate(async (u) => {
