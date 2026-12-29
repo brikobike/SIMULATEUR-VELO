@@ -1,0 +1,37 @@
+// Passants, trottoirs et mobilier (13.13). Patrick : « à condition que cela ne ralentisse pas trop la fluidité ». Personne sur la chaussée
+// du parcours ni dans un mur, rien hors des villages, coût borné, case des réglages respectée. LOT=pc ou tel ; Cap Corse hors ligne.
+const { chromium } = require('playwright');
+const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + (TEL ? '[téléphone] ' : '[PC] ') + n, d); };
+  const p = await (await b.newContext({ viewport: { width: 400, height: 240 }, locale: 'fr-FR', ...(TEL ? { userAgent: UA } : {}) })).newPage(); p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
+  await p.goto(`http://localhost:${process.env.PORT || 8765}/?test=${TEL ? 19.5 : 7}&q=basse&p=0&nocafe&corse0&tod=noon&wx=sun`); await p.waitForFunction(() => window.__ready && window.__dbg.passants.foule, null, { timeout: 180000 });
+  const r = await p.evaluate((s0) => {
+    const P = __dbg.passants, T = __dbg.trottoirs, r = P.route, o = { n: 0, route: 0, mur: 0, saut: 0, ms: 0, max: 0, vus: 0, dessins: 0, types: {} }, faits = () => [...T.meubles.values()].flat();
+    const dans = (Q, x, z) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > z) !== (Q[j][1] > z) && x < (Q[j][0] - Q[i][0]) * (z - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
+    const axe = (x, z) => { let d = 99; for (const i of T.terrain.fine.near(x, z, 1)) { if (i >= r.n - 1) continue; const ax = r.x[i], az = r.z[i], ux = r.x[i + 1] - ax, uz = r.z[i + 1] - az, q = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - ax - ux * q, z - az - uz * q)); } return d; };
+    // le cycliste avance de 1,2 km à 25 km/h, 1 500 images
+    const N = 1500; P.vider();
+    for (let k = 0; k < N; k++) {
+      const s = s0 + k * 0.8, av = new Map(); for (const g of P.G) for (const q of g.P) av.set(q, q.pos.clone());
+      const t = performance.now(); P.update(0.1, s, __cam, {}); o.ms += performance.now() - t; o.max = Math.max(o.max, P.G.length); o.vus = Math.max(o.vus, P.vus);
+      for (const g of P.G) for (const q of g.P) if (av.has(q) && av.get(q).distanceTo(q.pos) > 0.5) o.saut++;
+      if (k % 10) continue; { let n = 0; P.foule.group.traverse(m => { if (m.isMesh && m.visible) n++; }); o.dessins = Math.max(o.dessins, n); } for (const g of P.G) { const c = g.pous ? 'poussette' : g.chien ? 'chien' : g.meuble ? g.meuble.type : g.type; o.types[c] = (o.types[c] || 0) + 1; for (const q of g.P) { o.n++; if (axe(q.pos.x, q.pos.z) < 3.2) o.route++; if (T.maisons(q.pos.x, q.pos.z).some(Q => dans(Q, q.pos.x, q.pos.z))) o.mur++; } }
+    }
+    o.ms = +(o.ms / N).toFixed(3);
+    // meubles : tout le parcours
+    T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const M = faits(); o.meubles = M.length; o.mRoute = M.filter(m => axe(m.x, m.z) < 3.2).length; o.mMur = M.filter(m => T.maisons(m.x, m.z).some(Q => dans(Q, m.x, m.z))).length; o.bancs = M.filter(m => m.type === 'banc').length; o.abris = M.filter(m => m.type === 'abri').length; o.hors = M.filter(m => !T.zone(m.s)).length;
+    // hors des villages : ni trottoir ni passant
+    let c = -1; for (let s = 3000; s < r.length - 3000; s += 100) if (!T.zone(s) && !T.zone(s - 700) && !T.zone(s + 700) && !T.zone(s + 300) && !T.zone(s - 300)) { c = s; break; }
+    P.vider(); for (let k = 0; k < 20; k++) P.update(0.1, c, __cam, {}); o.campagne = c; o.vide = P.G.length === 0 && !P.foule.group.visible; T.clear(); for (let k = 0; k < 12; k++) T.update(c, 200); o.dalles = [...T.live.values()].filter(Boolean).length;
+    P.enabled = false; P.update(0.1, s0, __cam, {}); o.coupe = P.G.length === 0; P.enabled = true; return o;
+  }, TEL ? 19500 : 7000);
+  console.log(JSON.stringify(r));
+  dit('des passants, variés', r.n > (TEL ? 500 : 1500) && Object.keys(r.types).length >= 4, JSON.stringify(r.types));
+  dit('personne sur la chaussée ni dans un mur', !r.route && !r.mur); dit('aucun passant qui saute', r.saut <= 5, `${r.saut}`);
+  dit('peu de calcul et peu de dessins', r.ms < 1.5 && r.max <= (TEL ? 10 : 20) && r.dessins > 0 && r.dessins <= 16, `${r.ms} ms par image, ${r.max} groupes, ${r.dessins} dessins au plus`);
+  dit('mobilier sur les trottoirs, hors chaussée et hors murs', r.bancs > 40 && r.abris > 5 && !r.mRoute && !r.mMur && !r.hors, `${r.meubles} objets, ${r.bancs} bancs, ${r.abris} abribus`);
+  dit('rien en pleine campagne', r.campagne > 0 && r.vide && !r.dalles, `km ${(r.campagne / 1000).toFixed(1)}`); dit('case décochée : plus personne', r.coupe);
+  await b.close(); process.exit(ko ? 1 : 0);
+})();

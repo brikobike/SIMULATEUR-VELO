@@ -34,12 +34,15 @@ export class Trottoirs {
   clear() { for (const g of this.live.values()) this.drop(g); this.live.clear(); this.meubles.clear(); }
   drop(g) { if (!g) return; this.scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
   // towns : villes et villages (panneaux) pour l'importance ; à appeler avant de dessiner la route et le sol (bornes, herbes, vitrines)
-  setRoute(route, terrain, on = true) {
-    this.clear(); this.route = route; this.terrain = terrain; this.brut = new Map(); this.fin = new Map(); this.bat = new Map(); route.trottoirs = null;
+  setRoute(route, terrain, on = true, road = null) {
+    this.road = road; this.ov = null;
+    this.clear(); this.route = route; this.terrain = terrain; this.brut = new Map(); this.fin = new Map(); this.bat = new Map(); this.nb = new Map(); route.trottoirs = null;
     this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain) : []; if (!this.zones.length) return;
     const L = this.zones; this.imp = new Map(); for (const p of route.places || []) if (p.typ === 0) this.imp.set(p.s, p.imp); for (const z of L) z.imp = this.imp.get(z.s) || 3;
     route.trottoirs = this;
   }
+  // aller-retour : le retour, posé sur l'aller, n'est pas dessiné (Road.overlap) ; ses trottoirs sont ceux de l'aller
+  double(i) { this.ov ||= this.road?.overlap() || []; return this.ov[i] || 0; }
   zone(s) { for (const z of this.zones) if (s > z.a && s < z.b) return z; return null; }
   demi(i) { const r = this.route, w = r.surf ? r.surfW[i] : 0; return w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF; }   // demi-chaussée (road.js)
   maisons(x, z) {
@@ -49,14 +52,22 @@ export class Trottoirs {
       for (const b of B) if (x > b.x0 - 4 && x < b.x1 + 4 && z > b.z0 - 4 && z < b.z1 + 4) out.push(b.P);
     } return out;
   }
+  // entouré de maisons ? (au moins 6 à moins de 90 m, par tranches de 50 m) : pas de trottoir dans les bois entre deux hameaux
+  bati(i) {
+    const k = Math.floor(i / 10), un = (k) => { let n = this.nb.get(k); if (n !== undefined) return n; n = 0; const r = this.route, j = Math.max(0, Math.min(r.n - 1, k * 10 + 5)), x = r.x[j], z = r.z[j];
+      for (let a = Math.floor((x - 95) / 160); a <= Math.floor((x + 95) / 160); a++) for (let b = Math.floor((z - 95) / 160); b <= Math.floor((z + 95) / 160); b++) for (const o of this.terrain.real.buildingsIn((a + 0.5) * 160, (b + 0.5) * 160)) { const p = o.pts[0]; if (Math.hypot(p[0] - x, p[1] - z) < 90) n++; }
+      this.nb.set(k, n); return n; };
+    return un(k) >= 6 || (Math.max(un(k - 1), un(k - 2)) >= 6 && Math.max(un(k + 1), un(k + 2)) >= 6);
+  }
+  dansMaison(x, z) { return this.maisons(x, z).some(P => inPoly(P, x, z)); }
   // largeur possible au point i du côté sd (1 = droite) ; -1 : coupé par une rue voisine (les passants la traversent), 0 : pas la place
   possible(i, sd) {
-    const r = this.route; if (i < 2 || i > r.n - 3 || !this.zone(i * r.step) || (r.surf && r.surf[i]) || (r.clip && !Number.isNaN(r.clip[i]))) return 0;   // demi-tour : rond-point
+    const r = this.route; if (i < 2 || i > r.n - 3 || this.double(i) || !this.zone(i * r.step) || !this.bati(i) || (r.surf && r.surf[i]) || (r.clip && !Number.isNaN(r.clip[i]))) return 0;   // demi-tour : rond-point
     for (let k = -2; k <= 2; k++) if (r.br && r.br[i + k]) return 0;
     let v = r.head[i + 2] - r.head[i - 2]; while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; if (Math.abs(v) > 1.5) return 0;   // épingle
     const H = this.demi(i), px = -Math.cos(r.head[i]) * sd, pz = Math.sin(r.head[i]) * sd, x0 = r.x[i], z0 = r.z[i];
     // autre passage du parcours (aller-retour décalé, lacet, carrefour)
-    const near = this.terrain.fine.near(x0, z0, 1).filter(j => Math.abs(j - i) > 3 && j < r.n - 1);
+    const near = this.terrain.fine.near(x0, z0, 1).filter(j => Math.abs(j - i) > 3 && j < r.n - 1 && !(this.double(j) && Math.abs(this.double(j) - 1 - i) < 6));
     const autre = (x, z) => { for (const j of near) { const ax = r.x[j], az = r.z[j], ux = r.x[j + 1] - ax, uz = r.z[j + 1] - az, k = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(x - ax - ux * k, z - az - uz * k) < ROAD_HALF + 0.05) return true; } return false; };
     const M = this.maisons(x0, z0); let w = 0, rue = false;
     for (let q = 0.1; q <= LARGE + 0.01; q += 0.25) {
@@ -65,6 +76,8 @@ export class Trottoirs {
       if (sideRoadClear(x, z) < 0.25) { rue = true; break; }
       w = q;
     }
+    // angle de maison entre deux points du parcours
+    for (const P of M) for (const [x, z] of P) { const dx = x - x0, dz = z - z0, av = dx * -pz * sd + dz * px * sd; if (Math.abs(av) > 5.2) continue; const lat = dx * px + dz * pz - H; if (lat > 0 && lat - 0.05 < w) w = lat - 0.05; }
     return w < MINI ? (rue ? -1 : 0) : w;
   }
   brute(i, sd) { const k = i * 2 + (sd > 0); let w = this.brut.get(k); if (w === undefined) this.brut.set(k, w = this.possible(i, sd)); return w; }
@@ -80,7 +93,7 @@ export class Trottoirs {
   rueSeule(s, s2, sd) { const p = this.route.step; for (let i = Math.floor(Math.min(s, s2) / p); i <= Math.ceil(Math.max(s, s2) / p); i++) if (this.brute(i, sd) === 0) return false; return true; }
   // hauteur du trottoir en (x, z), ou null ; marge : m de chaque côté
   sol(x, z, marge = 0) {
-    const r = this.route; let b = 100, bi = -1; for (const i of this.terrain.fine.near(x, z, 1)) { const d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < b) { b = d; bi = i; } } if (bi < 0) return null;
+    const r = this.route; let b = 100, bi = -1; for (const i of this.terrain.fine.near(x, z, 1)) { if (this.double(i)) continue; const d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < b) { b = d; bi = i; } } if (bi < 0) return null;
     const h = r.head[bi], dx = x - r.x[bi], dz = z - r.z[bi], av = dx * Math.sin(h) + dz * Math.cos(h), lat = -dx * Math.cos(h) + dz * Math.sin(h), s = bi * r.step + av, w = this.large(s, lat > 0 ? 1 : -1);
     if (!w || Math.abs(lat) < this.demi(bi) - marge || Math.abs(lat) > this.demi(bi) + w + marge) return null;
     const j = Math.max(0, Math.min(r.n - 2, Math.floor(s / r.step))), t = s / r.step - j; return r.e[j] + (r.e[j + 1] - r.e[j]) * t + HAUT;
@@ -88,13 +101,12 @@ export class Trottoirs {
   meublesDe(c) { let L = this.meubles.get(c); if (!L) this.meubles.set(c, L = meubler(this, c, N)); return L; }
 
   morceau(c) {
-    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N), ov = this.road?.overlap(); let any = false; for (let i = i0; i <= i1 && !any; i++) any = this.largeur(i, 1) > 0 || this.largeur(i, -1) > 0; if (!any) return null;
+    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) any = this.largeur(i, 1) > 0 || this.largeur(i, -1) > 0; if (!any) return null;
     const C = axe(r, i0, i1), pos = [], nor = [], uv = [], col = [];
     const quad = (a, b, c, d, n, U, k) => { for (const [p, u] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { pos.push(...p); nor.push(...n); uv.push(...U[u]); col.push(k, k, k * 0.98); } };
     for (const sd of [1, -1]) for (let k = 0; k < C.length - 1; k++) {
       const A = C[k], B = C[k + 1], f = (q) => { const i = Math.floor(q[5] / r.step + 1e-6), t = q[5] / r.step - i, a = this.largeur(i, sd), b = t > 1e-4 ? this.largeur(i + 1, sd) : a; return a && b ? a + (b - a) * t : 0; };
       const wa = f(A), wb = f(B); if (!wa || !wb) continue;
-      if (ov && ov[A[6]] && A[6] - ov[A[6]] < 400) continue;   // retour tout de suite après l'aller : le trottoir est déjà là
       const ha = this.demi(A[6]), hb = this.demi(B[6]), P = (q, l, y) => [q[0] + q[3] * sd * l, q[2] + y, q[1] + q[4] * sd * l], bout = (n) => { const q = C[n]; return !q || !f(q); };
       // abaissé à chaque bout (passage de rue)
       const ya = bout(k - 1) && k > 0 ? 0.075 : HAUT, yb = bout(k + 2) && k + 2 < C.length ? 0.075 : HAUT, nx = -A[3] * sd, nz = -A[4] * sd, up = [0, 1, 0], cr = 0.16, s0 = A[5], s1 = B[5];
@@ -108,16 +120,21 @@ export class Trottoirs {
     const G = new THREE.Group(), M = this.mats(), geo = (p, n, u, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); if (u) g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); if (c) g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
     if (pos.length) { const m = new THREE.Mesh(geo(pos, nor, uv, col), M.sol); m.receiveShadow = true; m.name = 'trottoir'; G.add(m); }
     const L = this.meublesDe(c), V = { p: [], n: [], c: [] }, W = { p: [], n: [], c: [] }, v = new THREE.Vector3(), m4 = new THREE.Matrix4();
-    for (const o of L) { if (ov && ov[o.i] && o.i - ov[o.i] < 400) continue; m4.makeRotationY(o.ry); m4.setPosition(o.x, o.y, o.z); for (const [g, D] of [[o.geo, V], [o.verre, W]]) if (g) { const a = g.attributes, n = a.position.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m4); D.p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).transformDirection(m4); D.n.push(v.x, v.y, v.z); D.c.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i)); } } }
+    for (const o of L) { m4.makeRotationY(o.ry); m4.setPosition(o.x, o.y, o.z); for (const [g, D] of [[o.geo, V], [o.verre, W]]) if (g) { const a = g.attributes, n = a.position.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m4); D.p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).transformDirection(m4); D.n.push(v.x, v.y, v.z); D.c.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i)); } } }
     if (V.p.length) { const m = new THREE.Mesh(geo(V.p, V.n, null, V.c), M.meuble); m.castShadow = true; m.receiveShadow = true; m.name = 'mobilier'; G.add(m); }
     if (W.p.length) { const m = new THREE.Mesh(geo(W.p, W.n, null, W.c), M.vitre); m.name = 'vitres'; m.renderOrder = 3; G.add(m); }
     this.scene.add(G); return G;
   }
   // un morceau à la fois, le plus proche d'abord ; rend le nombre de morceaux encore à construire
-  update(s, rayon = 700, budget = 1) {
-    const r = this.route; if (!r?.trottoirs) return 0; const l = N * r.step, a = Math.max(0, Math.floor((s - 160) / l)), b = Math.min(Math.floor((r.n - 1) / N), Math.floor((s + Math.min(700, rayon)) / l)); let reste = 0;
+  // s ramené à la route dessinée : { s, sens } (sens = -1 : on la remonte à l'envers)
+  canon(s) {
+    const r = this.route, i = Math.max(0, Math.min(r.n - 1, Math.floor(s / r.step))); let o = this.double(i), d = 0; for (let k = 1; !o && this.surDouble && k < 13; k++) { if ((o = this.double(i + k))) d = k; else if ((o = this.double(i - k))) d = -k; }
+    this.surDouble = !!o; if (!o) return { s, sens: 1 }; const sens = Math.cos(r.head[i + d] - r.head[o - 1]) >= 0 ? 1 : -1; return { s: (o - 1 - d * sens) * r.step + sens * (s - i * r.step), sens };
+  }
+  update(s0, rayon = 700, budget = 1) {
+    const r = this.route; if (!r?.trottoirs) return 0; const q = this.canon(s0), s = q.s; const l = N * r.step, av = Math.min(700, rayon), a = Math.max(0, Math.floor((s - (q.sens > 0 ? 160 : av)) / l)), b = Math.min(Math.floor((r.n - 1) / N), Math.floor((s + (q.sens > 0 ? av : 160)) / l)); let reste = 0;
     for (const [c, g] of this.live) if (c < a - 1 || c > b + 1) { this.drop(g); this.live.delete(c); }
-    for (let c = a; c <= b; c++) if (!this.live.has(c)) { if (budget-- > 0) this.live.set(c, this.morceau(c)); else reste++; }
+    for (let k = 0; k <= b - a; k++) { const c = q.sens > 0 ? a + k : b - k; if (!this.live.has(c)) { if (budget-- > 0) this.live.set(c, this.morceau(c)); else reste++; } }
     return reste;
   }
 }

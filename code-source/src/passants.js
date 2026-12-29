@@ -63,8 +63,9 @@ export class Passants {
   part(s0, s1) { let n = 0, k = 0, p = this.route.step; for (let i = Math.max(0, Math.floor(s0 / p)); i * p < s1; i += 2) { k += 2; for (const d of [1, -1]) if (this.T.largeur(i, d)) n++; } return k ? n / k : 0; }
 
   // ---------- qui, où ----------
-  naitre(s0, s1) {
-    const T = this.T, sd = Math.random() < 0.5 ? 1 : -1, s = rnd(s0, s1), w = T.large(s, sd); if (!w || s < 5 || s > this.route.len - 20) return null;
+  naitre(r0, r1) {   // r0, r1 : m devant le cycliste
+    const a0 = this.s + this.sens * r0, a1 = this.s + this.sens * r1, s0 = Math.min(a0, a1), s1 = Math.max(a0, a1);
+    const T = this.T, sd = Math.random() < 0.5 ? 1 : -1, s = rnd(s0, s1), w = T.large(s, sd); if (!w || s < 5 || s > this.route.length - 20) return null;
     const u = Math.random(), c = Math.floor(s / (30 * this.route.step)), pris = (o) => this.G.some(g => g.meuble === o), libre = (d) => !this.G.some(g => g.sd === sd && Math.abs(g.s - s) < d);
     if (u < 0.2) {   // assis sur un banc, ou à l'arrêt de bus
       const L = T.meublesDe(c).filter(o => (o.type === 'banc' || o.type === 'abri') && o.s > s0 && o.s < s1 && !pris(o)); if (!L.length) return null; const o = un(L), G = { type: 'fixe', s: o.s, sd: o.sd, meuble: o, P: [] };
@@ -88,25 +89,26 @@ export class Passants {
   }
 
   // ---------- à chaque image ----------
-  update(dt, s, camera, { night = 0, rain = 0, winter = 0 } = {}) {
+  update(dt, sr, camera, { night = 0, rain = 0, winter = 0 } = {}) {
     const T = this.T, r = this.route; if (NON || !this.enabled || !r?.trottoirs || !pietonsPrets()) { if (this.G.length) this.vider(); if (this.foule?.group.visible) this.foule.group.visible = false; this.vus = 0; return; }
+    const q = T.canon(sr), s = q.s, e = q.sens, but = s + e * (VUE + 90); if (e !== this.sens || Math.abs(s - this.s) > 400) this.plein = false; this.s = s; this.sens = e;
     // rien du tout loin des villages : ni calcul ni dessin
-    const but = s + VUE + 90; if (!this.G.length && !T.zone(s) && !T.zone(but) && !T.zone(s + 130)) { if (this.foule) this.foule.group.visible = false; this.vus = 0; return; }
+    if (!this.G.length && !T.zone(s) && !T.zone(but) && !T.zone(s + e * 130)) { if (this.foule) this.foule.group.visible = false; this.vus = 0; return; }
     if (!this.foule) this.init(); this.foule.group.visible = true; dt = Math.min(dt, 0.1); this.hiver = winter > 0.45;
-    for (let i = this.G.length - 1; i >= 0; i--) { const g = this.G[i]; if (g.s < s - DERRIERE || g.s > but + 60) { this.rendre(g); this.G.splice(i, 1); } }
+    for (let i = this.G.length - 1; i >= 0; i--) { const g = this.G[i]; const d = (g.s - s) * e; if (d < -DERRIERE || d > VUE + 150) { this.rendre(g); this.G.splice(i, 1); } }
     if ((this.t -= dt || 0.016) <= 0) {
-      this.t = 0.4; const z = T.zone(s + 100) || T.zone(but) || T.zone(s);
-      this.cible = z ? Math.round(NB * ({ 1: 1.4, 2: 1, 3: 0.65, 4: 0.4 }[z.imp] || 0.5) * Math.min(1, this.part(s - 40, but) * 1.7) * (night > 0.5 ? 0.4 : 1) * (rain ? 0.5 : 1)) : 0;
+      this.t = 0.4; const z = T.zone(s + e * 100) || T.zone(but) || T.zone(s);
+      this.cible = z ? Math.round(NB * ({ 1: 1.4, 2: 1, 3: 0.65, 4: 0.4 }[z.imp] || 0.5) * Math.min(1, this.part(Math.min(s - e * 40, but), Math.max(s - e * 40, but)) * 1.7) * (night > 0.5 ? 0.4 : 1) * (rain ? 0.5 : 1)) : 0;
     }
-    if (!this.plein) { this.plein = true; for (let k = 0; k < 160 && this.G.length < this.cible; k++) { const g = this.naitre(s - 25, but); if (g) this.G.push(g); } }
-    else if (this.G.length < this.cible) { const g = this.naitre(s + VUE, but); if (g) this.G.push(g); }
+    if (!this.plein) { this.plein = true; for (let k = 0; k < 160 && this.G.length < this.cible; k++) { const g = this.naitre(-25, VUE + 90); if (g) this.G.push(g); } }
+    else if (this.G.length < this.cible) { const g = this.naitre(VUE, VUE + 90); if (g) this.G.push(g); }
     for (const g of this.G) if (g.type === 'marche') this.marche(g, dt);
     this.dessine(dt, camera);
   }
   marche(g, dt) {
     const T = this.T; let v = g.v;
     // bout du trottoir : on traverse la rue s'il continue juste après, sinon demi-tour
-    const av = g.s + g.dir * 1.6; if (!T.large(av, g.sd) && T.large(g.s, g.sd)) { let ok = 0; for (let k = 2; k <= 17 && !ok; k++) if (T.large(g.s + g.dir * k, g.sd)) ok = k; if (!ok || !T.rueSeule(g.s, g.s + g.dir * ok, g.sd)) { g.dir = -g.dir; g.tourne = 1; } }
+    const av = g.s + g.dir * 1.6; if (!T.large(av, g.sd) && T.large(g.s, g.sd)) { let ok = 0; for (let k = 2; k <= 17 && !ok; k++) if (T.large(g.s + g.dir * k, g.sd)) ok = k; if (!ok || !T.rueSeule(g.s, g.s + g.dir * ok, g.sd)) { g.dir = -g.dir; for (const p of g.P) p.av = -p.av; } }
     let file = 0, rang = null; for (const o of this.G) if (o !== g && o.sd === g.sd && o.type === 'marche') { const d = (o.s - g.s) * g.dir; if (o.dir === g.dir) { if (d > 0 && d < 3 && o.v < v) v = o.v; if (Math.abs(d) < 1.8 && (d > 0 || (d === 0 && g.v < o.v))) v *= 0.55; } else if (d > -2.2 && d < 6) { file = 1; rang = g.dir > 0 ? 0 : 1; } }
     const c = Math.floor(g.s / (30 * this.route.step)); let serre = 0; for (const o of T.meublesDe(c)) if (o.type === 'abri' && o.sd === g.sd && Math.abs(o.s - g.s) < 4) serre = 1; for (const q of T.obstacles || []) if (Math.abs(q - g.s) < 2.5) serre = 1; if (Math.abs(g.s / 32 - Math.round(g.s / 32)) * 32 < 2) serre = 1;   // lampadaires tous les 32 m
    

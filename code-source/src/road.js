@@ -245,7 +245,7 @@ export class Road {
       for (let k = 0; k < n; k++) {
         const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
         if (r.worn || (r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
-        for (const s of [-1, 1]) { if (r.trottoirs?.largeur(i, s)) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); continue; } m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
+        for (const s of [-1, 1]) { if (r.trottoirs && (r.trottoirs.largeur(i, s) || (r.trottoirs.double(i) && r.trottoirs.sol(r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3) != null))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); continue; } m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
       }
       post.castShadow = true; grp.add(post);
     }

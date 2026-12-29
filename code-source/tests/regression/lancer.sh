@@ -43,6 +43,7 @@ echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-l
 echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compteurs.cjs || ok=1
 echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== commerces, terrasses, cimetières, points d'eau"; node tests/regression/rue-donnees.mjs || ok=1; node tests/regression/rue.cjs || ok=1
+echo "== passants, trottoirs et mobilier"; P=(); for l in pc tel; do LOT=$l node tests/regression/passants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== lampadaires seulement en agglomération"; node tests/regression/lampadaires.cjs || ok=1
 echo "== églises (portes, vitraux, croix)"; node tests/regression/eglises.cjs || ok=1
