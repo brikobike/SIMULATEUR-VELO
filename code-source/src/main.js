@@ -3779,7 +3779,7 @@ async function drawLib() {
       }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }) + '\n\n' + t('Il restera 30 jours dans la corbeille, en bas de la liste.'))) return;
-        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.04) : l'appareil tout de suite, le compte ensuite
+        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
         await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
         await envoi; drawCorb();
       };
@@ -3791,13 +3791,13 @@ async function drawLib() {
   }
   drawCorb();
 }
-// ---------- corbeille (13.04 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) ----------
+// ---------- corbeille (13.10 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) ----------
 let corbOuverte = false, corbOccupe = false, corbGen = 0;
 // attend que les parcours aient quitté la liste (l'envoi au compte continue derrière)
 async function corbPrete(ids) { for (let i = 0; i < 100 && (await libList()).some(e => ids.includes(e.id)); i++) await new Promise(r => setTimeout(r, 30)); }
 async function drawCorb() {
   const gen = ++corbGen; await corbPurge(); const L = await corbeille(); if (gen !== corbGen) return;
-  // tronçons d'un même parcours : une seule ligne. Sans fiche (supprimé par une version d'avant la 13.04), le serveur n'a que
+  // tronçons d'un même parcours : une seule ligne. Sans fiche (supprimé par une version d'avant la 13.10), le serveur n'a que
   // le nom du fichier, sans la barre : « Grand tour (14) » pour 1/4 ; on regroupe d'après ce qui précède
   const G = new Map();
   for (const e of L) {
