@@ -1,3 +1,4 @@
+import { initCircuits } from './circuits.js';
 import { ecartees } from './cadence.js';
 import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
@@ -508,6 +509,7 @@ function applyDayWeather(st, dt) {
   if (flash > 0) { flash -= dt; hemi.intensity += (Math.sin(flash * 60) > 0 ? 3 : 0.5) * (flash / 0.35); }
   return { night: d.night, W };
 }
+const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
 boars.onCross = (k) => amb.call(k);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
@@ -1514,7 +1516,7 @@ function frame(now) {
   window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
-  boars.portrait = camera.aspect < 1;
+  boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
   if (!dash && running) {
@@ -1946,9 +1948,13 @@ function showTab(name) {
   try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
   menuEtats();
   if (name === 'courses') coursesUI?.charger();
+  if (name === 'parcours') circuits.verifier();
   if (name === 'parcours' && avant !== name) drawLib();   // endroit où l'on s'est arrêté dans chaque tronçon
 }
-function menuRetour() { const sec = document.querySelector(`section.tab[data-tab="${pageCur}"]`); if (sec?.dataset.parent) showTab(pageAvant || sec.dataset.parent); }
+function menuRetour() {
+  if (pageCur === 'circuits' && circuits.retour()) return showTab(pageCur);   // d'un dossier de circuits à la liste des dossiers
+  const sec = document.querySelector(`section.tab[data-tab="${pageCur}"]`); if (sec?.dataset.parent) showTab(pageAvant || sec.dataset.parent);
+}
 // après un choix fait dans « Parcours » : retour à la page de départ, où attend le bouton Rouler
 const parcoursChoisi = () => { if (!running && pageCur === 'parcours') showTab('rouler'); };
 // deuxième ligne des boutons du menu : ce qui est réglé en ce moment
@@ -1974,6 +1980,10 @@ function menuEtats() {
   $('rowCompte').hidden = $('acctBox').hidden;
 }
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+const circuits = initCircuits({   // circuits Premium : bouton visible seulement si le serveur en propose
+  serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, telecharger: (u, f) => dlPack(u, f, true), resume: (p) => ({ km: packKm(p), ...packMeta(p) }),
+  enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
+});
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
 for (const b of [document.querySelector('.msos'), $('sosOuvrir')]) b.addEventListener('click', () => $('sos').click());   // même alerte en 2 appuis que pendant la sortie
@@ -3752,7 +3762,7 @@ async function drawLib() {
     nm.onclick = () => libMap(e, nm);
     nm.textContent = e.name + (e.km ? ' · ' + fmt(e.km, 1) + '\u00a0km' : '') + (e.dplus ? ' · ' + fmt(e.dplus) + '\u00a0m\u00a0D+' : '') + (e.kind === 'gpx' ? t(' · GPX à convertir') : '');
     row.append(nm);
-    if (e.pretFin) { const c = document.createElement('span'); c.className = 'libpret'; c.textContent = '⏳ ' + (e.pretDe ? t('prêté par {p} jusqu\'au {d}', { p: e.pretDe, d: jourFin(e.pretFin) }) : t('prêté jusqu\'au {d}', { d: jourFin(e.pretFin) })); row.append(c); }
+    if (e.pretFin) { const c = document.createElement('span'); c.className = 'libpret'; c.textContent = e.premId ? '⛰️ ' + t('circuit Premium, jusqu\'au {d}', { d: jourFin(e.pretFin) }) : '⏳ ' + (e.pretDe ? t('prêté par {p} jusqu\'au {d}', { p: e.pretDe, d: jourFin(e.pretFin) }) : t('prêté jusqu\'au {d}', { d: jourFin(e.pretFin) })); row.append(c); }
     if (e.id === curLib) { const c = document.createElement('span'); c.className = 'libcur'; c.textContent = e.curName || t('chargé'); row.append(c); }
     else {
       const go = document.createElement('button'); go.type = 'button'; go.className = 'dev'; go.textContent = t('🗺️ Voir'); go.title = t('Voir le parcours sur la carte');
@@ -3768,7 +3778,7 @@ async function drawLib() {
         await libRename(e.ids || [e.id], n); drawLib(); if (acctReady) pushNoms(convSrv());
       };
       row.append(ren);
-      if (e.kind === 'pack' && !e.pretFin) {   // 🎁 partager avec des amis (10.89)
+      if (e.kind === 'pack' && !e.pretFin && !e.members?.some(m => m.pretFin)) {   // 🎁 partager avec des amis (10.89)
         const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'dev libdel'; sh.textContent = '🎁'; sh.title = t('Partager avec des amis');
         sh.onclick = () => shareOpen(e);
         row.append(sh);
@@ -4709,7 +4719,7 @@ if (!new URLSearchParams(location.search).has('test')) {
   }
   const bvSuite = bienvenueUtile() ? () => bienvenue.demarrer() : null;
   if (secuUtile()) bienvenue.secu(bvSuite); else bvSuite?.();
-  drawLib(); convResume(); acctInit(); coursesUI.charger();
+  circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger();
   cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
