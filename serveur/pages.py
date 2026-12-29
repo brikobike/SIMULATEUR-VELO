@@ -71,7 +71,7 @@ Nous ne voyons jamais votre numéro de carte.</p>
 <h2>Bouton URGENCE (facultatif)</h2><p>Si vous indiquez l'e-mail d'un proche, « Alerter maintenant » lui envoie par notre serveur un e-mail avec l'adresse que vous avez saisie, votre position si vous l'avez autorisée, et votre nom ou votre compte. Ces informations ne sont pas conservées : seules une empreinte et l'heure de l'envoi sont gardées 24 heures, pour empêcher les abus. Le numéro de téléphone du proche reste sur votre appareil.</p>
 <h2 id="supprimer">Supprimer votre compte BRIKO-RIDE ULTRA</h2><ol><li>Dans l'application : connectez-vous à votre compte, puis touchez « Supprimer mon compte ». L'effacement est immédiat.</li>
 <li>Sans l'application : écrivez à {_v(E.get("email"))} depuis l'adresse e-mail du compte, avec l'objet « Supprimer mon compte ».</li></ol>
-<p>Sont effacés : l'adresse e-mail, les crédits, les parcours et réglages synchronisés, le pseudo, les messages et les publications du café. Seules les factures d'éventuels achats sont gardées 10 ans (obligation légale).</p>
+<p>Sont effacés : l'adresse e-mail, les crédits, les parcours (corbeille comprise) et réglages synchronisés, le pseudo, les messages et les publications du café. Seules les factures d'éventuels achats sont gardées 10 ans (obligation légale).</p>
 <h2>Vos droits</h2><p>Vous pouvez à tout moment consulter, corriger ou supprimer vos données. Le bouton « Supprimer mon compte » de l'application
 efface immédiatement votre compte. Pour toute demande : {_v(E.get("email"))}. Vous pouvez aussi saisir la CNIL (www.cnil.fr).</p>
 <p>Vos données ne sont ni vendues ni transmises à d'autres fins. Elles sont hébergées en France (o2switch).</p>''')

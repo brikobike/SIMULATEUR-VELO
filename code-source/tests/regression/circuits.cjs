@@ -54,6 +54,19 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     await p.locator('.c', { has: p.locator('.h b', { hasText: 'Faux' }) }).locator('button', { hasText: 'Supprimer' }).click(); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : supprimer")')]); ok('circuit supprimé', /supprimé/.test(await info()));
     await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('summary').click(); await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('[name=nom]').fill('Calanques de Piana'); await Promise.all([p.waitForNavigation(), p.click('details[open] button')]);
     for (let n = 0; n < 3; n++) await Promise.all([p.waitForNavigation(), p.locator('button.vert', { hasText: 'Publier' }).first().click()]);
+    // dossiers : créés, renommés, ordonnés, circuits classés, un dossier supprimé garde ses circuits
+    const creerD = async (n) => { await p.fill('[placeholder="Nom du dossier"]', n); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Créer le dossier")')]); };
+    const noms = () => p.locator('.dos li b').allTextContents(), ligne = (n) => p.locator('.dos li', { has: p.locator('b', { hasText: n }) }), carteDe = (n) => p.locator('.c', { has: p.locator('.h b', { hasText: n }) });
+    const classer = async (n, d) => { await Promise.all([p.waitForNavigation(), carteDe(n).locator('select').selectOption({ label: d })]); };
+    ok('sans dossier : rien de changé dans la liste', !(await get('/api/circuits', 'Jpatrick')).j.dossiers.length);
+    for (const n of ['Corse', 'Provance', 'Vide', 'À jeter']) await creerD(n); await creerD('corse'); ok('dossier en double refusé', /existe déjà/.test(await info()) && (await noms()).length === 4, await noms());
+    await ligne('Provance').locator('summary').click(); await ligne('Provance').locator('[name=nom]').fill('Cols de <i>Provence</i>'); await Promise.all([p.waitForNavigation(), ligne('Provance').locator('button', { hasText: 'Enregistrer' }).click()]);
+    await Promise.all([p.waitForNavigation(), ligne('Provence').locator('button', { hasText: 'Monter' }).click()]); ok('dossier renommé et monté', (await noms()).slice(0, 2).join() === 'Cols de <i>Provence</i>,Corse', await noms());
+    await classer('Bédoin', 'Cols de <i>Provence</i>'); await classer('Calanques', 'Corse'); await classer('Reynard', 'À jeter');
+    await ligne('À jeter').locator('button', { hasText: 'Supprimer' }).click(); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : supprimer")')]);
+    { const r = (await get('/api/circuits', 'Jpatrick')).j, de = (n) => r.dossiers.find(d => d.id === r.circuits.find(c => c.nom.includes(n)).dossier)?.nom;
+      ok('circuits classés, dossier supprimé sans perdre son circuit, dossier vide non montré', r.dossiers.map(d => d.nom).join() === 'Cols de <i>Provence</i>,Corse' && /Provence/.test(de('Bédoin')) && de('Calanques') === 'Corse' && !de('Reynard') && r.circuits.length === 3, r); }
+    await ligne('Provence').locator('summary').click(); await ligne('Provence').locator('[name=nom]').fill('Cols de Provence'); await Promise.all([p.waitForNavigation(), ligne('Provence').locator('button', { hasText: 'Enregistrer' }).click()]);
     // photos : ajoutées depuis un téléphone (capture de 6 Mo réduite avant l'envoi), première choisie, supprimée
     const tel = await b.newContext({ ...devices['Pixel 7'], locale: 'fr-FR' }), pt = await tel.newPage(); pt.on('pageerror', e => ok('erreur JavaScript (page de Patrick, téléphone)', false, String(e)));
     const grosse = path.join(D, 'capture.png'); execFileSync('python3', ['-c', `from PIL import Image\nimport os\nImage.frombytes('RGB',(1440,3120),os.urandom(1440*3120*3)).save(${JSON.stringify(grosse)})`]);
@@ -76,9 +89,9 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     if (CAPT) await p.screenshot({ path: CAPT + '/page-patrick.png', fullPage: true });
     await p.click('button:has-text("Ouvrir la rubrique")'); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : ouvrir")')]);
     await p.fill('[name=email]', 'Abonne@essai.fr'); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Donner l\'accès")')]);
-    ok('accès donné', /abonne@essai\.fr · jusqu'au/.test(await p.textContent('ul')));
+    ok('accès donné', /abonne@essai\.fr · jusqu'au/.test(await p.textContent('ul:not(.dos)')));
 
-    const pub = (await get('/api/circuits')).j; ok('ouvert : tout le monde voit la liste', pub.circuits.length === 3 && pub.circuits.filter(x => x.acces).length === 1, pub);
+    const pub = (await get('/api/circuits')).j; ok('ouvert : tout le monde voit la liste, dossiers gardés', pub.dossiers.length === 2 && pub.circuits.length === 3 && pub.circuits.filter(x => x.acces).length === 1, pub);
     const taille = fs.statSync(path.join(P, 'ventoux-ar.simvelo')).size;
     ok('gratuit : téléchargé sans compte', (await get(`/api/circuits/${V}/pack/0`)).n === taille);
     ok('réservé : refusé sans compte', (await get(`/api/circuits/${T2}/pack/0`)).s === 401);
@@ -101,11 +114,16 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
       await q.goto(DEP + '?tod=noon'); await q.pret(); return q;
     };
     const page = async (q) => { await q.click('.mnav [data-tab=parcours]'); await q.click('#cpRow'); await q.waitForSelector('.cpc'); };
+    const dossier = async (q, n) => { await q.locator('.cpd', { hasText: n }).click(); await q.waitForTimeout(200); };
+    const visibles = (q) => q.evaluate(() => [...document.querySelectorAll('.cpbox > *')].filter(x => x.offsetHeight).map(x => x.querySelector('b')?.textContent || x.textContent).join(' | '));
     const taille2 = (q) => q.evaluate(() => { const r = document.querySelector('#menu .mbody'); return { n: document.querySelectorAll('.cpc').length, f: document.querySelectorAll('.cpc.ferme').length, large: r.scrollWidth - r.clientWidth, h: document.getElementById('mTitre').textContent }; });
     const visiteur = async () => {
       const q = await appli({ viewport: { width: 1440, height: 900 } }, ''); await page(q); await q.waitForTimeout(600); const m = await taille2(q);
       ok('visiteur : 3 circuits, 2 réservés', m.n === 3 && m.f === 2 && m.large <= 0 && m.h === 'Circuits Premium', m); if (CAPT) await q.screenshot({ path: CAPT + '/pc-visiteur.png' });
       ok('visiteur : bouton des circuits réservés éteint', await q.locator('.cpc.ferme .dev:disabled').count() === 2);
+      const v0 = await visibles(q); ok('dossiers dans l\'ordre, puis les circuits non classés', v0 === '📁 Cols de Provence | 📁 Corse | Autres circuits | Montée du Ventoux depuis le Chalet Reynard', v0);
+      await dossier(q, 'Corse'); ok('dossier ouvert : seulement ses circuits, son nom en titre', await visibles(q) === 'Calanques de Piana' && await q.textContent('#mTitre') === 'Corse', await visibles(q));
+      await q.click('#mRetour'); ok('Retour ramène aux dossiers', await visibles(q) === v0 && await q.textContent('#mTitre') === 'Circuits Premium');
       await q.click('#mRetour'); ok('Retour ramène à Parcours', await q.textContent('#mTitre') === 'Parcours');
       // rubrique fermée ou ancien serveur : aucun bouton
       await q.route('**/api/circuits', r => r.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' })); await q.reload(); await q.pret(); await Promise.all([q.waitForResponse('**/api/circuits'), q.click('.mnav [data-tab=parcours]')]); await q.waitForTimeout(300);
@@ -114,7 +132,9 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     const abonne = async () => {
       const q = await appli({ ...devices['Pixel 7'] }, 'Jabonne');
       await q.setInputFiles('#gpxfile', T[0]); await q.waitForFunction(() => /1\/2/.test(document.getElementById('lib').textContent), null, { timeout: 60000 }); const mien = (await q.base())[0];   // déjà à lui : le 1er tronçon
-      await page(q); await q.waitForTimeout(600); const m = await taille2(q); ok('abonné : tout est ouvert', m.n === 3 && m.f === 0 && m.large <= 0, m);
+      await page(q); await q.waitForTimeout(600); const m = await taille2(q); ok('abonné : tout est ouvert', m.n === 3 && m.f === 0 && m.large <= 0, m); if (CAPT) await q.screenshot({ path: CAPT + '/telephone-dossiers.png' });
+      await dossier(q, 'Provence'); await q.goBack(); await q.waitForTimeout(300); ok('touche Retour du téléphone : du dossier à la liste', await q.textContent('#mTitre') === 'Circuits Premium' && await q.locator('.cpd').first().isVisible(), await q.textContent('#mTitre'));
+      await q.goBack(); await q.waitForTimeout(300); ok('deuxième Retour : Parcours', await q.textContent('#mTitre') === 'Parcours', await q.textContent('#mTitre')); await page(q); await dossier(q, 'Provence');
       const k = q.locator('.cpc', { hasText: 'Bédoin' }); await k.scrollIntoViewIfNeeded(); if (await k.locator('.cpv').count()) { await k.locator('.cpv.d').click(); await q.waitForTimeout(900); ok('photo suivante', /^2 \//.test(await k.locator('.cpn').textContent())); }
       if (CAPT) await q.screenshot({ path: CAPT + '/telephone-abonne.png' });
       await k.locator('.dev').click(); await q.waitForFunction(() => document.getElementById('menu').dataset.page === 'rouler', null, { timeout: 60000 });

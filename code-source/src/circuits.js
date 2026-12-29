@@ -2,6 +2,7 @@
 // Le bouton n'apparaît que si le serveur a des circuits à montrer : rubrique fermée = Patrick seul, ancien serveur = personne.
 // Un circuit téléchargé va dans Mes parcours comme un parcours prêté (pretFin) : roulable sans internet jusqu'à cette date, jamais
 // envoyé sur le compte ni partageable, puis effacé. La date est prolongée à chaque ouverture tant que l'accès est valable.
+// Dossiers (serveur 1.18.0) : une vignette par dossier, puis les circuits non classés ; Retour ramène du dossier à cette liste.
 // Pas de prix, de lien ni de bouton d'achat ici : règles de Google Play et d'Apple (la vente se fait sur le site).
 import { t, LOCALE } from './i18n.js';
 import { libList, libAdd, libPatch, parsePack, unwrapPack } from './pack.js';
@@ -15,6 +16,8 @@ const CSS = `.cpbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(m
 #menu .cpv{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;min-height:0;padding:0;margin:0;border:0;border-radius:50%;background:rgba(10,18,22,.7);color:#fff;font-size:26px;line-height:1;cursor:pointer}.cpv.g{left:8px}.cpv.d{right:8px}
 .cpt{display:flex;flex-direction:column;gap:4px;padding:12px 14px 14px;flex:1}.cpt b{font-size:19px;line-height:1.25}.cpt small{color:var(--mute);font-size:15px}.cpt p{margin:4px 0;font-size:15px;line-height:1.4}
 .cpp{width:100%;height:54px;display:block;margin:6px 0 2px}.cpp polygon{fill:rgba(244,211,94,.22)}.cpp polyline{fill:none;stroke:var(--acc);stroke-width:2;vector-effect:non-scaling-stroke}
+#menu .cpd{position:relative;display:block;width:100%;aspect-ratio:16/9;min-height:0;padding:0;margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:linear-gradient(#35566b,#22343a);color:#fff;text-align:left;cursor:pointer}.cpd img{width:100%;height:100%;object-fit:cover;display:block}
+.cpd span{position:absolute;left:0;right:0;bottom:0;padding:34px 14px 12px;background:linear-gradient(transparent,rgba(6,12,15,.88));display:flex;flex-direction:column;gap:2px}.cpd b{font-size:21px;line-height:1.2;overflow-wrap:anywhere}.cpd small{font-size:15px;color:#e4ecef}.cpbox h3{grid-column:1/-1;margin:6px 0 -4px;font-size:18px}.cpbox [hidden],#menu .cpd[hidden]{display:none}
 #menu .cpt .dev{margin-top:auto;width:100%}.cpt .st:empty{display:none}`;
 function profil(z) {
   const a = Math.min(...z), e = Math.max(Math.max(...z) - a, 60), p = z.map((v, i) => `${(i * 300 / (z.length - 1)).toFixed(1)},${(52 - (v - a) * 46 / e).toFixed(1)}`).join(' ');
@@ -44,7 +47,14 @@ export function initCircuits(h) {
   b.innerHTML = '<i>⛰️</i><span class="mt"><b></b><small></small></span><em>›</em>';
   b.querySelector('b').textContent = t('Circuits Premium'); b.querySelector('small').textContent = t('Des circuits préparés et soignés par BRIKO-RIDE');
   parcours.prepend(b);
-  b.addEventListener('click', () => { h.ouvrir('circuits'); charger(); });
+  b.addEventListener('click', () => { aller(null); charger(); });
+  let courant = null, dossiers = [];   // dossier ouvert (id), null = liste des dossiers
+  function montrer() {
+    if (!dossiers.some(d => d.id === courant)) courant = null;
+    sec.dataset.titre = dossiers.find(d => d.id === courant)?.nom || 'Circuits Premium';
+    for (const x of box.children) x.hidden = x.dataset.d !== (courant || '');
+  }
+  function aller(id) { courant = id; montrer(); h.ouvrir('circuits'); }
   let occupe = false, lu = 0, luJeton = null;
   async function lire() {
     const j = h.jeton(), x = await fetch(h.serveur() + '/api/circuits', { cache: 'no-store', headers: j ? { Authorization: 'Bearer ' + j } : {} });
@@ -85,6 +95,14 @@ export function initCircuits(h) {
     const jour = (s) => new Date(s * 1000).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
     etat.textContent = r.abonne ? t('Votre abonnement est actif jusqu\'au {d}.', { d: jour(r.fin) }) : t('Les circuits gratuits sont ouverts à tous. Les autres sont réservés aux abonnés.');
     if (!r.ouvert) etat.textContent = t('Rubrique fermée : vous seul voyez ces circuits.');
+    dossiers = r.dossiers || [];
+    for (const d of dossiers) {
+      const L = r.circuits.filter(c => c.dossier === d.id), v = el('button', 'cpd'), s = el('span'), c = L.find(c => c.images.length); v.type = 'button'; v.dataset.d = '';
+      if (c) { const g = el('img'); g.alt = ''; g.loading = 'lazy'; g.src = `${h.serveur()}/api/circuits/${c.id}/image/${c.images[0]}`; v.append(g); }
+      s.append(el('b', '', '📁 ' + d.nom), el('small', '', L.length > 1 ? t('{n} circuits', { n: L.length }) : t('1 circuit'))); v.append(s);
+      v.addEventListener('click', () => aller(d.id)); box.append(v);
+    }
+    if (dossiers.length && r.circuits.some(c => !c.dossier)) { const x = el('h3', '', t('Autres circuits')); x.dataset.d = ''; box.append(x); }
     for (const c of r.circuits) {
       const k = el('article', 'cpc' + (c.acces ? '' : ' ferme')), im = photos(c.images.map(x => `${h.serveur()}/api/circuits/${c.id}/image/${x}`)), tx = el('div', 'cpt'), st = el('span', 'st');
       im.append(el('span', 'cpb' + (c.gratuit ? ' libre' : c.acces ? ' oui' : ''), c.gratuit ? t('Gratuit') : c.acces ? t('Inclus') : '🔒 ' + t('Abonnés')));
@@ -99,10 +117,12 @@ export function initCircuits(h) {
       });
       tx.append(el('b', '', c.nom), el('small', '', [c.region, nb(c.km, 1) + ' km', nb(c.dplus) + ' m D+'].filter(Boolean).join(' · ')), profil(c.profil));
       if (c.texte) tx.append(el('p', '', c.texte));
-      tx.append(st, go); k.append(im, tx); box.append(k);
+      tx.append(st, go); k.append(im, tx); k.dataset.d = c.dossier || ''; box.append(k);
     }
+    const titre = sec.dataset.titre; montrer(); if (!sec.hidden && titre !== sec.dataset.titre) h.ouvrir('circuits');   // dossier renommé ou supprimé entre-temps
   }
   return {
+    retour() { if (!courant) return false; courant = null; montrer(); return true; },   // vrai : on était dans un dossier
     // page Parcours ouverte : le bouton doit-il apparaître ? (relu au plus toutes les 10 minutes, ou si le compte change)
     verifier() { if (Date.now() - lu > 6e5 || luJeton !== h.jeton()) lire().catch(() => {}); },
     async prolonger() { if ((await libList()).some(e => e.premId)) await lire().catch(() => {}); },   // à l'ouverture de l'appli

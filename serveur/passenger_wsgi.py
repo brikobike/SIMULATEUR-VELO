@@ -30,7 +30,9 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.16.0'
+VERSION = '1.18.0'
+# 1.18.0 : dossiers pour classer les circuits Premium (circuits.py) ; contient la 1.17.0
+# 1.17.0 : corbeille des parcours supprimés, récupérables 30 jours sur tous les appareils (synchro.py) ; contient la 1.16.0
 # 1.16.0 : circuits Premium réservés aux abonnés, dans un dossier à part, fermés tant que Patrick ne les ouvre pas (circuits.py)
 # 1.15.1 : alertes de départ notées puis reprises si l'envoi est coupé, sorties reçues et alertes visibles dans /cafe-admin
 # 1.15.0 : drapeaux de nationalité à côté des pseudos (courses et café, voir cafe.avec_drapeaux)
@@ -358,6 +360,16 @@ def _api_synchro(environ, start, parts, meth, c):
             except ValueError:
                 donnees = None
         code, obj = S.fusionner_donnees(cid, donnees)
+        return _json(start, environ, code, obj)
+    if parts == ['api', 'synchro', 'corbeille'] and meth == 'POST':
+        corps = _corps_json(environ, 3_000_000)
+        if isinstance(corps.get('b64'), str):   # en base64 : un nom de parcours peut faire réagir le pare-feu de l'hébergeur
+            import base64
+            try:
+                corps = json.loads(base64.b64decode(corps['b64']).decode('utf-8'))
+            except ValueError:
+                corps = {}
+        code, obj = S.action_corbeille(cid, corps if isinstance(corps, dict) else {})
         return _json(start, environ, code, obj)
     if len(parts) == 4 and parts[2] == 'parcours' and meth == 'POST':
         code, obj = S.recevoir_parcours(cid, parts[3], environ)

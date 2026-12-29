@@ -1,5 +1,5 @@
 // 12.72 (Patrick : « remettre les vitesses du Zwift Ride affichées à l'écran ») : la vitesse enclenchée se voit sous le rond du bandeau dès que
-// les vitesses virtuelles servent, suit les manettes, ne recouvre rien ; rien sans vitesses, ni en double. CAPT=dossier : captures.
+// les manettes du Zwift Ride sont connectées, suit les manettes, ne recouvre rien ; rien sans vitesses, ni en double. CAPT=dossier : captures.
 const { chromium } = require('playwright');
 const fauxBt = () => {
   const car = (u) => { const c = new EventTarget(); Object.assign(c, { uuid: u, startNotifications: async () => {
@@ -24,6 +24,9 @@ const fauxBt = () => {
     const LU = "(() => { const e = document.querySelector('#bdo .bdrap'); return e.getClientRects().length ? e.textContent : ''; })()";
     const lu = async (re, sauf) => { await p.waitForFunction(`(${re}).test(${LU}) && ${LU} !== ${JSON.stringify(sauf || 0)}`, null, { timeout: 15000 }).catch(() => {}); return p.evaluate(LU); };
     ok(nom + ' : sans vitesses virtuelles, rien', await lu(/^$/) === '');
+    await mode('cog'); await p.waitForTimeout(3000); ok(nom + ' : vitesses virtuelles sans Zwift Ride, rien (12.99)', await lu(/^$/) === '');
+    if (D) await p.screenshot({ path: `${D}/vit-${nom}-sans-ride.png` });
+    await p.evaluate(() => window.__zr.devs.push({ ok: true, side: 'gauche', dev: { gatt: { disconnect() {} } } }));   // manettes connectées
     await mode('cass'); const a = await lu(/×/); ok(nom + ' : plateau × pignon affiché', /^\d+×\d+$/.test(a), a);
     await p.evaluate(() => window.__zr.onpress('shiftUpR')); const z = await lu(/×/, a); ok(nom + ' : suit la manette du Zwift Ride', /^\d+×\d+$/.test(z) && z !== a, a + ' / ' + z);
     const gene = await p.evaluate(() => { const B = document.getElementById('bdo').getBoundingClientRect(), R = document.querySelector('#bdo .bdrap').getBoundingClientRect(), pb = []; if (R.bottom > B.bottom + 1) pb.push('dépasse du bandeau'); { const z = document.querySelector('#bdo .bdz').getBoundingClientRect(), u = document.querySelector('#bdo button[data-i="2"]').getBoundingClientRect(); if (z.height && z.top < u.bottom - 4) pb.push('rond écrasé ' + [z.top, u.bottom, B.height].map(Math.round)); }
@@ -33,6 +36,8 @@ const fauxBt = () => {
       require('fs').writeFileSync(`${D}/vit-${nom}-photo.jpg`, Buffer.from(await p.evaluate(async () => { await __captures.photo({}); const l = await __captures.list(0, Date.now() + 1e4), u = await new Promise(z => { const r = new FileReader(); r.onload = () => z(r.result); r.readAsDataURL(l[l.length - 1].blob); }); return u.split(',')[1]; }), 'base64')); }
     await mode('cog'); const k = await lu(/24$/); ok(nom + ' : pignon unique, numéro de vitesse', /^\d+\/24$/.test(k), k);
     await p.evaluate(() => { const e = document.getElementById('bdoCases'); e.value = 't,v,p,rap,cad,g,km,up'; e.dispatchEvent(new Event('change')); }); ok(nom + ' : déjà dans une place, pas en double', await lu(/^$/) === '');
+    await p.evaluate(() => { const e = document.getElementById('bdoCases'); e.value = 't,v,p,rem,cad,g,km,up'; e.dispatchEvent(new Event('change')); }); ok(nom + ' : revient sous le rond', /24$/.test(await lu(/24$/)));
+    await p.evaluate(() => { window.__zr.devs.length = 0; }); ok(nom + ' : manettes retirées, disparaît', await lu(/^$/) === '');
     await c.close();
   }));
   await b.close(); process.exit(ko ? 1 : 0);
