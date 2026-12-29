@@ -23,11 +23,11 @@ const { chromium } = require('playwright');
     await p.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); window.__pieces = 0; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); });
     return p.evaluate(() => { let n = 0; const f = (o) => { if (!o.visible) return; if (o.isLight && o.layers.test(__cam.layers)) n++; o.children.forEach(f); }; f(__scene); return { lum: n, pieces: window.__pieces, compiles: window.__links }; });
   };
-  const V = []; for (let i = 0; i < 5; i++) V.push(await vue());   // cycliste, drone, côté, maillot, poursuite
+  const V = []; for (let i = 0; i < 6; i++) V.push(await vue());   // cycliste, drone, côté, maillot, hélicoptère, poursuite
   const det = JSON.stringify(V);
   dit('même nombre de lumières dans toutes les vues', V.every(v => v.lum === V[0].lum && v.lum > 0), det);
   dit('passage en vue cycliste sans recompiler le décor', V[0].compiles <= 10, `${V[0].compiles} programmes`);
   dit('cycliste caché dans sa propre vue', V[0].pieces === 0);
-  dit('cycliste présent dans les autres vues', V.slice(1).every(v => v.pieces > 10));
+  dit('cycliste présent dans les autres vues', V.every((v, i) => i === 0 || i === 4 || v.pieces > 10));   // pas dessiné non plus de si haut (hélicoptère, un repère le remplace)
   await b.close(); process.exit(ko ? 1 : 0);
 })();

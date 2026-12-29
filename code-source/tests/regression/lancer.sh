@@ -75,6 +75,7 @@ echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments
 echo "== maisons et mosquées du Maroc"; node tests/regression/maroc.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
+echo "== vue hélicoptère"; node tests/regression/helico.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
