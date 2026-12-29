@@ -40,7 +40,8 @@ export class Helico {
       P[o] = route.x[i]; P[o + 1] = route.e[i] + 5; P[o + 2] = route.z[i]; RESTE.toArray(C, o);
     }
     const geo = new LineSegmentsGeometry(); geo.setPositions(P); geo.setColors(C); this.col = geo.attributes.instanceColorStart.data; this.N = N; this.fait = 0;
-    const trait = (linewidth, o) => { const m = new LineSegments2(geo, new LineMaterial({ linewidth, fog: true, toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -300, ...o })); m.frustumCulled = false; this.g.add(m); return m; };
+    this.traits = [];
+    const trait = (linewidth, o) => { const m = new LineSegments2(geo, new LineMaterial({ linewidth, fog: true, toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -300, ...o })); m.frustumCulled = false; this.g.add(m); this.traits.push([m, linewidth]); return m; };
     // polygonOffset : le trait, plus large que la route, était rongé par la pente juste à côté
     // vu à travers la montagne, puis liseré sombre, puis le trait
     trait(3, { vertexColors: true, depthTest: false, opacity: 0.38 }).renderOrder = 50;
@@ -53,6 +54,8 @@ export class Helico {
   update(actif, route, s, x, y, z, camera) {
     this.g.visible = actif; if (!actif) return;
     if (this.route !== route) this.bati(route);
+    // de près, un trait fin laisse voir la vraie route ; de haut, il la remplace
+    { const k = Math.min(1, Math.max(0.5, this.haut / 1500)); this.traits.forEach(([m, w]) => { m.material.linewidth = w * k; }); }
     const n = Math.min(this.N, Math.max(0, Math.round(s / PAS)));
     if (n !== this.fait) {   // seuls les traits qui changent de couleur sont renvoyés à la carte graphique
       const a = Math.min(n, this.fait), b = Math.max(n, this.fait), c = n > this.fait ? FAIT : RESTE;
