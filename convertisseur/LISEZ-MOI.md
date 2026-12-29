@@ -24,6 +24,12 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
+## Nouveautés de la 1.17.0
+
+- L'ordinateur ne se met plus en veille tout seul pendant une conversion (laissez-le branché, capot ouvert).
+- Une demande restée bloquée est abandonnée après 5 minutes puis réessayée ; « Annuler » agit tout de suite.
+- Lecture des fichiers .fit des compteurs (Garmin, Wahoo, COROS, Hammerhead).
+
 ## Qui peut convertir ?
 
 La conversion demande un **compte BRIKO-RIDE** et un **code testeur** (ou des imports) :
