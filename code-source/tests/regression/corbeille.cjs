@@ -4,7 +4,7 @@
 const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const URL0 = process.env.URL0 || 'http://localhost:8765/', CAPT = process.env.CAPT, SRV = path.join(__dirname, '../../../serveur');
 let ko = 0; const ok = (c, m, x) => { console.log((c ? 'OK     ' : 'ÉCHEC  ') + m + (c ? '' : ' : ' + JSON.stringify(x))); if (!c) ko = 1; };
-const PORT = +(process.env.PORT_SRV || 8794), D = fs.mkdtempSync(path.join(os.tmpdir(), 'corb-'));
+const PORT = +(process.env.PORT_SRV || 8797), D = fs.mkdtempSync(path.join(os.tmpdir(), 'corb-'));
 const py = (code) => execFileSync('python3', ['-c', `import os,sys,time,json\nos.environ['SIMVELO_DONNEES']=${JSON.stringify(D)}\nsys.path.insert(0,${JSON.stringify(SRV)})\nimport comptes as K, synchro as S\n${code}`], { encoding: 'utf8' }).trim();
 let ancien = false, coupe = false;
 async function appareil(b, nom, jeton, opts = {}) {
