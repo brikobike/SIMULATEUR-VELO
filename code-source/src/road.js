@@ -1,6 +1,7 @@
 // Route (ruban d'asphalte) construite par tronçons le long du parcours
 import * as THREE from 'three';
 import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
+import { natural, trackGeometry, trackMaterial, reliefAt, rutPos, BASE, WORN } from './gravel.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const OLD_OVERLAP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldoverlap');   // essais : passages superposés d'avant la 11.34
 const OLD_EDGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldedges');   // essais : bords d'avant la 11.30
@@ -22,6 +23,7 @@ export const TRACK_W = [0, 3.8, 3.4, 1.6, 4.0];   // pistes élargies (retour Pa
 // cailloux et branches tombées sur les pistes (gravier, terre, sentier)
 const STONE = new THREE.DodecahedronGeometry(1, 0), BRANCH = new THREE.CylinderGeometry(0.5, 1, 1, 5, 1).rotateZ(Math.PI / 2);
 const STONE_MAT = new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 0.95, flatShading: true }), BRANCH_MAT = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
+const STONE_DRY = new THREE.MeshStandardMaterial({ color: 0x9a8264, roughness: 0.95, flatShading: true });   // pierres couleur de terre (régions sèches)
 const DEBRIS = [null, [1.4, 22], [2.5, 12], [6, 7], null];   // [un caillou tous les … m, une branche tous les … m]
 const rnd = (k) => { const x = Math.sin(k * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
@@ -44,10 +46,26 @@ function asphaltTexture() {
   return t;
 }
 
+// points de bord gardés sur place dans une épingle (held) : hauteur répartie selon la distance parcourue sur ce bord ; m = points par rangée
+function levelHeld(pos, held, cnt, m) {
+  const st = m * 3, W = 8;
+  for (let j = 0; j < m; j++) {
+    const H = held[j], o = 1 + j * 3;
+    for (let k = 1; k < cnt;) {
+      if (!H[k]) { k++; continue; }
+      let q1 = k; while (q1 < cnt && H[q1]) q1++;
+      const kA = Math.max(0, k - 1 - W), kB = Math.min(cnt - 1, q1 + W), d = [0];
+      for (let q = kA + 1; q <= kB; q++) d.push(d[d.length - 1] + Math.hypot(pos[q * st + o - 1] - pos[(q - 1) * st + o - 1], pos[q * st + o + 1] - pos[(q - 1) * st + o + 1]));
+      const yA = pos[kA * st + o], yB = pos[kB * st + o], D = d[d.length - 1] || 1;
+      for (let q = kA + 1; q < kB; q++) pos[q * st + o] = yA + (yB - yA) * d[q - kA] / D;
+      k = Math.max(kB, q1);
+    }
+  }
+}
 const asphVar = (c) => { let h = Math.imul(c ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) % ASPHALT_VARIANTS; };
 export class Road {
-  constructor(route, scene) {
-    this.r = route; this.scene = scene; this.chunks = new Map(); this.chunkLen = 300; // échantillons (1,5 km)
+  constructor(route, scene, env = null) {
+    this.env = env; this.r = route; this.scene = scene; this.chunks = new Map(); this.chunkLen = 300; // échantillons (1,5 km)
     // plusieurs revêtements alternés d'un tronçon de 1,5 km à l'autre (raccords de bitume moins répétitifs)
     this.mats = []; for (let v = 0; v < ASPHALT_VARIANTS; v++) { const at = asphalt(true, v); this.mats.push(new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 0.9, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })); }
     this.mat = this.mats[0];
@@ -57,6 +75,8 @@ export class Road {
     this.trackMats = [];
   }
   trackMat(k) {
+    if (natural(k) || k === WORN) { const nw = !this.trackMats[k], m = this.trackMats[k] ||= trackMaterial(k); if (nw && k === WORN) this.mats.push(m); return m; }   // goudron usé : foncé par la pluie comme l'autre (mats)
+    if (natural(k)) return this.trackMats[k] ||= trackMaterial(k);
     return this.trackMats[k] ||= new THREE.MeshStandardMaterial({ map: trackTex(k), roughness: k === 4 ? 0.8 : 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   }
   // échantillons posés sur un passage précédent du parcours (pas dessinés : le 1er passage les couvre) (aller-retour, boucle) : à moins de 3,5 m d'un point passé au
@@ -135,18 +155,7 @@ export class Road {
       // 11.34 (Patrick, dernière épingle du Ventoux : bord en escalier, bas-côté sur la route) : le point de bord gardé
       // montait sur place avec la route (12 %) = lames de bitume verticales. Autour du point gardé (quelques points avant
       // et après), la hauteur du bord suit la distance parcourue SUR LE BORD : pente régulière, aucune marche.
-      if (!OLD_OVERLAP) for (let j = 0; j < 2; j++) {
-        const H = held[j], W = 2 * SUB;
-        for (let k = 1; k < cnt;) {
-          if (!H[k]) { k++; continue; }
-          let m = k; while (m < cnt && H[m]) m++;
-          const kA = Math.max(0, k - 1 - W), kB = Math.min(cnt - 1, m + W), o = 1 + j * 3, d = [0];
-          for (let q = kA + 1; q <= kB; q++) d.push(d[d.length - 1] + Math.hypot(pos[q * 6 + o - 1] - pos[(q - 1) * 6 + o - 1], pos[q * 6 + o + 1] - pos[(q - 1) * 6 + o + 1]));
-          const yA = pos[kA * 6 + o], yB = pos[kB * 6 + o], D = d[d.length - 1] || 1;
-          for (let q = kA + 1; q < kB; q++) pos[q * 6 + o] = yA + (yB - yA) * d[q - kA] / D;
-          k = Math.max(kB, m);
-        }
-      }
+      if (!OLD_OVERLAP) levelHeld(pos, held, cnt, 2);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
@@ -160,12 +169,16 @@ export class Road {
       const o = ov ? ov[C[k][6]] : 0, code = sf ? sf[C[k][6]] : 0, dp = (r.dup ? r.dup[C[k][6]] : 0), oc = o > 0 ? Math.floor((o - 1) / this.chunkLen) : -1, hide = oc >= 0 && !!shown && shown.has(oc), last = runs[runs.length - 1];
       if (hide) dep.add(oc);
       if (last && last.code === code && last.dp === dp && last.hide === hide) last.C.push(C[k]);
-      else { if (last) last.C.push(C[k]); runs.push({ code, dp, hide, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
+      else { if (last) last.C.push(C[k]); runs.push({ k0: k, code, dp, hide, w: sf ? r.surfW[C[k][6]] : 0, C: [C[k]] }); }
     }
     for (const run of runs) {
       if (run.C.length < 2 || run.hide) continue;
       if (run.code === 0) {
         const H = run.w > 2 && run.w < 2 * ROAD_HALF ? run.w / 2 : ROAD_HALF;   // route étroite si la largeur est connue
+        if (r.worn) {   // pays aux petites routes usées (climat.js)
+          const m = new THREE.Mesh(trackGeometry(run.C, WORN, H, r, this.env, run.dp ? 0.018 : 0, OLD_OVERLAP ? () => {} : levelHeld), this.trackMat(WORN));
+          m.receiveShadow = true; m.renderOrder = -2; grp.add(m); continue;
+        }
         // 2e passage sur la même route : un poil plus bas, pour que le 1er passage gagne quand les deux sont affichés
         // 11.34 (Patrick, dernière épingle du Ventoux : bord en escalier, bas-côté beige sur la route) : le retour repassait
         // sur l'aller, décalé par le GPS : rives et bas-côtés des deux rubans s'entremêlaient. Un passage posé sur un passage
@@ -189,20 +202,28 @@ export class Road {
         flush();
       } else {
         const hw = Math.max(run.w > 0.4 && run.w < 12 ? run.w : 0, TRACK_W[run.code]) / 2;
-        const tr = new THREE.Mesh(mk(run.C, -hw, hw, run.dp ? 0.035 : 0.05, run.code === 4 ? 4 : hw * 4, true), this.trackMat(run.code)); tr.receiveShadow = true;
+        const nat = natural(run.code), ex = [0, 0]; let TC = run.C;
+        if (nat) {   // le gravier déborde de 5 m sur le goudron voisin
+          const kA = run.k0, kB = run.k0 + run.C.length - 1, tar = (k) => k >= 0 && k < C.length && !natural(sf[C[k][6]]) && !(r.br && r.br[C[k][6]]);
+          if (kA > 0 && tar(kA - 1)) ex[0] = Math.min(4, kA); if (kB < C.length - 1 && tar(kB)) ex[1] = Math.min(4, C.length - 1 - kB);
+          if (ex[0] || ex[1]) TC = C.slice(kA - ex[0], kB + ex[1] + 1);
+        }
+        const tr = new THREE.Mesh(nat ? trackGeometry(TC, run.code, hw, r, this.env, run.dp ? 0.015 : 0, OLD_OVERLAP ? () => {} : levelHeld, ex) : mk(run.C, -hw, hw, run.dp ? 0.035 : 0.05, run.code === 4 ? 4 : hw * 4, true), this.trackMat(run.code)); tr.receiveShadow = true;
+        if (nat) tr.renderOrder = -1;   // bords fondus : avant les autres objets transparents (chemins voisins, ombres, pluie)
         grp.add(tr);
         const dd = run.dp ? null : DEBRIS[run.code];   // cailloux déjà posés au 1er passage
         if (dd) {
           const s0 = run.C[0][5], s1 = run.C[run.C.length - 1][5], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
           const at = (sx) => { let k = 0; while (k < run.C.length - 2 && run.C[k + 1][5] < sx) k++; const A = run.C[k], B = run.C[k + 1], f = Math.min(1, Math.max(0, (sx - A[5]) / ((B[5] - A[5]) || 1))); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, A[3], A[4]]; };
-          for (const [geo, mat, step, isB] of [[STONE, STONE_MAT, dd[0], false], [BRANCH, BRANCH_MAT, dd[1], true]]) {
+          for (const [geo, mat, step, isB] of [[STONE, nat && r.dry ? STONE_DRY : STONE_MAT, dd[0], false], [BRANCH, BRANCH_MAT, dd[1], true]]) {
             const list = [];
             for (let sx = Math.ceil(s0 / step) * step; sx < s1; sx += step) {
               const key = sx * (isB ? 7.31 : 3.17), j = (rnd(key) - 0.5) * step, ss = sx + j;
               if (ss < s0 || ss > s1) continue;
-              const [x, z, e, px, pz] = at(ss), u = (rnd(key + 1) - 0.5) * 2 * hw * (isB ? 0.8 : 0.55);   // surtout au milieu, entre les traces de roues
-              if (isB) { const L = 0.6 + rnd(key + 2) * 1.1, r0 = 0.02 + rnd(key + 3) * 0.025; sc.set(L, r0, r0); e3.set(0, rnd(key + 4) * Math.PI * 2, 0); v.set(x + px * u, e + 0.05 + r0, z + pz * u); }
-              else { const r0 = 0.05 + Math.pow(rnd(key + 2), 3) * 0.14; sc.set(r0 * 1.2, r0 * 0.6, r0); e3.set(rnd(key + 3) * 3, rnd(key + 4) * 6, 0); v.set(x + px * u, e + 0.05 + r0 * 0.25, z + pz * u); }
+              const [x, z, e, px, pz] = at(ss), u0 = (rnd(key + 1) - 0.5) * 2 * hw * (isB ? 0.8 : nat ? 0.95 : 0.55);   // surtout au milieu, entre les traces de roues
+              const rp = rutPos(run.code), dr = Math.abs(u0) - rp, u = nat && !isB && Math.abs(dr) < 0.28 ? Math.sign(u0 || 1) * (rp + (dr < 0 && rp ? -0.3 : 0.3)) : u0, lift = nat ? reliefAt(r, ss, u, x + px * u, z + pz * u) : 0;   // les roues chassent les cailloux des ornières
+              if (isB) { const L = 0.6 + rnd(key + 2) * 1.1, r0 = 0.02 + rnd(key + 3) * 0.025; sc.set(L, r0, r0); e3.set(0, rnd(key + 4) * Math.PI * 2, 0); v.set(x + px * u, e + BASE + lift + r0, z + pz * u); }
+              else { const r0 = nat ? 0.035 + Math.pow(rnd(key + 2), 4) * 0.1 : 0.05 + Math.pow(rnd(key + 2), 3) * 0.14; sc.set(r0 * 1.2, r0 * 0.6, r0); e3.set(rnd(key + 3) * 3, rnd(key + 4) * 6, 0); v.set(x + px * u, e + BASE + lift + r0 * 0.25, z + pz * u); }
               list.push(m.compose(v, q.setFromEuler(e3), sc).clone());
             }
             if (!list.length) continue;
@@ -218,7 +239,7 @@ export class Road {
       const m = new THREE.Matrix4(); let q = 0;
       for (let k = 0; k < n; k++) {
         const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
-        if ((r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
+        if (r.worn || (r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) { m.makeScale(0, 0, 0); post.setMatrixAt(q++, m); post.setMatrixAt(q++, m); continue; }   // pas de balises sur les pistes
         for (const s of [-1, 1]) { m.makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)); m.multiply(new THREE.Matrix4().makeRotationY(-r.head[i] - Math.PI / 2 * s)); post.setMatrixAt(q++, m); }
       }
       post.castShadow = true; grp.add(post);
@@ -226,6 +247,8 @@ export class Road {
     if (dep.size) grp.userData.dep = dep;
     return grp;
   }
+  // réglage de qualité changé : maille du sol différente, les talus des pistes sont refaits
+  refresh() { for (const g of this.chunks.values()) { this.scene.remove(g); g.traverse(o => { if (o.geometry && o.geometry !== BALISE && o.geometry !== STONE && o.geometry !== BRANCH) o.geometry.dispose(); }); } this.chunks.clear(); }
   update(s, ahead, behind) {
     const r = this.r, cl = this.chunkLen;
     const a = Math.max(0, Math.floor((s - behind) / r.step / cl)), b = Math.min(Math.floor((r.n - 1) / cl), Math.floor((s + ahead) / r.step / cl));

@@ -9,6 +9,7 @@ import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
+import { natural, rutPos, reliefAt } from './gravel.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, ClimbMast, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
@@ -127,7 +128,7 @@ function laneInfo(s) {
   const r = route, i = Math.min(r.n - 1, Math.max(0, Math.round(s / r.step))), c = r.surf[i], w = r.surfW[i];
   let base, half, gap;
   if (!c) { base = w > 2 && w < 6.4 ? Math.min(LANE, w / 4) : LANE; half = (w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF) - 0.45; gap = 0.9; }
-  else { base = c === 3 ? 0 : Math.min(0.6, (w || 3) / 5); half = Math.max(0.15, Math.max(w > 0.4 && w < 12 ? w : 0, TRACK_W[c] || 3) / 2 - 0.35); gap = 0.75; }
+  else { base = natural(c) ? rutPos(c) : c === 3 ? 0 : Math.min(0.6, (w || 3) / 5); half = Math.max(0.15, Math.max(w > 0.4 && w < 12 ? w : 0, TRACK_W[c] || 3) / 2 - 0.35); gap = 0.75; }
   base = Math.min(base, half);
   return { base, half, gap, track: !!c };
 }
@@ -441,7 +442,7 @@ function applySeason() {
   let s = v === 'auto' ? seasonFromDate(simDate(), lat) : SEASONS[v] || SEASONS.summer;
   if (v === 'auto' && liveWx && $('wx').value === 'live' && LIVE_SNOW(liveWx.code)) s = { ...s, winter: Math.max(s.winter, 0.8), line: Math.min(s.line, SNOW_MIN) };   // il neige dehors : neige plus bas, mais seulement sur les hauteurs
   const ql = new URLSearchParams(location.search).get('sealine'); if (ql) s = { ...s, line: +ql };   // essais : limite de la neige imposée
-  setSeason(s);
+  setSeason(s); SEASON_U.uDry.value = route?.dry || 0;
   const k = seasonKey(s), note = $('seaNote');
   let txt = v === 'auto' ? t('Aujourd\'hui : {s}.', { s: t(SEA_NAME[k]) }) : '';
   const line = Math.max(SNOW_MIN, s.line);
@@ -550,7 +551,7 @@ function setQuality(name) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); rue.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
-  sideRoads.setCell(TILE / (q.nearSeg || 40));
+  { const c = TILE / (q.nearSeg || 40); if (c !== sideRoads.cell) { sideRoads.setCell(c); road?.refresh(); } }
   const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
@@ -803,7 +804,7 @@ function loadRoute(gpx) {
     rails.setRoute(!realOn ? null : real === defaultReal ? (corseRails ||= decodeRoads(CORSE_RAILS)) : packRails, route, terrain); }
   rivers.setRoute(realOn ? W : null, route, terrain, sideRoads); sideRoads.nodes.clear(); bridges.setRoute(route, terrain);
   if (road) for (const g of road.chunks.values()) scene.remove(g);
-  road = new Road(route, scene);
+  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z) });
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
     setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
@@ -1291,7 +1292,7 @@ function seatOnRoad(obj, st, s, lane, v = 0) {
   const x = st.x + rx * lane, z = st.z + rz * lane;
   let e = st.e, pitch = Math.atan(st.grade);
   if (route && !OLD_PITCH) {
-    const eR = roadEAt(s + WB_R, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s + WB_F, x + fx * WB_F, z + fz * WB_F);
+    const eR = roadEAt(s + WB_R, x + fx * WB_R, z + fz * WB_R) + reliefAt(route, s + WB_R, lane, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s + WB_F, x + fx * WB_F, z + fz * WB_F) + reliefAt(route, s + WB_F, lane, x + fx * WB_F, z + fz * WB_F);
     if (Number.isFinite(eR) && Number.isFinite(eF)) { pitch = Math.atan2(eF - eR, WB_F - WB_R); e = eR + (eF - eR) * (-WB_R / (WB_F - WB_R)) + 0.005; }   // +5 mm : la chaussée dessinée (spline) passe un peu au-dessus de l'altitude interpolée
   }
   obj.position.set(x, e + 0.06, z);
@@ -1305,7 +1306,7 @@ function seatBack(obj, st, s, lane, v = 0) {
   const x = st.x + fz * lane, z = st.z - fx * lane;   // lane > 0 = à droite dans le sens du parcours
   let e = st.e, pitch = -Math.atan(st.grade);
   if (route && !OLD_PITCH) {
-    const eR = roadEAt(s - WB_R, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s - WB_F, x + fx * WB_F, z + fz * WB_F);
+    const eR = roadEAt(s - WB_R, x + fx * WB_R, z + fz * WB_R) + reliefAt(route, s - WB_R, lane, x + fx * WB_R, z + fz * WB_R), eF = roadEAt(s - WB_F, x + fx * WB_F, z + fz * WB_F) + reliefAt(route, s - WB_F, lane, x + fx * WB_F, z + fz * WB_F);
     if (Number.isFinite(eR) && Number.isFinite(eF)) { pitch = Math.atan2(eF - eR, WB_F - WB_R); e = eR + (eF - eR) * (-WB_R / (WB_F - WB_R)) + 0.005; }
   }
   obj.position.set(x, e + 0.06, z);

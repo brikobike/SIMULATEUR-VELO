@@ -63,6 +63,7 @@ export class SideRoads {
     this.clear(); this.route = route; this.terrain = terrain; this.lines = []; this.grid = new Map(); this.events = []; this.islands = []; this.nodes.clear();
     this.bed = new Map(); terrain.side = null;
     route.junctions = [];
+    for (const k of ['big', 'small']) this.mats[k].color.setRGB(...(route.worn ? [1.5, 1.38, 1.2] : [1, 1, 1]));   // pays aux routes usées : goudron blanchi, poussiéreux
     ACTIVE = list && list.length ? this : null;
     if (!ACTIVE) return;
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, kz = 110540;
@@ -425,7 +426,7 @@ export class SideRoads {
       const A = base + 1, B = A + K + 1;
       for (let k = 0; k < K; k++) idx.push(base, A + k + 1, A + k, A + k, A + k + 1, B + k, B + k, A + k + 1, B + k + 1);
     }
-    const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : (l.k === 0 || l.k === 6 || l.w >= 5.5) ? 'big' : 'small';
+    const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : !this.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5) ? 'big' : 'small';
     buf[key].push({ pos, uv, idx, col });
   }
   island(r, buf, y) {
