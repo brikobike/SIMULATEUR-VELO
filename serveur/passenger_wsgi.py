@@ -30,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.17.0'
+VERSION = '1.18.0'
+# 1.18.0 : dossiers pour classer les circuits Premium (circuits.py) ; contient la 1.17.0
 # 1.17.0 : corbeille des parcours supprimés, récupérables 30 jours sur tous les appareils (synchro.py) ; contient la 1.16.0
 # 1.16.0 : circuits Premium réservés aux abonnés, dans un dossier à part, fermés tant que Patrick ne les ouvre pas (circuits.py)
 # 1.15.1 : alertes de départ notées puis reprises si l'envoi est coupé, sorties reçues et alertes visibles dans /cafe-admin

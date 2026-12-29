@@ -3,10 +3,11 @@
 # FERMÉ tant que Patrick n'appuie pas sur « Ouvrir » : seul un compte administrateur les voit. Aucun paiement ici : l'accès
 # d'un compte est donné à la main sur la page de Patrick (plus tard, le paiement appellera donner_acces()).
 #   GET  /api/circuits               -> {ouvert, abonne, fin, jours, circuits: [{id, nom, texte, region, km, dplus, profil, n, octets,
-#                                        serie, h, gratuit, images, acces, valable}]}   liste visible par tous, « acces » selon le compte
+#                                        serie, h, gratuit, images, dossier, acces, valable}], dossiers: [{id, nom}]}   liste visible par tous, « acces » selon le compte
 #   GET  /api/circuits/<id>/image/<photo>  -> une photo du circuit (la première de la liste « images » sert de couverture)
 #   GET  /api/circuits/<id>/pack/<i> -> tronçon i (de 0 à n-1), seulement si le circuit est gratuit ou le compte abonné
 #   /circuits-admin?cle=…            page de Patrick (même clé que /stats) ; envois de fichiers en PUT (?a=pack ou ?a=image)
+# « dossiers » (1.18.0) : dans l'ordre choisi par Patrick, seulement ceux qui contiennent un circuit visible ; « dossier » vaut null si non classé
 # « h » : empreinte de chaque tronçon, pour que l'appli ne retélécharge que ce qui a changé
 # « valable » : date (secondes) jusqu'à laquelle l'appli peut garder le circuit pour rouler sans internet, au plus JOURS jours
 # et jamais après la fin de l'abonnement ; elle redemande la liste pour prolonger.
@@ -22,6 +23,7 @@ JOURS = 30
 TRONCONS_MAX = 60
 IMAGE_MAX = 4 * 1024 * 1024      # la page réduit les photos avant l'envoi
 IMAGES_MAX = 12
+DOSSIERS_MAX = 40
 POINTS_PROFIL = 120
 IMAGES = {b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG': 'image/png'}
 
@@ -30,6 +32,11 @@ IMAGES = {b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG': 'image/png'}
 def _tout():
     d = _lire(DOSSIER)
     return bool((d.get('_') or {}).get('ouvert')), {k: v for k, v in d.items() if ID_RE.match(k)}
+
+
+def _dossiers(d=None):
+    """Dossiers de classement [{id, nom}], dans l'ordre de Patrick (rangés avec le réglage « ouvert »)."""
+    return ((_lire(DOSSIER) if d is None else d).get('_') or {}).get('dossiers') or []
 
 
 def _complet(v):
@@ -54,9 +61,11 @@ def _acces(v, admin, fin):
 def liste(compte):
     ouvert, d = _tout()
     admin, fin, t = _admin(compte), fin_abonnement(compte), time.time()
-    r = {'ouvert': ouvert, 'abonne': bool(fin), 'fin': fin or None, 'jours': JOURS, 'circuits': []}
+    r = {'ouvert': ouvert, 'abonne': bool(fin), 'fin': fin or None, 'jours': JOURS, 'circuits': [], 'dossiers': []}
     if not ouvert and not admin:
         return r
+    D = _dossiers()
+    connus = {x['id'] for x in D}
     for k, v in sorted(d.items(), key=lambda x: (not x[1]['gratuit'], x[1]['nom'].lower())):
         if not v['publie'] or not _complet(v):
             continue
@@ -66,8 +75,10 @@ def liste(compte):
             limite = min(limite, fin)
         r['circuits'].append(dict(id=k, acces=a, valable=limite if a else None, **{x: v[x] for x in
                              ('nom', 'texte', 'region', 'km', 'dplus', 'profil', 'n', 'serie', 'gratuit')},
-                             images=[x['id'] for x in v['images']], h=[v['troncons'][str(i)]['sha'][:12] for i in range(v['n'])],
+                             images=[x['id'] for x in v['images']], dossier=v.get('dossier') if v.get('dossier') in connus else None, h=[v['troncons'][str(i)]['sha'][:12] for i in range(v['n'])],
                              octets=sum(x['octets'] for x in v['troncons'].values())))
+    pleins = {c['dossier'] for c in r['circuits']}
+    r['dossiers'] = [x for x in D if x['id'] in pleins]
     return r
 
 
@@ -259,13 +270,14 @@ def action(form):
         cid = secrets.token_hex(5)
         os.makedirs(os.path.join(DOSSIER, cid), exist_ok=True)
         with _Index(DOSSIER) as d:
-            d[cid] = {'nom': _texte(form.get('nom'), 80), 'region': _texte(form.get('region'), 60), 'texte': _texte(form.get('texte'), 400),
+            x = form.get('dossier')
+            d[cid] = {'dossier': x if any(y['id'] == x for y in _dossiers(d)) else None, 'nom': _texte(form.get('nom'), 80), 'region': _texte(form.get('region'), 60), 'texte': _texte(form.get('texte'), 400),
                       'gratuit': form.get('gratuit') == '1', 'publie': False, 'images': [], 'n': 0, 'serie': '', 'troncons': {},
                       'km': 0, 'dplus': 0, 'profil': [], 'ajoute': time.time()}
         return 'Circuit ajouté en brouillon.', cid
     if a in ('ouvrir', 'fermer'):
         with _Index(DOSSIER) as d:
-            d['_'] = {'ouvert': a == 'ouvrir'}
+            d['_'] = {**(d.get('_') or {}), 'ouvert': a == 'ouvrir'}
         return ('Rubrique ouverte : tout le monde voit les circuits publiés.' if a == 'ouvrir' else 'Rubrique fermée : vous seul voyez les circuits.'), None
     if a == 'acces':
         email = K.email_valide(form.get('email'))
@@ -277,6 +289,8 @@ def action(form):
     if a == 'retirer-acces':
         retirer_acces(str(form.get('email') or '').lower())
         return 'Accès retiré.', None
+    if a and a.startswith('dossier-'):
+        return _action_dossier(a, cid, _texte(form.get('nom'), 40)), None
     with _Index(DOSSIER) as d:
         v = d.get(cid) if ID_RE.match(cid) else None
         if not v:
@@ -285,6 +299,10 @@ def action(form):
             v.update(nom=_texte(form.get('nom'), 80) or v['nom'], region=_texte(form.get('region'), 60), texte=_texte(form.get('texte'), 400),
                      gratuit=form.get('gratuit') == '1')
             return f'« {v["nom"]} » modifié.', None
+        if a == 'classer':
+            x = next((x for x in _dossiers(d) if x['id'] == form.get('dossier')), None)
+            v['dossier'] = x['id'] if x else None
+            return f'« {v["nom"]} » ' + (f'classé dans « {x["nom"]} ».' if x else 'sorti de son dossier.'), None
         if a == 'publier' and not _complet(v):
             return f'Il manque des tronçons : {len(v["troncons"])} reçus sur {v["n"] or "?"}.', None
         if a in ('publier', 'brouillon'):
@@ -310,6 +328,36 @@ def action(form):
     return '', None
 
 
+def _action_dossier(a, x, nom):
+    """Créer, renommer, monter ou supprimer un dossier. Supprimer un dossier garde ses circuits, qui redeviennent non classés."""
+    with _Index(DOSSIER) as d:
+        D = _dossiers(d)
+        i = next((i for i, y in enumerate(D) if y['id'] == x), None)
+        if a in ('dossier-creer', 'dossier-renommer'):
+            if not nom:
+                return 'Donnez un nom au dossier.'
+            if any(y['nom'].lower() == nom.lower() and y['id'] != x for y in D):
+                return f'Le dossier « {nom} » existe déjà.'
+        if a == 'dossier-creer':
+            if len(D) >= DOSSIERS_MAX:
+                return f'{DOSSIERS_MAX} dossiers au plus.'
+            d['_'] = {**(d.get('_') or {}), 'dossiers': D + [{'id': secrets.token_hex(5), 'nom': nom}]}
+            return f'Dossier « {nom} » créé.'
+        if i is None:
+            return 'Dossier introuvable.'
+        if a == 'dossier-renommer':
+            D[i]['nom'] = nom
+            return f'Dossier renommé en « {nom} ».'
+        y = D.pop(i)
+        if a == 'dossier-supprimer':
+            for v in d.values():
+                if v.get('dossier') == x:
+                    v['dossier'] = None
+            return f'Dossier « {y["nom"]} » supprimé. Ses circuits sont gardés, sans dossier.'
+        D.insert(max(0, i - 1), y)
+        return f'Dossier « {y["nom"]} » monté.'
+
+
 def _svg(profil):
     if not profil:
         return ''
@@ -325,6 +373,8 @@ def page(cle, info=''):
     act = f'action="circuits-admin?cle={e(cle)}"'
     bt = lambda a, txt, cid='', cl='', conf='', plus='': (f'<form method=post {act}' + (f' data-sur="{e(conf)}"' if conf else '') +
         f'><input type=hidden name=action value={a}><input type=hidden name=id value="{e(cid)}">{plus}<button class="{cl}">{txt}</button></form>')
+    D = _dossiers()
+    choix = lambda x: '<option value="">Sans dossier</option>' + ''.join(f'<option value={y["id"]} {"selected" if y["id"] == x else ""}>{e(y["nom"])}</option>' for y in D)
     champs = lambda v: (f'<label>Nom<input name=nom maxlength=80 value="{e(v.get("nom", ""))}" placeholder="Celui du fichier si vide"></label>'
         f'<label>Région<input name=region maxlength=60 value="{e(v.get("region", ""))}" placeholder="Corse"></label>'
         f'<label class=l>Description<textarea name=texte maxlength=400 rows=3>{e(v.get("texte", ""))}</textarea></label>'
@@ -334,18 +384,28 @@ def page(cle, info=''):
         + ('<b>Couverture</b>' if not i else bt('photo-premiere', 'En premier', k, plus=f'<input type=hidden name=photo value={x["id"]}>'))
         + bt('photo-supprimer', 'Supprimer', k, 'rouge', 'Supprimer cette photo ?', f'<input type=hidden name=photo value={x["id"]}>') + '</figcaption></figure>'
         for i, x in enumerate(v['images'])) + '</div>'
-    L = []
-    for k, v in sorted(d.items(), key=lambda x: -x[1]['ajoute']):
+    # rangés comme dans l'appli : dossier par dossier, puis les circuits sans dossier
+    rang = {y['id']: i for i, y in enumerate(D)}
+    L, dernier = [], None
+    for k, v in sorted(d.items(), key=lambda x: (rang.get(x[1].get('dossier'), len(D)), -x[1]['ajoute'])):
+        titre = next((y['nom'] for y in D if y['id'] == v.get('dossier')), 'Sans dossier')
+        if D and titre != dernier:
+            L.append(f'<h3>📁 {e(titre)}</h3>' if v.get('dossier') in rang else '<h3>Sans dossier</h3>')
+            dernier = titre
         ok = _complet(v)
         st = '<span class=oui>publié</span>' if v['publie'] else '<span class=att>brouillon</span>' if ok else f'<span class=non>envoi incomplet ({len(v["troncons"])} sur {v["n"] or "?"})</span>'
         L.append(f'<div class=c><div class=h><b>{e(v["nom"] or "Sans nom")}</b> <span>{"Gratuit · " if v["gratuit"] else ""}{st}</span></div>'
                  + photos(k, v) + _svg(v['profil'])
                  + f'<p>{e(v["region"])}{" · " if v["region"] else ""}{str(v["km"]).replace(".", ",")} km · {v["dplus"]} m D+ · {v["n"]} fichier(s), {math.ceil(sum(x["octets"] for x in v["troncons"].values()) / 1e6)} Mo</p>'
-                 + f'<p>{e(v["texte"])}</p><div class=b>' + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '')
+                 + f'<p>{e(v["texte"])}</p>' + (f'<form method=post {act} class=cl><input type=hidden name=action value=classer><input type=hidden name=id value={k}><label>📁 Dossier <select name=dossier data-auto>{choix(v.get("dossier"))}</select></label></form>' if D else '') + '<div class=b>' + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '')
                  + f'<label class="bt photo">📷 Ajouter des photos<input type=file multiple hidden data-id={k} accept="image/*"></label>'
                  + f'<label class=bt>Ajouter ou remplacer les fichiers .simvelo<input type=file multiple hidden data-id={k}></label>'
                  + bt('supprimer', 'Supprimer', k, 'rouge', 'Supprimer ce circuit du serveur ? Cette action est définitive.') + '</div>'
                  + f'<details><summary>Modifier</summary><form method=post {act} class=f><input type=hidden name=action value=modifier><input type=hidden name=id value={k}>{champs(v)}<button>Enregistrer</button></form></details></div>')
+    combien = lambda x: sum(v.get('dossier') == x for v in d.values())
+    DO = ''.join(f'<li><span>📁 <b>{e(y["nom"])}</b> · {combien(y["id"])} circuit(s)</span><div class=b>' + (bt('dossier-monter', '↑ Monter', y['id']) if i else '')
+                 + f'<details><summary class=bt>Renommer</summary><form method=post {act} class=b><input type=hidden name=action value=dossier-renommer><input type=hidden name=id value={y["id"]}><input name=nom maxlength=40 required aria-label="Nouveau nom" value="{e(y["nom"])}"><button>Enregistrer</button></form></details>'
+                 + bt('dossier-supprimer', 'Supprimer', y['id'], 'rouge', 'Supprimer ce dossier ? Ses circuits sont gardés, sans dossier.') + '</div></li>' for i, y in enumerate(D))
     abo = sorted(_lire(ABONNES).items(), key=lambda x: -x[1]['fin'])
     from droits import _jour
     A = ''.join(f'<li><span>{e(m)} · ' + (f'jusqu\'au {_jour(a["fin"])}' if a['fin'] > t else '<span class=non>terminé</span>') + '</span>'
@@ -363,14 +423,17 @@ button,.bt{{font:inherit;font-size:15px;padding:9px 14px;border-radius:8px;borde
 .vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
 .f{{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px}}.f label{{font-size:14px}}.f .l{{grid-column:1/-1}}.f input:not([type=checkbox]),.f textarea{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
 .ph{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}}figure{{margin:0}}.ph img{{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block}}figcaption{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}}figcaption button{{font-size:14px;padding:7px 10px}}.c>label{{display:block}}.photo{{background:#1f4f7a;color:#fff;border-color:#1f4f7a}}svg{{width:100%;height:60px;display:block;margin-top:8px}}polygon{{fill:#c9d8c4}}details{{margin-top:10px}}summary{{cursor:pointer}}
+select,.b>input{{font:inherit;padding:8px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#222;max-width:100%;box-sizing:border-box}}.cl{{margin:0 0 10px}}h3{{margin:22px 0 0}}.dos li{{flex-wrap:wrap}}.dos details{{margin:0}}.dos summary{{list-style:none}}.dos details .b{{margin-top:8px}}
 ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}}.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
 <p><a href="testeurs?cle={e(cle)}">← Codes testeurs</a></p><h1>Circuits Premium</h1>
 <p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p>{etat}
+<h2>Mes dossiers ({len(D)})</h2><div class=c><p>Pour classer vos circuits, par région ou par pays par exemple. L'appli les montre dans cet ordre. Un dossier vide n'y apparaît pas.</p>
+<ul class=dos>{DO}</ul><form method=post {act} class=b><input type=hidden name=action value=dossier-creer><input name=nom maxlength=40 required placeholder="Nom du dossier" aria-label="Nom du dossier"><button class=vert>Créer le dossier</button></form></div>
 <h2>Ajouter un circuit</h2><form id=nouveau class="c"><input type=hidden name=action value=creer>
 <label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<br><input type=file id=fic multiple required style="margin:8px 0"></label>
 <label>Vos captures d'écran ou photos ({IMAGES_MAX} au plus, vous pourrez en ajouter plus tard)<br><input type=file id=pho multiple accept="image/*" style="margin:8px 0"></label>
-<div class=f>{champs({})}</div><p><button class=vert>Ajouter en brouillon</button></p></form>
-<h2>Mes circuits ({len(L)})</h2>{"".join(L) or "<p>Aucun circuit pour le moment.</p>"}
+{'<p><label>📁 Dossier <select name=dossier>' + choix(None) + '</select></label></p>' if D else ''}<div class=f>{champs({})}</div><p><button class=vert>Ajouter en brouillon</button></p></form>
+<h2>Mes circuits ({len(d)})</h2>{"".join(L) or "<p>Aucun circuit pour le moment.</p>"}
 <h2>Comptes qui ont l'accès ({len(abo)})</h2><div class=c><p>Pour essayer ou offrir l'accès, avec l'e-mail du compte BRIKO-RIDE.</p><form method=post {act} class=f><input type=hidden name=action value=acces>
 <label>E-mail<input name=email type=email required></label><label>Durée en jours<input name=jours type=number min=1 max=3650 value=30></label><button>Donner l'accès</button></form><ul>{A}</ul></div>
 <script>const U='circuits-admin?cle='+encodeURIComponent({json.dumps(cle).replace("<", chr(92) + "u003c")}),I=document.getElementById('info');
@@ -393,6 +456,7 @@ document.querySelectorAll('input[data-id]').forEach(n=>n.onchange=async()=>{{try
 // tous les boutons passent en PUT : la protection de l'hébergeur renvoie les POST des navigateurs (voir passenger_wsgi.py, 1.13.6)
 const partir=async f=>{{try{{const r=await fetch(U,{{method:'PUT',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:new URLSearchParams(new FormData(f))}});
 if(!r.ok)throw Error('erreur '+r.status);location.href=r.url}}catch(x){{dire('Impossible : '+x.message)}}}};
+document.querySelectorAll('select[data-auto]').forEach(n=>n.onchange=()=>partir(n.form));
 // confirmation en deux appuis (la page s'ouvre dans l'appli, où le navigateur bloque confirm())
 document.querySelectorAll('form[method=post]').forEach(f=>f.onsubmit=e=>{{e.preventDefault();if(!f.dataset.sur||f.dataset.ok)return partir(f);f.dataset.ok=1;const b=f.querySelector('button'),x=b.textContent;
 b.textContent='Confirmer : '+x.toLowerCase();const p=document.createElement('p');p.textContent=f.dataset.sur;p.setAttribute('role','alert');f.prepend(p);

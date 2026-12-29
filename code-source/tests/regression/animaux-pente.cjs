@@ -1,4 +1,4 @@
-// 13.12 (un utilisateur, par Patrick : « les vaches rentrent carrément à travers la colline au lieu de monter dessus »).
+// 13.13 (un utilisateur, par Patrick : « les vaches rentrent carrément à travers la colline au lieu de monter dessus »).
 // Hardes de vaches qui traversent et qui s'écartent du cycliste, sur deux parcours de montagne : l'avant du corps ne passe jamais
 // dans le sol dessiné, aucune ne prend une paroi, et elles s'écartent quand même de la route. ANCIEN=1 : comportement d'avant (?oldslope).
 const { chromium } = require('playwright'); const path = require('path'), PORT = process.env.PORT || 8765, OLD = process.env.ANCIEN ? '&oldslope' : '';

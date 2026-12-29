@@ -26,6 +26,7 @@ echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== visite sans appareil : rien enregistré, deux sorties du même compte"; node tests/regression/visite.cjs || ok=1
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
+echo "== circuits Premium : page de Patrick, photos, droits d'accès, rouler un circuit"; node tests/regression/circuits.cjs || ok=1
 echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done

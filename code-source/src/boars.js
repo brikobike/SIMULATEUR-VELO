@@ -22,10 +22,10 @@ export function inTown(terrain, towns, s, x, z) {
   return b.near < 45 || b.big >= 7 || b.n >= 10 || (b.area > 3000 && b.big >= 4) || real.builtAround(x, z, 350).big >= 30;
 }
 
-// 13.12 (un utilisateur, par Patrick : « les vaches, au lieu de monter sur la colline, rentrent carrément à travers la colline ») :
+// 13.13 (un utilisateur, par Patrick : « les vaches, au lieu de monter sur la colline, rentrent carrément à travers la colline ») :
 // l'animal restait à l'horizontale dans la pente (l'avant du corps dans le talus) et filait droit dans les pentes les plus raides.
 // Il se penche maintenant avec le sol dessiné, grimpe les pentes praticables et longe celles qui sont trop raides.
-const OLD_SLOPE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldslope');   // essais : avant la 13.12
+const OLD_SLOPE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldslope');   // essais : avant la 13.13
 const STEEP = 0.75, MAXTILT = 0.75;                       // pente la plus raide qu'un animal prend (37°), inclinaison maxi du corps (rad)
 const TURNS = [0.45, 0.9, 1.35, 1.75, 2.2];               // détours essayés devant une pente trop raide (rad)
 
