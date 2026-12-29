@@ -1,4 +1,4 @@
-// Passants, trottoirs et mobilier (13.13). Patrick : « à condition que cela ne ralentisse pas trop la fluidité ». Personne sur la chaussée
+// Passants, trottoirs et mobilier (13.16). Patrick : « à condition que cela ne ralentisse pas trop la fluidité ». Personne sur la chaussée
 // du parcours ni dans un mur, rien hors des villages, coût borné, case des réglages respectée. LOT=pc ou tel ; Cap Corse hors ligne.
 const { chromium } = require('playwright');
 const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';

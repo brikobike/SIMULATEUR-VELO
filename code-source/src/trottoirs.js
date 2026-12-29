@@ -1,4 +1,4 @@
-// Trottoirs des villes et villages traversés (13.13, Patrick : « des passants sur les trottoirs », puis « du mobilier urbain »).
+// Trottoirs des villes et villages traversés (13.16, Patrick : « des passants sur les trottoirs », puis « du mobilier urbain »).
 // Il n'y en avait pas : bordure et dalles posées contre la chaussée, seulement dans un vrai bourg (même règle que les lampadaires)
 // et seulement là où il y a la place : jamais sur une route voisine, un autre passage du parcours, un pont, ni dans une maison.
 // Construits par morceaux de 150 m : trois dessins au plus par morceau (dalles, mobilier, vitres), rien au loin.
