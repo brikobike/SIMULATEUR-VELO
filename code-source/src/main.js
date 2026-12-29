@@ -1374,7 +1374,7 @@ const SESS = 'simvelo:sess';
 const REEL = new URLSearchParams(location.search).has('reel');
 const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
 function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
-  visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
+  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
   cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
   toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
 }
@@ -1382,7 +1382,7 @@ function visiteReelle() {   // appareil connecté en route (reconnexion automati
 async function visiteFinie() {
   if (!visite) return;
   if (rec.pts.length) visiteT = [rec.pts[0][0], rec.pts[rec.pts.length - 1][0]];   // ses photos restent affichées dans le menu
-  visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
+  visite = rec.visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
 }
 let sessT = 0, bgLast = 0;
 function saveSession() {
@@ -1528,7 +1528,7 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   $('grpStart').hidden = true;
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
-  visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
+  visite = rec.visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
   if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
   if (chain && chain.state !== 'missing') chainInit();

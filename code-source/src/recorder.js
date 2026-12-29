@@ -47,7 +47,7 @@ export class Recorder {
     this.pts.push([Math.round(at), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
       Math.round(st.e * 10) / 10, Math.round((s - this.s0) * 10) / 10, Math.round(v * 100) / 100,
       Math.round(power), Math.round(cad), Math.round(hr || 0), trainer ? 1 : 0]);
-    if (this.pts.length % 60 === 0) this.save();
+    if (this.pts.length % 60 === 0 && !this.visite) this.save();   // visite (main.js) : rien de gardé, même après une minute (12.98)
   }
   // sortie faite avec le home-trainer : au moins la moitié des secondes (et 1 min) avec la puissance du home-trainer
   // (on ne compte que les secondes où l'on pédale : une coupure Bluetooth, une descente en roue libre ou une pause
