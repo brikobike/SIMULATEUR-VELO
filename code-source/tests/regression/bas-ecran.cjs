@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   p.on('pageerror', e => { console.log('ERR', String(e)); ko++; });
   await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(5000);
   await p.evaluate(() => document.getElementById('go').click());
-  // 13.15 : les cyclistes virtuels se préparent pendant le chargement (quelques secondes sans carte graphique) : attendre le vrai départ, puis même délai qu'avant
+  // 13.17 : les cyclistes virtuels se préparent pendant le chargement (quelques secondes sans carte graphique) : attendre le vrai départ, puis même délai qu'avant
   await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 60000 }); await p.waitForTimeout(2000);
   const check = async (nom, colle) => {
     const r = await p.evaluate(() => {
