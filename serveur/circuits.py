@@ -6,6 +6,9 @@
 #                                        serie, h, gratuit, images, dossier, acces, valable}], dossiers: [{id, nom}]}   liste visible par tous, « acces » selon le compte
 #   GET  /api/circuits/<id>/image/<photo>  -> une photo du circuit (la première de la liste « images » sert de couverture)
 #   GET  /api/circuits/<id>/pack/<i> -> tronçon i (de 0 à n-1), seulement si le circuit est gratuit ou le compte abonné
+#   PUT  /api/circuits/ajouter?dossier=<id>  (administrateur, 1.19.0) -> un fichier .simvelo déposé dans l'appli, rangé en brouillon
+#   PUT  /api/circuits/publier {ids}         (administrateur) -> publie ces brouillons
+#   Pour l'administrateur, la liste a aussi « admin », les brouillons (publie: false), les dossiers vides et « incomplets ».
 #   /circuits-admin?cle=…            page de Patrick (même clé que /stats) ; envois de fichiers en PUT (?a=pack ou ?a=image)
 # « dossiers » (1.18.0) : dans l'ordre choisi par Patrick, seulement ceux qui contiennent un circuit visible ; « dossier » vaut null si non classé
 # « h » : empreinte de chaque tronçon, pour que l'appli ne retélécharge que ce qui a changé
@@ -67,18 +70,24 @@ def liste(compte):
     D = _dossiers()
     connus = {x['id'] for x in D}
     for k, v in sorted(d.items(), key=lambda x: (not x[1]['gratuit'], x[1]['nom'].lower())):
-        if not v['publie'] or not _complet(v):
+        if not _complet(v):
+            if admin:
+                r.setdefault('incomplets', []).append({'nom': v['nom'], 'recus': len(v['troncons']), 'n': v['n']})
+            continue
+        if not v['publie'] and not admin:
             continue
         a = _acces(v, admin, fin)
         limite = t + JOURS * 86400
         if a and not admin and not v['gratuit']:
             limite = min(limite, fin)
-        r['circuits'].append(dict(id=k, acces=a, valable=limite if a else None, **{x: v[x] for x in
+        r['circuits'].append(dict(id=k, publie=v['publie'], acces=a, valable=limite if a else None, **{x: v[x] for x in
                              ('nom', 'texte', 'region', 'km', 'dplus', 'profil', 'n', 'serie', 'gratuit')},
                              images=[x['id'] for x in v['images']], dossier=v.get('dossier') if v.get('dossier') in connus else None, h=[v['troncons'][str(i)]['sha'][:12] for i in range(v['n'])],
                              octets=sum(x['octets'] for x in v['troncons'].values())))
     pleins = {c['dossier'] for c in r['circuits']}
-    r['dossiers'] = [x for x in D if x['id'] in pleins]
+    r['dossiers'] = [x for x in D if admin or x['id'] in pleins]
+    if admin:
+        r['admin'] = True
     return r
 
 
@@ -195,14 +204,22 @@ def _resumer(v):
 
 
 # ---------------------------------------------------------------- page de Patrick
-def recevoir_troncon(cid, environ):
-    if cid not in _tout()[1]:
-        return '404 Not Found', {'erreur': 'circuit inconnu'}
-    tmp = os.path.join(DOSSIER, cid, 'envoi-' + secrets.token_hex(4))
-    r = _recevoir(environ, tmp)
-    if isinstance(r, str):
-        return '400 Bad Request', {'erreur': r}
+def _neuf(d, **champs):
+    """Ajoute un circuit vide, en brouillon, et rend son identifiant."""
+    cid = secrets.token_hex(5)
+    os.makedirs(os.path.join(DOSSIER, cid), exist_ok=True)
+    d[cid] = {'dossier': None, 'nom': '', 'region': '', 'texte': '', 'gratuit': False, 'publie': False, 'images': [], 'n': 0, 'serie': '',
+              'troncons': {}, 'km': 0, 'dplus': 0, 'profil': [], 'ajoute': time.time(), **champs}
+    return cid
+
+
+def _recevoir_pack(environ, ranger):
+    """Reçoit un fichier .simvelo et le contrôle, puis appelle ranger(index, tronçon) qui rend l'identifiant du circuit ou (code, refus)."""
+    tmp = os.path.join(DOSSIER, 'envoi-' + secrets.token_hex(4))
     try:
+        r = _recevoir(environ, tmp)
+        if isinstance(r, str):
+            return '400 Bad Request', {'erreur': r}
         try:
             p = lire_pack(tmp)
             S = p['serie'] or {'n': 1, 'total': 1, 'km0': 0}
@@ -215,15 +232,15 @@ def recevoir_troncon(cid, environ):
             return '403 Forbidden', {'erreur': refus}
         if not 0 <= i < total <= TRONCONS_MAX:
             return '400 Bad Request', {'erreur': 'numéro de tronçon invalide'}
+        if i > 0 and km0 <= 0:
+            return '400 Bad Request', {'erreur': 'tronçon sans position dans le parcours'}
+        serie = str(S.get('id') or '')
         with _Index(DOSSIER) as d:
-            v = d.get(cid)
-            if not v:
-                return '404 Not Found', {'erreur': 'circuit inconnu'}
-            serie = str(S.get('id') or '')
-            if v['troncons'] and (v['n'], v['serie']) != (total, serie):
-                return '400 Bad Request', {'erreur': 'ces fichiers ne viennent pas du même parcours'}
-            if i > 0 and km0 <= 0:
-                return '400 Bad Request', {'erreur': 'tronçon sans position dans le parcours'}
+            cid = ranger(d, {'n': total, 'serie': serie, 'sha': r[0]})
+            if isinstance(cid, tuple):
+                return cid
+            v = d[cid]
+            deja = v['troncons'].get(str(i), {}).get('sha') == r[0]
             os.replace(tmp, _fichier(cid, i))
             v['n'], v['serie'] = total, serie
             v['troncons'][str(i)] = {'octets': r[1], 'sha': r[0], 'km0': km0, 'km': p['m'] / 1000,
@@ -232,10 +249,56 @@ def recevoir_troncon(cid, environ):
             v['nom'] = v['nom'] or _texte(S.get('nom') or p['nom'], 80)
             if _complet(v):
                 _resumer(v)
-            return '200 OK', {'ok': True, 'recus': len(v['troncons']), 'n': total}
+            return '200 OK', {'ok': True, 'id': cid, 'nom': v['nom'], 'deja': deja, 'recus': len(v['troncons']), 'n': total}
+    except OSError as e:
+        import errno
+        if e.errno in (errno.ENOSPC, errno.EDQUOT):
+            return '507 Insufficient Storage', {'erreur': 'plus de place sur le serveur'}
+        raise
     finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        for x in (tmp, tmp + '.part'):
+            if os.path.exists(x):
+                os.remove(x)
+
+
+def recevoir_troncon(cid, environ):
+    if cid not in _tout()[1]:
+        return '404 Not Found', {'erreur': 'circuit inconnu'}
+
+    def ranger(d, t):
+        v = d.get(cid)
+        if not v:
+            return '404 Not Found', {'erreur': 'circuit inconnu'}
+        if v['troncons'] and (v['n'], v['serie']) != (t['n'], t['serie']):
+            return '400 Bad Request', {'erreur': 'ces fichiers ne viennent pas du même parcours'}
+        return cid
+    return _recevoir_pack(environ, ranger)
+
+
+def ajouter(dossier, environ):
+    """Fichier déposé dans l'appli (1.19.0) : complète le circuit de la même série, reconnaît un fichier déjà reçu, sinon nouveau circuit en brouillon.
+    dossier : identifiant, ou vide (un circuit déjà classé garde alors son dossier)."""
+    def ranger(d, t):
+        if dossier and not any(y['id'] == dossier for y in _dossiers(d)):
+            return '404 Not Found', {'erreur': 'dossier introuvable'}
+        cid = next((k for k, v in d.items() if ID_RE.match(k) and v['n'] == t['n'] and
+                    ((t['serie'] and v['serie'] == t['serie']) or any(x['sha'] == t['sha'] for x in v['troncons'].values()))), None) or _neuf(d)
+        if dossier:
+            d[cid]['dossier'] = dossier
+        return cid
+    return _recevoir_pack(environ, ranger)
+
+
+def publier(ids):
+    """Publie les brouillons complets de cette liste ; rend leur nombre."""
+    k = 0
+    with _Index(DOSSIER) as d:
+        for cid in ids if isinstance(ids, list) else []:
+            v = d.get(cid) if isinstance(cid, str) and ID_RE.match(cid) else None
+            if v and _complet(v) and not v['publie']:
+                v['publie'] = True
+                k += 1
+    return k
 
 
 def recevoir_image(cid, environ):
@@ -267,13 +330,10 @@ def action(form):
     """Boutons de la page. Rend (message, identifiant du circuit créé ou None)."""
     a, cid = form.get('action'), form.get('id') or ''
     if a == 'creer':
-        cid = secrets.token_hex(5)
-        os.makedirs(os.path.join(DOSSIER, cid), exist_ok=True)
         with _Index(DOSSIER) as d:
             x = form.get('dossier')
-            d[cid] = {'dossier': x if any(y['id'] == x for y in _dossiers(d)) else None, 'nom': _texte(form.get('nom'), 80), 'region': _texte(form.get('region'), 60), 'texte': _texte(form.get('texte'), 400),
-                      'gratuit': form.get('gratuit') == '1', 'publie': False, 'images': [], 'n': 0, 'serie': '', 'troncons': {},
-                      'km': 0, 'dplus': 0, 'profil': [], 'ajoute': time.time()}
+            cid = _neuf(d, dossier=x if any(y['id'] == x for y in _dossiers(d)) else None, nom=_texte(form.get('nom'), 80), region=_texte(form.get('region'), 60),
+                        texte=_texte(form.get('texte'), 400), gratuit=form.get('gratuit') == '1')
         return 'Circuit ajouté en brouillon.', cid
     if a in ('ouvrir', 'fermer'):
         with _Index(DOSSIER) as d:
@@ -427,7 +487,7 @@ select,.b>input{{font:inherit;padding:8px;border:1px solid #bbb;border-radius:8p
 ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}}.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
 <p><a href="testeurs?cle={e(cle)}">← Codes testeurs</a></p><h1>Circuits Premium</h1>
 <p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p>{etat}
-<h2>Mes dossiers ({len(D)})</h2><div class=c><p>Pour classer vos circuits, par région ou par pays par exemple. L'appli les montre dans cet ordre. Un dossier vide n'y apparaît pas.</p>
+<h2>Mes dossiers ({len(D)})</h2><div class=c><p>Pour classer vos circuits, par région ou par pays par exemple. L'appli les montre dans cet ordre. Un dossier vide n'y apparaît que pour vous. Vous pouvez aussi glisser vos fichiers .simvelo sur un dossier directement dans l'appli.</p>
 <ul class=dos>{DO}</ul><form method=post {act} class=b><input type=hidden name=action value=dossier-creer><input name=nom maxlength=40 required placeholder="Nom du dossier" aria-label="Nom du dossier"><button class=vert>Créer le dossier</button></form></div>
 <h2>Ajouter un circuit</h2><form id=nouveau class="c"><input type=hidden name=action value=creer>
 <label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<br><input type=file id=fic multiple required style="margin:8px 0"></label>

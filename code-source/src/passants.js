@@ -1,4 +1,4 @@
-// Passants des villes et villages (13.16, Patrick : « des passants sur les trottoirs avec poussette, chien, etc., à condition que
+// Passants des villes et villages (13.17, Patrick : « des passants sur les trottoirs avec poussette, chien, etc., à condition que
 // cela ne ralentisse pas trop la fluidité »). Ils marchent sur les trottoirs (trottoirs.js), seuls, à deux, avec un enfant, une poussette
 // ou un chien en laisse, bavardent, attendent le bus ou s'assoient sur les bancs. Jamais sur la chaussée, sauf pour traverser une rue voisine.
 // Fluidité : silhouettes dessinées en « exemplaires » (pietons.js), légères au loin, rien derrière la caméra, nombre limité sur téléphone.

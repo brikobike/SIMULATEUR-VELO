@@ -66,25 +66,36 @@ def _recevoir(environ, dest):
 
 
 class _Index:
-    """Petit fichier JSON verrouillé (plusieurs processus Passenger peuvent répondre en même temps)."""
+    """Petit fichier JSON verrouillé (plusieurs processus Passenger peuvent répondre en même temps).
+    1.19.1 : écrit à côté puis échangé d'un coup. Avant, le fichier était vidé puis réécrit : disque plein ou arrêt au mauvais moment = tout perdu."""
     def __init__(self, dossier):
         os.makedirs(dossier, exist_ok=True)
         self.p = os.path.join(dossier, 'index.json')
 
     def __enter__(self):
-        self.f = open(self.p, 'a+', encoding='utf-8')
+        self.f = open(self.p + '.verrou', 'a')
         fcntl.flock(self.f, fcntl.LOCK_EX)
-        self.f.seek(0)
         try:
-            self.d = json.loads(self.f.read() or '{}')
-        except ValueError:
+            with open(self.p, encoding='utf-8') as f:
+                self.d = json.loads(f.read() or '{}')
+        except FileNotFoundError:
             self.d = {}
+        except ValueError:          # abîmé : gardé de côté au lieu d'être écrasé
+            os.replace(self.p, self.p + '.abime')
+            self.d = {}
+        except BaseException:
+            self.f.close()
+            raise
         return self.d
 
     def __exit__(self, *a):
-        self.f.seek(0); self.f.truncate()
-        self.f.write(json.dumps(self.d, ensure_ascii=False, separators=(',', ':')))
-        self.f.close()
+        try:
+            with open(self.p + '.tmp', 'w', encoding='utf-8') as f:
+                f.write(json.dumps(self.d, ensure_ascii=False, separators=(',', ':')))
+                f.flush(); os.fsync(f.fileno())
+            os.replace(self.p + '.tmp', self.p)
+        finally:
+            self.f.close()
 
 
 def _lire(dossier):
