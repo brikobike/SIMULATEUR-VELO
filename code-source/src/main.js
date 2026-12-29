@@ -3788,7 +3788,7 @@ let corbOuverte = false, corbOccupe = false, corbGen = 0;
 async function corbPrete(ids) { for (let i = 0; i < 100 && (await libList()).some(e => ids.includes(e.id)); i++) await new Promise(r => setTimeout(r, 30)); }
 async function drawCorb() {
   const gen = ++corbGen; await corbPurge(); const L = await corbeille(); if (gen !== corbGen) return;
-  // tronçons d'un même parcours : une seule ligne. Sans fiche (supprimé par une version d'avant la 13.09), le serveur n'a que
+  // tronçons d'un même parcours : une seule ligne. Sans fiche (supprimé par une version d'avant la 13.10), le serveur n'a que
   // le nom du fichier, sans la barre : « Grand tour (14) » pour 1/4 ; on regroupe d'après ce qui précède
   const G = new Map();
   for (const e of L) {
