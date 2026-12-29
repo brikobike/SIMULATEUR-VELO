@@ -4,7 +4,7 @@
 // Fluidité : silhouettes dessinées en « exemplaires » (pietons.js), légères au loin, rien derrière la caméra, nombre limité sur téléphone.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Foule, pietonsPrets, MODELES } from './pietons.js';
+import { Foule, pietonsPrets, MODELES, CLIP } from './pietons.js';
 import { makeAnimal, animalsReady } from './animals.js';
 import { HAUT } from './trottoirs.js';
 
@@ -50,6 +50,7 @@ export class Passants {
     this.foule = new Foule(this.scene, 40); const F = this.foule.M, inst = (g, m, n, ombre) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = ombre; this.foule.group.add(o); return o; };
     const m = F.femme.main[1]; this.pous = inst(poussette(m.y, m.z), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 8, true); this.pous.name = 'poussette';
     this.lais = inst(laisse(), this.pous.material, 4, false); this.lais.name = 'laisse';
+    const tg = new THREE.BoxGeometry(0.075, 0.15, 0.011).toNonIndexed(); tg.rotateX(-0.75); tg.translate(0.01, 0.05, 0.035); tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tg.attributes.position.count * 3).fill(0.02), 3)); this.tel = inst(tg, this.pous.material, 8, false); this.tel.name = 'téléphone';
   }
   // pendant le chargement : tout est fabriqué et dessiné une fois (image cachée), pour que le premier passant ne fasse pas d'à-coup
   prepare() {
@@ -62,7 +63,7 @@ export class Passants {
   pret() { if (!this.chauffe) return; this.chauffe = null; this.scene.remove(this.essai); for (const c of this.chiens) c.obj.visible = false; }
   montre(camera) {   // devant la caméra, dans les deux niveaux de détail
     const F = this.foule; F.group.visible = true; F.debut(); camera.getWorldDirection(V); VA.copy(camera.position).addScaledVector(V, 40); Q.identity(); M.compose(VA, Q, SC.setScalar(1)); for (const p of this.chauffe.P) { F.pose(p, M, false); F.pose(p, M, true); } F.fin();
-    for (const o of [this.pous, this.lais]) { o.count = 1; o.visible = true; o.setMatrixAt(0, M); o.instanceMatrix.needsUpdate = true; } this.pous.setColorAt(0, POUSS[0]); this.essai.position.copy(VA); this.chiens.forEach((c, i) => { c.obj.visible = true; c.obj.position.copy(VA); c.obj.userData.setLod(i ? 0 : 99); });
+    for (const o of [this.pous, this.lais, this.tel]) { o.count = 1; o.visible = true; o.setMatrixAt(0, M); o.instanceMatrix.needsUpdate = true; } this.pous.setColorAt(0, POUSS[0]); this.essai.position.copy(VA); this.chiens.forEach((c, i) => { c.obj.visible = true; c.obj.position.copy(VA); c.obj.userData.setLod(i ? 0 : 99); });
   }
   rendre(g) { if (g.chien) { g.chien.libre = true; g.chien.obj.visible = false; g.chien = null; } }
   chien() { let c = this.chiens.find(o => o.libre); if (!c && this.chiens.length < CHIENS && animalsReady()) { c = { obj: makeAnimal('dog', false, false, this.chiens.length * 2 + 1 + Math.floor(Math.random() * 5)) }; this.scene.add(c.obj); this.chiens.push(c); } if (c) c.libre = false; return c; }
@@ -136,13 +137,14 @@ export class Passants {
     g.va = v;
   }
   dessine(dt, camera) {
-    const F = this.foule; camera.updateMatrixWorld(); M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(M); F.debut(); let np = 0, nl = 0, vus = 0; const cp = camera.position;
+    const F = this.foule; camera.updateMatrixWorld(); M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(M); F.debut(); let np = 0, nl = 0, nt = 0, vus = 0; const cp = camera.position;
     for (const g of this.G) {
       if (g.chien) g.chien.obj.visible = false;
       for (const p of g.P) {
         const d = p.pos.distanceTo(cp); if (g.type === 'fixe') p.frame = (p.frame + dt * (p.clip === 'talk' ? 4 : 2.4)) % 24; if (d > VUE) continue;
         SP.center.copy(p.pos); SP.center.y += 0.9; SP.radius = g.pous || g.chien ? 2.6 : 1.6; if (!FR.intersectsSphere(SP)) continue; vus++; p.hiver = this.hiver;
         Q.setFromAxisAngle(UP, p.dir); M.compose(p.pos, Q, SC.setScalar(p.taille)); F.pose(p, M, d > PRES);
+        if (p.clip === 'phone' && d < 40 && nt < 8) { V.copy(F.M[p.nom].hd[CLIP.phone]); M2.makeTranslation(V.x, V.y, V.z).premultiply(M); this.tel.setMatrixAt(nt++, M2); }
         if (p.clip === 'push' && np < 8) {   // la poignée de la poussette suit la hauteur des mains de chacun
           const a = F.M.femme.main[1], b = F.M[p.nom].main[1]; V.set(0, 0, b.z * p.taille - a.z).applyQuaternion(Q); M2.compose(V.add(p.pos), Q, SC.set(1, b.y * p.taille / a.y, 1)); this.pous.setMatrixAt(np, M2); this.pous.setColorAt(np++, g.pous);
         }
@@ -152,6 +154,6 @@ export class Passants {
         }
       }
     }
-    F.fin(); this.vus = vus; for (const [o, n] of [[this.pous, np], [this.lais, nl]]) { o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
+    F.fin(); this.vus = vus; for (const [o, n] of [[this.pous, np], [this.lais, nl], [this.tel, nt]]) { o.count = n; o.visible = n > 0; if (n) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; } }
   }
 }

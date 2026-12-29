@@ -38,7 +38,7 @@ function pose(clip, p, nom) {
     if (clip === 'leash') arm(-1, 12 + s * 2, 34, -0.16);
   } else if (clip === 'sit') {
     for (const [b, d] of [[11, 1], [15, -1]]) { R[b] = [-86 * D, d * 0.07, 0]; R[b + 1][0] = 84 * D; R[b + 2][0] = 2 * D; }
-    R[1][0] += (3 + s * 0.8) * D; R[4][1] = Math.sin(p * 2 * Math.PI) * 0.45; R[4][0] += 4 * D; arm(1, 26, 62, -0.26); arm(-1, 26, 62, -0.26);
+    R[1][0] += (3 + s * 0.8) * D; R[4][1] = Math.sin(p * 2 * Math.PI) * 0.45; R[4][0] += 4 * D; arm(1, 22, 38, -0.2); arm(-1, 22, 38, -0.2);   // mains sur les cuisses
   } else {
     // debout : appui qui passe d'une jambe à l'autre
     const w = s * 0.5 + 0.5; R[0][2] = (w - 0.5) * 5 * D; R[11][2] = -R[0][2] + 0.03; R[15][2] = -R[0][2] - 0.03; R[1][2] = -R[0][2]; R[11][0] = -6 * (1 - w) * D; R[12][0] = 11 * (1 - w) * D; R[13][0] = -5 * (1 - w) * D; R[15][0] = -6 * w * D; R[16][0] = 11 * w * D; R[17][0] = -5 * w * D;
