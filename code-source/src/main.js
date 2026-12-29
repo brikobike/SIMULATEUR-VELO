@@ -78,6 +78,8 @@ import { fetchWater, WATER_V } from './waterdata.js';
 import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
 import { CORSE_RUE } from './rueCorse.js';
+import { fetchNationales, surNationale, NAT_V } from './nationales.js';
+import { CORSE_NAT } from './nationalesCorse.js';
 import { Rivers } from './rivers.js';
 import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
 import { Bridges } from './bridges.js';
@@ -776,6 +778,28 @@ async function vieFor(pts, ms, essai = 0) {
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
 function placeRue() { rue.setRoute(NO_RUE || !realOn ? null : real === defaultReal ? CORSE_RUE : vie, route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
+// 2026-12-29 : balises blanches seulement sur les routes nationales, cherchées et gardées de la même façon. Une réponse tardive
+// pose les balises sans toucher au reste, même en roulant.
+const NO_NAT = NO_REGION || new URLSearchParams(location.search).has('nonat');
+let nat = null; const natJobs = new Map();
+async function natFor(pts, ms, essai = 0) {
+  if (NO_NAT || !pts || pts.length < 2) return null;
+  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === NAT_V ? old : null;
+  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
+  if (navigator.onLine === false) return keep;
+  let job = natJobs.get(k);
+  if (!job) {
+    job = fetchNationales(pts, { log: (m) => jlog('NATIONALES', m) }).then(async (r) => {
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N.length} tronçons de route nationale${r.ok ? '' : ' (incomplet)'}`); return r; }
+      return keep;
+    }).catch(e => { jlog('NATIONALES', 'échec : ' + (e?.message || e)); return keep; }).finally(() => natJobs.delete(k));
+    natJobs.set(k, job);
+    job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) natFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
+    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; placeNat(); } });
+  }
+  return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
+}
+function placeNat() { route.nat = surNationale(NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat, route); road.balises(); }
 // points d'eau du parcours chargé, pour la grande carte
 function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
 // cours d'eau et ponts du parcours chargé, pour la grande carte
@@ -838,7 +862,7 @@ function loadRoute(gpx) {
     rails.setRoute(!realOn ? null : real === defaultReal ? (corseRails ||= decodeRoads(CORSE_RAILS)) : packRails, route, terrain); }
   rivers.setRoute(realOn ? W : null, route, terrain, sideRoads); sideRoads.nodes.clear(); bridges.setRoute(route, terrain);
   if (road) for (const g of road.chunks.values()) scene.remove(g);
-  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat });
+  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat }); placeNat();
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
     setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
@@ -3646,12 +3670,12 @@ function chainCheck() {
 }
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
-  const { p, r, o, g, w, id } = c.ready;
+  const { p, r, o, g, w, v, n, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
   fanFin();
   if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
-  installPack(p, r, o, g, w);
+  installPack(p, r, o, g, w, v, n);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
@@ -3672,18 +3696,18 @@ async function chainSwap() {
   drawLib(); await chainInit(); saveSession();
 }
 async function readPack(buf, wait = 6000) {
-  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait);
+  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait), rn = natFor(p.route.pts, wait);
   const [r] = await Promise.all([loadRealData(p.terrain), Promise.race([loadCalanques(p.route.pts), new Promise(res => setTimeout(res, 15000))])]);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
-  return { p, r, o, g: await rg, w: await rw, v: await rv };
+  return { p, r, o, g: await rg, w: await rw, v: await rv, n: await rn };
 }
 async function applyPack(buf, remember) {
-  const { p, r, o, g, w, v } = await readPack(buf);
-  installPack(p, r, o, g, w, v);
+  const { p, r, o, g, w, v, n } = await readPack(buf);
+  installPack(p, r, o, g, w, v, n);
   if (remember) await savePack(buf);
 }
-function installPack(p, r, o, g, w, v) {
-  region = g || null; eau = w || null; vie = v || null; regPts = p.route.pts;
+function installPack(p, r, o, g, w, v, n) {
+  region = g || null; eau = w || null; vie = v || null; nat = n || null; regPts = p.route.pts;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -3702,7 +3726,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
@@ -4701,7 +4725,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { road: () => road, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

@@ -16,6 +16,7 @@ echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
+echo "== balises blanches seulement sur les routes nationales"; node tests/regression/nationales.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== heure et météo du lieu du parcours"; node tests/regression/heure-lieu.cjs || ok=1
