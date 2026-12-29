@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { asphalt, trackTex } from './textures.js';
 import { ROAD_HALF, TRACK_W } from './road.js';
+import { roundLines, nodeKey, joinCurve } from './roadshape.js';
+import { SEA_GLSL, SEASON_U } from './season.js';
 
 const DEF_W = [7, 5.2, 6.5, 4.5, 3.6, 2.6, 9];
 const CUT = 12;        // m : en deçà, le tronçon se confond avec la route du parcours
@@ -22,6 +24,7 @@ export function decodeRoads(rows) {
 
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
 const OLD_SIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldside');   // essais : routes voisines sans talus (avant 11.26)
+const OLD_ANGLES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldangles');   // essais : routes voisines en lignes droites et sans neige (avant 12.99)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
 let RIVERS = null; export function setRiverClear(f) { RIVERS = f; }   // rivières : ni arbre ni herbe dans l'eau
 export function roadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
@@ -34,9 +37,24 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const REACH = 90;       // m : longueur du raccord le long de la route voisine
 const BED = 0.3;        // m : sol sous la chaussée voisine
 const rise = (d, k) => { const u = Math.max(0, d - 2); return (0.1 * u + 0.0015 * u * u) * (k === 4 || k === 5 ? 2.2 : 1); };   // pistes et chemins : pentes plus fortes admises
-const nodeKey = (p) => Math.round(p[0] * 4) * 4000037 + Math.round(p[1] * 4);
 
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+// neige sur les routes voisines : elles restaient brunes au milieu d'un sol tout blanc. Même limite que le sol, bords blancs,
+// traces de roues à demi dégagées. Sans neige, image inchangée.
+function snowy(mat, kind) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, SEASON_U);
+    sh.vertexShader = 'varying vec3 vSnW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vSnW;\n' + SEA_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    { float sn = seaSnow(vSnW, 0.0);
+      if (sn > 0.0) { ${kind === 'grass' ? '' : `float a = abs(vMapUv.x - 0.5) * 2.0, n = seaN(vSnW.xz / 1.7) * 0.6 + seaN(vSnW.xz / 0.45) * 0.4;
+        float rut = exp(-pow((a - 0.5 + (n - 0.5) * 0.16) / 0.2, 2.0));
+        sn *= mix(0.7 + 0.3 * smoothstep(0.62, 0.95, a + (n - 0.5) * 0.4), 0.06 + 0.3 * n, rut);`}
+        diffuseColor.rgb = mix(diffuseColor.rgb, SEA_SNOW, sn); } }`);
+  };
+  mat.customProgramCacheKey = () => 'neige' + (kind === 'grass' ? 1 : 0);
+}
 
 export class SideRoads {
   constructor(scene, radius) {
@@ -53,6 +71,7 @@ export class SideRoads {
       grass: new THREE.MeshStandardMaterial({ color: 0x5d7a3a, roughness: 1, ...po }),
       curb: new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8, side: THREE.DoubleSide }),
     };
+    if (!OLD_ANGLES) for (const k of ['big', 'small', 'gravel', 'dirt', 'grass']) snowy(this.mats[k], k);
   }
   clear() {
     if (this.group) { this.scene.remove(this.group); this.group.traverse(o => o.geometry?.dispose()); this.group = null; }
@@ -104,9 +123,10 @@ export class SideRoads {
     }
     // 2) découpe le long du parcours, rééchantillonnage tous les 4 m au plus
     const tmpEnds = [], parts = [], cutNodes = new Set(), nEnds = new Map();
-    for (const [k0, w0, pts] of list) {
+    const shapes = list.map(l => l[2].map(p => P(p[0], p[1]))), curved = OLD_ANGLES ? shapes : roundLines(shapes);
+    for (let li = 0; li < list.length; li++) {
+      const [k0, w0] = list[li], raw = curved[li];
       const k = k0 | 0, w = w0 > 1.5 && w0 < 25 ? w0 : DEF_W[k] || 5;
-      const raw = pts.map(p => P(p[0], p[1]));
       const R = [];
       for (let i = 0; i < raw.length; i++) {
         if (i) { const [ax, az] = raw[i - 1], [bx, bz] = raw[i], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4); for (let s = 1; s < n; s++) R.push([ax + (bx - ax) * s / n, az + (bz - az) * s / n]); }
@@ -146,7 +166,11 @@ export class SideRoads {
           for (const q of way) this.level(R[q], info[q]);
           return [...way.map(q => R[q]), this.attach(f, R[way.length ? way[way.length - 1] : i], k)];
         }
-        return [this.attach(info[i + dir] || info[i], R[i], k)];
+        const e = this.attach(info[i + dir] || info[i], R[i], k), o = R[i - dir];
+        if (OLD_ANGLES || !o) return [e];
+        // raccord tout droit : la route tournait d'un coup vers le parcours ; elle y arrive maintenant en courbe
+        const c = joinCurve(R[i], [R[i][0] - o[0], R[i][1] - o[1]], e).map(p => { const f = near(p[0], p[1]); if (f.d < 24) this.level(p, f); return p; });
+        return c.some(p => p[2] <= e[2]) ? [e] : [...c, e];
       };
       // tronçons gardés, raccordés au bord de la chaussée là où ils rejoignent la route
       let run = null;
