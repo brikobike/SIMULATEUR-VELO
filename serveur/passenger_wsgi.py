@@ -12,6 +12,7 @@
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
 #   POST /api/sos               e-mail d'alerte au proche (bouton URGENCE, voir sos.py)
 #   /api/conversion/…, /api/testeur, /testeurs   verrou de la conversion et codes testeurs (voir droits.py)
+#   /api/circuits…, /circuits-admin   circuits Premium réservés aux abonnés (voir circuits.py)
 #   GET  /api/sante              vérification rapide
 # Version payante (voir comptes.py, paiement.py) :
 #   GET  /api/offres             payant ?, offres et prix
@@ -29,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.15.1'
+VERSION = '1.16.0'
+# 1.16.0 : circuits Premium réservés aux abonnés, dans un dossier à part, fermés tant que Patrick ne les ouvre pas (circuits.py)
 # 1.15.1 : alertes de départ notées puis reprises si l'envoi est coupé, sorties reçues et alertes visibles dans /cafe-admin
 # 1.15.0 : drapeaux de nationalité à côté des pseudos (courses et café, voir cafe.avec_drapeaux)
 # 1.14.1 : page des applis installées sur PC et Mac (Electron, schéma briko:). Toujours acceptée ici, même si SIMVELO_ORIGINES
@@ -597,6 +599,49 @@ def _api_cafe(environ, start, parts, meth):
     return _json(start, environ, code, obj)
 
 
+def _api_circuits(environ, start, parts, meth):
+    import circuits as X
+    if meth in ('GET', 'HEAD') and len(parts) == 4 and parts[3] == 'image':
+        p, mime = X.image(parts[2])
+        if not p:
+            return _json(start, environ, '404 Not Found', {'erreur': 'photo absente'})
+        with open(p, 'rb') as fh:
+            body = fh.read()
+        start('200 OK', [('Content-Type', mime), ('Content-Length', str(len(body))), ('Cache-Control', 'public, max-age=3600'),
+                         ('X-Content-Type-Options', 'nosniff'), ('Access-Control-Allow-Origin', '*')])
+        return [body]
+    c = _compte(environ) if _jeton(environ) else None
+    if meth == 'GET' and len(parts) == 2:
+        return _json(start, environ, '200 OK', X.liste(c))
+    if meth == 'GET' and len(parts) == 5 and parts[3] == 'pack':
+        p, refus = X.pack(parts[2], parts[4], c)
+        return _envoyer_fichier(environ, start, p) if p else _json(start, environ, *refus)
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _page_circuits(environ, start, meth):
+    import circuits as X, stats, secrets
+    from urllib.parse import parse_qs, quote
+    q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+    k = q.get('cle') or ''
+    if not k or not secrets.compare_digest(k.encode(), stats.cle().encode()):
+        return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+    if meth == 'POST' and q.get('a') in ('pack', 'image'):
+        code, obj = (X.recevoir_troncon if q['a'] == 'pack' else X.recevoir_image)(q.get('id') or '', environ)
+        return _json(start, environ, code, obj)
+    if meth == 'POST':
+        try:
+            n = int(environ.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            n = 0
+        info, cid = X.action({a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 8000)).decode('utf-8')).items()})
+        if q.get('a') == 'creer':
+            return _json(start, environ, '200 OK', {'id': cid})
+        start('303 See Other', [('Location', 'circuits-admin?cle=' + quote(k) + '&info=' + quote(info)), ('Content-Length', '0')])
+        return [b'']
+    return _html(start, '200 OK', X.page(k, q.get('info', '')[:300]))
+
+
 def _html(start, code, texte):
     body = texte.encode('utf-8')
     start(code, [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(body)))])
@@ -663,6 +708,10 @@ def application(environ, start):
             return _api_conversion(environ, start, parts, meth)
         if parts == ['testeurs']:
             return _page_testeurs(environ, start, meth)
+        if parts == ['circuits-admin']:
+            return _page_circuits(environ, start, meth)
+        if parts[:2] == ['api', 'circuits']:
+            return _api_circuits(environ, start, parts, meth)
         if parts == ['stats']:
             import stats, secrets
             from urllib.parse import parse_qs

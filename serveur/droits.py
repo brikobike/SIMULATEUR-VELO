@@ -447,7 +447,7 @@ def page(cle, info=''):
 .vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
 .f{{display:grid;gap:12px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}.f label{{display:block;font-size:14px}}.f input{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
 .info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
-<p><a href="stats?cle={e(cle)}">← Statistiques</a></p><h1>Codes testeurs</h1>
+<p><a href="stats?cle={e(cle)}">← Statistiques</a> · <a href="circuits-admin?cle={e(cle)}">Circuits Premium</a></p><h1>Codes testeurs</h1>
 {f'<p class=info role=status>{e(info)}</p>' if info else ''}{verrou}{demo.bloc(pr)}
 <h2>Nouveau code</h2><form method=post action="testeurs?cle={e(cle)}" class=c><input type=hidden name=action value=creer><div class=f>
 <label>Nom du testeur<input name=nom required maxlength=60></label>

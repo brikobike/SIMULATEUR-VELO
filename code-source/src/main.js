@@ -1,3 +1,4 @@
+import { maquetteCircuits } from './circuits.js';
 import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
@@ -1943,6 +1944,7 @@ function menuEtats() {
   $('rowCompte').hidden = $('acctBox').hidden;
 }
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+if (new URLSearchParams(location.search).has('premium')) maquetteCircuits({ serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, toast });   // maquette, pas en ligne
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
 for (const b of [document.querySelector('.msos'), $('sosOuvrir')]) b.addEventListener('click', () => $('sos').click());   // même alerte en 2 appuis que pendant la sortie
