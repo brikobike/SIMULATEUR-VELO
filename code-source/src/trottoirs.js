@@ -10,6 +10,7 @@ import { inChurch } from './churches.js';
 import { inSight } from './sights.js';
 import { rng } from './textures.js';
 import { meubler, vitres } from './mobilier.js';
+import { dUnBloc, avance } from './etale.js';
 
 export const HAUT = 0.16;                       // m au-dessus de l'axe (la chaussée est à 0,06)
 const LARGE = 2.6, MINI = 1.1, N = 30;          // largeur voulue, largeur mini, points par morceau (150 m)
@@ -31,7 +32,7 @@ export class Trottoirs {
     const sol = new THREE.MeshStandardMaterial({ map: dalles(), vertexColors: true, roughness: 0.92 }); snowy(sol, 'grass');
     return this.M = { sol, meuble: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), vitre: vitres() };
   }
-  clear() { for (const g of this.live.values()) this.drop(g); this.live.clear(); this.meubles.clear(); }
+  clear() { this.encours = null; for (const g of this.live.values()) this.drop(g); this.live.clear(); this.meubles.clear(); }
   drop(g) { if (!g) return; this.scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
   // towns : villes et villages (panneaux) pour l'importance ; à appeler avant de dessiner la route et le sol (bornes, herbes, vitrines)
   setRoute(route, terrain, on = true, road = null) {
@@ -98,13 +99,18 @@ export class Trottoirs {
     if (!w || Math.abs(lat) < this.demi(bi) - marge || Math.abs(lat) > this.demi(bi) + w + marge) return null;
     const j = Math.max(0, Math.min(r.n - 2, Math.floor(s / r.step))), t = s / r.step - j; return r.e[j] + (r.e[j + 1] - r.e[j]) * t + HAUT;
   }
-  meublesDe(c) { let L = this.meubles.get(c); if (!L) this.meubles.set(c, L = meubler(this, c, N)); return L; }
+  *meublesPeu(c) { let L = this.meubles.get(c); if (!L) { L = yield* meubler(this, c, N); this.meubles.set(c, L); } return L; }
+  faits(c) { return this.meubles.get(c) || []; }
+  meublesDe(c) { return this.meubles.get(c) || dUnBloc(this.meublesPeu(c)); }
 
-  morceau(c) {
-    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) any = this.largeur(i, 1) > 0 || this.largeur(i, -1) > 0; if (!any) return null;
+  morceau(c) { return dUnBloc(this.fabrique(c)); }
+  // par petites étapes (yield), étalées sur plusieurs images : jamais d'à-coup en roulant
+  *fabrique(c) {
+    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) { yield; any = this.largeur(i, 1) > 0; yield; any = this.largeur(i, -1) > 0 || any; } if (!any) return null; for (let i = i0; i <= i1; i++) { this.largeur(i, 1); yield; this.largeur(i, -1); yield; }
     const C = axe(r, i0, i1), pos = [], nor = [], uv = [], col = [];
     const quad = (a, b, c, d, n, U, k) => { for (const [p, u] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { pos.push(...p); nor.push(...n); uv.push(...U[u]); col.push(k, k, k * 0.98); } };
     for (const sd of [1, -1]) for (let k = 0; k < C.length - 1; k++) {
+      if (k % 8 === 7) yield;
       const A = C[k], B = C[k + 1], f = (q) => { const i = Math.floor(q[5] / r.step + 1e-6), t = q[5] / r.step - i, a = this.largeur(i, sd), b = t > 1e-4 ? this.largeur(i + 1, sd) : a; return a && b ? a + (b - a) * t : 0; };
       const wa = f(A), wb = f(B); if (!wa || !wb) continue;
       const ha = this.demi(A[6]), hb = this.demi(B[6]), P = (q, l, y) => [q[0] + q[3] * sd * l, q[2] + y, q[1] + q[4] * sd * l], bout = (n) => { const q = C[n]; return !q || !f(q); };
@@ -117,24 +123,36 @@ export class Trottoirs {
       F(P(A, ha + wa, ya), P(A, ha + wa, -0.8), P(B, hb + wb, -0.8), P(B, hb + wb, yb), [-nx, 0, -nz], [[0, s0 / 2], [0.4, s0 / 2], [0.4, s1 / 2], [0, s1 / 2]], 0.85);
       for (const [q, y, sens, w, h] of [[A, ya, -1, wa, ha], [B, yb, 1, wb, hb]]) if ((sens < 0 ? k > 0 && bout(k - 1) : k + 2 < C.length && bout(k + 2))) { const n = [q[4] * sens, 0, -q[3] * sens], a = P(q, h, -0.8), b = P(q, h + w, -0.8), c1 = P(q, h + w, y), d = P(q, h, y), T = [[0, 0], [w / 2, 0], [w / 2, 0.4], [0, 0.4]]; (sens * sd < 0) ? quad(a, b, c1, d, n, T, 0.9) : quad(a, d, c1, b, n, [T[0], T[3], T[2], T[1]], 0.9); }
     }
-    const G = new THREE.Group(), M = this.mats(), geo = (p, n, u, c) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); if (u) g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); if (c) g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
+    const G = new THREE.Group(), M = this.mats(), geo = (p, n, u, c) => { const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), k); g.setAttribute('position', f(p, 3)); g.setAttribute('normal', f(n, 3)); if (u) g.setAttribute('uv', f(u, 2)); if (c) g.setAttribute('color', f(c, 3)); return g; };
     if (pos.length) { const m = new THREE.Mesh(geo(pos, nor, uv, col), M.sol); m.receiveShadow = true; m.name = 'trottoir'; G.add(m); }
-    const L = this.meublesDe(c), V = { p: [], n: [], c: [] }, W = { p: [], n: [], c: [] }, v = new THREE.Vector3(), m4 = new THREE.Matrix4();
-    for (const o of L) { m4.makeRotationY(o.ry); m4.setPosition(o.x, o.y, o.z); for (const [g, D] of [[o.geo, V], [o.verre, W]]) if (g) { const a = g.attributes, n = a.position.count; for (let i = 0; i < n; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m4); D.p.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).transformDirection(m4); D.n.push(v.x, v.y, v.z); D.c.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i)); } } }
-    if (V.p.length) { const m = new THREE.Mesh(geo(V.p, V.n, null, V.c), M.meuble); m.castShadow = true; m.receiveShadow = true; m.name = 'mobilier'; G.add(m); }
-    if (W.p.length) { const m = new THREE.Mesh(geo(W.p, W.n, null, W.c), M.vitre); m.name = 'vitres'; m.renderOrder = 3; G.add(m); }
+    yield; const L = yield* this.meublesPeu(c), tas = () => ({ p: null, n: null, c: null, k: 0 }), V = tas(), W = tas();
+    for (const [k, D] of [['geo', V], ['verre', W]]) { let n = 0; for (const o of L) if (o[k]) n += o[k].attributes.position.count * 3; if (n) { D.p = new Float32Array(n); D.n = new Float32Array(n); D.c = new Float32Array(n); } }
+    for (const o of L) {
+      const cs = Math.cos(o.ry), sn = Math.sin(o.ry);
+      for (const [g, D] of [[o.geo, V], [o.verre, W]]) if (g) {
+        const P = g.attributes.position.array, Q = g.attributes.normal.array, K = g.attributes.color.array, k = D.k; D.c.set(K, k); D.k += P.length;
+        for (let i = 0; i < P.length; i += 3) { const x = P[i], z = P[i + 2], a = Q[i], b = Q[i + 2]; D.p[k + i] = o.x + x * cs + z * sn; D.p[k + i + 1] = o.y + P[i + 1]; D.p[k + i + 2] = o.z - x * sn + z * cs; D.n[k + i] = a * cs + b * sn; D.n[k + i + 1] = Q[i + 1]; D.n[k + i + 2] = -a * sn + b * cs; }
+      }
+      yield;
+    }
+    if (V.k) { const m = new THREE.Mesh(geo(V.p, V.n, null, V.c), M.meuble); m.castShadow = true; m.receiveShadow = true; m.name = 'mobilier'; G.add(m); }
+    if (W.k) { const m = new THREE.Mesh(geo(W.p, W.n, null, W.c), M.vitre); m.name = 'vitres'; m.renderOrder = 3; G.add(m); }
     this.scene.add(G); return G;
   }
-  // un morceau à la fois, le plus proche d'abord ; rend le nombre de morceaux encore à construire
+  // le plus proche d'abord, « ms » millisecondes au plus par image ; rend le nombre de morceaux encore à construire
   // s ramené à la route dessinée : { s, sens } (sens = -1 : on la remonte à l'envers)
   canon(s) {
     const r = this.route, i = Math.max(0, Math.min(r.n - 1, Math.floor(s / r.step))); let o = this.double(i), d = 0; for (let k = 1; !o && this.surDouble && k < 13; k++) { if ((o = this.double(i + k))) d = k; else if ((o = this.double(i - k))) d = -k; }
     this.surDouble = !!o; if (!o) return { s, sens: 1 }; const sens = Math.cos(r.head[i + d] - r.head[o - 1]) >= 0 ? 1 : -1; return { s: (o - 1 - d * sens) * r.step + sens * (s - i * r.step), sens };
   }
-  update(s0, rayon = 700, budget = 1) {
+  update(s0, rayon = 700, ms = 1.5) {
     const r = this.route; if (!r?.trottoirs) return 0; const q = this.canon(s0), s = q.s; const l = N * r.step, av = Math.min(700, rayon), a = Math.max(0, Math.floor((s - (q.sens > 0 ? 160 : av)) / l)), b = Math.min(Math.floor((r.n - 1) / N), Math.floor((s + (q.sens > 0 ? av : 160)) / l)); let reste = 0;
     for (const [c, g] of this.live) if (c < a - 1 || c > b + 1) { this.drop(g); this.live.delete(c); }
-    for (let k = 0; k <= b - a; k++) { const c = q.sens > 0 ? a + k : b - k; if (!this.live.has(c)) { if (budget-- > 0) this.live.set(c, this.morceau(c)); else reste++; } }
+    const fin = performance.now() + ms; if (this.encours && (this.encours.c < a || this.encours.c > b)) this.encours = null;
+    for (let k = 0; k <= b - a; k++) {
+      const c = q.sens > 0 ? a + k : b - k; if (this.live.has(c)) continue; if (performance.now() >= fin || (this.encours && this.encours.c !== c && reste)) { reste++; continue; }
+      if (this.encours?.c !== c) this.encours = { c, g: this.fabrique(c) }; const v = avance(this.encours.g, fin); if (v) { this.live.set(c, v.v); this.encours = null; } else reste++;
+    }
     return reste;
   }
 }

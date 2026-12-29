@@ -56,7 +56,7 @@ const geos = () => G ||= { banc: banc(), corbeille: corbeille(), jard: [0, 1, 2]
 export const vitres = () => new THREE.MeshStandardMaterial({ color: 0xa9c4c8, vertexColors: true, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
 
 // objets du morceau c (N points) : { type, s, sd, l (écart à l'axe), x, y, z, ry, geo, verre }
-export function meubler(T, c, N) {
+export function* meubler(T, c, N) {
   const r = T.route, g = geos(), out = [], p = r.step, graine = Math.round(r.lat0 * 1e4) + c * 7919, fr = inFrance(r.lat0, r.lon0), HAUTEUR = 0.16;
   for (const sd of [1, -1]) {
     let h = graine * 2 + (sd > 0), n = 0; const R = () => hash(h * 131 + n++ * 17 + 5);
@@ -73,6 +73,7 @@ export function meubler(T, c, N) {
     if (c % 3 === (sd > 0 ? 1 : 2) && hash(graine + 3) < (imp <= 2 ? 0.95 : 0.6) * (sd > 0 ? 1 : 0.6)) for (let k = 0; k < 10; k++) { const s = s0 + 12 + R() * (L - 24); if (w0(s) > 2.45 && libre(s, 3.2)) { const a = g.abri[c % 2]; if (mettre('abri', s, 0.75, a[0], a[1], 3)) break; } }
     const essais = imp <= 2 ? 9 : 6;
     for (let k = 0; k < essais; k++) {
+      yield;
       const s = s0 + (k + 0.15 + R() * 0.7) * L / essais, u = R(), w = w0(s); if (!w) continue;
       if (w > 2.1 && u < 0.34) { if (libre(s, 2) && mettre('banc', s, 0.42, g.banc, null, 1) && R() < 0.65 && libre(s + 1.6, 0.4)) mettre('corbeille', s + 1.6, 0.35, g.corbeille); }
       else if (w > 1.9 && u < 0.60) { if (libre(s, 1.6)) mettre('jard', s, 0.34, g.jard[Math.floor(R() * 3)], null, 0.7); }
