@@ -13,7 +13,7 @@ import { proposerConvertisseur } from './convertisseur-pc.js';
 import { Synchro } from './synchro.js';
 import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
-import { carteAlertes } from './cafe-alertes.js';
+import { carteAlertes, entretenirAlertes } from './cafe-alertes.js';
 import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements } from './banderole.js';
 import { drapeauEl, paysDe, paysChoisi, garderPays, remplirPays } from './drapeaux.js';
 import { presence } from './presence.js';
@@ -130,8 +130,17 @@ const charte = () => h('div', { class: 'card small mute' }, h('h2', { style: 'co
   'Les messages sont effacés au bout de 30 jours.');
 
 // ---------------- chargement ----------------
+// Le café ne répond plus : le dire, au lieu de laisser croire que personne ne roule (les dernières nouvelles restent affichées)
+let nouvelles = 0;
+function horsLigne(oui) {
+  document.getElementById('horsLigne')?.remove(); if (!oui) { nouvelles = Date.now(); return; }
+  const hr = nouvelles ? new Date(nouvelles).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('main').before(h('div', { id: 'horsLigne', role: 'status', class: 'card small', style: 'margin:10px 12px 0' },
+    '📡 Le café ne répond pas' + (hr ? ` : dernières nouvelles à ${hr}` : '') + '. Nouvel essai tout seul dans 15 secondes.'));
+}
 async function rafraichir() {
   D = await api('/direct?appareil=' + appareil());
+  horsLigne(false);
   if (D.pays != null && !paysChoisi()) garderPays(D.pays);   // choisi sur un autre appareil du compte
   $('me').hidden = !D.pseudo; $('me').replaceChildren(...nom(D.pseudo || '').filter(Boolean));
   const live = D.ma_seance && D.ma_seance.en_cours && !D.ma_seance.ici;
@@ -153,7 +162,7 @@ async function boucle() {
         if (JSON.stringify(comptoirCache()?.posts?.slice(0, 15)) !== avant) dessiner(true);
       } else if ($('sheet').hidden) dessiner(false);
     }
-    catch (e) { if (e.status === 401) return ecranConnexion(); }
+    catch (e) { if (e.status === 401) return ecranConnexion(); horsLigne(true); }
   }
   pollT = setTimeout(boucle, 15000);
 }
@@ -721,6 +730,7 @@ initComptoir({ h, feuille, fermerFeuille, toast, quand, fmt, hm, D: () => D, red
 
 // ---------------- démarrage ----------------
 async function demarrer() {
+  clearTimeout(pollT);
   if (!jeton()) return ecranConnexion();
   try { await rafraichir(); }
   catch (e) {
@@ -728,6 +738,7 @@ async function demarrer() {
     $('main').replaceChildren(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('span', { class: 'big' }, '🔌'),
       e.status === 404 ? 'Le serveur BRIKO-RIDE doit être mis à jour (1.10) pour ouvrir le café.' : 'Le café ne répond pas pour le moment. Réessayez dans un instant.')),
       h('button', { class: 'ghost ride', onclick: allerRouler }, RETOUR));
+    pollT = setTimeout(demarrer, 15000);   // le café s'ouvre tout seul dès que le serveur répond
     return;
   }
   vue = D.pseudo && !(D.ma_seance && !D.ma_seance.ici) && auto === false && D.demandes.length ? 'copains' : 'direct';
@@ -735,6 +746,7 @@ async function demarrer() {
   if (auto && D.ma_seance && !D.ma_seance.ici) toast('Vous roulez sur ' + (NOM_PLATEFORME[D.ma_seance.plateforme] || NOM_PLATEFORME.autre) + ' : bienvenue au café ☕', 4);
   if (conversionEnCours()) convertir(null, true);
   pollT = setTimeout(boucle, 15000);
+  if (!DANS_APPLI) entretenirAlertes(api);   // dans l'appli, le menu l'a déjà fait
 }
 if (window.top === window) presence.ouverte(serveur());   // café ouvert seul (téléphone) ; dans l'appli, elle a déjà envoyé le signal
 demarrer();

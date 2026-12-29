@@ -252,6 +252,8 @@ def statut(compte, b):
     else:
         c.execute('''UPDATE seances SET appareil = ?, plateforme = ?, vu = ?, parcours = ?, km = ?, km_total = ?, watts = ?, kmh = ?, fc = ?
                      WHERE compte = ?''', (v['appareil'], v['plateforme'], t, v['parcours'], v['km'], v['km_total'], v['watts'], v['kmh'], v['fc'], cid))
+    import alertes
+    alertes.reprendre(c, cid)   # 1.15.1
     c.execute('UPDATE seances SET lat = ?, lon = ?, dplus = ?, pente = ? WHERE compte = ?',
               (lat, lon, _nombre(b.get('dplus'), 0, 30000), _nombre(b.get('pente'), -40, 40), cid))
     if 'pays' in b:   # choisi dans l'appli avant le café (ou avant ce serveur) : repris une seule fois
@@ -523,6 +525,12 @@ def page_admin(cle):
                      for r in c.execute('SELECT compte, pseudo FROM profils WHERE banni = 1 ORDER BY pseudo').fetchall()) or '<li>aucun</li>'
     n_p = c.execute('SELECT COUNT(*) FROM profils').fetchone()[0]
     n_r = c.execute('SELECT COUNT(*) FROM seances WHERE fini IS NULL AND vu > ?', (t - EN_ROUTE,)).fetchone()[0]
+    import alertes
+    recues = []   # 1.15.1 : voir d'un coup d'œil si la sortie d'un copain arrive bien jusqu'ici
+    for r in c.execute('''SELECT s.*, p.pseudo FROM seances s LEFT JOIN profils p ON p.compte = s.compte ORDER BY s.vu DESC LIMIT 40''').fetchall():
+        etat = ' (roule)' if _en_cours(dict(r), t) else ''
+        recues.append(f'<tr><td>{jour(r["debut"])}</td><td>{e(r["pseudo"] or "sans pseudo")}{etat}</td><td>{jour(r["vu"])}</td>'
+                      f'<td>{e(r["plateforme"] or "?")}</td><td>{round(r["km"] or 0, 1)}</td></tr>')
     corps = f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Modération – Briko-ride café</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:1000px;margin:20px auto;padding:0 12px;color:#222}}table{{border-collapse:collapse;width:100%;font-size:14px}}
@@ -533,6 +541,9 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:t
 <table><tr><th>Quand</th><th>Signalé par</th><th>Visé</th><th>Message</th><th>Motif</th><th></th></tr>{"".join(sig) or "<tr><td colspan=6>Aucun signalement.</td></tr>"}</table>
 <h2>Derniers messages</h2>
 <table><tr><th>Quand</th><th>De</th><th>Sortie de</th><th>Texte</th><th></th></tr>{"".join(msgs) or "<tr><td colspan=5>Aucun message.</td></tr>"}</table>
+<h2>Sorties reçues par le café</h2>
+<table><tr><th>Départ</th><th>Qui</th><th>Dernière nouvelle</th><th>Écran</th><th>Km</th></tr>{"".join(recues) or "<tr><td colspan=5>Aucune.</td></tr>"}</table>
+{alertes.admin_html(c, e, jour)}
 {cafe_social.admin_html(c, bouton, e, jour)}
 <h2>Comptes suspendus du café</h2><ul>{bannis}</ul>
 <p style="color:#888">Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p></html>'''

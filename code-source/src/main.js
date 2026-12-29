@@ -40,6 +40,7 @@ import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, rempl
 import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements } from './banderole.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
+import { entretenirAlertes } from './cafe-alertes.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
 import { ouvrirCafe, cafeOuvert } from './cafe-cadre.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
@@ -4325,6 +4326,10 @@ const cafeRide = new CafeRide({
     let tol = 6, k = garde(tol); while (k.reduce((x, y) => x + y, 0) > 800) k = garde(tol *= 1.6);
     const out = []; for (let i = 0; i < P.length; i++) if (k[i]) { const [lat, lon] = routeLatLon(P[i][0], P[i][1]); out.push([Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5, Math.round(P[i][2]) / 1000]); }
     return out; },
+  onEtat: (e, d) => {
+    jlog('CAFÉ', e === 'ok' ? 'sortie de nouveau suivie' : e === 'deconnecte' ? 'compte déconnecté, les copains ne voient pas la sortie' : 'sortie non transmise : ' + d);
+    if (e === 'deconnecte') toast(t('Compte déconnecté : vos copains ne voient pas cette sortie. Reconnectez-vous dans Réglages.'), 8);
+  },
   cleTrace: () => route,   // l'objet parcours change à chaque chargement : le tracé envoyé suit
   onMessages: (list, anciens) => { for (const m of list) {
     const ban = lireBanderole(m.texte);   // encouragement à écrire sur une banderole de la route (pas de bulle)
@@ -4532,7 +4537,7 @@ async function acctInit() {
   try { const r = await fetch(convSrv() + '/api/sante', { cache: 'no-store' }); const j = await r.json(); acctReady = versionOk(j.version); noterVerrou(j); verrouOn = !!j.verrou; } catch (e) { acctReady = false; }
   acctUi(); if (!acctReady) { if (bienvenue.etape === 1) bienvenue.appareils(); return; }   // serveur injoignable : pas de page compte cette fois
   let skip = false; try { skip = localStorage.getItem('simvelo:noacct') === '1'; } catch (e) {}
-  if (jeton()) { acctSync(); cafeGuetter(); }
+  if (jeton()) { acctSync(); cafeGuetter(); entretenirAlertes(cafeApi); }
   else if (!skip && !bienvenue.ouvert) acctPanel(true);   // première ouverture : proposer le compte (on peut continuer sans)
 }
 
