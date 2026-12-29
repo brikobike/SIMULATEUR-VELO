@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : d); };
   const f = (x, n) => x.toFixed(n);
   ok('choix illisible ou incomplet : places de départ', ['', 'a,b', 't,v,p,fc,cad,g,km,constructor'].every(s => lirePlaces(s).join() === DEPART.join()));
-  ok('donnée déjà ailleurs : les deux places échangent', poser(DEPART, 1, 'fc').join() === 't,fc,p,v,cad,g,km,up' && poser(DEPART, 1, 'alt').join() === 't,alt,p,fc,cad,g,km,up');
+  ok('donnée déjà ailleurs : les deux places échangent', poser(DEPART, 1, 'fc').join() === 't,fc,p,v,cad,g,fait,up' && poser(DEPART, 1, 'alt').join() === 't,alt,p,fc,cad,g,fait,up');
   ok('aucune mesure : « – » partout, jamais NaN', Object.keys(DONNEES).every(k => valeur(k, {}, f).v === '–'), Object.keys(DONNEES).filter(k => valeur(k, {}, f).v !== '–').join());
 
   const D = process.env.CAPT, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -60,8 +60,8 @@ const { chromium } = require('playwright');
     await style('classique'); await p.waitForTimeout(900); await parle(); r = await bulles(); ok(nom + ' : bulles à gauche avec les compteurs habituels', !r, r); await image('bulles-classique'); await style('bandeau'); await p.waitForTimeout(700);
     // choix : appui sur une place, puis une donnée ; échange ; place vide ; toutes les données tiennent partout
     await p.locator('#bdo button[data-i="4"]').click(); ok(nom + ' : un appui ouvre le choix, place retenue', await vu('#bdoPanel') && await p.evaluate(() => document.querySelector('#bdoVue button[data-i="4"]').classList.contains('choisie')));
-    await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,km,up', await places());
-    await p.evaluate(() => document.querySelector('#bdoVue button[data-i="1"]').click()); await p.evaluate(() => document.querySelector('#bdoListe [data-k=fc]').click()); ok(nom + ' : échange', await places() === 't,fc,p,v,alt,g,km,up', await places());
+    await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,fait,up', await places());
+    await p.evaluate(() => document.querySelector('#bdoVue button[data-i="1"]').click()); await p.evaluate(() => document.querySelector('#bdoListe [data-k=fc]').click()); ok(nom + ' : échange', await places() === 't,fc,p,v,alt,g,fait,up', await places());
     await p.evaluate(() => document.getElementById('bdoClose').click()); await p.waitForTimeout(300); ok(nom + ' : fenêtre fermée, la sortie continue', !await vu('#bdoPanel') && await vu('#bdo'));
     const cles = Object.keys(DONNEES), pbs = [];
     for (let i = 0; i < cles.length; i += 4) {

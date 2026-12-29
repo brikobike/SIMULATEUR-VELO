@@ -1062,7 +1062,7 @@ async function jumpTo(s, friend) {
   if (!running || Math.abs(s - bike.s) < 20) return;
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
   try {
-  startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
+  { const d = sampleAt(route, s).up - sampleAt(route, bike.s).up; startUp += d; upSaute += d; }   // D+ : on garde ce qui a été grimpé
   fanFin(); rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false; fanDepart();
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
@@ -1088,7 +1088,7 @@ let lastSave = 0, visite = false, visiteT = null;   // visite : voir visiteReell
 function savePos(force) {
   if (visite && force !== 'oui') return;   // visite : la place de la vraie sortie reste mémorisée
   const now = performance.now(); if (!force && now - lastSave < 5000) return; lastSave = now;
-  try { localStorage.setItem(posKey(), String(Math.round(bike.s))); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
+  try { localStorage.setItem(posKey(), Math.round(bike.s) + ';' + Math.round(upSaute)); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
 }
 // Tronçon refait depuis un endroit plus tôt (tronçon choisi dans la liste, ou enchaîné depuis le précédent) : l'endroit où l'on
 // s'était arrêté reste proposé dans la liste des tronçons, jusqu'à ce qu'on le dépasse.
@@ -1144,6 +1144,17 @@ function drawMap(rebuild) {
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;
+// 13.17 (un utilisateur parti du tronçon 2 avait déjà 45 km au compteur) : seul ce qui a été roulé compte. upSaute = D+ du parcours
+// chargé situé avant l'endroit du départ (ou sauté), à retirer du D+ affiché. Reprise à l'endroit gardé : ce qui y avait été grimpé
+// reste compté (Patrick : « reprises comprises ») ; il est gardé avec l'endroit, après le « ; » (rien avant la 13.17 : tout compté).
+let upSaute = 0;
+const upFait = (st) => Math.max(0, st.up - upSaute);
+function upAvant(s) {
+  const up = sampleAt(route, s).up; if (race) return up;
+  let v = null; try { v = localStorage.getItem(posKey()); } catch (e) {}
+  const [p, u] = String(v || '').split(';').map(parseFloat);
+  return p > 300 && Math.abs(p - s) < 300 ? u || 0 : up;
+}
 // 12.44 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
 const moy = { d: 0, t: 0 };
 // ---------- coach : conseils d'effort (Patrick, 2026-12-26), règles et phrases dans coach-effort.js ----------
@@ -1186,7 +1197,7 @@ function bdoPlaces() { const l = lirePlaces($('bdoCases').value); bdo.poser(l); 
 function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
   bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
-    upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
+    upr: Math.max(0, tot - m.upPos), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
     erg: !!(wk && !wk.done && wk.target() != null), ride: zr.count > 0, rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
   if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
@@ -1224,15 +1235,16 @@ function updateHUD(st) {
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
   let kmAff = 0, remAff = 0;
   { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
-    $('dist').textContent = fmt(kmAff = k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
+    kmAff = k0 + bike.s / 1000; $('dist').textContent = fmt(moy.d / 1000, 2);   // 13.17 : distance roulée ; la position est sur le graphique
+    if (running && src.power > 0) savePos();
     $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
-  // Patrick : D+ total fait depuis le départ du parcours (reprises comprises) / D+ du parcours
-  $('dplus').textContent = fmt(Math.max(0, st.up)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
+  // Patrick : D+ total fait sur le parcours (reprises comprises, départ plus loin non compté) / D+ du parcours
+  $('dplus').textContent = fmt(upFait(st)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
-  bdoMesures({ p: pAff, ftp: ftpKnown ? getFtp() : null, cad: noCad ? null : src.cadence, fc: bpm || null, g: st.grade * 100, g1: g * 100, km: kmAff, rem: remAff, up: Math.max(0, st.up), alt: st.e });
+  bdoMesures({ p: pAff, ftp: ftpKnown ? getFtp() : null, cad: noCad ? null : src.cadence, fc: bpm || null, g: st.grade * 100, g1: g * 100, km: kmAff, rem: remAff, up: upFait(st), upPos: st.up, alt: st.e });
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
@@ -1406,7 +1418,7 @@ const SESS = 'simvelo:sess';
 const REEL = new URLSearchParams(location.search).has('reel');
 const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
 function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
-  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
+  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = upSaute = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
   cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
   toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
 }
@@ -1421,7 +1433,7 @@ function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1575,7 +1587,7 @@ async function prepareAndStart(resume = null) {
   fanDepart(garde);
   coachE.depart();
   startWorkout();
-  startUp = sampleAt(route, bike.s).up;
+  startUp = sampleAt(route, bike.s).up; upSaute = resume ? resume.ud ?? 0 : upAvant(bike.s);
   if (resume) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
     Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
@@ -2017,7 +2029,7 @@ captures.overlay = (ctx, W, H) => {
   wx = put(txt('cadv'), x0 + 16 * k, y0 + 112 * k, 24, '#5ad17a'); put(t('tr/min'), x0 + 20 * k + wx, y0 + 112 * k, 14, '#cfd6d8', 500);
   if (hr) { wx = put('♥ ' + txt('hr'), x0 + 150 * k, y0 + 112 * k, 22, '#ff6b6b'); put('bpm', x0 + 154 * k + wx, y0 + 112 * k, 13, '#cfd6d8', 500); }
   // à droite : km, D+, altitude, temps
-  const rows = [[t('Au km'), txt('dist') + ' km'], ['D+', txt('dplus') + ' m'], [t('Altitude'), txt('alt') + ' m'], [t('Temps'), txt('time')]];
+  const rows = [[t('Roulé'), txt('dist') + ' km'], ['D+', txt('dplus') + ' m'], [t('Altitude'), txt('alt') + ' m'], [t('Temps'), txt('time')]];
   const w1 = 200 * k, x1 = W - w1 - 14 * k; box(x1, y0, w1, 128 * k);
   rows.forEach(([l, v], i) => { put(l, x1 + 14 * k, y0 + (32 + i * 28) * k, 14, '#cfd6d8', 500); put(v, x1 + w1 - 14 * k, y0 + (32 + i * 28) * k, 19, '#fff', 700, 'right'); });
   // signature
@@ -3520,7 +3532,7 @@ let tvUiT = 0;
 function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
-    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), z: paused ? 1 : 0, f: finished ? 1 : 0,
+    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), ud: Math.round(upSaute), z: paused ? 1 : 0, f: finished ? 1 : 0,
     m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, bn: banOrdre || 0 });
   const now = performance.now();
   if (now - tvUiT > 500) {
@@ -3569,7 +3581,7 @@ function tvFrame(dt) {
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
   remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
-  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0;
+  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0; upSaute = m.ud || 0;
   if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; const de = String(m.bn[2] || '').slice(0, 20); if (m.bn[3]) peinture.ecrit(pourRoute(m.bn[1]), de); else banners.encourage(pourBanderole(m.bn[1]), de); }
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;
@@ -3654,7 +3666,7 @@ async function chainSwap() {
   installPack(p, r, o, g, w);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
-  bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
+  bike.s = ns; upSaute = sampleAt(route, ns).up; startUp = upSaute - climbed;
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
   setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
@@ -4463,7 +4475,7 @@ const cafeRide = new CafeRide({
     cafeBulle(m); } },
 });
 // 11.55 : D+ fait (le même que le compteur) et pente où l'on roule, pour les copains qui suivent la sortie au café
-function cafePente() { const st = sampleAt(route, bike.s); return { dplus: Math.round(Math.max(0, st.up)), pente: Math.round(st.grade * 1000) / 10 }; }
+function cafePente() { const st = sampleAt(route, bike.s); return { dplus: Math.round(upFait(st)), pente: Math.round(st.grade * 1000) / 10 }; }
 function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.length, sx))), [lat, lon] = routeLatLon(p.x, p.z); return { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 }; }
 function cafeResume() {
   try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
@@ -4675,7 +4687,7 @@ async function acctInit() {
 const KEEP = ['feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
-  o.cam = camMode; o.bandeauOffice = 1;
+  o.cam = camMode; o.bandeauOffice = o.kmRoules = 1;
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 let restaure = false;   // réglages relus : pas un choix fait à la main
@@ -4686,6 +4698,8 @@ function restoreUI2() {
   if (!o) { hudStyleUi(); return; }
   // 12.59 (Patrick : « le mettre par défaut pour tout le monde ») : réglages d'avant cette version → bandeau, une seule fois ; ensuite le choix de chacun est gardé
   if (!o.bandeauOffice) o.hudStyle = 'bandeau';
+  // 13.17 : la position (« km ») laisse sa place à la distance roulée, une seule fois ; on peut la remettre ensuite
+  if (!o.kmRoules && o.bdoCases) { const l = o.bdoCases.split(','); if (!l.includes('fait')) o.bdoCases = l.map(k => k === 'km' ? 'fait' : k).join(','); }
   if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   // iPhone / iPad : la qualité est propre à l'appareil. Celle du compte peut venir du PC (Ultra) et saturer la mémoire du téléphone.
   if (IOS) { let ici = null; try { ici = localStorage.getItem('simvelo:qualiteIci'); } catch (e) {} o.quality = QUALITY[ici] ? ici : o.quality === 'basse' ? 'basse' : 'moyenne'; }
