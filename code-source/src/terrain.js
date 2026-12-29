@@ -28,6 +28,9 @@ export function fbm(x, z, oct = 5) {
 }
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// replat autour de la route : il s'arrêtait à 4,5 m de l'axe, juste au bord de l'accotement (4,1 m) ; entre deux points du sol, tous les
+// 4 m, un talus raide remontait donc à travers l'accotement, en dents de scie (Patrick, 2026-12-29, col d'Ornon : « bord enneigé anguleux »)
+const BENCH = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbank') ? 4.5 : 7.6;
 // ---------- index spatial des points de route ----------
 export class RouteIndex {
   constructor(r, cell, stride) {
@@ -70,13 +73,32 @@ export class Terrain {
     const r = this.r, br = r.bridges && r.bridges.length ? r.br : null;
     let jm = -1, onB = false; this.onBr = 0;
     // 1) proche : altitude de la route (pondération forte), distance mini
-    let dmin2 = Infinity, sw = 0, se = 0;
-    for (const i of this.fine.near(x, z, 1)) {
+    let dmin2 = Infinity, sw = 0, se = 0, lo = Infinity, hi = -Infinity;
+    const Nr = this.fine.near(x, z, 1);
+    for (const i of Nr) {
       const dx = r.x[i] - x, dz = r.z[i] - z, d2 = dx * dx + dz * dz;
       if (d2 < dmin2) { dmin2 = d2; jm = i; }
       if (br && br[i]) onB = true;
       const w = 1 / (d2 * d2 + 1);
       sw += w; se += w * r.e[i];
+      if (d2 < 400) { if (r.e[i] < lo) lo = r.e[i]; if (r.e[i] > hi) hi = r.e[i]; }
+    }
+    // deux lacets à quelques mètres : la route du dessus tirait vers le haut le sol au bord de celle du dessous, jusque sur le goudron.
+    // Le sol reste à plat au bord de la route du dessous (7 m), puis monte d'une rampe régulière jusque sous celle du dessus,
+    // dont le petit talus (road.js) ferme le côté.
+    if (hi - lo > 2.5 && dmin2 < 400 && BENCH > 5) {
+      const ej = r.e[jm]; let lw = Infinity, up = Infinity, w1 = 0, e1 = 0, w2 = 0, e2 = 0, w3 = 0, e3 = 0;
+      for (const i of Nr) {
+        const d2 = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2, w = 1 / (d2 * d2 + 1), de = r.e[i] - ej;
+        if (Math.abs(i - jm) <= 10 || Math.abs(de) < 1.5) { w1 += w; e1 += w * r.e[i]; }
+        else if (de < 0) { if (d2 < lw) lw = d2; w2 += w; e2 += w * r.e[i]; } else { if (d2 < up) up = d2; w3 += w; e3 += w * r.e[i]; }
+      }
+      const o2 = Math.min(lw, up);
+      if (o2 < 900) {
+        const d = Math.sqrt(dmin2), o = Math.sqrt(o2), D = d + o, bas = lw < up, own = e1 / w1, a = bas ? e2 / w2 : own, b = bas ? own : e3 / w3, m = se / sw;
+        const v = a + (b - a) * Math.min(1, Math.max(0, ((bas ? o : d) - 7) / Math.max(2, D - 9.5)));
+        se = (m + (v - m) * (1 - smooth(18, 30, D))) * sw;
+      }
     }
     // 2) loin : moyenne pondérée des altitudes de route alentour + relief inventé
     // poids qui s'annule en douceur à 2 km : pas de marche quand le voisinage change
@@ -100,7 +122,7 @@ export class Terrain {
       if (sw === 0) return { h: far, d: dfar };
       const d = Math.sqrt(dmin2), nearE = se / sw - 0.45;
       // route en bord de mer : le raccord finit au rivage, sinon la mer reculait sous un talus inventé
-      const t = smooth(4.5, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
+      const t = smooth(BENCH, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
       let h = nearE + (far - nearE) * t;
       if (onB) {
         // sous un pont (12.63) : le vrai sol, et non plus un remblai à la hauteur de la chaussée ; il passe toujours sous le tablier

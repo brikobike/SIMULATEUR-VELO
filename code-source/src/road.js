@@ -19,6 +19,8 @@ const BALISE = baliseGeo(), BALISE_MAT = new THREE.MeshStandardMaterial({ vertex
 
 export const ROAD_HALF = 3.2;   // demi-largeur de chaussée (m)
 const SHOULDER = 0.9;
+const BANK_W = 1.5;             // m : petit talus entre l'accotement et le sol (ni vide sous la chaussée, ni bord flottant)
+const OLD_BANK = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbank');   // essais : bord de route sans talus
 // largeur par défaut des pistes (m) : gravier, terre, sentier, pavés
 export const TRACK_W = [0, 3.8, 3.4, 1.6, 4.0];   // pistes élargies (retour Patrick : trop étroites)
 // cailloux et branches tombées sur les pistes (gravier, terre, sentier)
@@ -62,6 +64,29 @@ function levelHeld(pos, held, cnt, m) {
       k = Math.max(kB, q1);
     }
   }
+}
+// petit talus au bord du goudron : part de l'accotement et rejoint le sol tel qu'il est dessiné, 10 cm dedans ; même matière et
+// même neige que le sol. Rien sur les ponts, au rond-point de demi-tour ni devant une route voisine.
+function bankGeometry(C, q, W, route, env, level) {
+  const n = C.length, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), skip = new Uint8Array(n), held = [new Uint8Array(n), new Uint8Array(n)], idx = [], c = new THREE.Color(), T = env.terrain, ex = [NaN, NaN], ez = [NaN, NaN];
+  for (let k = 0; k < n; k++) {
+    const [x, z, e, px, pz, , i, clip] = C[k], A = C[Math.max(0, k - 1)], B = C[Math.min(n - 1, k + 1)];
+    for (let j = 0; j < 2; j++) {
+      const w = q * (W + j * BANK_W); let X = x + px * w, Z = z + pz * w;
+      if (k > 0 && (X - ex[j]) * (B[0] - A[0]) + (Z - ez[j]) * (B[1] - A[1]) <= 0) { X = ex[j]; Z = ez[j]; held[j][k] = 1; }   // épingle : voir mk
+      ex[j] = X; ez[j] = Z; pos.set([X, e - 0.015, Z], (k * 2 + j) * 3);
+    }
+    if ((q < 0 && !Number.isNaN(clip)) || (route.br && (route.br[i] || route.br[Math.min(route.n - 1, i + 1)])) || env.clear(ex[1], ez[1]) < 0.4 || env.clear(ex[0], ez[0]) < 0.4) skip[k] = 1;
+    if (k % 4 === 0 || k === n - 1) env.colAt(ex[1], ez[1], c);
+    col.set([c.r, c.g, c.b, c.r, c.g, c.b], k * 6);
+  }
+  level(pos, held, n, 2);
+  for (let k = 0; k < n; k++) { const o = k * 6, y = pos[o + 1]; pos[o + 4] = Math.max(y - 9, Math.min(y - 0.02, env.ground(pos[o + 3], pos[o + 5]) - 0.1)); }
+  for (let k = 0; k < n - 1; k++) if (!skip[k] && !skip[k + 1]) { const a = k * 2; q > 0 ? idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) : idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }
 const asphVar = (c) => { let h = Math.imul(c ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) % ASPHALT_VARIANTS; };
 export class Road {
@@ -193,6 +218,10 @@ export class Road {
         const rr = new THREE.Mesh(mk(run.C, H, H + SHOULDER, loS), this.matSh);
         l.receiveShadow = rr.receiveShadow = true;
         grp.add(road, l, rr);
+        if (!OLD_BANK && !run.dp && this.env?.groundMat) for (const q of [-1, 1]) {
+          const g = bankGeometry(run.C, q, H + SHOULDER, r, this.env, levelHeld); if (!g) continue;
+          const m = new THREE.Mesh(g, this.env.groundMat); m.receiveShadow = true; m.name = 'talus'; grp.add(m);
+        }
         // entrée du rond-point de demi-tour : ligne continue sur la médiane, jusqu'au nez où les deux rives se rejoignent
         let seg = [];
         const flush = () => {
