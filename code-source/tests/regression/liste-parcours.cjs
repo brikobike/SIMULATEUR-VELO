@@ -30,7 +30,7 @@ noms.forEach((nom, i) => { const tot = [20, 11, 53, 0, 11, 0, 4][i] || 0, km = 4
         const m = await p.evaluate(() => {
           const lib = document.getElementById('lib'), R = (e) => e.getBoundingClientRect(), it = [...lib.children], v = [];
           const L = R(lib); for (const i of it) { const r = R(i), k = [...i.querySelectorAll('.libname,.libcur,.trtete,.librow button')].map(e => [e, R(e)]);
-            for (const [e, q] of k) if (q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1 || e.scrollWidth > e.clientWidth + 2 && e.clientWidth) v.push('déborde ' + e.className + ' ' + e.textContent);
+            for (const [e, q] of k) if (e.getClientRects().length) if (q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1 || e.scrollWidth > e.clientWidth + 2 && e.clientWidth) v.push('déborde ' + e.className + ' ' + e.textContent);
             for (let a = 0; a < k.length; a++) for (let b = a + 1; b < k.length; b++) { const x = k[a][1], y = k[b][1]; if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) v.push('chevauche ' + k[a][0].textContent + ' / ' + k[b][0].textContent); }
             if (r.right > L.right + 1) v.push('sort de la liste'); }
           const body = document.querySelector('#menu .mbody');

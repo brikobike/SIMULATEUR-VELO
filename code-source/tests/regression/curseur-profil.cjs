@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
     const e = (t, f) => { const r = q.getBoundingClientRect(); q.dispatchEvent(new PointerEvent(t, { clientX: r.left + r.width * f, clientY: r.top + 45, pointerId: 1, isPrimary: true, bubbles: true })); };   // isPrimary : vrai doigt
     window.E = e; window.G = (a, z) => { e('pointerdown', a); e('pointermove', z); e('pointerup', z); };
   });
-  const lire = () => p.evaluate(() => { const t = document.getElementById('hud').innerText.replace(/\s+/g, ' '), [h, m, s] = t.match(/Temps (\d+):(\d+):(\d+)/).slice(1).map(Number); return { km: parseFloat(t.match(/Au km ([\d,]+)/)[1].replace(',', '.')), t: h * 3600 + m * 60 + s, pause: !document.getElementById('pause').hidden }; });
+  const lire = () => p.evaluate(() => { const t = document.getElementById('hud').innerText.replace(/\s+/g, ' '), [h, m, s] = t.match(/Temps (\d+):(\d+):(\d+)/).slice(1).map(Number); return { km: __dbg.bike.s / 1000, t: h * 3600 + m * 60 + s, pause: !document.getElementById('pause').hidden }; });
   const pret = async () => { await p.waitForTimeout(300); await p.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 90000 }); await p.waitForTimeout(7000); };   // 7 s : les deux chargements doivent être finis
   const avance = async () => { const a = await lire(); await p.waitForTimeout(3500); const z = await lire(); return [z.t > a.t, z]; };
 

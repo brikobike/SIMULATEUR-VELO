@@ -106,7 +106,7 @@ export class Trottoirs {
     if (z && H(0) < ({ 1: 0.8, 2: 0.55, 3: 0.3 }[z.imp] || 0)) for (let k = 1; k < 9 && !P; k++) {
       const s = c * L + 14 + H(k) * (L - 28), i = Math.floor(s / r.step); if (i < 4 || i > r.n - 6) continue;
       let v = r.head[i + 3] - r.head[i - 2]; while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; if (Math.abs(v) > 0.22) continue;
-      if (Math.abs(s / 32 - Math.round(s / 32)) * 32 < 3.2 || (this.obstacles || []).some(q => Math.abs(q - s) < 5)) continue;
+      if (Math.abs(s / 32 - Math.round(s / 32)) * 32 < 3.2 || (this.obstacles || []).some(q => Math.abs(q - s) < 5) || (this.carrefours || []).some(q => Math.abs(q.s - s) < q.d + 3)) continue;
       let ok = true; for (const d of [-7.5, -2.5, 0, 2.5, 7.5]) if (!(this.large(s + d, 1) > 1.3 && this.large(s + d, -1) > 1.3)) ok = false; if (ok) P = { s };
     }
     this.pcs.set(c, P); return P;
