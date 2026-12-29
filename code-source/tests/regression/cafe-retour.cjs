@@ -45,6 +45,7 @@ const fauxBt = () => {
     await p.screenshot({ path: `${OUT}/cafe-retour-${nom === 'PC' ? 'pc' : 'tel'}.png` });
     const n = S.synchros; await F.locator('#retour').click(); await p.waitForTimeout(800);
     e = await etat(p); ok(nom + ' : « ← Menu » : même page, home-trainer connecté', bon(e), e);
+    for (const t0 = Date.now(); S.synchros <= n && Date.now() - t0 < 10000;) await p.waitForTimeout(100);   // relus 1,7 à 1,8 s après le retour sur machine lente
     ok(nom + ' : parcours du compte relus au retour', S.synchros > n, [n, S.synchros]);
     await attendreCafe(await cafe(p)); await p.goBack(); e = await etat(p); ok(nom + ' : bouton Retour du téléphone / navigateur', bon(e), e);
     // café d'avant encore dans le cache : son bouton charge index.html dans le cadre
