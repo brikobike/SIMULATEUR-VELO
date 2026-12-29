@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
-import { Terrain, buildTile, dehaze, dryGround, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
+import { Terrain, buildTileG, dehaze, dryGround, scatterTreesG, scatterClumpsG, TREE_KINDS } from './terrain.js';
+import { avance } from './etale.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, corbPurge, corbFin, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
-import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
+import { buildBuildings, buildBuildingsG, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { natural, rutPos, reliefAt } from './gravel.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -31,6 +32,8 @@ import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuf
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
+import { Trottoirs } from './trottoirs.js';
+import { Passants } from './passants.js';
 import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
 import { Ambience } from './audio.js';
@@ -41,6 +44,7 @@ import { Banners } from './banners.js';
 import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, remplirPays, monPays, garderPays, paysDe } from './drapeaux.js';
 import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements, MARQUE_ROUTE, ROUTE_MAX, lireRoute, pourRoute } from './banderole.js';
 import { Peinture } from './peinture.js';
+import { Fumee } from './fumee.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { entretenirAlertes } from './cafe-alertes.js';
@@ -78,6 +82,8 @@ import { fetchWater, WATER_V } from './waterdata.js';
 import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
 import { CORSE_RUE } from './rueCorse.js';
+import { fetchNationales, surNationale, NAT_V } from './nationales.js';
+import { CORSE_NAT } from './nationalesCorse.js';
 import { Rivers } from './rivers.js';
 import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
 import { Bridges } from './bridges.js';
@@ -387,6 +393,7 @@ const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const banners = new Banners(scene); banners.sansPlace = (m) => cafeBulle({ de: m.de, texte: m.txt });
 const vuePeinture = { cam: camera, get h() { return canvas.height; }, sol: (x, z) => terrain.sample(x, z).h };
+const fumee = new URLSearchParams(location.search).has('nofumee') ? null : new Fumee(scene, /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 60 : 130);   // fumée des cheminées en hiver
 const peinture = new Peinture(scene); peinture.sansPlace = (m) => banners.encourage(m.txt, m.de);   // 13.05 : pas de bout de goudron assez droit devant → banderole
 const towns = new TownSigns(scene); let curTown = null;
 const kmPosts = new KmPosts(scene);
@@ -522,6 +529,7 @@ let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
 const sights = new Sights(scene), rue = new Rue(scene);
+const trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
 const calanques = new Calanques(scene, SPL);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
@@ -592,7 +600,7 @@ function setQuality(name) {
   scene.fog.far = q.far * 1.6; scene.fog.near = 300;
   { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
   for (const t of tiles.values()) disposeTile(t);
-  tiles.clear();
+  tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t);
   farTiles.clear(); resize();
 }
@@ -637,22 +645,24 @@ function wantedTiles(x, z) {
   return out.sort((a, b) => a.d - b.d);
 }
 
-function makeTile(w, otex) {
+let chantier = null;   // tuile en cours de fabrication, étalée sur plusieurs images (etale.js) : { key, far, g }
+function* makeTile(w, otex) {
   const ox = w.i * TILE, oz = w.j * TILE;
   const OT = ortho ? ortho.OT : 1;
   const oinfo = otex ? { x0: Math.floor((ox + 1) / OT) * OT, z0: Math.floor((oz + 1) / OT) * OT, size: OT } : null;
-  const t = buildTile(terrain, ox, oz, TILE, w.seg, oinfo);
+  const t = yield* buildTileG(terrain, ox, oz, TILE, w.seg, oinfo), pret = [];   // pret : ajouté à l'image d'un coup, à la fin
   const mesh = new THREE.Mesh(t.geo, otex ? orthoMat(otex) : terrainMat);
-  mesh.receiveShadow = true; scene.add(mesh);
+  mesh.receiveShadow = true; pret.push(mesh);
   let trees = null, blds = null;
   const clumps = !(w.d < q.treeDist) && w.d < q.clumpDist && realOn;
   if (w.d < q.treeDist || clumps) {
     trees = [];
-    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12, terrain) : scatterTrees(t, ox, oz, TILE, q.trees, terrain);
+    const lists = clumps ? yield* scatterClumpsG(t, ox, oz, TILE, 12, terrain) : yield* scatterTreesG(t, ox, oz, TILE, q.trees, terrain);
     const col = new THREE.Color();
-    lists.forEach((list, kind) => {
-      const n = list.length / 5;
-      if (!n) return;
+    for (let kind = 0; kind < lists.length; kind++) {
+      const list = lists[kind], n = list.length / 5;
+      if (!n) continue;
+      yield;
       const tg = TREE_KINDS[kind].clone(); tg.setAttribute('aBorn', bornAttr(n));
       const im = new THREE.InstancedMesh(tg, treeMats[kind], n);
       const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -665,25 +675,42 @@ function makeTile(w, otex) {
         im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
       }
       im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
-      scene.add(im); trees.push(im);
-    });
+      pret.push(im); trees.push(im);
+    }
   }
   if (realOn && w.d < q.bldDist) {
-    const g = buildBuildings(terrain, real.buildingsIn(ox, oz), otex ? ortho.reader(otex) : null, w.seg >= 24);
-    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+    yield; const photo = otex ? ortho.reader(otex) : null; yield;
+    const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
+    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
+  scene.add(...pret);
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
+function* makeFar(w) {
+  const x = w.i * FTILE, z = w.j * FTILE, t = yield* buildTileG(terrain, x, z, FTILE, FSEG);
+  const lists = realOn && w.d - FTILE * 0.7 < q.clumpDist ? yield* scatterClumpsG(t, x, z, FTILE, 16, terrain) : null; if (lists) yield;
+  const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
+  return { mesh, trees: lists ? instTrees(lists, treeFarMats, false) : null };
+}
 const NEAR_START = 450, WAIT_ALL_MS = 2500, WAIT_MAX_MS = 15000;
 function startReady(r, rc, t0) { const el = performance.now() - t0; return !r.pending || (!r.near && !rc && el > WAIT_ALL_MS) || el > WAIT_MAX_MS; }
 const orthoWait = new Map();   // tuile -> début de l'attente de sa photo
 function updateTiles(x, z, budgetMs) {
   const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
+  const fin = t0 + budgetMs;
   let pending = 0, near = 0;   // near : tuiles proches du cycliste encore à faire (le départ n'attend qu'elles)
+  for (const w of want) keep.add(w.key);
+  // chantier commencé à l'image précédente : on le finit d'abord (sauf s'il ne sert plus)
+  const suite = () => {
+    const r = avance(chantier.g, fin); if (!r) return false;
+    const { key, far } = chantier, M = far ? farTiles : tiles, old = M.get(key); chantier = null;
+    if (old) disposeTile(old); M.set(key, r.v); return true;
+  };
+  if (chantier && !chantier.far && !keep.has(chantier.key)) chantier = null;
+  if (chantier) suite();
   for (const w of want) {
-    keep.add(w.key);
     const cur = tiles.get(w.key);
     // photo aérienne fine disponible pour cette tuile ?
     let otex = null, waitO = false;
@@ -699,10 +726,8 @@ function updateTiles(x, z, budgetMs) {
     const isNear = !(w.d > NEAR_START);
     if (waitO && !cur) { pending++; if (isNear) near++; continue; }
     if (waitO) continue;
-    if (performance.now() - t0 > budgetMs) { pending++; if (isNear) near++; continue; }
-    const nt = makeTile(w, otex);
-    if (cur) disposeTile(cur);
-    tiles.set(w.key, nt);
+    if (!chantier && performance.now() < fin) { chantier = { key: w.key, far: false, g: makeTile(w, otex) }; if (suite()) continue; }
+    pending++; if (isNear) near++;
   }
   for (const [k, t] of tiles) if (!keep.has(k)) { disposeTile(t); tiles.delete(k); }
   for (const k of orthoWait.keys()) if (!keep.has(k)) orthoWait.delete(k);
@@ -720,11 +745,8 @@ function updateTiles(x, z, budgetMs) {
     }
   fw.sort((a, b) => a.d - b.d);
   for (const w of fw) {
-    if (performance.now() - t0 > budgetMs) { pending++; continue; }
-    const t = buildTile(terrain, w.i * FTILE, w.j * FTILE, FTILE, FSEG);
-    const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
-    const trees = realOn && w.d - FTILE * 0.7 < q.clumpDist ? instTrees(scatterClumps(t, w.i * FTILE, w.j * FTILE, FTILE, 16, terrain), treeFarMats, false) : null;
-    farTiles.set(w.i + ',' + w.j, { mesh, trees });
+    if (!chantier && performance.now() < fin) { chantier = { key: w.i + ',' + w.j, far: true, g: makeFar(w) }; if (suite()) continue; }
+    pending++;
   }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
   return { pending, near, total: want.length + keepF.size };
@@ -771,11 +793,39 @@ async function vieFor(pts, ms, essai = 0) {
     vieJobs.set(k, job);
     // serveurs publics souvent saturés quelques minutes : redemandé tout seul, trois fois au plus, tant que ce parcours est ouvert
     job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) vieFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
-    job.then(r => { if (r && regPts === pts && r !== vie && real !== defaultReal) { vie = r; if (!recharger()) { placeRue(); drawProfile(true); drawMap(true); } } });
+    job.then(r => { if (r && regPts === pts && r !== vie && real !== defaultReal) { vie = r; if (!recharger()) { placeRue(); trottoirsReperes(); drawProfile(true); drawMap(true); } } });
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
+// ce qu'il y a déjà au bord de la route : ni meuble ni passant dedans
+function trottoirsReperes() {
+  trottoirs.obstacles = [...(towns.list || []).map(b => b.s), ...(kmPosts.list || []).map(b => b.s), ...rue.pass.map(p => p.at), ...sights.pass.map(p => sights.signAt(p))].filter(s => s != null);
+  trottoirs.gene = (x, z, type) => type !== 'potelet' && (rue.shops.some(o => Math.hypot(o.x - x, o.z - z) < (o.t ? 9 : 4.5)) || rue.eaux.some(o => Math.hypot(o.x - x, o.z - z) < 3));
+  trottoirs.clear(); passants.vider();
+}
 function placeRue() { rue.setRoute(NO_RUE || !realOn ? null : real === defaultReal ? CORSE_RUE : vie, route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
+// 2026-12-29 : balises blanches seulement sur les routes nationales, cherchées et gardées de la même façon. Une réponse tardive
+// pose les balises sans toucher au reste, même en roulant.
+const NO_NAT = NO_REGION || new URLSearchParams(location.search).has('nonat');
+let nat = null; const natJobs = new Map();
+async function natFor(pts, ms, essai = 0) {
+  if (NO_NAT || !pts || pts.length < 2) return null;
+  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === NAT_V ? old : null;
+  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
+  if (navigator.onLine === false) return keep;
+  let job = natJobs.get(k);
+  if (!job) {
+    job = fetchNationales(pts, { log: (m) => jlog('NATIONALES', m) }).then(async (r) => {
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N.length} tronçons de route nationale${r.ok ? '' : ' (incomplet)'}`); return r; }
+      return keep;
+    }).catch(e => { jlog('NATIONALES', 'échec : ' + (e?.message || e)); return keep; }).finally(() => natJobs.delete(k));
+    natJobs.set(k, job);
+    job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) natFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
+    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; placeNat(); } });
+  }
+  return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
+}
+function placeNat() { route.nat = surNationale(NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat, route); road.balises(); }
 // points d'eau du parcours chargé, pour la grande carte
 function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
 // cours d'eau et ponts du parcours chargé, pour la grande carte
@@ -817,7 +867,7 @@ function calanquesNear(budget) { return calanques.update(camera.position.x, came
 function placeSights() {
   let L = !realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights;
   if (calanques.on) L = (L || []).filter(s => !/calan\S* .*piana/i.test(s.n || '')).concat(PIANA_SIGHT);
-  sights.setRoute(L, route, terrain, q.shadows);
+  sights.setRoute(L, route, terrain, q.shadows); if (trottoirs.route === route) trottoirsReperes();
   const base = route.places.filter(p => p.typ !== 4), nn = (x) => x.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
   route.places = base.concat(sights.pass.filter(p => !base.some(b => Math.abs(b.s - p.s) < 1500 && nn(b.name) === nn(p.name))).map(p => ({ s: p.s, name: p.name, imp: p.sc >= 80 ? 1 : p.sc >= 58 ? 1.5 : 4, typ: 4, x: p.x, z: p.z }))).sort((a, b) => a.s - b.s);
 }
@@ -839,15 +889,16 @@ function loadRoute(gpx) {
   rivers.setRoute(realOn ? W : null, route, terrain, sideRoads); sideRoads.nodes.clear(); bridges.setRoute(route, terrain);
   if (road) for (const g of road.chunks.values()) scene.remove(g);
   sideRoads.colAt = bankColor; sideRoads.groundMat = terrainMat;
-  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat });
+  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat }); placeNat();
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
     setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
-  for (const t of tiles.values()) disposeTile(t); tiles.clear();
+  trottoirs.setRoute(route, terrain, realOn && !NO_TROTTOIR, road);
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
   $('rname').textContent = route.name;
@@ -1063,7 +1114,7 @@ async function jumpTo(s, friend) {
   if (!running || Math.abs(s - bike.s) < 20) return;
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
   try {
-  startUp += sampleAt(route, s).up - sampleAt(route, bike.s).up;   // D+ : on garde ce qui a été grimpé
+  { const d = sampleAt(route, s).up - sampleAt(route, bike.s).up; startUp += d; upSaute += d; }   // D+ : on garde ce qui a été grimpé
   fanFin(); rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false; fanDepart();
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
@@ -1089,7 +1140,7 @@ let lastSave = 0, visite = false, visiteT = null;   // visite : voir visiteReell
 function savePos(force) {
   if (visite && force !== 'oui') return;   // visite : la place de la vraie sortie reste mémorisée
   const now = performance.now(); if (!force && now - lastSave < 5000) return; lastSave = now;
-  try { localStorage.setItem(posKey(), String(Math.round(bike.s))); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
+  try { localStorage.setItem(posKey(), Math.round(bike.s) + ';' + Math.round(upSaute)); if (route.serie && bike.s >= lireM(repKey())) localStorage.removeItem(repKey()); } catch (e) {}
 }
 // Tronçon refait depuis un endroit plus tôt (tronçon choisi dans la liste, ou enchaîné depuis le précédent) : l'endroit où l'on
 // s'était arrêté reste proposé dans la liste des tronçons, jusqu'à ce qu'on le dépasse.
@@ -1145,6 +1196,17 @@ function drawMap(rebuild) {
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;
+// 13.17 (un utilisateur parti du tronçon 2 avait déjà 45 km au compteur) : seul ce qui a été roulé compte. upSaute = D+ du parcours
+// chargé situé avant l'endroit du départ (ou sauté), à retirer du D+ affiché. Reprise à l'endroit gardé : ce qui y avait été grimpé
+// reste compté (Patrick : « reprises comprises ») ; il est gardé avec l'endroit, après le « ; » (rien avant la 13.17 : tout compté).
+let upSaute = 0;
+const upFait = (st) => Math.max(0, st.up - upSaute);
+function upAvant(s) {
+  const up = sampleAt(route, s).up; if (race) return up;
+  let v = null; try { v = localStorage.getItem(posKey()); } catch (e) {}
+  const [p, u] = String(v || '').split(';').map(parseFloat);
+  return p > 300 && Math.abs(p - s) < 300 ? u || 0 : up;
+}
 // 12.44 (Patrick) : vitesse moyenne de la sortie, sans les arrêts ni les pauses, comme un compteur (d en m, t en s)
 const moy = { d: 0, t: 0 };
 // ---------- coach : conseils d'effort (Patrick, 2026-12-26), règles et phrases dans coach-effort.js ----------
@@ -1187,7 +1249,7 @@ function bdoPlaces() { const l = lirePlaces($('bdoCases').value); bdo.poser(l); 
 function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
   bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
-    upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
+    upr: Math.max(0, tot - m.upPos), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
     erg: !!(wk && !wk.done && wk.target() != null), ride: zr.count > 0, rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
   if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
@@ -1225,15 +1287,16 @@ function updateHUD(st) {
   $('hrbox').hidden = !bpm; if (bpm) $('hr').textContent = bpm;
   let kmAff = 0, remAff = 0;
   { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
-    $('dist').textContent = fmt(kmAff = k0 + bike.s / 1000, 2); if (running && src.power > 0) savePos();
+    kmAff = k0 + bike.s / 1000; $('dist').textContent = fmt(moy.d / 1000, 2);   // 13.17 : distance roulée ; la position est sur le graphique
+    if (running && src.power > 0) savePos();
     $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
-  // Patrick : D+ total fait depuis le départ du parcours (reprises comprises) / D+ du parcours
-  $('dplus').textContent = fmt(Math.max(0, st.up)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
+  // Patrick : D+ total fait sur le parcours (reprises comprises, départ plus loin non compté) / D+ du parcours
+  $('dplus').textContent = fmt(upFait(st)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
-  bdoMesures({ p: pAff, ftp: ftpKnown ? getFtp() : null, cad: noCad ? null : src.cadence, fc: bpm || null, g: st.grade * 100, g1: g * 100, km: kmAff, rem: remAff, up: Math.max(0, st.up), alt: st.e });
+  bdoMesures({ p: pAff, ftp: ftpKnown ? getFtp() : null, cad: noCad ? null : src.cadence, fc: bpm || null, g: st.grade * 100, g1: g * 100, km: kmAff, rem: remAff, up: upFait(st), upPos: st.up, alt: st.e });
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
@@ -1257,6 +1320,7 @@ const CAMS = [
 ];
 const tmpLook = new THREE.Vector3(), tmpPos = new THREE.Vector3();
 const UP_Y = new THREE.Vector3(0, 1, 0);
+let sansDessin = false;   // cyclistes virtuels en préparation (écran de chargement) : dessiner entre chacun rallongeait le départ de plus d'une minute sans carte graphique
 let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
 const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste), caméra autour du cycliste (autres vues)
 function placeCamera(dt, snap) {
@@ -1407,7 +1471,7 @@ const SESS = 'simvelo:sess';
 const REEL = new URLSearchParams(location.search).has('reel');
 const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
 function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
-  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
+  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = upSaute = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
   cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
   toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
 }
@@ -1422,7 +1486,7 @@ function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1510,12 +1574,14 @@ function frame(now) {
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
   if (!dash) {
-  road.update(bike.s, q.radius + 300, 600);
+  // temps donné au décor : un quart de l'image (4 ms à 60 images/s), 9 ms au moins tant qu'il reste beaucoup à faire (départ, saut)
+  const tDecor = performance.now(), retard = window.__tp && (__tp.near || __tp.pending > 60), quart = Math.min(60, rdt * 250), part = Math.max(retard ? 9 : 2.5, quart), finDecor = tDecor + part;
+  road.update(bike.s, q.radius + 300, 600, tDecor + 2);
   fadeU.uNow.value = performance.now() / 1000;
   setAhead();
   bornAt = performance.now() / 1000;
-  window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
-  cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
+  window.__tp = updateTiles(st.x, st.z, Math.max(1, finDecor - performance.now() - 1.4));
+  cover.update(terrain, st.x, st.z, q.cover, q.coverD, 0, Math.max(finDecor, performance.now() + 0.7));
   }
   boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
@@ -1536,7 +1602,12 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); trottoirs.update(bike.s, q.bldDist);
+      passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: W.rain || 0, winter: SEASON_U.uSea.value.z }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash && fumee) {
+      const w = $('wx').value === 'live' && liveWx, v = w ? w.wind * 0.35 : 0.8, d = (w ? w.dir : 290) * Math.PI / 180;   // vent réel (ralenti près des toits), sinon brise d'ouest
+      fumee.update(paused ? 0 : dt, { tiles, x: st1.x, z: st1.z, hiver: SEASON_U.uSea.value.z, portee: Math.min(q.bldDist, 700), vent: [-Math.sin(d) * v, Math.cos(d) * v], ciel: scene.fog.color, soleil: sun.color, force: sun.intensity, pluie: W.rain, nuit: night });
+    }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
@@ -1548,7 +1619,7 @@ function frame(now) {
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
   const carte = rideMapOpen() && !captures.pending && !captures.rec;   // grande carte par-dessus : inutile de dessiner le décor caché
-  if (dash || carte) {}
+  if (dash || carte || sansDessin) {}
   else if (q.post) (post ||= new Post(renderer, scene, camera), post.size !== sizeKey() && (post.setSize(innerWidth, innerHeight), post.size = sizeKey()), post.render(dt));
   else renderer.render(scene, camera);
   if (captures.pending || captures.rec) captures.afterRender(canvas);
@@ -1576,7 +1647,7 @@ async function prepareAndStart(resume = null) {
   fanDepart(garde);
   coachE.depart();
   startWorkout();
-  startUp = sampleAt(route, bike.s).up;
+  startUp = sampleAt(route, bike.s).up; upSaute = resume ? resume.ud ?? 0 : upAvant(bike.s);
   if (resume) {
     // reprise de la sortie interrompue : temps, D+, points enregistrés et séance
     Object.assign(moy, resume.mt != null ? { d: resume.md || 0, t: resume.mt } : enRoulant(rec.pts));   // sortie commencée avant la 12.44 : d'après ses points
@@ -1588,6 +1659,7 @@ async function prepareAndStart(resume = null) {
   const st = sampleAt(route, bike.s);
   lane = laneFor();
   placeRider(st); placeCamera(0, true);
+  passants.enabled = $('passOn').checked; passants.prepare(); for (const o of passants.aCompiler()) renderer.compileAsync(o, camera, scene).catch(() => {});   // programmes graphiques préparés pendant que le décor se construit
   road.update(bike.s, q.radius + 300, 600);
   const ts = performance.now();
   for (;;) {
@@ -1599,8 +1671,12 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   botsApply(); bots.reset();
-  boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }
+  // cyclistes virtuels fabriqués pendant le chargement (0,2 à 0,4 s chacun) : en roulant, chacun arrêtait l'image une fois
+  sansDessin = true;
+  try { for (let ms = 0, t = performance.now(); ms < 6000 && bots.prepare(); t = performance.now()) { ms += performance.now() - t; updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); } } finally { sansDessin = false; }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
+  passants.enabled = $('passOn').checked; passants.reset(bike.s); { const t0 = performance.now(); while (trottoirs.update(bike.s, q.bldDist, 30) && performance.now() - t0 < 2500) await new Promise(requestAnimationFrame); } if (!passants.chauffe) passants.prepare(); boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; if (!GPU_SOFT) { bots.essai = rider.position; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); bots.essai = null; } await new Promise(requestAnimationFrame); passants.pret(); await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }   // essai : cyclistes virtuels dessinés une fois sous l'écran de chargement, sinon la carte graphique s'arrêtait au premier croisé
+  passants.pret();
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();
@@ -1983,7 +2059,7 @@ function menuEtats() {
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 const circuits = initCircuits({   // circuits Premium : bouton visible seulement si le serveur en propose
   serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, telecharger: (u, f) => dlPack(u, f, true), resume: (p) => ({ km: packKm(p), ...packMeta(p) }),
-  enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
+  importer: (F) => ajouterFichiers(F), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
 });
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
@@ -2018,7 +2094,7 @@ captures.overlay = (ctx, W, H) => {
   wx = put(txt('cadv'), x0 + 16 * k, y0 + 112 * k, 24, '#5ad17a'); put(t('tr/min'), x0 + 20 * k + wx, y0 + 112 * k, 14, '#cfd6d8', 500);
   if (hr) { wx = put('♥ ' + txt('hr'), x0 + 150 * k, y0 + 112 * k, 22, '#ff6b6b'); put('bpm', x0 + 154 * k + wx, y0 + 112 * k, 13, '#cfd6d8', 500); }
   // à droite : km, D+, altitude, temps
-  const rows = [[t('Au km'), txt('dist') + ' km'], ['D+', txt('dplus') + ' m'], [t('Altitude'), txt('alt') + ' m'], [t('Temps'), txt('time')]];
+  const rows = [[t('Roulé'), txt('dist') + ' km'], ['D+', txt('dplus') + ' m'], [t('Altitude'), txt('alt') + ' m'], [t('Temps'), txt('time')]];
   const w1 = 200 * k, x1 = W - w1 - 14 * k; box(x1, y0, w1, 128 * k);
   rows.forEach(([l, v], i) => { put(l, x1 + 14 * k, y0 + (32 + i * 28) * k, 14, '#cfd6d8', 500); put(v, x1 + w1 - 14 * k, y0 + (32 + i * 28) * k, 19, '#fff', 700, 'right'); });
   // signature
@@ -2201,6 +2277,8 @@ function memeSortie() {
   return Math.abs((parseFloat($('startkm').value) || 0) * 1000 - o.s) < 300 ? o : null;
 }
 $('go').addEventListener('click', () => {
+  if (cafeCop.etape === 'charge') { cafeCop.veut = true; amb.unlock(); toast(t('On rejoint {n}…', { n: cafeCop.pseudo }), 6); return; }
+  if (cafeCop.etape === 'pret' && cafeCop.route === route && !$('grpStart').hidden) { cafeCopPartir(); return; }
   const list = $('grpStart').hidden ? groupStartChoices() : [];
   if (list.length) { showGroupStart(list); return; }
   $('grpStart').hidden = true;
@@ -2705,16 +2783,31 @@ function nameLabel(text, color, pays = '') {
 // Le café note {pseudo, lib} puis ouvre cette page : on charge son parcours (on l'a forcément, sinon pas de bouton),
 // on propose de partir juste derrière lui, puis on le voit rouler à côté de soi d'après sa position au café
 // (envoyée toutes les 15 s par son appli, avancée à sa vitesse entre deux). Rien à faire de son côté.
-const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false };
+const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false, etape: null, veut: false, route: null };   // etape (13.17) : 'charge' (parcours en cours d'ouverture), 'pret' (« Rouler » part à côté de lui)
 async function cafeCopLire() {
   const c = cafeCop; if (!c.pseudo || !jeton()) return null;
   try {
     const r = await cafeApi('/fil/' + encodeURIComponent(c.pseudo)), s = r.seance; if (!s) return null;
-    const neuf = !c.at; c.s = (s.km || 0) * 1000; c.v = s.en_cours ? (s.kmh || 0) / 3.6 : 0; c.p = s.watts || 0;
+    const neuf = !c.at, ici = cafeCopCale(s); c.ailleurs = ici == null; c.s = ici ?? (s.km || 0) * 1000; c.v = s.en_cours ? (s.kmh || 0) / 3.6 : 0; c.p = s.watts || 0;
     c.at = performance.now() - (s.il_y_a_s || 0) * 1000; c.fini = !s.en_cours; c.parcours = s.parcours || '';
     if (neuf) c.shown = c.s;
     return s;
   } catch (e) { return null; }
+}
+// Son endroit (m) sur NOTRE route, null s'il est ailleurs. Même nom et même longueur : son km. Sinon (parcours renommé, converti de
+// son côté, tronçon voisin) sa position GPS, à moins de 150 m de la route, d'abord cherchée autour du km annoncé (aller-retour).
+function cafeCopCale(s) {
+  if (!route || !s) return null;
+  const m = (s.km || 0) * 1000;
+  if ((!s.parcours || s.parcours === route.name) && (!s.km_total || Math.abs(s.km_total * 1000 - route.length) < 50)) return Math.min(route.length, m);
+  if (s.lat == null || s.lon == null) return s.parcours === route.name ? Math.min(route.length, m) : null;
+  const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, x = (s.lon - route.lon0) * kx, z = -(s.lat - route.lat0) * 110540;
+  for (const [a, b] of [[m - 2000, m + 2000], [0, route.length]]) {
+    if (a > route.length) continue;
+    const d = nearestS(route, s.lat, s.lon, Math.max(0, a), Math.min(route.length, b)), q = sampleAt(route, d);
+    if (Math.hypot(q.x - x, q.z - z) < 150) return d;
+  }
+  return null;
 }
 const cafeCopIci = () => cafeCop.s + cafeCop.v * Math.min(40, (performance.now() - cafeCop.at) / 1000);
 function cafeCopUpdate(dt) {
@@ -2723,7 +2816,7 @@ function cafeCopUpdate(dt) {
   const now = performance.now();
   if (now - c.t > 5000) { c.t = now; cafeCopLire(); }
   if (!c.at) return;
-  const ok = !c.fini && (!c.parcours || c.parcours === route.name);
+  const ok = !c.fini && !c.ailleurs;
   if (!ok && !c.perdu) { c.perdu = true; toast(c.fini ? t('{n} a terminé sa sortie.', { n: c.pseudo }) : t('{n} roule maintenant sur un autre parcours.', { n: c.pseudo }), 6); }
   if (ok) c.perdu = false;
   c.shown += (cafeCopIci() - c.shown) * Math.min(1, dt * 0.5);   // rattrapage doux entre deux nouvelles
@@ -2733,29 +2826,66 @@ function cafeCopUpdate(dt) {
   c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1), c.v);
   c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
 }
+// 13.17 (Patrick : « ne devrait-elle pas m'envoyer à côté de mon ami ? Je l'ai rejoint au début de la map ») : il restait un second
+// choix à faire dans le menu, et le gros bouton « Rouler » partait du début. Maintenant : appareil connecté = départ direct à côté
+// de lui ; sinon « Rouler » fait la même chose, même appuyé pendant que le parcours s'ouvre encore.
+function cafeCopOublie(msg, sec) { const c = cafeCop; c.etape = null; c.veut = false; if (msg) { jlog('CAFÉ', 'rejoindre impossible : ' + msg); toast(msg, sec || 8); } }
 async function cafeRejoindreBoot() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:rejoindre') || 'null'); localStorage.removeItem('simvelo:rejoindre'); } catch (e) {}
-  if (!o || !o.pseudo || Date.now() - (o.t || 0) > 10 * 60000) return;
-  cafeCop.pseudo = String(o.pseudo).slice(0, 20);
-  if (o.lib && o.lib !== curLib) { try { await openLib(o.lib); } catch (e) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); return; } }
-  const s = await cafeCopLire();
-  if (!s || !s.en_cours) { toast(t('{n} ne roule plus en ce moment.', { n: cafeCop.pseudo }), 6); return; }
-  if (s.parcours !== route.name) { toast(t('{n} roule sur un autre parcours (« {r} »).', { n: cafeCop.pseudo, r: s.parcours }), 7); return; }
-  jlog('CAFÉ', `rejoindre ${cafeCop.pseudo} au km ${fmt(s.km, 2)} (${s.parcours})`);
+  if (!o || !o.pseudo || Date.now() - (o.t || 0) > 10 * 60000 || running) return;
+  const c = cafeCop, n = String(o.pseudo).slice(0, 20), gen = c.gen = (c.gen || 0) + 1;
+  Object.assign(c, { pseudo: n, at: 0, perdu: false, fini: false, etape: 'charge', veut: false });
+  toast(t('On rejoint {n}…', { n }), 6);
+  let s = null, panne = null;
+  for (let i = 0; i < 3 && !s; i++) {
+    if (i) await new Promise(ok => setTimeout(ok, 1500));
+    panne = null; try { s = (await cafeApi('/fil/' + encodeURIComponent(n))).seance; if (!s) break; } catch (e) { panne = e; }
+    if (c.gen !== gen) return;
+  }
+  if (panne) return cafeCopOublie(t('Le café ne répond pas : impossible de rejoindre {n} pour le moment.', { n }));
+  if (!s || !s.en_cours) return cafeCopOublie(t('{n} ne roule plus en ce moment.', { n }), 6);
+  // le bon parcours, et le bon tronçon : reconnu au point de départ de son tracé (il a pu changer de tronçon depuis)
+  let lib = o.lib;
+  try {
+    const p0 = (await cafeApi('/trace/' + encodeURIComponent(n))).trace?.[0], ec = (e) => Math.hypot((e.p0[0] - p0[0]) * 110.54, (e.p0[1] - p0[1]) * 111.32 * Math.cos(p0[0] * Math.PI / 180));
+    const l = p0 ? (await libList()).filter(e => e.kind === 'pack' && e.p0 && ec(e) < 0.35 && (!s.km_total || !e.km || Math.abs(e.km - s.km_total) < Math.max(0.5, s.km_total * 0.02))) : [];
+    if (l.length && !l.some(e => e.id === lib)) lib = l.sort((a, b) => ec(a) - ec(b))[0].id;
+  } catch (e) {}
+  if (c.gen !== gen || running) return;
+  if (lib && lib !== curLib) { try { await openLib(lib); } catch (e) { cafeCopOublie(); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); return; } }
+  if (c.gen !== gen || running) return;
+  if (cafeCopCale(s) == null) return cafeCopOublie(t('{n} roule sur un autre parcours (« {r} »).', { n, r: s.parcours }));
+  await cafeCopLire();
+  if (c.gen !== gen || running) return;
+  jlog('CAFÉ', `rejoindre ${n} au km ${fmt(cafeCopIci() / 1000, 2)} (${s.parcours})`);
+  c.etape = 'pret'; c.route = route;
+  if (c.veut || mesuree()) return cafeCopPartir();
   const box = $('grpStart'), btns = $('grpStartBtns');
-  $('grpStartTxt').textContent = t('{n} roule déjà :', { n: cafeCop.pseudo }); btns.textContent = '';
+  $('grpStartTxt').textContent = t('{n} roule déjà :', { n }); btns.textContent = '';
   const b = document.createElement('button'); b.type = 'button'; b.className = 'sessgo';
-  b.textContent = t('Rejoindre {n} (km {k})', { n: cafeCop.pseudo, k: fmt(s.km, 1) });
-  b.addEventListener('click', async () => {
-    await cafeCopLire();
-    $('startkm').value = (Math.max(0, Math.min(route.length - 60, cafeCopIci() - 8)) / 1000).toFixed(3);   // juste derrière lui
-    jlog('CAFÉ', `départ avec ${cafeCop.pseudo} au km ${$('startkm').value}`);
-    box.hidden = true; amb.unlock(); await prepareAndStart();
-    toast(t('Vous roulez avec {n} : vous le voyez sur la route d\'après sa position au café (mise à jour toutes les 15 s).', { n: cafeCop.pseudo }), 8);
-  });
-  const n = document.createElement('button'); n.type = 'button'; n.className = 'sessno'; n.textContent = t('Partir du début');
-  n.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
-  btns.append(b, n); showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+  b.textContent = t('Rejoindre {n} (km {k})', { n, k: fmt(K0() + cafeCopIci() / 1000, 1) });
+  b.addEventListener('click', () => cafeCopPartir());
+  const d = document.createElement('button'); d.type = 'button'; d.className = 'sessno'; d.textContent = t('Partir du début');
+  d.addEventListener('click', () => { cafeCopOublie(); $('startkm').value = 0; box.hidden = true; amb.unlock(); prepareAndStart(); });
+  btns.append(b, d); showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+}
+const cafeCopDerriere = () => Math.max(0, Math.min(route.length - 60, cafeCopIci() - 8));   // juste derrière lui
+async function cafeCopPartir() {
+  const c = cafeCop, n = c.pseudo; c.etape = null; c.veut = false; $('grpStart').hidden = true; amb.unlock();
+  await cafeCopLire();
+  if (running) return;
+  if (c.fini || c.ailleurs) { cafeCopOublie(c.fini ? t('{n} ne roule plus en ce moment.', { n }) : t('{n} roule sur un autre parcours (« {r} »).', { n, r: c.parcours })); return; }
+  $('startkm').value = (cafeCopDerriere() / 1000).toFixed(3);
+  jlog('CAFÉ', `départ avec ${n} au km ${$('startkm').value}`);
+  await prepareAndStart();
+  // il a roulé pendant la préparation du décor : on se remet à côté de lui (rien de ce saut ne compte dans la sortie)
+  for (let i = 0; i < 2 && running && !paused; i++) {
+    await cafeCopLire(); if (c.fini || c.ailleurs || !running || Math.abs(cafeCopDerriere() - bike.s) < 25) break;
+    await jumpTo(cafeCopDerriere(), { name: n });
+  }
+  c.shown = cafeCopIci();
+  jlog('CAFÉ', `à côté de ${n} : lui km ${fmt(c.shown / 1000, 2)}, vous km ${fmt(bike.s / 1000, 2)}`);
+  toast(t('Vous êtes avec {n}', { n }), 4);
 }
 let listT = 0;
 function updateGroup(dt, bgOnly = false) {
@@ -3521,7 +3651,7 @@ let tvUiT = 0;
 function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
-    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), z: paused ? 1 : 0, f: finished ? 1 : 0,
+    p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), ud: Math.round(upSaute), z: paused ? 1 : 0, f: finished ? 1 : 0,
     m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, bn: banOrdre || 0 });
   const now = performance.now();
   if (now - tvUiT > 500) {
@@ -3570,7 +3700,7 @@ function tvFrame(dt) {
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
   remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
-  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0;
+  paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0; upSaute = m.ud || 0;
   if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; const de = String(m.bn[2] || '').slice(0, 20); if (m.bn[3]) peinture.ecrit(pourRoute(m.bn[1]), de); else banners.encourage(pourBanderole(m.bn[1]), de); }
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;
@@ -3647,15 +3777,15 @@ function chainCheck() {
 }
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
-  const { p, r, o, g, w, id } = c.ready;
+  const { p, r, o, g, w, v, n, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
   fanFin();
   if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
-  installPack(p, r, o, g, w);
+  installPack(p, r, o, g, w, v, n);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
-  bike.s = ns; startUp = sampleAt(route, ns).up - climbed;
+  bike.s = ns; upSaute = sampleAt(route, ns).up; startUp = upSaute - climbed;
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
   setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
@@ -3673,18 +3803,18 @@ async function chainSwap() {
   drawLib(); await chainInit(); saveSession();
 }
 async function readPack(buf, wait = 6000) {
-  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait);
+  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait), rn = natFor(p.route.pts, wait);
   const [r] = await Promise.all([loadRealData(p.terrain), Promise.race([loadCalanques(p.route.pts), new Promise(res => setTimeout(res, 15000))])]);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
-  return { p, r, o, g: await rg, w: await rw, v: await rv };
+  return { p, r, o, g: await rg, w: await rw, v: await rv, n: await rn };
 }
 async function applyPack(buf, remember) {
-  const { p, r, o, g, w, v } = await readPack(buf);
-  installPack(p, r, o, g, w, v);
+  const { p, r, o, g, w, v, n } = await readPack(buf);
+  installPack(p, r, o, g, w, v, n);
   if (remember) await savePack(buf);
 }
-function installPack(p, r, o, g, w, v) {
-  region = g || null; eau = w || null; vie = v || null; regPts = p.route.pts;
+function installPack(p, r, o, g, w, v, n) {
+  region = g || null; eau = w || null; vie = v || null; nat = n || null; regPts = p.route.pts;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -3703,7 +3833,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
@@ -3793,6 +3923,7 @@ async function drawLib() {
       row.append(del);
     }
     const item = document.createElement('div'); item.className = 'libitem' + (e.id === curLib ? ' cur' : ''); item.append(row);   // une carte par parcours (12.95)
+    if (e.id !== 'corse' && !e.pret && e.kind === 'pack' && !e.pretFin && !e.members?.some(m => m.pretFin)) circuits.glissable(item, row, e);   // vers un dossier Premium (13.17, administrateur)
     if (e.members && e.serie.total > 1) { item.append(ligneTroncons(e)); if (troncOuvert === e.serie.id) item.classList.add('ouvert'); }
     box.append(item);
   }
@@ -4464,7 +4595,7 @@ const cafeRide = new CafeRide({
     cafeBulle(m); } },
 });
 // 11.55 : D+ fait (le même que le compteur) et pente où l'on roule, pour les copains qui suivent la sortie au café
-function cafePente() { const st = sampleAt(route, bike.s); return { dplus: Math.round(Math.max(0, st.up)), pente: Math.round(st.grade * 1000) / 10 }; }
+function cafePente() { const st = sampleAt(route, bike.s); return { dplus: Math.round(upFait(st)), pente: Math.round(st.grade * 1000) / 10 }; }
 function cafePos(sx) { const p = sampleAt(route, Math.max(0, Math.min(route.length, sx))), [lat, lon] = routeLatLon(p.x, p.z); return { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5 }; }
 function cafeResume() {
   try { const a = analyse(rec.pts, getFtp()); return a ? { parcours: route?.name || '', km: Math.round(a.km * 100) / 100, dplus: Math.round(a.up), duree: Math.round(a.sec), watts: Math.round(a.avgP) } : null; }
@@ -4673,10 +4804,10 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['passOn', 'feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
-  o.cam = camMode; o.bandeauOffice = 1;
+  o.cam = camMode; o.bandeauOffice = o.kmRoules = 1;
   try { localStorage.setItem('simvelo:ui', JSON.stringify(o)); if (IOS) localStorage.setItem('simvelo:qualiteIci', o.quality); } catch (e) {}
 }
 let restaure = false;   // réglages relus : pas un choix fait à la main
@@ -4687,6 +4818,8 @@ function restoreUI2() {
   if (!o) { hudStyleUi(); return; }
   // 12.59 (Patrick : « le mettre par défaut pour tout le monde ») : réglages d'avant cette version → bandeau, une seule fois ; ensuite le choix de chacun est gardé
   if (!o.bandeauOffice) o.hudStyle = 'bandeau';
+  // 13.17 : la position (« km ») laisse sa place à la distance roulée, une seule fois ; on peut la remettre ensuite
+  if (!o.kmRoules && o.bdoCases) { const l = o.bdoCases.split(','); if (!l.includes('fait')) o.bdoCases = l.map(k => k === 'km' ? 'fait' : k).join(','); }
   if (o.mass != null && o.bmass == null) o.mass = String(Math.max(30, (parseFloat(o.mass) || 83) - 8.5));   // ancien champ = cycliste + vélo
   // iPhone / iPad : la qualité est propre à l'appareil. Celle du compte peut venir du PC (Ultra) et saturer la mémoire du téléphone.
   if (IOS) { let ici = null; try { ici = localStorage.getItem('simvelo:qualiteIci'); } catch (e) {} o.quality = QUALITY[ici] ? ici : o.quality === 'basse' ? 'basse' : 'moyenne'; }
@@ -4702,7 +4835,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

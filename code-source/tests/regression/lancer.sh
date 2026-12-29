@@ -17,6 +17,7 @@ echo "== routes transversales"; node tests/regression/routes-transversales.cjs |
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
+echo "== balises blanches seulement sur les routes nationales"; node tests/regression/nationales.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== heure et météo du lieu du parcours"; node tests/regression/heure-lieu.cjs || ok=1
@@ -25,6 +26,7 @@ echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regr
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== Mes parcours sur toutes les tailles d'écran"; P=(); for l in pc grand tel; do LOT=$l node tests/regression/liste-parcours.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
+echo "== départ au tronçon 2 : seuls les km roulés comptent"; P=(); for l in depart milieu reprise suite; do LOT=$l node tests/regression/km-roules.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== visite sans appareil : rien enregistré, deux sorties du même compte"; node tests/regression/visite.cjs || ok=1
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
@@ -46,8 +48,10 @@ echo "== GPX de plus de 5 Mo (conversion en ligne)"; node tests/regression/gpx-l
 echo "== fichiers des compteurs (.fit, .tcx, .zip)"; node tests/regression/compteurs.cjs || ok=1
 echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== commerces, terrasses, cimetières, points d'eau"; node tests/regression/rue-donnees.mjs || ok=1; node tests/regression/rue.cjs || ok=1
+echo "== passants, trottoirs et mobilier"; P=(); for l in pc tel; do LOT=$l node tests/regression/passants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
 echo "== lampadaires seulement en agglomération"; node tests/regression/lampadaires.cjs || ok=1
+echo "== fumée des cheminées en hiver"; node tests/regression/fumee.cjs || ok=1
 echo "== églises (portes, vitraux, croix)"; node tests/regression/eglises.cjs || ok=1
 echo "== sons de jour et de nuit (oiseaux, grillons)"; node tests/regression/sons-nuit.cjs || ok=1
 echo "== volumes route et nature séparés"; node tests/regression/volumes-son.cjs || ok=1
@@ -87,10 +91,12 @@ echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.m
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
+echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
 echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
 echo "== rectangle noir (qualité Cinéma)"; node tests/regression/panneau-noir.cjs || ok=1
+echo "== pas de saccade en descente"; node tests/regression/fluidite-descente.cjs || ok=1
 echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; node tests/piste/keirin.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1
 kill $SRV; rm -rf "$D"
 [ $ok = 0 ] && echo "TOUT EST BON" || echo "AU MOINS UN ÉCHEC : ne pas publier"

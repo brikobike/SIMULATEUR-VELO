@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : d); };
   const f = (x, n) => x.toFixed(n);
   ok('choix illisible ou incomplet : places de départ', ['', 'a,b', 't,v,p,fc,cad,g,km,constructor'].every(s => lirePlaces(s).join() === DEPART.join()));
-  ok('donnée déjà ailleurs : les deux places échangent', poser(DEPART, 1, 'fc').join() === 't,fc,p,v,cad,g,km,up' && poser(DEPART, 1, 'alt').join() === 't,alt,p,fc,cad,g,km,up');
+  ok('donnée déjà ailleurs : les deux places échangent', poser(DEPART, 1, 'fc').join() === 't,fc,p,v,cad,g,fait,up' && poser(DEPART, 1, 'alt').join() === 't,alt,p,fc,cad,g,fait,up');
   ok('aucune mesure : « – » partout, jamais NaN', Object.keys(DONNEES).every(k => valeur(k, {}, f).v === '–'), Object.keys(DONNEES).filter(k => valeur(k, {}, f).v !== '–').join());
 
   const D = process.env.CAPT, b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: D ? 2 : 1, isMobile: mob, hasTouch: mob, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '250'); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e)));
-    const ouvrir = async () => { await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); };
+    const ouvrir = async () => { await p.goto(`http://localhost:${process.env.PORT || 8765}/?tod=noon`); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); };
     const rouler = async () => { await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { __dbg.src.power = 214; }); await p.waitForTimeout(6000); };
     const style = (v) => p.evaluate((v) => { const e = document.getElementById('hudStyle'); e.value = v; e.dispatchEvent(new Event('change')); }, v);
     const vu = (s) => p.evaluate((s) => document.querySelector(s).getClientRects().length > 0, s);
@@ -54,14 +54,15 @@ const { chromium } = require('playwright');
     const bulles = () => p.evaluate(() => { const m = document.getElementById('cafeMsgs').getBoundingClientRect(), n = [...document.querySelectorAll('.cafemsg')].filter(e => e.getClientRects().length).length, pb = [];
       for (const q of ['#bdo', '#zbar', '#hud .meter', '#hud .stats', '#hud .mapbox', '#wk', '#mplist', '#turn', '#ctrls', '#hud .bottom', '#sos']) { const r = document.querySelector(q).getBoundingClientRect(); if (r.width && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1) pb.push(q); }
       if (!n || m.right > innerWidth * .43 || m.left < 0 || m.top < 0 || m.bottom > innerHeight) pb.push('place ' + JSON.stringify([n, m])); return pb.join(); });
-    const parle = async () => { await p.evaluate(() => { __dbg.bulle({ de: 'Thierry', texte: 'Belle montée, tu tiens un bon rythme !' }); __dbg.bulle({ de: 'Marie', texte: 'On se retrouve au col ?' }); }); await p.waitForTimeout(700); };
+    // message « carte graphique non utilisée » (rendu logiciel des tests) : au centre, il prend la place des bulles et reste des minutes sur une machine lente ; retiré
+    const parle = async () => { await p.evaluate(() => { document.getElementById('toast').hidden = true; __dbg.bulle({ de: 'Thierry', texte: 'Belle montée, tu tiens un bon rythme !' }); __dbg.bulle({ de: 'Marie', texte: 'On se retrouve au col ?' }); }); await p.waitForTimeout(1200); };
     await parle(); r = await bulles(); ok(nom + ' : bulles à gauche', !r, r); await image('bulles');
     await force('#mplist[hidden],#wk[hidden]{display:block!important}#turn[hidden]{display:flex!important}'); await parle(); r = await bulles(); ok(nom + ' : bulles à gauche avec groupe, séance et virage', !r, r); await image('bulles-tout'); await force('');
     await style('classique'); await p.waitForTimeout(900); await parle(); r = await bulles(); ok(nom + ' : bulles à gauche avec les compteurs habituels', !r, r); await image('bulles-classique'); await style('bandeau'); await p.waitForTimeout(700);
     // choix : appui sur une place, puis une donnée ; échange ; place vide ; toutes les données tiennent partout
     await p.locator('#bdo button[data-i="4"]').click(); ok(nom + ' : un appui ouvre le choix, place retenue', await vu('#bdoPanel') && await p.evaluate(() => document.querySelector('#bdoVue button[data-i="4"]').classList.contains('choisie')));
-    await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,km,up', await places());
-    await p.evaluate(() => document.querySelector('#bdoVue button[data-i="1"]').click()); await p.evaluate(() => document.querySelector('#bdoListe [data-k=fc]').click()); ok(nom + ' : échange', await places() === 't,fc,p,v,alt,g,km,up', await places());
+    await image('choix'); await p.evaluate(() => document.querySelector('#bdoListe [data-k=alt]').click()); ok(nom + ' : donnée remplacée', await places() === 't,v,p,fc,alt,g,fait,up', await places());
+    await p.evaluate(() => document.querySelector('#bdoVue button[data-i="1"]').click()); await p.evaluate(() => document.querySelector('#bdoListe [data-k=fc]').click()); ok(nom + ' : échange', await places() === 't,fc,p,v,alt,g,fait,up', await places());
     await p.evaluate(() => document.getElementById('bdoClose').click()); await p.waitForTimeout(300); ok(nom + ' : fenêtre fermée, la sortie continue', !await vu('#bdoPanel') && await vu('#bdo'));
     const cles = Object.keys(DONNEES), pbs = [];
     for (let i = 0; i < cles.length; i += 4) {
@@ -102,7 +103,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport: { width: 384, height: 744 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (localStorage.getItem('essai')) return; localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '230'); localStorage.setItem('simvelo:panels', JSON.stringify({ v: 2, port: { group: { x: 32 / 384, y: 8 / 744, w: 0 }, band: { x: 16 / 384, y: 33 / 744, w: 0 } } })); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok('Patrick : erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?reel&tod=noon&p=150&test=1&mqtt=ws://localhost:9'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(2500);
+    await p.goto(`http://localhost:${process.env.PORT || 8765}/?reel&tod=noon&p=150&test=1&mqtt=ws://localhost:9`); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(2500);
     // vraie liste du groupe (relais local absent) : l'appli la redessine deux fois par seconde
     const rejoindre = () => p.evaluate(() => { document.getElementById('mpName').value = 'Patrick'; document.getElementById('mpGroup').value = 'essai'; document.getElementById('mpJoin').click(); });
     await rejoindre(); await p.waitForFunction(() => !document.getElementById('mplist').hidden); await p.waitForTimeout(1200);

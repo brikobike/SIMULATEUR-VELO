@@ -4,6 +4,7 @@
 // Elles sont dessinées en rubans posés sur le relief, raccordées au bord de la route du parcours ;
 // les ronds-points reçoivent un terre-plein, et les carrefours où le parcours tourne sont annoncés.
 import * as THREE from 'three';
+import { dUnBloc, avance } from './etale.js';
 import { asphalt, trackTex } from './textures.js';
 import { ROAD_HALF, TRACK_W } from './road.js';
 import { roundLines, nodeKey, joinCurve } from './roadshape.js';
@@ -44,7 +45,7 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 
 // neige sur les routes voisines : elles restaient brunes au milieu d'un sol tout blanc. Même limite que le sol, bords blancs,
 // traces de roues à demi dégagées. Sans neige, image inchangée.
-function snowy(mat, kind) {
+export function snowy(mat, kind) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SEASON_U);
     sh.vertexShader = 'varying vec3 vSnW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -78,6 +79,7 @@ export class SideRoads {
     if (!OLD_ANGLES) for (const k of ['big', 'small', 'gravel', 'dirt', 'grass', 'paint']) snowy(this.mats[k], k === 'paint' ? 'grass' : k);
   }
   clear() {
+    this.job = null;
     if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (!o.userData.keep) o.geometry?.dispose(); else o.dispose(); }); this.group = null; }
     this.cx = this.cz = 1e9;
   }
@@ -389,34 +391,44 @@ export class SideRoads {
     if (u + v < 1) { const ha = N(i, j); return ha + (hb - ha) * u + (hc - ha) * v; }
     const hd = N(i + 1, j + 1); return hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
   }
-  update(x, z) {
+  // fin : heure limite ; les anciennes routes restent affichées pendant que les nouvelles se préparent sur plusieurs images
+  update(x, z, fin = 0) {
     if (!ACTIVE || ACTIVE !== this) return;
-    if (Math.hypot(x - this.cx, z - this.cz) < this.R * 0.25) return;
-    this.clear(); this.cx = x; this.cz = z;
+    const d = Math.hypot(x - this.cx, z - this.cz);
+    if (d >= this.R * 0.25 && (!this.job || d > this.R * 0.5)) {
+      const loin = d > this.R * 0.5; this.cx = x; this.cz = z; this.job = this.tracer(x, z);
+      if (!fin || !this.group || loin) { dUnBloc(this.job); this.job = null; return; }
+    }
+    if (this.job && avance(this.job, fin || Infinity)) this.job = null;
+  }
+  *tracer(x, z) {
     if (this.nodes.size > 150000) this.nodes.clear();
     const T = this.terrain, R = this.R, R2 = (R + 60) ** 2;
     const buf = { big: [], small: [], gravel: [], dirt: [], grass: [], curb: [], verge: [], paint: [] };
     const y = OLD_SIDE ? (px, pz) => T.sample(px, pz).h + 0.16 : (px, pz) => this.ground(px, pz) + 0.16;
     for (const l of this.lines) {
       // partie du tronçon dans la fenêtre
-      let seg = [];
-      const emit = () => { if (seg.length >= 2) this.ribbon(densify(seg, OLD_SIDE ? 4 : 2), l, buf, y); seg = []; };
+      let seg = []; const todo = [];
+      const emit = () => { if (seg.length >= 2) todo.push([densify(seg, OLD_SIDE ? 4 : 2), l]); seg = []; };
       for (const p of l.rib || l.pts) { if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < R2) seg.push(p); else emit(); }
       emit();
+      for (const [p, l] of todo) yield* this.ribbon(p, l, buf, y);
     }
-    for (const m of this.mouths) if ((m.x - x) ** 2 + (m.z - z) ** 2 < R2) drawMouth(this, m, buf, y);
+    for (const m of this.mouths) if ((m.x - x) ** 2 + (m.z - z) ** 2 < R2) { yield; drawMouth(this, m, buf, y); }
+    yield;
     for (const r of this.islands) if (Math.hypot(r.x - x, r.z - z) < R) this.island(r, buf, y);
     const g = new THREE.Group();
     for (const k in buf) {
       if (!buf[k].length) continue;
-      const geo = merge(buf[k]); const m = new THREE.Mesh(geo, k === 'verge' ? this.groundMat : this.mats[k]); m.receiveShadow = true;
+      yield; const geo = yield* merge(buf[k]); const m = new THREE.Mesh(geo, k === 'verge' ? this.groundMat : this.mats[k]); m.receiveShadow = true;
       if (k === 'curb') m.castShadow = true;
       g.add(m);
     }
-    if (this.signs.length) drawSigns(this, x, z, g, y);
+    yield; if (this.signs.length) drawSigns(this, x, z, g, y);
+    if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (!o.userData.keep) o.geometry?.dispose(); else o.dispose(); }); }
     this.group = g; this.scene.add(g);
   }
-  ribbon(pts, l, buf, y) {
+  *ribbon(pts, l, buf, y) {
     const n = pts.length, hw = l.w / 2, pos = [], uv = [], idx = [], col = [];
     const soft = l.k === 4 || l.k === 5;          // pistes et chemins : bords fondus dans le sol
     const bias = l.k === 0 || l.k === 6 ? 0.02 : l.k <= 3 ? 0.01 : 0;   // pas de scintillement entre deux routes qui se croisent
@@ -431,6 +443,7 @@ export class SideRoads {
     const m = across.length;
     let s = 0;
     for (let i = 0; i < n; i++) {
+      if (i % 12 === 0) yield;
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
       let dx = b[0] - a[0], dz = b[1] - a[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
       if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], y(pts[i][0], pts[i][1]) - y(pts[i - 1][0], pts[i - 1][1]));   // longueur en pente : texture non étirée
@@ -524,7 +537,7 @@ function densify(pts, step) {
   }
   return out;
 }
-function merge(parts) {
+function* merge(parts) {
   let nv = 0, ni = 0; for (const p of parts) { nv += p.pos.length / 3; ni += p.idx.length; }
   const pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni), hasCol = parts.every(p => p.col), col = hasCol ? new Float32Array(nv * 4) : null;
   let ov = 0, oi = 0;
@@ -532,6 +545,6 @@ function merge(parts) {
   const g = new THREE.BufferGeometry();
   if (hasCol) g.setAttribute('color', new THREE.BufferAttribute(col, 4));
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
+  yield; g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
 }

@@ -88,7 +88,7 @@ async function osm(T) {
 // Le rectangle « France » déborde sur les voisins, où l'IGN n'a presque rien : hors des zones sûres, quelques points du parcours
 // sont cherchés dans les communes françaises. Un seul à l'étranger → OpenStreetMap pour tout le parcours.
 const SURE = [[43.45, -5.3, 49.4, 5.8], [42.9, 3.2, 45.9, 6.6], [41.3, 8.5, 43.1, 9.6]];
-async function abroad(pts) {
+export async function abroad(pts) {
   const out = pts.filter(p => !SURE.some(b => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3])); if (!out.length) return false;
   if (out.some(p => !inFrance(p[0], p[1]))) return true;
   const n = Math.min(12, out.length), P = Array.from({ length: n }, (_, i) => out[Math.floor(i * (out.length - 1) / Math.max(1, n - 1))]);
