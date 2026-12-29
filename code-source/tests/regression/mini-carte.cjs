@@ -15,7 +15,7 @@ const PACK = process.env.PACK || __dirname + '/packs/ventoux-ar.simvelo';
       await p.setInputFiles('#gpxfile', PACK);
       await p.waitForFunction(l => __dbg.route().length !== l, L, { timeout: 60000 }); await p.waitForTimeout(3000);
     }
-    await p.click('#go'); await p.waitForTimeout(3000);
+    await p.click('#go'); await p.waitForFunction(() => { const m = document.getElementById('map'), d = m.width && m.getContext('2d').getImageData(m.width >> 1, m.height >> 1, 1, 1).data; return document.getElementById('loading').hidden && d && d[3] > 0; }, null, { timeout: 90000 }); await p.waitForTimeout(3000);   // carte dessinée (machine lente : pas encore 3 s après l'appui)
     if (process.env.CAP) await p.locator('#map').screenshot({ path: `${process.env.CAP}/map-${dpr}.png`, timeout: 60000 });
     // image réduite à 24 × 24 pour comparer les fonds entre eux
     imgs[dpr] = await p.evaluate(() => {

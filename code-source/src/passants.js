@@ -37,7 +37,7 @@ function poussette(hy, hz) {
 const POUSS = ['#2f3f58', '#7c2f35', '#4d5a4a', '#33343a', '#8a7350'].map(C);
 function laisse() {   // x de 0 à 1, y = -1 au plus bas
   const p = [], n = 12; for (let i = 0; i < n; i++) { const a = i / n, b = (i + 1) / n, f = (t) => -4 * t * (1 - t); for (const [dy, dz] of [[0, 1], [0.05, 0]]) { const A = [a, f(a) - dy, -dz], B = [b, f(b) - dy, -dz], D = [b, f(b) + dy, dz], E = [a, f(a) + dy, dz]; p.push(...A, ...B, ...D, ...A, ...D, ...E); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const k = C('#7d1f1c'); g.setAttribute('color', new THREE.Float32BufferAttribute(p.map((_, i) => [k.r, k.g, k.b][i % 3]), 3)); return g;
 }
 
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), VA = new THREE.Vector3(), VB = new THREE.Vector3(), SC = new THREE.Vector3(), FR = new THREE.Frustum(), SP = new THREE.Sphere(new THREE.Vector3(), 1.6);
@@ -49,7 +49,7 @@ export class Passants {
   init() {
     this.foule = new Foule(this.scene, 40); const F = this.foule.M, inst = (g, m, n, ombre) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = ombre; this.foule.group.add(o); return o; };
     const m = F.femme.main[1]; this.pous = inst(poussette(m.y, m.z), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 8, true); this.pous.name = 'poussette';
-    this.lais = inst(laisse(), new THREE.MeshStandardMaterial({ color: '#7d1f1c', roughness: 0.8, side: THREE.DoubleSide }), 4, false); this.lais.name = 'laisse';
+    this.lais = inst(laisse(), this.pous.material, 4, false); this.lais.name = 'laisse';
   }
   // pendant le chargement : tout est fabriqué et dessiné une fois (image cachée), pour que le premier passant ne fasse pas d'à-coup
   prepare() {
@@ -58,9 +58,10 @@ export class Passants {
     while (this.chiens.length < CHIENS && animalsReady()) { if (!this.chien()) break; } for (const c of this.chiens) c.libre = true;
     this.scene.add(this.essai); this.chauffe = { P: MODELES.map(n => { const p = habit(n); p.clip = 'walk'; return p; }) }; this.vider();
   }
+  aCompiler() { return this.chauffe ? [this.foule.group, this.essai, ...this.chiens.slice(0, 1).map(c => c.obj)] : []; }
   pret() { if (!this.chauffe) return; this.chauffe = null; this.scene.remove(this.essai); for (const c of this.chiens) c.obj.visible = false; }
   montre(camera) {   // devant la caméra, dans les deux niveaux de détail
-    const F = this.foule; F.group.visible = true; F.debut(); camera.getWorldDirection(V); VA.copy(camera.position).addScaledVector(V, 14); Q.identity(); M.compose(VA, Q, SC.setScalar(1)); for (const p of this.chauffe.P) { F.pose(p, M, false); F.pose(p, M, true); } F.fin();
+    const F = this.foule; F.group.visible = true; F.debut(); camera.getWorldDirection(V); VA.copy(camera.position).addScaledVector(V, 40); Q.identity(); M.compose(VA, Q, SC.setScalar(1)); for (const p of this.chauffe.P) { F.pose(p, M, false); F.pose(p, M, true); } F.fin();
     for (const o of [this.pous, this.lais]) { o.count = 1; o.visible = true; o.setMatrixAt(0, M); o.instanceMatrix.needsUpdate = true; } this.pous.setColorAt(0, POUSS[0]); this.essai.position.copy(VA); this.chiens.forEach((c, i) => { c.obj.visible = true; c.obj.position.copy(VA); c.obj.userData.setLod(i ? 0 : 99); });
   }
   rendre(g) { if (g.chien) { g.chien.libre = true; g.chien.obj.visible = false; g.chien = null; } }

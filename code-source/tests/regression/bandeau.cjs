@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: D ? 2 : 1, isMobile: mob, hasTouch: mob, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '250'); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e)));
-    const ouvrir = async () => { await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); };
+    const ouvrir = async () => { await p.goto(`http://localhost:${process.env.PORT || 8765}/?tod=noon`); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); };
     const rouler = async () => { await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { __dbg.src.power = 214; }); await p.waitForTimeout(6000); };
     const style = (v) => p.evaluate((v) => { const e = document.getElementById('hudStyle'); e.value = v; e.dispatchEvent(new Event('change')); }, v);
     const vu = (s) => p.evaluate((s) => document.querySelector(s).getClientRects().length > 0, s);
@@ -102,7 +102,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport: { width: 384, height: 744 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (localStorage.getItem('essai')) return; localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); localStorage.setItem('simvelo:ftp', '230'); localStorage.setItem('simvelo:panels', JSON.stringify({ v: 2, port: { group: { x: 32 / 384, y: 8 / 744, w: 0 }, band: { x: 16 / 384, y: 33 / 744, w: 0 } } })); });
     const p = await c.newPage(); p.setDefaultTimeout(180000); p.on('pageerror', e => ok('Patrick : erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?reel&tod=noon&p=150&test=1&mqtt=ws://localhost:9'); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(2500);
+    await p.goto(`http://localhost:${process.env.PORT || 8765}/?reel&tod=noon&p=150&test=1&mqtt=ws://localhost:9`); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(2500);
     // vraie liste du groupe (relais local absent) : l'appli la redessine deux fois par seconde
     const rejoindre = () => p.evaluate(() => { document.getElementById('mpName').value = 'Patrick'; document.getElementById('mpGroup').value = 'essai'; document.getElementById('mpJoin').click(); });
     await rejoindre(); await p.waitForFunction(() => !document.getElementById('mplist').hidden); await p.waitForTimeout(1200);
