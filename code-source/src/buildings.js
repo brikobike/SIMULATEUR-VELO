@@ -6,6 +6,7 @@
 //    une rangée de fenêtres n'est dessinée que si elle est entièrement hors de terre, mur par mur ;
 //  - hauteur = hauteur IGN ; couleur du toit = photo aérienne du bâtiment quand elle est là.
 import * as THREE from 'three';
+import { dUnBloc } from './etale.js';
 import { ROAD_HALF } from './road.js';
 import { batiXZ, CABANE } from './batistyle.js';
 import { LAY, SCALE, batiMaterial, O_SHOP, O_BALC, O_SIDE, O_ROOF } from './batitex.js';
@@ -120,9 +121,11 @@ export function gabarit(terrain, b) {
 }
 
 // detail = false (tuiles lointaines) : sans sous-face ni épaisseur de toit, invisibles à cette distance
-export function buildBuildings(terrain, list, photo = null, detail = true) {
+export function buildBuildings(...a) { return dUnBloc(buildBuildingsG(...a)); }
+export function* buildBuildingsG(terrain, list, photo = null, detail = true) {
   const B = new Buf();
   for (const b of list) {
+    yield;
     const gab = gabarit(terrain, b); if (!gab) continue;
     const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux } = gab;
     const h0 = hashi(b.id + 1), rnd = (k) => (hashi(h0 + k * 7919) % 1000) / 1000, pick = (L, k) => L[Math.min(L.length - 1, rnd(k) * L.length | 0)];
@@ -235,6 +238,7 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
     }
   }
   if (!B.k) return null;
+  yield;
   const g = new THREE.BufferGeometry(), u8 = (a) => Uint8Array.from(a, v => clamp(Math.round(v), 0, 255));
   g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(B.n, v => Math.round(v * 127)), 3, true));

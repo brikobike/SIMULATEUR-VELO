@@ -7,6 +7,7 @@ import { inRue } from './rue.js';
 import { inRock } from './calanques.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
+import { dUnBloc } from './etale.js';
 
 // ---------- bruit ----------
 function hash2(ix, iz) {
@@ -156,14 +157,14 @@ const COL = {
   beach: new THREE.Color(0xdcc798), pebble: new THREE.Color(0x9d978b), shore: new THREE.Color(0x6e675c),
 };
 
-export function buildTile(terrain, ox, oz, size, seg, ortho) {
+export function buildTile(...a) { return dUnBloc(buildTileG(...a)); }
+export function* buildTileG(terrain, ox, oz, size, seg, ortho) {
   const N = seg + 1, st = size / seg, B = N + 2;
   const H = new Float32Array(B * B), D = new Float32Array(B * B);
   const dry = terrain.r?.dry || 0, wet = dry ? Math.max(0, 1 - dry * 1.4) : 1;   // wet : part du vert gardée
   const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null, SH = real && terrain.coast ? new Array(B * B) : null, WT = real && terrain.rivers ? new Float32Array(B * B) : null;
   const tc = new THREE.Color();
-  terrain.wantCol = real ? tc : null;
-  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+  for (let j = 0; j < B; j++) { yield; terrain.wantCol = real ? tc : null; for (let i = 0; i < B; i++) {
     const s = terrain.sample(ox + (i - 1) * st, oz + (j - 1) * st), q = j * B + i;
     H[q] = s.h; D[q] = s.d;
     // fond marin : le relief au ras de l'eau (0 à 0,6 m) est enfoncé sous la mer, sinon au loin la mer et le sol
@@ -172,8 +173,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     if (WT) WT[q] = terrain.wet;
     if (s.h < 0.6 && !(s.d < 12) && !(SH && SH[q])) { const k = Math.min(1, (0.6 - s.h) / 1.2); H[q] = s.h - 7 * k * k * (3 - 2 * k); }
     if (real) { RC[q * 3] = tc.r; RC[q * 3 + 1] = tc.g; RC[q * 3 + 2] = tc.b; V[q] = terrain.veg; }
-  }
-  terrain.wantCol = null;
+  } terrain.wantCol = null; }
   const vcount = N * N + 4 * N; // grille + jupes
   const pos = new Float32Array(vcount * 3), nor = new Float32Array(vcount * 3), col = new Float32Array(vcount * 3);
   const uvs = ortho ? new Float32Array(vcount * 2) : null, ow = ortho ? new Float32Array(vcount) : null;
@@ -237,7 +237,8 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
     v++;
   };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) put(i, j, 0);
+  for (let j = 0; j < N; j++) { if (j % 4 === 0) yield; for (let i = 0; i < N; i++) put(i, j, 0); }
+  yield;
   const sk = [];
   const edges = [[0, 0, 1, 0], [N - 1, 0, 0, 1], [N - 1, N - 1, -1, 0], [0, N - 1, 0, -1]];
   for (const [i0, j0, di, dj] of edges) { const start = v; for (let k = 0; k < N; k++) put(i0 + di * k, j0 + dj * k, 12); sk.push([start, i0, j0, di, dj]); }
@@ -251,6 +252,7 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     const s0 = start + k, s1 = start + k + 1;
     idx.push(g0, g1, s0, s0, g1, s1, g0, s0, g1, g1, s0, s1); // deux faces
   }
+  yield;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -386,13 +388,15 @@ export function buildingDist(terrain, ox, oz, size) {
 const CROWN = [3.5, 2.75, 1.5], EAVE = 0.6;
 const besideHouse = (dist, x, z, kind, sc) => { const d = dist(x, z); if (d >= CROWN[kind] * sc + EAVE) return kind; return d >= CROWN[2] * sc + EAVE ? 2 : -1; };
 
-export function scatterTrees(tile, ox, oz, size, density, terrain) {
+export function scatterTrees(...a) { return dUnBloc(scatterTreesG(...a)); }
+export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
   const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []], dist = buildingDist(terrain, ox, oz, size);
   const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
   const dry = terrain.r?.dry || 0;
   let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let k = 0; k < tries; k++) {
+    if (k % 64 === 0) yield;
     const u = rnd() * size, w = rnd() * size;
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
@@ -439,7 +443,8 @@ export function bareRock(r, g, b) {
 }
 
 // bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
-export function scatterClumps(tile, ox, oz, size, step, terrain) {
+export function scatterClumps(...a) { return dUnBloc(scatterClumpsG(...a)); }
+export function* scatterClumpsG(tile, ox, oz, size, step, terrain) {
   const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
   if (!RC) return out;
   const dist = buildingDist(terrain, ox, oz, size);
@@ -447,6 +452,7 @@ export function scatterClumps(tile, ox, oz, size, step, terrain) {
   let seed = Math.floor(ox * 3.17 + oz * 5.29) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
+    if (b === 0) yield;
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
     if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;

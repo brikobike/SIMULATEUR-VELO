@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
-import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
+import { Terrain, buildTileG, scatterTreesG, scatterClumpsG, TREE_KINDS } from './terrain.js';
+import { avance } from './etale.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, corbPurge, corbFin, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
-import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
+import { buildBuildings, buildBuildingsG, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { natural, rutPos, reliefAt } from './gravel.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
@@ -587,7 +588,7 @@ function setQuality(name) {
   scene.fog.far = q.far * 1.6; scene.fog.near = 300;
   { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
   for (const t of tiles.values()) disposeTile(t);
-  tiles.clear();
+  tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t);
   farTiles.clear(); resize();
 }
@@ -632,22 +633,24 @@ function wantedTiles(x, z) {
   return out.sort((a, b) => a.d - b.d);
 }
 
-function makeTile(w, otex) {
+let chantier = null;   // tuile en cours de fabrication, étalée sur plusieurs images (etale.js) : { key, far, g }
+function* makeTile(w, otex) {
   const ox = w.i * TILE, oz = w.j * TILE;
   const OT = ortho ? ortho.OT : 1;
   const oinfo = otex ? { x0: Math.floor((ox + 1) / OT) * OT, z0: Math.floor((oz + 1) / OT) * OT, size: OT } : null;
-  const t = buildTile(terrain, ox, oz, TILE, w.seg, oinfo);
+  const t = yield* buildTileG(terrain, ox, oz, TILE, w.seg, oinfo), pret = [];   // pret : ajouté à l'image d'un coup, à la fin
   const mesh = new THREE.Mesh(t.geo, otex ? orthoMat(otex) : terrainMat);
-  mesh.receiveShadow = true; scene.add(mesh);
+  mesh.receiveShadow = true; pret.push(mesh);
   let trees = null, blds = null;
   const clumps = !(w.d < q.treeDist) && w.d < q.clumpDist && realOn;
   if (w.d < q.treeDist || clumps) {
     trees = [];
-    const lists = clumps ? scatterClumps(t, ox, oz, TILE, 12, terrain) : scatterTrees(t, ox, oz, TILE, q.trees, terrain);
+    const lists = clumps ? yield* scatterClumpsG(t, ox, oz, TILE, 12, terrain) : yield* scatterTreesG(t, ox, oz, TILE, q.trees, terrain);
     const col = new THREE.Color();
-    lists.forEach((list, kind) => {
-      const n = list.length / 5;
-      if (!n) return;
+    for (let kind = 0; kind < lists.length; kind++) {
+      const list = lists[kind], n = list.length / 5;
+      if (!n) continue;
+      yield;
       const tg = TREE_KINDS[kind].clone(); tg.setAttribute('aBorn', bornAttr(n));
       const im = new THREE.InstancedMesh(tg, treeMats[kind], n);
       const m = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -660,25 +663,42 @@ function makeTile(w, otex) {
         im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
       }
       im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
-      scene.add(im); trees.push(im);
-    });
+      pret.push(im); trees.push(im);
+    }
   }
   if (realOn && w.d < q.bldDist) {
-    const g = buildBuildings(terrain, real.buildingsIn(ox, oz), otex ? ortho.reader(otex) : null, w.seg >= 24);
-    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; scene.add(blds); }
+    yield; const photo = otex ? ortho.reader(otex) : null; yield;
+    const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
+    if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
+  scene.add(...pret);
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
+function* makeFar(w) {
+  const x = w.i * FTILE, z = w.j * FTILE, t = yield* buildTileG(terrain, x, z, FTILE, FSEG);
+  const lists = realOn && w.d - FTILE * 0.7 < q.clumpDist ? yield* scatterClumpsG(t, x, z, FTILE, 16, terrain) : null; if (lists) yield;
+  const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
+  return { mesh, trees: lists ? instTrees(lists, treeFarMats, false) : null };
+}
 const NEAR_START = 450, WAIT_ALL_MS = 2500, WAIT_MAX_MS = 15000;
 function startReady(r, rc, t0) { const el = performance.now() - t0; return !r.pending || (!r.near && !rc && el > WAIT_ALL_MS) || el > WAIT_MAX_MS; }
 const orthoWait = new Map();   // tuile -> début de l'attente de sa photo
 function updateTiles(x, z, budgetMs) {
   const want = wantedTiles(x, z), keep = new Set(), t0 = performance.now(), usedO = new Set();
+  const fin = t0 + budgetMs;
   let pending = 0, near = 0;   // near : tuiles proches du cycliste encore à faire (le départ n'attend qu'elles)
+  for (const w of want) keep.add(w.key);
+  // chantier commencé à l'image précédente : on le finit d'abord (sauf s'il ne sert plus)
+  const suite = () => {
+    const r = avance(chantier.g, fin); if (!r) return false;
+    const { key, far } = chantier, M = far ? farTiles : tiles, old = M.get(key); chantier = null;
+    if (old) disposeTile(old); M.set(key, r.v); return true;
+  };
+  if (chantier && !chantier.far && !keep.has(chantier.key)) chantier = null;
+  if (chantier) suite();
   for (const w of want) {
-    keep.add(w.key);
     const cur = tiles.get(w.key);
     // photo aérienne fine disponible pour cette tuile ?
     let otex = null, waitO = false;
@@ -694,10 +714,8 @@ function updateTiles(x, z, budgetMs) {
     const isNear = !(w.d > NEAR_START);
     if (waitO && !cur) { pending++; if (isNear) near++; continue; }
     if (waitO) continue;
-    if (performance.now() - t0 > budgetMs) { pending++; if (isNear) near++; continue; }
-    const nt = makeTile(w, otex);
-    if (cur) disposeTile(cur);
-    tiles.set(w.key, nt);
+    if (!chantier && performance.now() < fin) { chantier = { key: w.key, far: false, g: makeTile(w, otex) }; if (suite()) continue; }
+    pending++; if (isNear) near++;
   }
   for (const [k, t] of tiles) if (!keep.has(k)) { disposeTile(t); tiles.delete(k); }
   for (const k of orthoWait.keys()) if (!keep.has(k)) orthoWait.delete(k);
@@ -715,11 +733,8 @@ function updateTiles(x, z, budgetMs) {
     }
   fw.sort((a, b) => a.d - b.d);
   for (const w of fw) {
-    if (performance.now() - t0 > budgetMs) { pending++; continue; }
-    const t = buildTile(terrain, w.i * FTILE, w.j * FTILE, FTILE, FSEG);
-    const mesh = new THREE.Mesh(t.geo, terrainFarMat); scene.add(mesh);
-    const trees = realOn && w.d - FTILE * 0.7 < q.clumpDist ? instTrees(scatterClumps(t, w.i * FTILE, w.j * FTILE, FTILE, 16, terrain), treeFarMats, false) : null;
-    farTiles.set(w.i + ',' + w.j, { mesh, trees });
+    if (!chantier && performance.now() < fin) { chantier = { key: w.i + ',' + w.j, far: true, g: makeFar(w) }; if (suite()) continue; }
+    pending++;
   }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
   return { pending, near, total: want.length + keepF.size };
@@ -840,7 +855,7 @@ function loadRoute(gpx) {
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
-  for (const t of tiles.values()) disposeTile(t); tiles.clear();
+  for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
   $('rname').textContent = route.name;
@@ -1503,12 +1518,14 @@ function frame(now) {
   if (window.__camOv) { const [p, l] = window.__camOv; camera.position.set(...p); camera.lookAt(...l); }
   rider.userData.animate(paused ? 0 : dt, running && !paused ? bike.v : 0, src.cadence || (src.noCad && src.power > 20 ? 85 : 0), st.grade, src.power);   // sans capteur de cadence : jambes animées à 85 tr/min quand on pousse
   if (!dash) {
-  road.update(bike.s, q.radius + 300, 600);
+  // temps donné au décor : un quart de l'image (4 ms à 60 images/s), 9 ms comme avant tant qu'il reste beaucoup à faire (départ, saut)
+  const tDecor = performance.now(), retard = window.__tp && (__tp.near || __tp.pending > 60), part = retard ? 9 : Math.min(9, Math.max(2.5, rdt * 250)), finDecor = tDecor + part;
+  road.update(bike.s, q.radius + 300, 600, tDecor + 2);
   fadeU.uNow.value = performance.now() / 1000;
   setAhead();
   bornAt = performance.now() / 1000;
-  window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
-  cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
+  window.__tp = updateTiles(st.x, st.z, Math.max(1, finDecor - performance.now() - 1.4));
+  cover.update(terrain, st.x, st.z, q.cover, q.coverD, 0, Math.max(finDecor, performance.now() + 0.7));
   }
   boars.portrait = camera.aspect < 1;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
@@ -1529,7 +1546,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
@@ -1592,8 +1609,10 @@ async function prepareAndStart(resume = null) {
     await new Promise(requestAnimationFrame);
   }
   botsApply(); bots.reset();
+  // cyclistes virtuels fabriqués pendant le chargement (0,2 à 0,4 s chacun) : en roulant, chacun arrêtait l'image une fois
+  for (const tb = performance.now(); performance.now() - tb < 6000 && bots.prepare();) { updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
   boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
-  if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }
+  if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; bots.essai = rider.position; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); bots.essai = null; await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }   // essai : cyclistes virtuels dessinés une fois sous l'écran de chargement, sinon la carte graphique s'arrêtait au premier croisé
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
   if (GPU_SOFT && !window.__gpuWarn && !new URLSearchParams(location.search).has('test')) { window.__gpuWarn = 1; setTimeout(() => toast(t('⚠️ La carte graphique n\'est pas utilisée (rendu logiciel) : tout sera lent. Activez l\'accélération graphique dans les paramètres du navigateur.'), 10), 1500); }
   document.activeElement?.blur?.(); window.focus();

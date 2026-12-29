@@ -27,7 +27,7 @@ export function createBots(deps) {
   const bots = [];            // pool réutilisé : un cycliste 3D ne se construit qu'une fois
   let poolMax = 0, built = 0, buildT = 0, seq = 0, greetT = 3;
   const api = {
-    enabled: true, density: 1, mobile: false,
+    enabled: true, density: 1, mobile: false, essai: null,
     greet: true,   // salut des cyclistes : main levée ou signe de tête, sans voix (Patrick 12/2026 : voix trop robotisées)
     peloton: 0,   // essais de fluidité (?peloton=N) : N cyclistes groupés autour de nous, qui roulent à notre vitesse
     get list() { return bots; },
@@ -110,12 +110,20 @@ export function createBots(deps) {
     return Math.abs(d) / 24;
   }
 
+  const plein = () => (api.mobile ? 4 : 8) * [0, 0.6, 1, 1.6][api.density], RAB = () => api.mobile ? 2 : 5;
+  // pendant le chargement : fabrique un cycliste par appel, rend vrai tant qu'il en reste à faire
+  api.prepare = function () {
+    const n = api.enabled && deps.route() && !api.peloton ? Math.round(plein()) : 0;
+    if (!n || built >= n + RAB()) return false;
+    makeOne(); return built < n + RAB();
+  };
+
   // me = { s, v, grade, lane, running, paused, night, rain }
   api.update = function (dt, me) {
     const r = deps.route();
     if (api.peloton) return pelotonUpdate(dt, me, r);
-    const want = !api.enabled || !r ? 0 : Math.round((api.mobile ? 4 : 8) * [0, 0.6, 1, 1.6][api.density] * (me.night ? 0.35 : 1) * (me.rain ? 0.6 : 1));
-    poolMax = Math.max(poolMax, want ? want + (api.mobile ? 2 : 5) : 0);   // quelques tenues de plus que de cyclistes affichés : on ne revoit pas toujours les mêmes
+    const want = !api.enabled || !r ? 0 : Math.round(plein() * (me.night ? 0.35 : 1) * (me.rain ? 0.6 : 1));
+    poolMax = Math.max(poolMax, want ? want + RAB() : 0);   // quelques tenues de plus que de cyclistes affichés : on ne revoit pas toujours les mêmes
     // construction étalée (un cycliste toutes les 0,4 s) pour ne pas faire sauter l'image
     if (built < poolMax && me.running && (buildT -= dt) <= 0) { makeOne(); buildT = 0.4; }
     let act = 0;
@@ -162,6 +170,7 @@ export function createBots(deps) {
       if (b.s < 2 || b.s > r.length - 2 || d < (b.dir > 0 ? -450 : -160) || d > 2200) { b.active = false; b.obj.visible = false; b.wait = rnd(2, 14) / Math.max(0.5, api.density); act--; continue; }
     }
     // place sur la chaussée : sens inverse = côté opposé ; même sens = voie de droite, se décale à gauche pour doubler
+    if (api.essai) { for (const b of bots) { b.obj.position.copy(api.essai); b.obj.visible = true; } return; }   // image d'essai cachée (main.js)
     const actifs = [];
     for (const b of bots) if (b.active) actifs.push(b);
     for (const b of actifs) {
