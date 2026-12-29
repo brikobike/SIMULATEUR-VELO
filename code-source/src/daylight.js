@@ -19,9 +19,8 @@ export function sunPos(date, lat, lon) {
   const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(ha));
   return { alt: alt / RAD, az: ((az / RAD) + 360) % 360 };
 }
-// heure (Date) du lever ou du coucher du jour donné, au lieu donné (recherche minute par minute)
-export function sunEvent(day, lat, lon, kind) {
-  const d0 = new Date(day); d0.setHours(0, 0, 0, 0);
+// heure (Date) du lever ou du coucher, au lieu donné, dans les 24 h qui suivent d0 = minuit à cet endroit (de 5 en 5 minutes)
+export function sunEvent(d0, lat, lon, kind) {
   let prev = sunPos(d0, lat, lon).alt;
   for (let m = 5; m <= 1440; m += 5) {
     const d = new Date(d0.getTime() + m * 60000), a = sunPos(d, lat, lon).alt;

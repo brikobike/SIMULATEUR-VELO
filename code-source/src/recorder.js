@@ -1,5 +1,6 @@
 // Enregistrement de la sortie (1 point par seconde) et export pour Strava : fichier FIT déclaré « vélo virtuel »
 // (sport cyclisme, sous-sport virtual_activity) : Strava le classe en Vélo virtuel, hors des classements des segments réels.
+import { sansPointes } from './cadence.js';
 const KEY = 'simvelo:ride';
 const DB = 'simvelo-ride', ST = 'ride';
 let dbP = null;
@@ -46,7 +47,7 @@ export class Recorder {
     this.pts.push([Math.round(at), +(r.lat0 - st.z / this.kz).toFixed(7), +(r.lon0 + st.x / this.kx).toFixed(7),
       Math.round(st.e * 10) / 10, Math.round((s - this.s0) * 10) / 10, Math.round(v * 100) / 100,
       Math.round(power), Math.round(cad), Math.round(hr || 0), trainer ? 1 : 0]);
-    if (this.pts.length % 60 === 0) this.save();
+    if (this.pts.length % 60 === 0 && !this.visite) this.save();   // visite (main.js) : rien de gardé, même après une minute (13.00)
   }
   // sortie faite avec le home-trainer : au moins la moitié des secondes (et 1 min) avec la puissance du home-trainer
   // (on ne compte que les secondes où l'on pédale : une coupure Bluetooth, une descente en roue libre ou une pause
@@ -84,16 +85,18 @@ export class Recorder {
       return l.map(([k, r]) => ({ k, id: cle(r), name: r.name, m: r.flat[(r.n - 1) * 10 + 4], sec: (r.flat[(r.n - 1) * 10] - r.flat[0]) / 1000 })).filter(r => r.id !== this.id).sort((a, b) => b.id - a.id);
     } catch (e) { return []; }
   }
+  // cadence envoyée à Strava : sans les relevés faux du capteur (cadence.js), y compris pour une sortie enregistrée avant la 13.00
+  get cadences() { return sansPointes(this.pts.map(q => q[7]), this.pts.map(q => q[0])); }
   toTCX() {
-    const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), p = this.pts;
+    const iso = (t) => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z'), p = this.pts, cads = this.cadences;
     let cal = 0; for (const q of p) cal += q[6] * 3.6 / 1000; // kJ ≈ kcal à 24 % de rendement
     const hrs = p.filter(q => q[8] > 0).map(q => q[8]);
     const avgHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : 0, maxHr = hrs.length ? Math.max(...hrs) : 0;
     const maxV = p.reduce((m, q) => Math.max(m, q[5]), 0);
-    const tp = p.map(q => `<Trackpoint><Time>${iso(q[0])}</Time><Position><LatitudeDegrees>${q[1]}</LatitudeDegrees><LongitudeDegrees>${q[2]}</LongitudeDegrees></Position>` +
+    const tp = p.map((q, i) => `<Trackpoint><Time>${iso(q[0])}</Time><Position><LatitudeDegrees>${q[1]}</LatitudeDegrees><LongitudeDegrees>${q[2]}</LongitudeDegrees></Position>` +
       `<AltitudeMeters>${q[3]}</AltitudeMeters><DistanceMeters>${q[4]}</DistanceMeters>` +
       (q[8] > 0 ? `<HeartRateBpm><Value>${q[8]}</Value></HeartRateBpm>` : '') +
-      `<Cadence>${Math.min(254, q[7])}</Cadence><Extensions><ns3:TPX><ns3:Speed>${q[5]}</ns3:Speed><ns3:Watts>${q[6]}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('\n');
+      `<Cadence>${Math.min(254, cads[i])}</Cadence><Extensions><ns3:TPX><ns3:Speed>${q[5]}</ns3:Speed><ns3:Watts>${q[6]}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('\n');
     const esc = (s) => String(s).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
     return `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
@@ -111,7 +114,7 @@ ${tp}
   }
   // ---------- FIT (format Garmin, binaire) ----------
   toFIT() {
-    const p = this.pts, EPOCH = 631065600, ft = (ms) => Math.round(ms / 1000) - EPOCH;
+    const p = this.pts, cads = this.cadences, EPOCH = 631065600, ft = (ms) => Math.round(ms / 1000) - EPOCH;
     const out = []; let len = 0;
     const B = { enum: [0x00, 1], u8: [0x02, 1], u16: [0x84, 2], s32: [0x85, 4], u32: [0x86, 4], u32z: [0x8C, 4] };
     const defs = {};
@@ -144,8 +147,8 @@ ${tp}
     def(2, 21, [[253, 'u32'], [0, 'enum'], [1, 'enum']]);                       // event (chrono)
     msg(2, [t0, 0, 0]);
     def(3, 20, [[253, 'u32'], [0, 's32'], [1, 's32'], [2, 'u16'], [3, 'u8'], [4, 'u8'], [5, 'u32'], [6, 'u16'], [7, 'u16']]);   // record
-    for (const q of p) msg(3, [ft(q[0]), semi(q[1]), semi(q[2]), Math.max(0, Math.min(65534, Math.round((q[3] + 500) * 5))), q[8] > 0 ? Math.min(254, q[8]) : null,
-      Math.min(254, q[7]), Math.round(q[4] * 100), Math.min(65534, Math.round(q[5] * 1000)), Math.min(65534, q[6])]);
+    for (const [i, q] of p.entries()) msg(3, [ft(q[0]), semi(q[1]), semi(q[2]), Math.max(0, Math.min(65534, Math.round((q[3] + 500) * 5))), q[8] > 0 ? Math.min(254, q[8]) : null,
+      Math.min(254, cads[i]), Math.round(q[4] * 100), Math.min(65534, Math.round(q[5] * 1000)), Math.min(65534, q[6])]);
     msg(2, [t1, 0, 4]);                                                          // chrono arrêté
     def(4, 19, [[253, 'u32'], [2, 'u32'], [7, 'u32'], [8, 'u32'], [9, 'u32'], [25, 'enum'], [39, 'enum']]);   // lap
     msg(4, [t1, t0, el, el, dist, SPORT, SUB]);

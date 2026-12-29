@@ -1,3 +1,4 @@
+import { ecartees } from './cadence.js';
 import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
@@ -53,7 +54,8 @@ import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
 import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
 import { Regard, tourne, orbite } from './regard.js';
-import { getPosition, fetchLiveWeather, CODE_FR } from './liveweather.js';
+import { fetchLiveWeather, CODE_FR } from './liveweather.js';
+import { fuseauAppareil, fuseauValide, fuseauConnu, fuseauEstime, retenirFuseau, heureLa, decalage } from './fuseau.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
@@ -391,17 +393,28 @@ const rivers = new Rivers(scene, riverMat, (r, s, cam) => waterWaves(cam), 250),
 let bikeLightFn = null, rideClock0 = null, dayT = 0, wxKey = 'sun', thunderT = 20, flash = 0;
 let remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone
 function routeLatLon(x, z) { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return [route.lat0 - z / 110540, route.lon0 + x / kx]; }
+// fuseau horaire du lieu du parcours : retenu d'une fois sur l'autre, estimé en attendant la réponse du réseau
+let fuseau = fuseauAppareil();
+function poserFuseau(lat, lon, tz) {
+  if (tz) retenirFuseau(lat, lon, tz);
+  const z = fuseauValide(tz) ? tz : fuseauConnu(lat, lon) || fuseauEstime(lon);
+  if (z === fuseau) return; fuseau = z; rideClock0 = null; dayT = 0; todNote();
+}
+async function chercherFuseau() {
+  const [lat, lon] = lieuRoute(), r = route; poserFuseau(lat, lon);
+  if (fuseauConnu(lat, lon)) return;
+  try { const w = await fetchLiveWeather(lat, lon); if (r === route) poserFuseau(lat, lon, w.tz); } catch (e) {}
+}
 function todBase() {
   const mode = $('tod').value, now = new Date();
   if (mode === 'real' || !route) return now;
-  const [lat, lon] = routeLatLon(0, 0), d = new Date(now);
-  const at = (h, m) => { d.setHours(h, m, 0, 0); return d; };
+  const [lat, lon] = routeLatLon(0, 0), at = (h, m) => heureLa(fuseau, now, h, m), nuit0 = at(0, 0);   // heures du lieu du parcours, pas de l'appareil
   if (mode === 'custom') { const [h, m] = ($('todTime').value || '20:00').split(':').map(Number); return at(h || 0, m || 0); }
-  if (mode === 'dawn') { const r = sunEvent(now, lat, lon, 'rise'); return r ? new Date(r.getTime() - 20 * 60000) : at(7, 0); }
+  if (mode === 'dawn') { const r = sunEvent(nuit0, lat, lon, 'rise'); return r ? new Date(r.getTime() - 20 * 60000) : at(7, 0); }
   if (mode === 'morning') return at(9, 30);
   if (mode === 'noon') return at(13, 30);
-  if (mode === 'evening') { const r = sunEvent(now, lat, lon, 'set'); return r ? new Date(r.getTime() - 110 * 60000) : at(17, 0); }
-  if (mode === 'sunset') { const r = sunEvent(now, lat, lon, 'set'); return r ? new Date(r.getTime() - 40 * 60000) : at(18, 0); }
+  if (mode === 'evening') { const r = sunEvent(nuit0, lat, lon, 'set'); return r ? new Date(r.getTime() - 110 * 60000) : at(17, 0); }
+  if (mode === 'sunset') { const r = sunEvent(nuit0, lat, lon, 'set'); return r ? new Date(r.getTime() - 40 * 60000) : at(18, 0); }
   if (mode === 'night') return at(22, 30);
   return now;
 }
@@ -412,24 +425,33 @@ function simDate() {
   if (!rideClock0) rideClock0 = todBase();
   return new Date(rideClock0.getTime() + (running ? elapsed : 0) * 1000);
 }
-// ---------- « Météo du jour » : la météo réelle à la position du téléphone, remise à jour toutes les 15 min ----------
-let liveWx = null, liveBusy = false, liveAt = 0;
+// ---------- « Météo du jour » : la météo réelle à l'endroit du parcours où l'on roule, remise à jour toutes les 15 min ou tous les 5 km ----------
+let liveWx = null, liveSeq = 0, liveAt = 0;
+// endroit du parcours où l'on est (au menu : là où l'on va partir)
+function lieuRoute() {
+  const p = sampleAt(route, Math.max(0, Math.min(route.length, running ? bike.s : (+$('startkm').value || 0) * 1000)));
+  return routeLatLon(p.x, p.z);
+}
+const kmEntre = (a, b, c, d) => Math.hypot((a - c) * 110.54, (b - d) * 111.32 * Math.cos(a * Math.PI / 180));
 async function liveWeather(force = false) {
-  if (liveBusy) return; liveBusy = true; liveAt = Date.now();
-  const note = $('wxNote'); note.hidden = false; if (!liveWx) note.textContent = t('Météo du jour : recherche de votre position…');
-  let lat, lon, where = '';
-  try { ({ lat, lon } = await getPosition()); }
-  catch (e) { if (!route) { liveBusy = false; return; } lat = route.lat0; lon = route.lon0; where = t(' (position non autorisée : météo du lieu du parcours)'); }
+  if (!route) return;   // relancée par loadRoute
+  const seq = ++liveSeq; liveAt = Date.now();
+  const [lat, lon] = lieuRoute(), note = $('wxNote'); note.hidden = false;
+  if (liveWx && kmEntre(lat, lon, liveWx.lat, liveWx.lon) > 50) { liveWx = null; wxKey = 'sun'; }   // autre parcours : l'ancienne météo ne vaut plus rien
+  if (!liveWx) note.textContent = t('Météo du jour : recherche de la météo du parcours…');
   try {
     const w = await fetchLiveWeather(lat, lon, force);
-    if ($('wx').value !== 'live') return;
-    liveWx = w; wxKey = w.key; dayT = 0;
-    note.textContent = t('Dehors : {c}, {temp} °C, vent {v} km/h.', { c: t(CODE_FR(w.code)), temp: fmt(w.temp ?? 0), v: fmt(w.wind * 3.6) }) + where;
+    if (seq !== liveSeq || $('wx').value !== 'live') return;
+    liveWx = w; wxKey = w.key; dayT = 0; poserFuseau(lat, lon, w.tz);
+    note.textContent = t('Sur le parcours en ce moment : {c}, {temp} °C, vent {v} km/h.', { c: t(CODE_FR(w.code)), temp: fmt(w.temp ?? 0), v: fmt(w.wind * 3.6) });
     applySeason();
-  } catch (e) { note.textContent = t('Météo du jour indisponible (pas de réseau ?) : beau temps en attendant.'); wxKey = liveWx?.key || 'sun'; }
-  finally { liveBusy = false; }
+  } catch (e) { if (seq !== liveSeq || $('wx').value !== 'live') return; note.textContent = t('Météo du jour indisponible (pas de réseau ?) : beau temps en attendant.'); wxKey = liveWx?.key || 'sun'; liveAt -= 13 * 60e3; }
 }
-setInterval(() => { if ($('wx').value === 'live' && Date.now() - liveAt > 15 * 60e3) liveWeather(); }, 60e3);
+function liveSuivre() {
+  if (!route || $('wx').value !== 'live') return;
+  if (Date.now() - liveAt > 15 * 60e3 || liveWx && kmEntre(...lieuRoute(), liveWx.lat, liveWx.lon) > 5) liveWeather();
+}
+setInterval(liveSuivre, 60e3);
 // vent réel de face (+) ou de dos (−) le long du parcours, à hauteur de cycliste (≈ 60 % du vent à 10 m)
 function liveHeadwind(head) {
   if (!liveWx || $('wx').value !== 'live' || !liveWx.wind) return 0;
@@ -454,8 +476,9 @@ function applySeason() {
 setInterval(() => { if ($('sea').value === 'auto') applySeason(); }, 60e3);
 function todNote() {
   if (!route) return;
-  const [lat, lon] = routeLatLon(0, 0), now = new Date(), f = (d) => d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '—';
-  $('todNote').textContent = t('Aujourd\'hui sur ce parcours : lever {r}, coucher {s}. Départ à {d}.', { r: f(sunEvent(now, lat, lon, 'rise')), s: f(sunEvent(now, lat, lon, 'set')), d: f(simDate()) });
+  const [lat, lon] = routeLatLon(0, 0), now = new Date(), nuit0 = heureLa(fuseau, now, 0), f = (d) => d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }) : '—';
+  $('todNote').textContent = t('Aujourd\'hui sur ce parcours : lever {r}, coucher {s}. Départ à {d}.', { r: f(sunEvent(nuit0, lat, lon, 'rise')), s: f(sunEvent(nuit0, lat, lon, 'set')), d: f(simDate()) })
+    + (decalage(fuseau, now) !== decalage(fuseauAppareil(), now) ? ' ' + t('Heures du lieu du parcours : il y est {h} en ce moment.', { h: f(now) }) : '');
 }
 function applyDayWeather(st, dt) {
   const W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
@@ -821,6 +844,7 @@ function loadRoute(gpx) {
   $('rstats').textContent = t('{km} km · {up} m de dénivelé positif · altitude max {max} m', { km: fmt(route.length / 1000, 1), up: fmt(route.up), max: fmt(route.maxE) });
   $('startkm').max = Math.floor(route.length / 1000);
   drawProfile(true); drawMap(true); restorePos();
+  chercherFuseau(); todNote(); if ($('wx').value === 'live') liveWeather();
 }
 
 // ---------- tableau de bord ----------
@@ -1153,7 +1177,7 @@ function bdoPlaces() { const l = lirePlaces($('bdoCases').value); bdo.poser(l); 
 function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
   bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
-    upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), vent: (bike.wind || 0) * 3.6 || 0,
+    upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
     erg: !!(wk && !wk.done && wk.target() != null), ride: zr.count > 0, rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
   if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
@@ -1373,7 +1397,7 @@ const SESS = 'simvelo:sess';
 const REEL = new URLSearchParams(location.search).has('reel');
 const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
 function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
-  visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
+  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
   cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
   toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
 }
@@ -1381,7 +1405,7 @@ function visiteReelle() {   // appareil connecté en route (reconnexion automati
 async function visiteFinie() {
   if (!visite) return;
   if (rec.pts.length) visiteT = [rec.pts[0][0], rec.pts[rec.pts.length - 1][0]];   // ses photos restent affichées dans le menu
-  visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
+  visite = rec.visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
 }
 let sessT = 0, bgLast = 0;
 function saveSession() {
@@ -1527,7 +1551,7 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   $('grpStart').hidden = true;
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
-  visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
+  visite = rec.visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
   if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
   if (chain && chain.state !== 'missing') chainInit();
@@ -1536,7 +1560,7 @@ async function prepareAndStart(resume = null) {
   if (!resume) banners.videMots(); banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
   if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
-  bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null;
+  bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
   fanDepart(garde);
@@ -1721,7 +1745,7 @@ function showFinish(manual = false) {
   climb.level();   // Wahoo CLIMB : vélo remis à plat
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
-  alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
+  alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'} · cadence max ${rec.pts.length ? rec.cadences.reduce((m, c) => Math.max(m, c), 0) : 0}${ecartees.max ? ` (relevé isolé à ${Math.round(ecartees.max)})` : ''}`); ecartees.max = 0;
   if (captures.filming) captures.stopVideo();
   if (!visite) { clearSession(); rec.save(); }
   showRide(); showSummary($('sumFin'));
@@ -4622,7 +4646,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
