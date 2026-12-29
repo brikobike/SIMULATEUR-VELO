@@ -141,6 +141,15 @@ export function dehaze(c) {
   }
   return c.setRGB(r * 1.3 / (1 + r * 1.1), g * 1.3 / (1 + g * 1.1), b * 1.3 / (1 + b * 1.1));
 }
+// régions sèches (climat.js) : sol nu, ocre, au lieu du voile vert mis au bord de la route ; k = sécheresse 0..1 (0 = inchangé)
+const OCRE = new THREE.Color(0xa8835c);
+export function dryGround(c, k, invented = false) {
+  if (!(k > 0)) return c;
+  const l = (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) / 0.245;   // même clarté, teinte ocre (la photo satellite sombre tire sur le violet)
+  const f = Math.min(1, k * (invented ? 1.2 : 0.55)), up = invented ? 0 : 0.42 * k * Math.exp(-l * 2.6);   // versants à l'ombre sur la photo satellite : presque noirs, on les éclaircit
+  c.r += OCRE.r * up; c.g += OCRE.g * up; c.b += OCRE.b * up;
+  return c.setRGB(c.r + (OCRE.r * l - c.r) * f, c.g + (OCRE.g * l - c.g) * f, c.b + (OCRE.b * l - c.b) * f);
+}
 const COL = {
   sand: new THREE.Color(0xd8c9a0), grass: new THREE.Color(0x6f8f3e), maquis: new THREE.Color(0x4f6b2c),
   dry: new THREE.Color(0x9a9a5a), rock: new THREE.Color(0x8d8a82), verge: new THREE.Color(0x7b8a4a), verge2: new THREE.Color(0x8a8068), cut: new THREE.Color(0x7a6f5e),
@@ -150,6 +159,7 @@ const COL = {
 export function buildTile(terrain, ox, oz, size, seg, ortho) {
   const N = seg + 1, st = size / seg, B = N + 2;
   const H = new Float32Array(B * B), D = new Float32Array(B * B);
+  const dry = terrain.r?.dry || 0, wet = dry ? Math.max(0, 1 - dry * 1.4) : 1;   // wet : part du vert gardée
   const real = !!terrain.real, RC = real ? new Float32Array(B * B * 3) : null, V = real ? new Uint8Array(B * B) : null, SH = real && terrain.coast ? new Array(B * B) : null, WT = real && terrain.rivers ? new Float32Array(B * B) : null;
   const tc = new THREE.Color();
   terrain.wantCol = real ? tc : null;
@@ -197,9 +207,9 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
       uvs[v * 2] = (x - ortho.x0) / ortho.size; uvs[v * 2 + 1] = (z - ortho.z0) / ortho.size;
       // couleur de repli (talus, pentes raides, abords de la route) : la photo y serait étirée
       dehaze(c.setRGB(RC[q * 3], RC[q * 3 + 1], RC[q * 3 + 2]));
-      c.lerp(COL.maquis, 0.45).lerp(COL.dry, smooth(0.0, 0.6, fbm(x / 30, z / 30, 2)) * 0.35);
+      dryGround(c, dry).lerp(COL.maquis, 0.45 * wet).lerp(COL.dry, smooth(0.0, 0.6, fbm(x / 30, z / 30, 2)) * 0.35 * wet);
       c.lerp(COL.cut, smooth(0.35, 0.75, slope) * 0.75);
-      if (d < 7) c.lerp(COL.verge2, 0.6 * (1 - d / 7));
+      if (d < 7) c.lerp(COL.verge2, 0.6 * (1 - d / 7) * wet);
       const k = 0.9 + 0.2 * hash2(Math.round(x * 3), Math.round(z * 3));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope));
@@ -209,7 +219,8 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     }
     if (real) {
       dehaze(c.setRGB(RC[q * 3], RC[q * 3 + 1], RC[q * 3 + 2]));
-      if (d < 9) c.lerp(COL.verge, 0.35);
+      dryGround(c, dry);
+      if (d < 9) c.lerp(COL.verge, 0.35 * wet);
       const k = 0.92 + 0.16 * hash2(Math.round(x), Math.round(z));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       if (SH && SH[q]) shoreColor(v, SH[q], d, x, z);
@@ -219,7 +230,8 @@ export function buildTile(terrain, ox, oz, size, seg, ortho) {
     const m = fbm(x / 120, z / 120, 3);
     if (h < 2.2) c.copy(COL.sand);
     else c.copy(COL.grass).lerp(COL.maquis, smooth(-0.2, 0.4, m)).lerp(COL.dry, smooth(0.25, 0.7, fbm(x / 400 + 3, z / 400, 2)) * 0.7);
-    if (d < 9) c.lerp(COL.verge, 0.5);
+    if (d < 9) c.lerp(COL.verge, 0.5 * wet);
+    if (h >= 2.2) dryGround(c, dry, true);
     c.lerp(COL.rock, smooth(0.25, 0.55, slope));
     const k = 0.9 + 0.2 * hash2(Math.round(x), Math.round(z));
     col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
@@ -377,6 +389,7 @@ const besideHouse = (dist, x, z, kind, sc) => { const d = dist(x, z); if (d >= C
 export function scatterTrees(tile, ox, oz, size, density, terrain) {
   const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []], dist = buildingDist(terrain, ox, oz, size);
   const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
+  const dry = terrain.r?.dry || 0;
   let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let k = 0; k < tries; k++) {
@@ -399,15 +412,20 @@ export function scatterTrees(tile, ox, oz, size, density, terrain) {
         dens = !green ? (bareRock(r, g, b) ? 0 : 0.02) : l < 0.09 ? 0.75 : l < 0.16 ? 0.4 : 0.1;
         mix = l < 0.09 ? [0.15, 0.35, 0.5] : [0.05, 0.15, 0.8];
       }
+      if (dry) {   // région sèche : arbres clairsemés (chênes verts, genévriers, arganiers), presque pas de pins ; vergers et fonds de vallée irrigués gardés
+        const vert = !vg && RC[q * 3 + 1] > RC[q * 3] * 1.15, f = vert ? 1 - 0.3 * dry : vg && vg <= 4 ? 1 - 0.8 * dry : vg === 6 ? 1 - 0.3 * dry : Math.max(0.06, 1 - 1.2 * dry);
+        dens *= f * (1 - 0.95 * smooth(2300, 2900, h)); const M = vert || vg === 6 ? [0, 0.6, 0.4] : vg && vg <= 4 ? [0.03, 0.37, 0.6] : [0, 0.12, 0.88], g = Math.min(1, dry * 1.4);
+        mix = mix.map((v, m) => v + (M[m] - v) * g);
+      }
       if (rnd() > dens) continue;
       const t = rnd(); kind = t < mix[0] ? 0 : t < mix[0] + mix[1] ? 1 : 2;
     } else {
       const forest = fbm(x / 260 + 11, z / 260 - 4, 3);
-      if (forest < -0.05 + rnd() * 0.25) continue;
-      kind = rnd() < 0.6 ? 0 : 1;
+      if (forest < -0.05 + rnd() * 0.25 || (dry && rnd() < 1.1 * dry)) continue;
+      kind = rnd() < 0.6 ? 0 : 1; if (dry) kind = rnd() < 0.2 ? 1 : 2;
     }
     if (kind !== 2 && inView(x, z)) kind = 2;
-    const sc = 0.7 + rnd() * 0.7, rot = rnd() * 6.28;
+    const sc = (0.7 + rnd() * 0.7) * (dry ? 1 - dry * [0.45, 0.62, 0.4][kind] : 1), rot = rnd() * 6.28;   // arbres bas, buissons ras
     if ((kind = besideHouse(dist, x, z, kind, sc)) < 0) continue;
     out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, sc, rot);
   }
@@ -425,6 +443,7 @@ export function scatterClumps(tile, ox, oz, size, step, terrain) {
   const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
   if (!RC) return out;
   const dist = buildingDist(terrain, ox, oz, size);
+  const dry = terrain.r?.dry || 0;
   let seed = Math.floor(ox * 3.17 + oz * 5.29) | 0;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
   for (let a = 0; a < size; a += step) for (let b = 0; b < size; b += step) {
@@ -433,9 +452,10 @@ export function scatterClumps(tile, ox, oz, size, step, terrain) {
     if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
+    if (dry) p *= (vg && vg <= 4) || g > r * 1.15 ? 1 - 0.8 * dry : Math.max(0.06, 1 - 1.2 * dry);
     if (rnd() > p) continue;
-    let kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1; if (kind !== 2 && inView(ox + u, oz + w)) kind = 2;
-    const sc = (kind === 2 ? 1.8 : 1.1) + rnd() * 0.6, rot = rnd() * 6.28;
+    let kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1; if (dry && kind !== 2) kind = rnd() < 0.3 ? 1 : 2; if (kind !== 2 && inView(ox + u, oz + w)) kind = 2;
+    const sc = ((kind === 2 ? 1.8 : 1.1) + rnd() * 0.6) * (dry ? 1 - dry * 0.5 : 1), rot = rnd() * 6.28;
     if ((kind = besideHouse(dist, ox + u, oz + w, kind, sc)) < 0) continue;
     out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, sc, rot);
   }

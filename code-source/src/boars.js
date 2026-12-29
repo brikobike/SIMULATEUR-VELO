@@ -5,7 +5,7 @@ import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
 import { makeAnimal, animalsReady, SPECIES } from './animals.js';
-import { regionXZ, pickAnimal } from './regions.js';
+import { fauneXZ, pickAnimal } from './regions.js';
 
 // (Patrick, 2026-12-22 : « des vaches au milieu des immeubles ») : jamais d'animal dans une agglomération.
 // Trois contrôles : entre les panneaux d'entrée et de sortie (avec une marge), près d'un bâtiment, et bâti dense autour
@@ -40,7 +40,7 @@ export class Boars {
     }
     if (!side) return false;
     // espèce typique de la région (sanglier, vaches, chèvres, éléphants…) ; ?animal=xxx pour tester
-    const kind = this.force || pickAnimal(regionXZ(cx, cz, st.e), r), SPc = SPECIES[kind];
+    const kind = this.force || pickAnimal(fauneXZ(cx, cz, st.e), r), SPc = SPECIES[kind];
     const animals = [], spread = SPc ? Math.max(6, SPc.L * 3) : 6;
     const add = (young, male) => {
       const obj = makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);

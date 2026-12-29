@@ -1,4 +1,4 @@
-// 12.88 : sortie sans aucun appareil = visite (rien de gardé ni d'envoyé), deux appareils du même compte ne se gênent plus ;
+// 12.92 : sortie sans aucun appareil = visite (rien de gardé ni d'envoyé), deux appareils du même compte ne se gênent plus ;
 // une vraie sortie dont le home-trainer se coupe reste une vraie sortie ; appareil connecté en route = enregistrée à partir de là.
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`;
