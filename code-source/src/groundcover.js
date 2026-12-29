@@ -1,6 +1,7 @@
 // Couvert végétal au sol autour du cycliste : touffes d'herbe sèche, cistes en fleurs, cailloux.
 // Généré par cases de 32 m, seulement près de la caméra (la quantité dépend du réglage de qualité).
 import * as THREE from 'three';
+import { dUnBloc, avance } from './etale.js';
 import { inRock } from './calanques.js';
 import { inRue } from './rue.js';
 import { ROAD_HALF } from './road.js';
@@ -46,9 +47,10 @@ export class GroundCover {
     ['grass', 'flower', 'rock', 'bush'].forEach((k, i) => { seasonize(this.mats[i], k); if (k !== 'rock') leafLight(this.mats[i]); });
   }
   setAA(aa) { for (const m of [this.mats[0], this.mats[1], this.mats[3]]) { m.alphaToCoverage = aa; m.needsUpdate = true; } }
-  clear() { for (const c of this.cells.values()) this.drop(c); this.cells.clear(); }
+  clear() { this.job = null; for (const c of this.cells.values()) this.drop(c); this.cells.clear(); }
   drop(c) { for (const m of c) { this.scene.remove(m); m.dispose(); } }
-  build(terrain, ci, cj, density) {
+  build(...a) { return dUnBloc(this.buildG(...a)); }
+  *buildG(terrain, ci, cj, density) {
     const out = [[], [], [], []], col = new THREE.Color();
     let seed = (ci * 73856093) ^ (cj * 19349663);
     const rnd = () => { seed = (seed * 1664525 + 1013904223) | 0; return (seed >>> 0) / 4294967295; };
@@ -57,10 +59,11 @@ export class GroundCover {
     const R = terrain.r, sur = []; for (const b of R?.bridges || []) for (let i = Math.max(0, Math.floor((b.s0 - 3) / R.step)); i <= Math.min(R.n - 1, Math.ceil((b.s1 + 3) / R.step)); i++) if (Math.abs(R.x[i] - (ci + 0.5) * CELL) < CELL / 2 + 8 && Math.abs(R.z[i] - (cj + 0.5) * CELL) < CELL / 2 + 8) sur.push(R.x[i], R.z[i]);
     const surPont = (x, z) => { for (let i = 0; i < sur.length; i += 2) if (Math.hypot(sur[i] - x, sur[i + 1] - z) < ROAD_HALF + 3.4) return true; return false; };
     for (let k = 0; k < tries; k++) {
+      if (k % 32 === 0) yield;
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
       const s = terrain.sample(x, z); terrain.wantCol = null; if (inRock(x, z) || inRue(x, z)) continue;
-      if (s.d < ROAD_HALF + 1.0 || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6 || (s.d < ROAD_HALF + 3 && surPont(x, z))) continue;
+      if (s.d < ROAD_HALF + 1.0 || (s.d < ROAD_HALF + 4 && R?.trottoirs?.sol(x, z, 0.3) != null) || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6 || (s.d < ROAD_HALF + 3 && surPont(x, z))) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }
       const veg = terrain.veg || 0;
@@ -78,12 +81,14 @@ export class GroundCover {
       const rot = rnd() * 6.28; if (dist(x, z) < (kind === 3 ? 1.1 * sc + 0.5 : 0.3)) continue;   // rien dans les maisons
       out[kind].push(x, s.h - (kind === 2 ? sc * 0.15 : 0.08), z, sc, rot);
     }
+    yield;
     // pistes : herbes et cailloux jusqu'au bord, posés sur le talus (y = de l'altitude de la route au sol)
     if (R?.offroad) edgeCover(R, terrain.fine.near((ci + 0.5) * CELL, (cj + 0.5) * CELL, 1), ci * CELL, cj * CELL, CELL, density, rnd, (kind, x, e, z, sc, rot, down) => {
       if (inRock(x, z) || inRue(x, z) || sideRoadClear(x, z) < 0.6 || dist(x, z) < 0.3) return;
       const s = terrain.sample(x, z); if (s.h < 0.6) return;
       const y = e + 0.05 + (Math.min(e + 0.6, s.h) - e - 0.05) * Math.min(1, down * 0.95); out[kind].push(x, y - (kind === 2 ? sc * 0.15 : 0.05), z, sc, rot);
     });
+    yield;
     const meshes = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), S = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     out.forEach((L, kind) => {
       const n = L.length / 5; if (!n) return;
@@ -100,7 +105,7 @@ export class GroundCover {
     });
     return meshes;
   }
-  update(terrain, x, z, radius, density, budget = 2) {
+  update(terrain, x, z, radius, density, budget = 2, fin = 0) {   // fin : heure limite, travail étalé sur plusieurs images ; sinon « budget » cases d'un bloc
     if (radius <= 0) { if (this.cells.size) this.clear(); return; }
     const keep = new Set(), want = [];
     const r = Math.ceil(radius / CELL);
@@ -112,7 +117,16 @@ export class GroundCover {
       if (!this.cells.has(k)) want.push([d, i, j, k]);
     }
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j, k] of want.slice(0, budget)) this.cells.set(k, this.build(terrain, i, j, density));
+    if (fin) {
+      budget = 0;
+      if (this.job && !keep.has(this.job.k)) this.job = null;
+      while (this.job || want.length) {
+        if (!this.job) { const w = want.find(w => !this.cells.has(w[3])); if (!w) break; this.job = { k: w[3], g: this.buildG(terrain, w[1], w[2], density) }; }
+        const r = avance(this.job.g, fin); if (!r) break;
+        if (this.cells.has(this.job.k)) this.drop(this.cells.get(this.job.k));
+        this.cells.set(this.job.k, r.v); this.job = null; budget++; if (performance.now() >= fin) break;
+      }
+    } else for (const [, i, j, k] of want.slice(0, budget)) this.cells.set(k, this.build(terrain, i, j, density));
     for (const [k, c] of this.cells) if (!keep.has(k)) { this.drop(c); this.cells.delete(k); }
     return want.length - Math.min(budget, want.length);
   }

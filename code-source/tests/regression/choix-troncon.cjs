@@ -14,7 +14,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   const charge = (n) => p.waitForFunction((n) => __dbg.route()?.serie?.n === n && !document.querySelector('section.tab[data-tab=rouler]').hidden, n, { timeout: 60000 }).then(() => p.waitForTimeout(600));
   const liste = async () => { await p.click('.mnav [data-tab=parcours]'); if (!await p.locator('.trliste').count()) await p.click('.trtete'); await p.waitForSelector('.trliste'); await p.waitForTimeout(500); };
   const choix = () => p.$$eval('.trchoix button', l => l.map(e => e.textContent));
-  const dist = () => p.evaluate(() => parseFloat(document.getElementById('dist').textContent.replace(/\s/g, '').replace(',', '.')));
+  const dist = () => p.evaluate(() => (__dbg.route().serie?.km0 || 0) + __dbg.bike.s / 1000);
   const rouler = async () => { await p.click('#go'); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 }); await p.waitForTimeout(1500); };
   const menu = async () => { await p.evaluate(() => document.querySelector('#ctrls [data-act=menu]').click()); await p.waitForTimeout(600); };
   await p.setInputFiles('#gpxfile', [T[0], T[1], T[2]]);

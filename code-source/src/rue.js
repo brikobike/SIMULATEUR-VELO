@@ -207,8 +207,8 @@ export class Rue {
       }
       const ux = (m.c[0] - m.a[0]) / m.L, uz = (m.c[1] - m.a[1]) / m.L, x = m.a[0] + ux * u, z = m.a[1] + uz * u, X = (s, d) => [x + ux * s + m.nx * d, z + uz * s + m.nz * d];
       let hi = -1e9, lo = 1e9, mur = false;
-      for (const s of [-w / 2, -w / 4, 0, w / 4, w / 2]) { const p = X(s, 0.5), h = this.terrain.sample(p[0], p[1]).h; hi = Math.max(hi, h); lo = Math.min(lo, h); const q = X(s * 0.9, 0.9); if (near.some(b => inPoly(b.pts, q[0], q[1]))) mur = true; }
-      if (mur || hi - lo > 1.1) continue;
+      for (const s of [-w / 2, -w / 4, 0, w / 4, w / 2]) { const p = X(s, 0.5), g0 = this.terrain.sample(p[0], p[1]).h, h = Math.max(g0, this.route.trottoirs?.sol(p[0], p[1]) ?? -1e9); hi = Math.max(hi, h); lo = Math.min(lo, g0); const q = X(s * 0.9, 0.9); if (near.some(b => inPoly(b.pts, q[0], q[1]))) mur = true; }
+      if (mur || hi - lo > (this.route.trottoirs ? 1.4 : 1.1)) continue;
       const g = m.g, n = Math.max(Math.ceil((hi - 0.35 - g.base) / g.eh), -6), y = g.base + n * g.eh, gap = y - hi; if (n >= g.nF) continue;
       const haut = Math.min(g.top - 0.08, gap < 1.6 ? Math.max(y + g.eh - 0.05, hi + 2.5) : y + 0.85); if (haut - hi < 2.25) continue;
       g.pris.push([m.i, u - w / 2, u + w / 2]);
@@ -217,7 +217,8 @@ export class Rue {
     return null;
   }
   // le sol est-il libre ici (ni chaussée, ni route voisine, ni mur) ?
-  libre(near, x, z, m = 0.6) { const s = this.terrain.sample(x, z); return s.d > ROAD_HALF + m && roadClear(x, z) > m * 0.6 && !near.some(b => inPoly(b.pts, x, z) || polyDist(b.pts, x, z) < 0.35) ? s.h : null; }
+  libre(near, x, z, m = 0.6) { const s = this.terrain.sample(x, z), tr = this.route.trottoirs?.sol(x, z); if (tr != null) { if (m >= 0.45 && s.d < ROAD_HALF + 1.55) return null; s.h = Math.max(s.h, tr); }   /* trottoir : un passage reste libre entre la chaussée et les tables */
+    return s.d > ROAD_HALF + m && roadClear(x, z) > m * 0.6 && !near.some(b => inPoly(b.pts, x, z) || polyDist(b.pts, x, z) < 0.35) ? s.h : null; }
 
   commerce(o, K) {
     const p = this.place(o); if (!p) return; const T = KIND[o.k], r = (n) => hash(o.i * 977 + n), pick = (L, n) => L[r(n) * L.length | 0], bois = pick(T.b, 1), clair = parseInt(bois.slice(1, 3), 16) > 150;
@@ -298,7 +299,7 @@ export class Rue {
     const c = this.grid.get(key), B = () => ({ p: [], n: [], uv: [] }), K = { flat: [], mur: [], vif: [], verre: B(), ens: B(), noms: [], table: [], parasol: [], tb: [], borne: [], pierre: [] }; this.pose = [];
     for (const o of c.S.slice().sort((a, b) => (ORDER[a.k] ?? 9) - (ORDER[b.k] ?? 9) || a.i - b.i)) this.commerce(o, K);
     for (const o of c.C) this.cimetiere(o, K);
-    for (const o of c.W) { const s = this.terrain.sample(o.x, o.z); if (s.h < 0.3) continue; K[o.k === 2 ? 'borne' : 'pierre'].push([o.x, s.h, o.z, o.ry, '#ffffff']); }
+    for (const o of c.W) { const s = this.terrain.sample(o.x, o.z); if (s.h < 0.3) continue; K[o.k === 2 ? 'borne' : 'pierre'].push([o.x, Math.max(s.h, this.route.trottoirs?.sol(o.x, o.z) ?? -1e9), o.z, o.ry, '#ffffff']); }
     const G = new THREE.Group(); G.userData.mats = []; const add = (m, ombre) => { m.userData.ombre = ombre; m.castShadow = ombre && this.ombres; m.receiveShadow = true; G.add(m); };
     if (K.flat.length) add(new THREE.Mesh(fusion(K.flat), this.mats.flat), true);
     if (K.mur.length) add(new THREE.Mesh(fusion(K.mur), this.mats.mur), true);
@@ -324,7 +325,7 @@ export class Rue {
     const st = sampleAt(this.route, s), rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head), off = ROAD_HALF + 1.2, x = st.x + rx * off, z = st.z + rz * off, a = 0.35;
     const dist = Math.max(10, Math.round((p.s - s + (p.d > 15 ? p.d : 0)) / 10) * 10) + ' m', key = p.k + p.side + dist; let m = this.tex.get(key);
     if (!m) this.tex.set(key, m = new THREE.MeshStandardMaterial({ map: panneau(t(p.k === 2 ? 'Eau potable' : 'Fontaine'), dist, p.side), roughness: 0.5 }));
-    const g = new THREE.Group(), W = 1.5, H = W * 300 / 768, y0 = 1.15; g.position.set(x, Math.min(this.terrain.sample(x, z).h, st.e + 1), z); g.rotation.y = Math.atan2(-fx * Math.cos(a) - rx * Math.sin(a), -fz * Math.cos(a) - rz * Math.sin(a));
+    const g = new THREE.Group(), W = 1.5, H = W * 300 / 768, y0 = 1.15; g.position.set(x, Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 1), this.route.trottoirs?.sol(x, z) ?? -1e9), z); g.rotation.y = Math.atan2(-fx * Math.cos(a) - rx * Math.sin(a), -fz * Math.cos(a) - rz * Math.sin(a));
     const f = new THREE.Mesh(this.plane, m), b = new THREE.Mesh(this.plane, this.gris); f.scale.set(W, H, 1); b.scale.set(W, H, 1); f.position.y = b.position.y = y0 + H / 2; b.position.z = -0.015; b.rotation.y = Math.PI; f.castShadow = !!this.ombres; g.add(f, b);
     for (const px of [-W * 0.32, W * 0.32]) { const q = new THREE.Mesh(this.poste, this.gris); q.position.set(px, -0.3, -0.04); q.scale.set(1, y0 + H + 0.3, 1); g.add(q); }
     return g;

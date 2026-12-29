@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   const seance = () => p.evaluate(() => JSON.parse(localStorage.getItem('simvelo:sess') || 'null'));
   await p.goto('http://localhost:8765/?reel&tod=noon&q=basse&p=250&test=5'); await p.waitForFunction(() => window.__ready, null, { timeout: 180000 });
   await p.waitForFunction(() => { const h = document.getElementById('time').textContent.split(':'); return +h[1] * 60 + +h[2] >= 60; }, null, { timeout: 400000 });
-  let a = await lire(); const att = (a.km - 5) / a.s * 3600;
+  let a = await lire(); const att = a.km / a.s * 3600;
   ok('moyenne = distance / temps', Math.abs(a.moy - att) < 1.5, `${a.moy} km/h affichés, ${att.toFixed(1)} calculés`);
   if (D) await p.screenshot({ path: D + '/pc.png' });
   await act('pause'); await p.waitForTimeout(500); const p1 = await lire(); await p.waitForTimeout(5000); const p2 = await lire();

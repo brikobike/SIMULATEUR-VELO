@@ -4,6 +4,7 @@
 // Le pelage (taches, zébrures, laine, poil) est calculé dans le shader à partir de la pose de repos.
 import * as THREE from 'three';
 import BIN from './assets/animaux.bin';
+import CHIEN from './assets/chien.bin';   // chien en laisse des passants (tools/passants/chien.py)
 
 const NB = 24;
 // l'étalonnage de l'image renforce les bruns (ils viraient à l'orange) : robes un peu plus sombres et moins vives à la source
@@ -24,6 +25,7 @@ const SP = {
   elk:      { L: 2.2, speed: 2.2, herd: [1, 1], coats: [['#463223']] },
   reindeer: { L: 1.5, speed: 2.5, herd: [3, 7], coats: [['#7d6a58'], ['#8f7f6d']] },
   elephant: { L: 3.0, speed: 1.6, herd: [2, 5], coats: [['#85807a', 0, 5], ['#8d8175', 0, 5]] },
+  dog:      { L: 0.9, speed: 1.4, herd: [1, 1], coats: [['#c9a878'], ['#2a2524'], ['#7a4a2c'], ['#e4ddd0', '#7a4a30', 1, .5], ['#8d8780']] },
   boar:     { L: 1.3, speed: 4.2, herd: [1, 3], coats: [['#54453a'], ['#625144']] },
 };
 export const SPECIES = SP;
@@ -32,16 +34,17 @@ export const SPECIES = SP;
 let DATA = null;
 export const animalsReady = () => !!DATA;
 export const animalsLoading = (async () => {
-  const ds = new Blob([BIN]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const b = await new Response(ds).arrayBuffer(), n = new DataView(b).getUint32(0, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
-  DATA = { b, o: 4 + n, meta };
+  const lire = async (bin) => {
+    const b = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in meta) Object.assign(meta[k], { b, o: 4 + n }); return meta;
+  };
+  DATA = { meta: { ...await lire(BIN), ...await lire(CHIEN) } };
 })().catch(e => console.warn('animaux indisponibles', e));
 
 // demi-corps + pièces centrales → géométrie complète ; les bois des mâles sont en fin d'index
 const FLIP = Array.from({ length: NB }, (_, i) => i < 6 ? i : i < 9 ? i + 3 : i < 12 ? i - 3 : i < 15 ? i + 3 : i < 18 ? i - 3 : i === 18 ? 19 : i === 19 ? 18 : i);
 function buildGeo(m, lod) {
-  const { b, o } = DATA, [half, mid] = m.l[lod], P = [[half, 1], [half, -1]]; if (mid) P.push([mid, 1]);
+  const { b, o } = m, [half, mid] = m.l[lod], P = [[half, 1], [half, -1]]; if (mid) P.push([mid, 1]);
   let nv = 0, nt = 0; for (const [p] of P) { nv += p[0]; nt += p[1]; }
   const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), col = new Uint8Array(nv * 4), si = new Uint8Array(nv * 4), sw = new Uint8Array(nv * 4), ex = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(nt * 3) : new Uint16Array(nt * 3);
   let v0 = 0, w0 = 0, w1 = 0; for (const [p] of P) w1 += p[2] * 3;       // corps d'abord, bois ensuite
@@ -163,7 +166,7 @@ function grazePose(kind, J) {
   let g = GRAZE.get(kind); if (g) return g;
   // l'encolure s'abaisse en deux fois, la tête garde environ 65° vers le bas ; on cherche l'angle qui amène le museau à 4 cm du sol
   const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78 }[kind] || .93;
-  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, deer: .38, reindeer: .4, goat: .275, sheep: .275 }[kind] || .5;
+  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, dog: .19, deer: .38, reindeer: .4, goat: .275, sheep: .275 }[kind] || .5;
   const rot = (p, c, a) => { const y = p[1] - c[1], z = p[2] - c[2], cs = Math.cos(a), sn = Math.sin(a); return [0, c[1] + y * cs - z * sn, c[2] + y * sn + z * cs]; };
   const want = kind === 'boar' ? .75 : 1.15;
   let best = 1e9;
