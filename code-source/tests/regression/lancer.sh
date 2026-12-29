@@ -87,6 +87,7 @@ echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.m
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
+echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
 echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1

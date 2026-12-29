@@ -2224,6 +2224,8 @@ function memeSortie() {
   return Math.abs((parseFloat($('startkm').value) || 0) * 1000 - o.s) < 300 ? o : null;
 }
 $('go').addEventListener('click', () => {
+  if (cafeCop.etape === 'charge') { cafeCop.veut = true; amb.unlock(); toast(t('On rejoint {n}…', { n: cafeCop.pseudo }), 6); return; }
+  if (cafeCop.etape === 'pret' && cafeCop.route === route && !$('grpStart').hidden) { cafeCopPartir(); return; }
   const list = $('grpStart').hidden ? groupStartChoices() : [];
   if (list.length) { showGroupStart(list); return; }
   $('grpStart').hidden = true;
@@ -2728,16 +2730,31 @@ function nameLabel(text, color, pays = '') {
 // Le café note {pseudo, lib} puis ouvre cette page : on charge son parcours (on l'a forcément, sinon pas de bouton),
 // on propose de partir juste derrière lui, puis on le voit rouler à côté de soi d'après sa position au café
 // (envoyée toutes les 15 s par son appli, avancée à sa vitesse entre deux). Rien à faire de son côté.
-const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false };
+const cafeCop = window.__cafeCop = { pseudo: null, s: 0, shown: 0, v: 0, p: 0, at: 0, g: null, t: 0, fini: false, parcours: '', perdu: false, etape: null, veut: false, route: null };   // etape (13.17) : 'charge' (parcours en cours d'ouverture), 'pret' (« Rouler » part à côté de lui)
 async function cafeCopLire() {
   const c = cafeCop; if (!c.pseudo || !jeton()) return null;
   try {
     const r = await cafeApi('/fil/' + encodeURIComponent(c.pseudo)), s = r.seance; if (!s) return null;
-    const neuf = !c.at; c.s = (s.km || 0) * 1000; c.v = s.en_cours ? (s.kmh || 0) / 3.6 : 0; c.p = s.watts || 0;
+    const neuf = !c.at, ici = cafeCopCale(s); c.ailleurs = ici == null; c.s = ici ?? (s.km || 0) * 1000; c.v = s.en_cours ? (s.kmh || 0) / 3.6 : 0; c.p = s.watts || 0;
     c.at = performance.now() - (s.il_y_a_s || 0) * 1000; c.fini = !s.en_cours; c.parcours = s.parcours || '';
     if (neuf) c.shown = c.s;
     return s;
   } catch (e) { return null; }
+}
+// Son endroit (m) sur NOTRE route, null s'il est ailleurs. Même nom et même longueur : son km. Sinon (parcours renommé, converti de
+// son côté, tronçon voisin) sa position GPS, à moins de 150 m de la route, d'abord cherchée autour du km annoncé (aller-retour).
+function cafeCopCale(s) {
+  if (!route || !s) return null;
+  const m = (s.km || 0) * 1000;
+  if ((!s.parcours || s.parcours === route.name) && (!s.km_total || Math.abs(s.km_total * 1000 - route.length) < 50)) return Math.min(route.length, m);
+  if (s.lat == null || s.lon == null) return s.parcours === route.name ? Math.min(route.length, m) : null;
+  const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, x = (s.lon - route.lon0) * kx, z = -(s.lat - route.lat0) * 110540;
+  for (const [a, b] of [[m - 2000, m + 2000], [0, route.length]]) {
+    if (a > route.length) continue;
+    const d = nearestS(route, s.lat, s.lon, Math.max(0, a), Math.min(route.length, b)), q = sampleAt(route, d);
+    if (Math.hypot(q.x - x, q.z - z) < 150) return d;
+  }
+  return null;
 }
 const cafeCopIci = () => cafeCop.s + cafeCop.v * Math.min(40, (performance.now() - cafeCop.at) / 1000);
 function cafeCopUpdate(dt) {
@@ -2746,7 +2763,7 @@ function cafeCopUpdate(dt) {
   const now = performance.now();
   if (now - c.t > 5000) { c.t = now; cafeCopLire(); }
   if (!c.at) return;
-  const ok = !c.fini && (!c.parcours || c.parcours === route.name);
+  const ok = !c.fini && !c.ailleurs;
   if (!ok && !c.perdu) { c.perdu = true; toast(c.fini ? t('{n} a terminé sa sortie.', { n: c.pseudo }) : t('{n} roule maintenant sur un autre parcours.', { n: c.pseudo }), 6); }
   if (ok) c.perdu = false;
   c.shown += (cafeCopIci() - c.shown) * Math.min(1, dt * 0.5);   // rattrapage doux entre deux nouvelles
@@ -2756,29 +2773,66 @@ function cafeCopUpdate(dt) {
   c.g.visible = true; seatOnRoad(c.g, st, ss, laneAt(ss, myRank === 1 ? 0 : 1), c.v);
   c.g.userData.animate(dt, c.v, c.v > 0.5 ? 85 : 0, st.grade, c.p);
 }
+// 13.17 (Patrick : « ne devrait-elle pas m'envoyer à côté de mon ami ? Je l'ai rejoint au début de la map ») : il restait un second
+// choix à faire dans le menu, et le gros bouton « Rouler » partait du début. Maintenant : appareil connecté = départ direct à côté
+// de lui ; sinon « Rouler » fait la même chose, même appuyé pendant que le parcours s'ouvre encore.
+function cafeCopOublie(msg, sec) { const c = cafeCop; c.etape = null; c.veut = false; if (msg) { jlog('CAFÉ', 'rejoindre impossible : ' + msg); toast(msg, sec || 8); } }
 async function cafeRejoindreBoot() {
   let o = null; try { o = JSON.parse(localStorage.getItem('simvelo:rejoindre') || 'null'); localStorage.removeItem('simvelo:rejoindre'); } catch (e) {}
-  if (!o || !o.pseudo || Date.now() - (o.t || 0) > 10 * 60000) return;
-  cafeCop.pseudo = String(o.pseudo).slice(0, 20);
-  if (o.lib && o.lib !== curLib) { try { await openLib(o.lib); } catch (e) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); return; } }
-  const s = await cafeCopLire();
-  if (!s || !s.en_cours) { toast(t('{n} ne roule plus en ce moment.', { n: cafeCop.pseudo }), 6); return; }
-  if (s.parcours !== route.name) { toast(t('{n} roule sur un autre parcours (« {r} »).', { n: cafeCop.pseudo, r: s.parcours }), 7); return; }
-  jlog('CAFÉ', `rejoindre ${cafeCop.pseudo} au km ${fmt(s.km, 2)} (${s.parcours})`);
+  if (!o || !o.pseudo || Date.now() - (o.t || 0) > 10 * 60000 || running) return;
+  const c = cafeCop, n = String(o.pseudo).slice(0, 20), gen = c.gen = (c.gen || 0) + 1;
+  Object.assign(c, { pseudo: n, at: 0, perdu: false, fini: false, etape: 'charge', veut: false });
+  toast(t('On rejoint {n}…', { n }), 6);
+  let s = null, panne = null;
+  for (let i = 0; i < 3 && !s; i++) {
+    if (i) await new Promise(ok => setTimeout(ok, 1500));
+    panne = null; try { s = (await cafeApi('/fil/' + encodeURIComponent(n))).seance; if (!s) break; } catch (e) { panne = e; }
+    if (c.gen !== gen) return;
+  }
+  if (panne) return cafeCopOublie(t('Le café ne répond pas : impossible de rejoindre {n} pour le moment.', { n }));
+  if (!s || !s.en_cours) return cafeCopOublie(t('{n} ne roule plus en ce moment.', { n }), 6);
+  // le bon parcours, et le bon tronçon : reconnu au point de départ de son tracé (il a pu changer de tronçon depuis)
+  let lib = o.lib;
+  try {
+    const p0 = (await cafeApi('/trace/' + encodeURIComponent(n))).trace?.[0], ec = (e) => Math.hypot((e.p0[0] - p0[0]) * 110.54, (e.p0[1] - p0[1]) * 111.32 * Math.cos(p0[0] * Math.PI / 180));
+    const l = p0 ? (await libList()).filter(e => e.kind === 'pack' && e.p0 && ec(e) < 0.35 && (!s.km_total || !e.km || Math.abs(e.km - s.km_total) < Math.max(0.5, s.km_total * 0.02))) : [];
+    if (l.length && !l.some(e => e.id === lib)) lib = l.sort((a, b) => ec(a) - ec(b))[0].id;
+  } catch (e) {}
+  if (c.gen !== gen || running) return;
+  if (lib && lib !== curLib) { try { await openLib(lib); } catch (e) { cafeCopOublie(); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); return; } }
+  if (c.gen !== gen || running) return;
+  if (cafeCopCale(s) == null) return cafeCopOublie(t('{n} roule sur un autre parcours (« {r} »).', { n, r: s.parcours }));
+  await cafeCopLire();
+  if (c.gen !== gen || running) return;
+  jlog('CAFÉ', `rejoindre ${n} au km ${fmt(cafeCopIci() / 1000, 2)} (${s.parcours})`);
+  c.etape = 'pret'; c.route = route;
+  if (c.veut || mesuree()) return cafeCopPartir();
   const box = $('grpStart'), btns = $('grpStartBtns');
-  $('grpStartTxt').textContent = t('{n} roule déjà :', { n: cafeCop.pseudo }); btns.textContent = '';
+  $('grpStartTxt').textContent = t('{n} roule déjà :', { n }); btns.textContent = '';
   const b = document.createElement('button'); b.type = 'button'; b.className = 'sessgo';
-  b.textContent = t('Rejoindre {n} (km {k})', { n: cafeCop.pseudo, k: fmt(s.km, 1) });
-  b.addEventListener('click', async () => {
-    await cafeCopLire();
-    $('startkm').value = (Math.max(0, Math.min(route.length - 60, cafeCopIci() - 8)) / 1000).toFixed(3);   // juste derrière lui
-    jlog('CAFÉ', `départ avec ${cafeCop.pseudo} au km ${$('startkm').value}`);
-    box.hidden = true; amb.unlock(); await prepareAndStart();
-    toast(t('Vous roulez avec {n} : vous le voyez sur la route d\'après sa position au café (mise à jour toutes les 15 s).', { n: cafeCop.pseudo }), 8);
-  });
-  const n = document.createElement('button'); n.type = 'button'; n.className = 'sessno'; n.textContent = t('Partir du début');
-  n.addEventListener('click', () => { box.hidden = true; amb.unlock(); prepareAndStart(); });
-  btns.append(b, n); showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+  b.textContent = t('Rejoindre {n} (km {k})', { n, k: fmt(K0() + cafeCopIci() / 1000, 1) });
+  b.addEventListener('click', () => cafeCopPartir());
+  const d = document.createElement('button'); d.type = 'button'; d.className = 'sessno'; d.textContent = t('Partir du début');
+  d.addEventListener('click', () => { cafeCopOublie(); $('startkm').value = 0; box.hidden = true; amb.unlock(); prepareAndStart(); });
+  btns.append(b, d); showTab('rouler'); box.hidden = false; box.scrollIntoView({ block: 'nearest' });
+}
+const cafeCopDerriere = () => Math.max(0, Math.min(route.length - 60, cafeCopIci() - 8));   // juste derrière lui
+async function cafeCopPartir() {
+  const c = cafeCop, n = c.pseudo; c.etape = null; c.veut = false; $('grpStart').hidden = true; amb.unlock();
+  await cafeCopLire();
+  if (running) return;
+  if (c.fini || c.ailleurs) { cafeCopOublie(c.fini ? t('{n} ne roule plus en ce moment.', { n }) : t('{n} roule sur un autre parcours (« {r} »).', { n, r: c.parcours })); return; }
+  $('startkm').value = (cafeCopDerriere() / 1000).toFixed(3);
+  jlog('CAFÉ', `départ avec ${n} au km ${$('startkm').value}`);
+  await prepareAndStart();
+  // il a roulé pendant la préparation du décor : on se remet à côté de lui (rien de ce saut ne compte dans la sortie)
+  for (let i = 0; i < 2 && running && !paused; i++) {
+    await cafeCopLire(); if (c.fini || c.ailleurs || !running || Math.abs(cafeCopDerriere() - bike.s) < 25) break;
+    await jumpTo(cafeCopDerriere(), { name: n });
+  }
+  c.shown = cafeCopIci();
+  jlog('CAFÉ', `à côté de ${n} : lui km ${fmt(c.shown / 1000, 2)}, vous km ${fmt(bike.s / 1000, 2)}`);
+  toast(t('Vous êtes avec {n}', { n }), 4);
 }
 let listT = 0;
 function updateGroup(dt, bgOnly = false) {
