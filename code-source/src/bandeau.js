@@ -30,7 +30,7 @@ export const DONNEES = {
   fcm: ['Cœur moyen', 'coeur', 'bpm moy.', (d, f) => f(d.fcm)],
   g: ['Pente', 'pente', '%', (d, f) => (d.g >= 0 ? '+' : '') + f(d.g, 1)],
   g1: ['Pente du prochain km', 'pente', '% à venir', (d, f) => (d.g1 >= 0 ? '+' : '') + f(d.g1, 1)],
-  km: ['Position sur le parcours', 'route', 'km', (d, f) => f(d.km, 1)],
+  km: ['Position sur le parcours', 'route', 'km du parcours', (d, f) => f(d.km, 1)],
   fait: ['Distance roulée', 'route', 'km roulés', (d, f) => f(d.fait, 1)],
   rem: ['Distance restante', 'fin', 'km restants', (d, f) => f(d.rem, 1)],
   up: ['Dénivelé fait', 'monte', 'm D+', (d, f) => f(d.up)],
@@ -45,7 +45,7 @@ export const DONNEES = {
 // couleur des chiffres, par famille (dessin)
 const TEINTE = { vitesse: '#6fd6ff', watt: '#ffd84d', zone: '#ffd84d', tour: '#74e58a', coeur: '#ff7f8f', pente: '#ffb057', route: '#c9b8ff', fin: '#c9b8ff', monte: '#5fe3c4', mont: '#5fe3c4', temps: '#ffffff', dent: '#ffffff', vent: '#a8e6ff', feu: '#ffb057' };
 // place 0 : en haut du rond ; 1 et 3 : grande valeur du côté gauche, du côté droit ; 2 : au milieu du rond ; 4, 5 et 6, 7 : petites, à gauche et à droite
-export const DEPART = ['t', 'v', 'p', 'fc', 'cad', 'g', 'km', 'up'];
+export const DEPART = ['t', 'v', 'p', 'fc', 'cad', 'g', 'fait', 'up'];
 // valeurs montrées dans l'aperçu quand on ne roule pas
 export const EXEMPLE = { v: 31.4, vm: 28.6, p: 214, pm: 187, kg: 75, ftp: 250, cad: 88, cadm: 85, fc: 142, fcm: 136, g: 3.2, g1: 4.1, km: 24.6, fait: 24.6, rem: 41.8, up: 385, upr: 620, alt: 412, t: '0:51:36', h: '18:42', rap: '7/12', vent: 6, kj: 579 };
 const RIEN = '-';

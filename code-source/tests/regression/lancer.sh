@@ -24,6 +24,7 @@ echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regr
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== Mes parcours sur toutes les tailles d'écran"; P=(); for l in pc grand tel; do LOT=$l node tests/regression/liste-parcours.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
+echo "== départ au tronçon 2 : seuls les km roulés comptent"; P=(); for l in depart milieu reprise suite; do LOT=$l node tests/regression/km-roules.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== visite sans appareil : rien enregistré, deux sorties du même compte"; node tests/regression/visite.cjs || ok=1
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
