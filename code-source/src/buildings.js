@@ -121,7 +121,7 @@ export function gabarit(terrain, b) {
 
 // detail = false (tuiles lointaines) : sans sous-face ni épaisseur de toit, invisibles à cette distance
 export function buildBuildings(terrain, list, photo = null, detail = true) {
-  const B = new Buf();
+  const B = new Buf(), chem = [];   // chem : haut des cheminées, pour la fumée en hiver (fumee.js)
   for (const b of list) {
     const gab = gabarit(terrain, b); if (!gab) continue;
     const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux } = gab;
@@ -198,7 +198,7 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
       if (F && !annexe && !usine && !ferme && !hut && b.use !== 3 && rnd(14) < st.chem) {
         const dx = F[1][0] - F[0][0], dz = F[1][2] - F[0][2], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, brick = /brique/.test(mat) || (st.pente > 38 && rnd(15) < 0.6);
         const at = st.chemPignon && R[0].pignons.length === 2 && L > 5 ? [0.45 / L, 1 - 0.45 / L] : ville ? [0.2, 0.7] : [0.2 + rnd(16) * 0.5];
-        for (const f of at) { const off = st.chemPignon ? 0 : 0.5 + rnd(17) * 0.6; emitBox(B, F[0][0] + dx * f - uz * off, F[0][2] + dz * f + ux * off, top + R[0].rise - 0.9, top + R[0].rise + 0.75, 0.42, 0.28, st.chemPignon ? -uz : ux, st.chemPignon ? ux : uz, brick ? LAY.brique : LAY.enduit, brick ? [168, 96, 76] : rgb(tint)); }
+        for (const f of at) { const off = st.chemPignon ? 0 : 0.5 + rnd(17) * 0.6; chem.push(F[0][0] + dx * f - uz * off, top + R[0].rise + 0.8, F[0][2] + dz * f + ux * off); emitBox(B, F[0][0] + dx * f - uz * off, F[0][2] + dz * f + ux * off, top + R[0].rise - 0.9, top + R[0].rise + 0.75, 0.42, 0.28, st.chemPignon ? -uz : ux, st.chemPignon ? ux : uz, brick ? LAY.brique : LAY.enduit, brick ? [168, 96, 76] : rgb(tint)); }
       }
     } else if (maroc) {   // toit plat du Maroc
       const T = rgb(tint), quad = (a, c, ya, yb, n, lay2, col2, s2) => { const L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; B.poly([[a[0], ya, a[1]], [c[0], ya, c[1]], [c[0], yb, c[1]], [a[0], yb, a[1]]], n, [[0, 0], [L / s2, 0], [L / s2, (yb - ya) / s2], [0, (yb - ya) / s2]], null, [lay2, 0, 0, O_ROOF], D0, col2, col2); };
@@ -245,7 +245,7 @@ export function buildBuildings(terrain, list, photo = null, detail = true) {
   g.setAttribute('aT', new THREE.BufferAttribute(u8(B.t), 3, true));
   g.setAttribute('aV', new THREE.BufferAttribute(u8(B.v), 3, true));
   g.setIndex(B.k > 65535 ? new THREE.Uint32BufferAttribute(B.x, 1) : new THREE.Uint16BufferAttribute(B.x, 1));
-  g.computeBoundingSphere();
+  g.computeBoundingSphere(); if (chem.length) g.userData.chem = Float32Array.from(chem);
   return g;
 }
 function emitLid(B, P, y, col) {
