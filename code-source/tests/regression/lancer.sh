@@ -55,6 +55,7 @@ echo "== bandeau de données au choix"; P=(); for l in pc telephone paysage patr
 echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-vitesses.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
+echo "== message peint sur la route"; P=(); for l in route gravier ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== conseils de santé (avant de rouler, bulles)"; node tests/regression/conseils.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
