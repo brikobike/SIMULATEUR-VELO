@@ -59,6 +59,8 @@ function put(el, x, y, w) {
 function measure() {
   const el = document.querySelector('#hud .bottom');
   if (el && shown(el)) document.documentElement.style.setProperty('--proh', el.offsetHeight + 'px');
+  // rangées de boutons au-dessus du graphique : l'encart de la séance se pose au-dessus d'elles sur téléphone (--hinth)
+  const h = $('ctrls'); if (h && shown(h)) document.documentElement.style.setProperty('--hinth', (h.classList.contains('fl') ? 0 : h.offsetHeight) + 'px');
 }
 // 11.83 : encart des zones de puissance, centré entre les compteurs du haut ; sans place au milieu (téléphone en portrait), sous les compteurs
 // Avec le bandeau de données au centre, il se met juste dessous ; ce qui s'affiche au même endroit descend sous les deux (--zd)

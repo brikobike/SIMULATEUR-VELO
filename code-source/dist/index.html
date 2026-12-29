@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.19">
+<link rel="icon" href="icon-192.png?v=13.20">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -106,7 +106,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
 #trainBox{margin-top:8px}.trainbest{outline:1px solid #3d8fd1;border-radius:6px}
 #wk{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:10px 16px;min-width:300px;pointer-events:none}
-#wk .wkl{font-weight:600;font-size:15px}#wk .wkrow{display:flex;justify-content:space-between;gap:24px;margin:2px 0}
+#wk .wkl{font-weight:600;font-size:15px}#wk .wkh{display:flex;justify-content:space-between;align-items:center;gap:10px}#wkErg{flex:none;white-space:nowrap;font-size:12px;font-weight:700;line-height:1;padding:4px 8px;border-radius:99px;background:#5a646d;color:#fff}#wkErg[data-e=on]{background:#7cc06b;color:#0d1a0a}#wkErg[data-e=sans]{background:#e0a23a;color:#1d1404}#wkErg[hidden]{display:none}#wk .wkrow{display:flex;justify-content:space-between;gap:24px;margin:2px 0}
 #wk .wkt{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}#wkChart{width:100%;height:46px;display:block;margin-top:6px}
 #turn{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:8px 18px 8px 12px;display:flex;align-items:center;gap:12px;pointer-events:none;font-size:17px}
 #turnArr{font-size:40px;line-height:1;color:#f4d35e;min-width:40px;text-align:center}#turnDist{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -131,7 +131,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .mapp[data-app=spotify]{--c:linear-gradient(160deg,#24c763,#128a40)}.mapp[data-app=deezer]{--c:linear-gradient(160deg,#b45cff,#7a1fd0)}.mapp[data-app=ytm]{--c:linear-gradient(160deg,#ff3b3b,#c00020)}.mapp[data-app=apple]{--c:linear-gradient(160deg,#ff5f8a,#e0204a)}
 .musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
 .dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
-#toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(640px,calc(100vw - 24px))}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
 @media(max-height:500px){#wk{bottom:auto;top:6px;transform:translateX(-50%) scale(.7);transform-origin:top center}}
 #sonde{position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;font-size:100px;width:1em;height:0}
@@ -426,7 +426,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 /* place du reste : la carte passe sous le bandeau quand l'écran est étroit, la séance se range à gauche (les compteurs n'y sont plus) */
 @media(max-width:860px) and (min-height:501px){#hud.bdhaut .top{top:calc(var(--bb,130px) + 8px - var(--sat))}}
 @media(max-width:560px){.bdo{font-size:14px}#bdo{top:4px}#bdoVue{font-size:12.5px}.bda,.bdr+.bda{padding:0 .1em .3em}.bda>button b{font-size:1.95em}.bda>div span{font-size:.6em}.bda>div{padding:0 0 0 .8em}.bdr+.bda>div{padding:0 .8em 0 0}#hud.bdon #raceHud,#hud.bdon #turn{margin-top:var(--sat)}}
-@media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;min-width:0;width:min(300px,calc(100vw - 90px));bottom:calc(var(--proh,84px) + 110px)}}
+@media(max-width:520px) and (orientation:portrait){#hud.bdon #wk:not(.fl){left:8px;transform:none;min-width:0;width:min(300px,calc(100vw - 90px))}#wk:not(.fl){bottom:calc(var(--proh,84px) + var(--hinth,96px) + 14px)!important;margin-bottom:0}#toast{top:34%;font-size:16px;padding:12px 16px}}
 @media(max-width:350px){.bdo{font-size:12px}}
 @media(min-width:1140px),(max-height:500px){#hud.bdon #wk:not(.fl){left:14px;top:14px;transform:none;margin-top:var(--sat)}}
 @media(max-height:500px){#bdo{font-size:12px;width:min(350px,46vw);top:3px}#hud.bdon #wk:not(.fl){left:6px;top:6px;box-sizing:border-box;min-width:0;width:calc((50vw - min(175px,23vw) - 14px)/.65);transform:scale(.65);transform-origin:top left}}
@@ -447,7 +447,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.19</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.20</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -797,7 +797,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 
 <div id="hud" hidden>
   <div id="wk" class="glass" hidden>
-    <div class="wkl" id="wkLabel"></div>
+    <div class="wkh"><div class="wkl" id="wkLabel"></div><span id="wkErg" hidden></span></div>
     <div class="wkrow"><div><div class="wkt"><span id="wkTarget">0</span><span class="u">W</span></div><div class="lab" id="wkZone"></div></div>
       <div><div class="wkt" id="wkLeft">0:00</div><div class="lab">reste</div></div></div>
     <div class="lab" id="wkNext"></div>
@@ -991,7 +991,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '13.19';
+  var V = '13.20';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1048,6 +1048,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 13.20 (Patrick : « des passages cloutés dans les centres-villes ») : passages cloutés entre deux trottoirs, jamais dans un carrefour ; des passants traversent quand aucun cycliste n'approche (trottoirs.js passage/zebre, passants.js traverse)
+// 13.20 (Patrick : « de véritables croisements », « des panneaux stop avec des bandes blanches au sol pour les autres usagers et que le cycliste soit prioritaire ») : chaussée ouverte entre deux angles arrondis, STOP et priorité annoncée (carrefours.js) ; ?oldcross = avant
+// 13.20 (Patrick) : mode ERG affiché pendant une séance (actif, en pause, sans ERG) d'après l'état réel du home-trainer (main.js ergEtat, ergPastille)
 // 13.19 (Patrick : « le glisser déposé ne fonctionne pas dans mes parcours ») : un parcours de Mes parcours se glisse sur un dossier des Circuits Premium (ou bouton ⛰️), administrateur seulement ; un fichier déposé dans la page est ajouté à Mes parcours, pour tous ; « Circuits Premium » rangé en bas, dans Autres parcours (circuits.js)
 // 13.19 (Patrick : « Les bornes de jalonnement en bordure de route ne sont présentes que sur les routes Nationales ») : balises blanches seulement sur les nationales (nationales.js, classement IGN ; OpenStreetMap hors de France), cherchées à l'ouverture du parcours ; commerces gardés au passage au tronçon suivant. Essai : ?nonat
 // 13.17 (Patrick : « Rejoindre dans le café ne devrait-elle pas m'envoyer à côté de mon ami ? ») : départ juste derrière lui, au bon tronçon, replacé une fois le décor chargé ; « Rouler » ne repart plus du début (main.js, cafeCopPartir)
@@ -1160,8 +1163,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.19"></script>
-<script src="data-ortho.js?v=13.19"></script>
-<script src="app.js?v=13.19"></script>
+<script src="data.js?v=13.20"></script>
+<script src="data-ortho.js?v=13.20"></script>
+<script src="app.js?v=13.20"></script>
 </body>
 </html>
