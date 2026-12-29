@@ -45,7 +45,7 @@ function photos(srcs) {
   }
   box.append(n); return box;
 }
-// h : { serveur, jeton, ouvrir(page), telecharger(url, avancement), resume(pack) -> { km, …champs de Mes parcours }, charger(id, nom), enRoute(), importer(fichiers) }
+// h : { serveur, jeton, ouvrir(page), telecharger(url, avancement), resume(pack) -> { km, …champs de Mes parcours }, charger(id, nom), enRoute(), importer(fichiers), retirer(ids) }
 export function initCircuits(h) {
   document.head.append(el('style', '', CSS));
   const sec = el('section', 'tab sous'); Object.assign(sec.dataset, { tab: 'circuits', titre: 'Circuits Premium', parent: 'parcours' }); sec.hidden = true;
@@ -93,17 +93,20 @@ export function initCircuits(h) {
       return j;
     }
   }
-  async function deposer(F, d) {
+  let cours = null;   // envoi en cours : un second dépôt s'y ajoute et attend la même fin
+  function deposer(F, d) {
     if (!F.length) return;
     for (const f of F) file.push({ f, d });
-    if (envoi) return;
+    return envoi ? cours : cours = envoyer();
+  }
+  async function envoyer() {
     envoi = true; faits = 0; dErr.textContent = ''; majPub();
-    const vus = new Map(), ko = []; let autres = 0;   // circuit → dernière réponse
+    const vus = new Map(), ko = [], refus = new Set(); let autres = 0;   // circuit → dernière réponse
     while (file.length) {
       const { f, d } = file.shift(); faits++;
       if (!/\.simvelo$/i.test(f.name)) { autres++; continue; }
       dire(`Envoi ${faits} sur ${faits + file.length} : ${f.name.replace(/\.simvelo$/i, '')}`);
-      try { const r = await api('ajouter?dossier=' + (d || ''), f), a = vus.get(r.id); vus.set(r.id, { ...r, d, deja: r.deja && (!a || a.deja) }); } catch (e) { ko.push(`${f.name} : ${e.message}`); }
+      try { const r = await api('ajouter?dossier=' + (d || ''), f), a = vus.get(r.id); vus.set(r.id, { ...r, d, deja: r.deja && (!a || a.deja) }); } catch (e) { ko.push(`${f.name} : ${e.message}`); refus.add(f); }
     }
     envoi = false;
     const V = [...vus.values()], neufs = V.filter(r => !r.deja), D = [...new Set(neufs.map(r => r.d))], s = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
@@ -111,7 +114,7 @@ export function initCircuits(h) {
       V.length > neufs.length ? s(V.length - neufs.length, 'circuit') + ' déjà sur le serveur' + (V.length === 1 && nomDossier(V[0].d) ? `, rangé dans « ${nomDossier(V[0].d)} »` : '') + '.' : '', autres ? s(autres, 'fichier') + (autres > 1 ? ' ignorés' : ' ignoré') + ' (seuls les .simvelo sont acceptés).' : '', ko.length ? s(ko.length, 'fichier') + (ko.length > 1 ? ' refusés :' : ' refusé :') : ''].filter(Boolean).join(' '));
     if (ko.length) pMsg.textContent += ' ' + ko.join(' ; ');
     for (const m of ko) dErr.append(el('li', '', m));
-    await charger();
+    await charger(); return refus;
   }
   dBtn.addEventListener('click', () => dFic.click());
   dFic.addEventListener('change', () => { deposer([...dFic.files], courant); dFic.value = ''; });
@@ -144,23 +147,37 @@ export function initCircuits(h) {
     }
     pFin.textContent = 'Annuler'; pan.hidden = false;
   }
-  async function ranger(F, d) { pris = null; pL.hidden = true; pan.hidden = false; pFin.textContent = 'Fermer'; await deposer(F, d); }
+  async function ranger(F, d) { pris = null; pL.hidden = true; pan.hidden = false; pFin.textContent = 'Fermer'; return deposer(F, d); }
   async function rangerPris(d) {
     const e = pris, F = []; pris = null;
     for (const id of e.ids || [e.id]) { const x = await libGet(id), m = e.members?.find(m => m.id === id) || e; if (x) F.push(new File([x], m.name.replace(/\//g, '-') + '.simvelo')); }
     if (!F.length) { pL.hidden = true; pMsg.textContent = 'Ce parcours n\'est pas sur cet appareil : ouvrez-le une fois, puis recommencez.'; return; }
-    ranger(F, d);
+    const refus = await ranger(F, d); await deplacer(e, F, d, F.some(f => refus.has(f)));
+  }
+  // Déplacé, pas copié (Patrick : « j'aurais voulu les déplacer totalement ») : retiré de Mes parcours seulement quand le serveur
+  // montre un circuit complet fait exactement de ces fichiers (empreintes relues), puis corbeille de 30 jours comme avec ✕.
+  async function deplacer(e, F, d, refuse) {
+    let m = 'Il reste dans Mes parcours : l\'envoi n\'a pas pu être vérifié.';
+    if (refuse) m = 'Il reste dans Mes parcours.';
+    else try {
+      const S = []; for (const f of F) S.push([...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 12));
+      const ids = e.ids || [e.id], sur = (await lire()).circuits.some(c => (!d || c.dossier === d) && c.n === S.length && c.h.length === S.length && S.every(x => c.h.includes(x)));
+      if (F.length < (e.serie?.total || 1)) m = 'Il reste dans Mes parcours : tous ses tronçons ne sont pas sur cet appareil.';
+      else if (sur && h.enRoute()) m = 'Il reste dans Mes parcours : une sortie est en cours.';
+      else if (sur && F.length === ids.length) { await h.retirer(ids); m = 'Retiré de Mes parcours (30 jours dans la corbeille).'; }
+    } catch (x) {}
+    dire(pMsg.textContent + ' ' + m);
   }
   pFin.addEventListener('click', fermerPan);
-  const titreDe = (e) => `Ranger « ${e.serie ? e.serie.nom || e.name.split(' · ')[0] : e.name} » dans :`;
+  const titreDe = (e) => `Déplacer « ${e.serie ? e.serie.nom || e.name.split(' · ')[0] : e.name} » dans :`;
   // appelé par drawLib pour chaque parcours personnel ; sans effet visible si le compte n'est pas administrateur
   function glissable(item, row, e) {
-    const x = el('button', 'dev libdel cpvers', '⛰️'); x.type = 'button'; x.title = 'Ajouter aux Circuits Premium'; x.setAttribute('aria-label', x.title);
+    const x = el('button', 'dev libdel cpvers', '⛰️'); x.type = 'button'; x.title = 'Déplacer vers les Circuits Premium'; x.setAttribute('aria-label', x.title);
     x.addEventListener('click', () => { ouvrirPan(titreDe(e)); pris = e; pL.firstChild.focus(); }); row.append(x);
     item.addEventListener('pointerenter', () => { item.draggable = admin; });
     item.addEventListener('dragstart', (ev) => {
       if (!admin) return;
-      ev.dataTransfer.setData('text/plain', e.name); ev.dataTransfer.effectAllowed = 'copy'; pris = e;
+      ev.dataTransfer.setData('text/plain', e.name); ev.dataTransfer.effectAllowed = 'move'; pris = e;
       setTimeout(() => { item.classList.add('part'); if (pris === e) { ouvrirPan(titreDe(e)); pris = e; } });   // après le départ : changer la page pendant dragstart annule le geste
     });
     item.addEventListener('dragend', () => { item.classList.remove('part'); if (pris) fermerPan(); });
@@ -173,7 +190,7 @@ export function initCircuits(h) {
     if (!surPage(e)) return;
     e.preventDefault(); clearTimeout(quitte); const fic = !pris, x = caseDe(e);
     if (fic && admin && (pan.hidden || pL.hidden)) ouvrirPan('Déposer dans un dossier Premium :');
-    e.dataTransfer.dropEffect = fic || x ? 'copy' : 'none'; viserP(x, fic);
+    e.dataTransfer.dropEffect = fic ? 'copy' : x ? 'move' : 'none'; viserP(x, fic);
   });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) { viserP(null); if (!pris && !pL.hidden) quitte = setTimeout(fermerPan, 300); } });
   addEventListener('drop', async (e) => {

@@ -2061,7 +2061,7 @@ function menuEtats() {
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 const circuits = initCircuits({   // circuits Premium : bouton visible seulement si le serveur en propose
   serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, telecharger: (u, f) => dlPack(u, f, true), resume: (p) => ({ km: packKm(p), ...packMeta(p) }),
-  importer: (F) => ajouterFichiers(F), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
+  importer: (F) => ajouterFichiers(F), retirer: (ids) => retirerLib(ids), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
 });
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
@@ -3870,6 +3870,11 @@ async function openLib(id, auto = false) {
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit(); preparerTraces();
 }
 let drawGen = 0;
+async function retirerLib(ids) {
+  const envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
+  await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
+  await envoi; drawCorb();
+}
 // nom donné par le cycliste avec ✏️ (null s'il n'a pas renommé ce parcours)
 const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?.nomT ? (e.serie ? e.serie.nom : e.name) : null; };
 async function drawLib() {
@@ -3933,9 +3938,7 @@ async function drawLib() {
       }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }) + '\n\n' + t('Il restera 30 jours dans la corbeille, en bas de la liste.'))) return;
-        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
-        await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
-        await envoi; drawCorb();
+        await retirerLib(e.ids || [e.id]);
       };
       row.append(del);
     }
