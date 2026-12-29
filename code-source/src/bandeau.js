@@ -84,9 +84,10 @@ const curseur = (F, e, a) => `M${pol(F.cx, F.cy, F.ra - e * 0.62, a)}L${pol(F.cx
 const OPAC = { cote: .54, rond: .64 };
 const COULEURS = { cote: ['#182a33', '#0a1317'], rond: ['#1d333e', '#060c0f'] };
 
-// vitesse enclenchée (Zwift Ride, vitesses virtuelles), sous le rond dès qu'il y en a une (Patrick, 2026-12-27 : disparue avec les anciens compteurs) ;
+// vitesse enclenchée, sous le rond, seulement quand les manettes du Zwift Ride sont connectées (d.ride ; Patrick, 2026-12-29 : « supprimer le cadran
+// lorsque l'on n'utilise pas un Zwift Ride », le réglage des vitesses virtuelles restait allumé avec un autre vélo) (Patrick, 2026-12-27 : disparue avec les anciens compteurs) ;
 // pas en double si on l'a déjà mise dans une place ; pas en séance pilotée (d.erg), où le home-trainer règle tout seul
-const rapportSous = (places, d) => (d.rap && !d.erg && !places.includes('rap') ? d.rap : '');
+const rapportSous = (places, d) => (d.rap && d.ride && !d.erg && !places.includes('rap') ? d.rap : '');
 
 let nFond = 0;
 // un bandeau (celui de la sortie, ou l'aperçu du choix) ; surPlace(i) : appui sur une place
