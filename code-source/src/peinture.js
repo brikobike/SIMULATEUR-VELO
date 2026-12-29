@@ -2,7 +2,7 @@
 // La peinture reprend les triangles de la route déjà dessinée (road.js), recalés sur le texte : elle épouse exactement le
 // goudron, les pavés, les routes étroites et un 2e passage posé sur le premier. Pas de peinture sur le gravier, les ponts,
 // les carrefours ni les virages serrés : on cherche plus loin et, à défaut, le mot va sur une banderole (sansPlace).
-// 13.06+ (Patrick : « les marquages ne doivent pas s'afficher devant le cycliste comme par magie, il faut qu'il le découvre en
+// 13.08 (Patrick : « les marquages ne doivent pas s'afficher devant le cycliste comme par magie, il faut qu'il le découvre en
 // arrivant dessus ») : on ne peint, et on n'efface, que là où l'image affichée ne peut pas le montrer (seVoit) : hors du
 // cadre, caché par le relief, ou si loin que le mot entier tiendrait dans quelques pixels.
 import * as THREE from 'three';
