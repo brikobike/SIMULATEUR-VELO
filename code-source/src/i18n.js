@@ -940,6 +940,7 @@ const D = {
   '📊 Cyclistes en ligne (statistiques)': ['📊 Riders online (statistics)', '📊 Fahrer online (Statistik)', '📊 Ciclisti online (statistiche)', '📊 Ciclistas en línea (estadísticas)'],
   'Ouverture…': ['Opening…', 'Wird geöffnet…', 'Apertura…', 'Abriendo…'],
   'mettez le serveur à jour (1.5.1)': ['update the server (1.5.1)', 'Server aktualisieren (1.5.1)', 'aggiorna il server (1.5.1)', 'actualiza el servidor (1.5.1)'],
+  'Compte déconnecté : vos copains ne voient pas cette sortie. Reconnectez-vous dans Réglages.': ['Signed out: your friends cannot see this ride. Sign in again in Settings.', 'Abgemeldet: Ihre Freunde sehen diese Fahrt nicht. Melden Sie sich in den Einstellungen wieder an.', 'Account disconnesso: gli amici non vedono questa uscita. Accedi di nuovo in Impostazioni.', 'Cuenta desconectada: tus amigos no ven esta salida. Vuelve a conectarte en Ajustes.'],
   'Impossible : {m}': ['Not possible: {m}', 'Nicht möglich: {m}', 'Impossibile: {m}', 'Imposible: {m}'],
   'Déconnecter les manettes': ['Disconnect the controllers', 'Controller trennen', 'Disconnetti i controller', 'Desconectar los mandos'],
   'Ajouter la 2e manette': ['Add the 2nd controller', '2. Controller hinzufügen', 'Aggiungi il 2° controller', 'Añadir el 2.º mando'],

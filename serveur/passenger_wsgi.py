@@ -29,7 +29,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.15.0'
+VERSION = '1.15.1'
+# 1.15.1 : alertes de départ notées puis reprises si l'envoi est coupé, sorties reçues et alertes visibles dans /cafe-admin
 # 1.15.0 : drapeaux de nationalité à côté des pseudos (courses et café, voir cafe.avec_drapeaux)
 # 1.14.1 : page des applis installées sur PC et Mac (Electron, schéma briko:). Toujours acceptée ici, même si SIMVELO_ORIGINES
 # ou origines_en_plus sont réglés : ces applis ajoutaient elles-mêmes l'autorisation, mais sans PUT, donc plus aucun envoi

@@ -6,11 +6,11 @@ import { monPays, paysChoisi } from './drapeaux.js';
 import { api, appareil, plateforme } from './cafe-api.js';
 
 export class CafeRide {
-  constructor({ etat, trace, cleTrace, onMessages }) { this.etat = etat; this.trace = trace; this.cleTrace = cleTrace; this.cle = undefined; this.traceOk = false; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; this.off = false; }
+  constructor({ etat, trace, cleTrace, onMessages, onEtat }) { this.onEtat = onEtat || (() => {}); this.panne = null; this.etat = etat; this.trace = trace; this.cleTrace = cleTrace; this.cle = undefined; this.traceOk = false; this.onMessages = onMessages; this.t = null; this.depuis = 0; this.premier = true; }
   get actif() { return !!this.t; }
   debut() {
-    if (this.t || !jeton() || this.off) return;
-    this.depuis = 0; this.premier = true; this.traceOk = false;
+    if (this.t || !jeton()) return;
+    this.depuis = 0; this.premier = true; this.traceOk = false; this.panne = null;
     this.envoyer();
     this.t = setInterval(() => this.envoyer(), 15000);
   }
@@ -25,6 +25,7 @@ export class CafeRide {
       if (cle !== this.cle) { this.cle = cle; this.traceOk = false; }
       if (!this.traceOk && this.trace) { const tr = this.trace(); if (tr) e.trace = tr; }
       const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...(paysChoisi() ? { pays: monPays() } : {}), ...e } });
+      if (this.panne) { this.panne = null; this.onEtat('ok'); }
       this.traceOk = r.trace_ok !== false;
       const m = r.messages || [];
       if (m.length) {
@@ -33,7 +34,13 @@ export class CafeRide {
         this.onMessages(this.premier ? m.slice(-1) : m, this.premier);
       }
       this.premier = false;
-    } catch (err) { if (err.status === 404) this.off = true, this.arret(); }   // serveur trop ancien : on n'insiste pas
+    } catch (err) {
+      // avant : silence complet, et un seul 404 (serveur en cours de mise à jour) coupait le café jusqu'au rechargement de la page.
+      // Maintenant on réessaie toujours, et on dit une fois ce qui ne passe pas (journal ; à l'écran si le compte est déconnecté).
+      const panne = String(err.status || err.message || err);
+      if (panne !== this.panne) { this.panne = panne; this.onEtat(err.status === 401 ? 'deconnecte' : 'panne', panne); }
+      if (err.status === 401) this.arret();
+    }
   }
   arret() { clearInterval(this.t); this.t = null; }
   fin(resume) {

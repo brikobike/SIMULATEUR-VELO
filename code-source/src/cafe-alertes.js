@@ -42,6 +42,34 @@ function activerNatif(api, P) {
   });
 }
 
+// À chaque ouverture (appli ou café) : l'adresse d'envoi de cet appareil est renvoyée au serveur. Google et les navigateurs la changent
+// parfois (mise à jour, réinstallation, longue inactivité) ; l'ancienne ne reçoit plus rien, et rien ne le signalait.
+// Ne fait rien si les alertes n'ont pas été activées ici, ou si l'autorisation a été retirée. Ne demande jamais d'autorisation.
+export async function entretenirAlertes(api) {
+  const ancien = memo(); if (!ancien || window.__alerteEntretien) return;
+  window.__alerteEntretien = 1;
+  const garder = async (corps, cle) => {
+    await api('/alertes/abonner', { methode: 'POST', corps });
+    if (memo() !== ancien) return;   // coupées ou réactivées entre-temps
+    memo(cle);
+    if (cle !== ancien) await api('/alertes/desabonner', { methode: 'POST', corps: { cle: ancien } });
+  };
+  try {
+    const P = pushNatif();
+    if (P) {
+      if ((await P.checkPermissions()).receive !== 'granted') return;
+      const l = await P.addListener('registration', (t) => { l.remove?.(); garder({ genre: 'fcm', jeton: t.value, appareil: 'android' }, t.value).catch(() => {}); });
+      await P.register();
+    } else if (webPossible() && Notification.permission === 'granted') {
+      const reg = await navigator.serviceWorker.register('alertes-sw.js', { scope: './' });
+      await navigator.serviceWorker.ready;
+      const ab = await reg.pushManager.getSubscription()
+        || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64((await api('/alertes')).vapid) });
+      await garder({ genre: 'web', abonnement: ab.toJSON(), appareil: navigator.platform || '' }, ab.endpoint);
+    }
+  } catch (e) {}
+}
+
 // Toucher une alerte dans l'appli Android : ouvrir le café (une fois par chargement de page)
 export function ecouterOuvertures(ouvrir) {
   const P = pushNatif(); if (!P || window.__alerteEcoute) return;

@@ -32,6 +32,14 @@ def tables(c):
     CREATE TABLE IF NOT EXISTS alertes_off (compte INTEGER NOT NULL, copain INTEGER NOT NULL, PRIMARY KEY (compte, copain));
     CREATE TABLE IF NOT EXISTS alertes_envoyees (compte INTEGER PRIMARY KEY, quand REAL NOT NULL);
     ''')
+    # 1.15.1 : suivi de chaque alerte de départ (reprise si l'envoi a été coupé, tableau dans /cafe-admin)
+    cols = {r[1] for r in c.execute('PRAGMA table_info(alertes_envoyees)').fetchall()}
+    for col, typ in (('etat', 'TEXT'), ('maj', 'REAL'), ('charge', 'TEXT'), ('copains', 'INTEGER'), ('appareils', 'INTEGER'), ('recus', 'INTEGER'), ('erreur', 'TEXT')):
+        if col not in cols:
+            try:
+                c.execute(f'ALTER TABLE alertes_envoyees ADD COLUMN {col} {typ}')
+            except Exception:
+                pass
 
 
 # ---------------- clé VAPID (navigateurs) ----------------
@@ -99,7 +107,10 @@ def _envoyer_web(ab, charge):
     r = requests.post(ab['cle'], data=corps, timeout=10, headers={
         'TTL': '3600', 'Urgency': 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
         'Authorization': f'vapid t={_jwt_es256(k, u.scheme + "://" + u.netloc)}, k={cle_publique()}'})
-    return r.status_code not in (404, 410)
+    if r.status_code in (404, 410):
+        return False
+    r.raise_for_status()   # refus (clé, quota…) : visible dans /cafe-admin au lieu de compter comme reçu
+    return True
 
 
 # ---------------- Firebase (appli Android) ----------------
@@ -142,21 +153,26 @@ def _envoyer_fcm(ab, charge):
                       headers={'Authorization': 'Bearer ' + acces})
     if r.status_code in (404, 400) and ('UNREGISTERED' in r.text or 'INVALID_ARGUMENT' in r.text and 'token' in r.text):
         return False
+    r.raise_for_status()
     return True
 
 
 # ---------------- envoi ----------------
-def envoyer(c, comptes, charge):
+def envoyer(c, comptes, charge, bilan=None):
     """Envoie la même alerte à tous les appareils abonnés de ces comptes. Rend le nombre d'envois réussis."""
     if not comptes:
         return 0
     q = ','.join('?' * len(comptes))
     abos = [dict(r) for r in c.execute(f'SELECT * FROM alerte_appareils WHERE compte IN ({q})', list(comptes)).fetchall()]
     n = 0
+    if bilan is not None:
+        bilan['appareils'] = len(abos)
     for ab in abos:
         try:
             if ab['genre'] == 'fcm':
                 if not fcm_pret():
+                    if bilan is not None:
+                        bilan['erreur'] = 'firebase-compte.json absent'
                     continue
                 ok = _envoyer_fcm(ab, charge)
             else:
@@ -165,34 +181,85 @@ def envoyer(c, comptes, charge):
                 n += 1
             else:
                 c.execute('DELETE FROM alerte_appareils WHERE id = ?', (ab['id'],))
+                if bilan is not None:
+                    bilan['erreur'] = 'abonnement périmé, retiré'
         except Exception as e:   # un appareil injoignable ne bloque pas les autres
+            if bilan is not None:
+                bilan['erreur'] = f'{type(e).__name__} : {e}'[:200]
             print(f'alertes : envoi impossible ({ab["genre"]}) : {e}', flush=True)
     return n
 
 
+REPRISE = 60          # s : un envoi pas fini après ce délai a été coupé (l'hébergeur arrête parfois le travail en arrière-plan)
+ABANDON = 15 * 60     # s : trop tard pour annoncer un départ
+
+
+def _amis_abonnes(c, cid):
+    return [x[0] for x in c.execute("""SELECT l.b FROM liens l WHERE l.a = ? AND l.etat = 'ami'
+        AND EXISTS (SELECT 1 FROM liens m WHERE m.a = l.b AND m.b = l.a AND m.etat = 'ami')
+        AND NOT EXISTS (SELECT 1 FROM blocages k WHERE (k.a = l.a AND k.b = l.b) OR (k.a = l.b AND k.b = l.a))
+        AND NOT EXISTS (SELECT 1 FROM alertes_off o WHERE o.compte = l.b AND o.copain = l.a)""", (cid,)).fetchall()]
+
+
+def _traiter(cid, avant):
+    """Envoie l'alerte notée pour ce cycliste. « avant » : seulement si elle n'a pas bougé depuis ce moment (un seul s'en charge)."""
+    import cafe
+    c, t = cafe.db(), time.time()
+    if c.execute("UPDATE alertes_envoyees SET etat = 'envoi', maj = ? WHERE compte = ? AND etat IN ('attente', 'envoi') AND maj <= ?",
+                 (t, cid, avant)).rowcount != 1:
+        return
+    amis = _amis_abonnes(c, cid)
+    b = {'appareils': 0, 'erreur': None}
+    charge = json.loads(c.execute('SELECT charge FROM alertes_envoyees WHERE compte = ?', (cid,)).fetchone()[0])
+    n = envoyer(c, amis, charge, b)
+    c.execute("UPDATE alertes_envoyees SET etat = 'faite', maj = ?, copains = ?, appareils = ?, recus = ?, erreur = ? WHERE compte = ?",
+              (time.time(), len(amis), b['appareils'], n, b['erreur'], cid))
+
+
+def _sans_bruit(cid, avant):
+    try:
+        _traiter(cid, avant)
+    except Exception as e:
+        print(f'alertes : départ non annoncé : {e}', flush=True)
+
+
 def depart(cid, pseudo, parcours, plateforme):
-    """Appelée quand un cycliste ouvre une nouvelle sortie : prévient ses copains abonnés (en arrière-plan)."""
-    def tache():
-        try:
-            import cafe
-            c = cafe.db()
-            t = time.time()
-            r = c.execute('SELECT quand FROM alertes_envoyees WHERE compte = ?', (cid,)).fetchone()
-            if r and t - r[0] < ESPACEMENT:
-                return
-            amis = [x[0] for x in c.execute('''SELECT l.b FROM liens l WHERE l.a = ? AND l.etat = 'ami'
-                AND EXISTS (SELECT 1 FROM liens m WHERE m.a = l.b AND m.b = l.a AND m.etat = 'ami')
-                AND NOT EXISTS (SELECT 1 FROM blocages k WHERE (k.a = l.a AND k.b = l.b) OR (k.a = l.b AND k.b = l.a))
-                AND NOT EXISTS (SELECT 1 FROM alertes_off o WHERE o.compte = l.b AND o.copain = l.a)''', (cid,)).fetchall()]
-            if not amis:
-                return
-            c.execute('INSERT OR REPLACE INTO alertes_envoyees (compte, quand) VALUES (?, ?)', (cid, t))
-            ou = f' : {parcours}' if parcours else ''
-            envoyer(c, amis, {'titre': f'🚴 {pseudo} part rouler', 'texte': f'{pseudo} commence sa sortie{ou}. Touchez pour la suivre au café.',
-                              'url': 'cafe.html', 'tag': 'depart-' + str(cid)})
-        except Exception:
-            pass
-    threading.Thread(target=tache, daemon=True).start()
+    """Appelée quand un cycliste ouvre une nouvelle sortie : l'alerte est d'abord notée dans la base, puis envoyée en arrière-plan."""
+    try:
+        import cafe
+        c, t = cafe.db(), time.time()
+        r = c.execute('SELECT quand FROM alertes_envoyees WHERE compte = ?', (cid,)).fetchone()
+        if (r and t - r[0] < ESPACEMENT) or not _amis_abonnes(c, cid):
+            return
+        ou = f' : {parcours}' if parcours else ''
+        charge = {'titre': f'🚴 {pseudo} part rouler', 'texte': f'{pseudo} commence sa sortie{ou}. Touchez pour la suivre au café.',
+                  'url': 'cafe.html', 'tag': 'depart-' + str(cid)}
+        c.execute("INSERT OR REPLACE INTO alertes_envoyees (compte, quand, etat, maj, charge) VALUES (?, ?, 'attente', ?, ?)",
+                  (cid, t, t, json.dumps(charge)))
+        threading.Thread(target=_sans_bruit, args=(cid, t), daemon=True).start()
+    except Exception as e:   # une alerte ratée ne doit jamais gêner la sortie
+        print(f'alertes : {e}', flush=True)
+
+
+def reprendre(c, cid):
+    """À chaque nouvelle du cycliste (15 s) : envoi resté en plan → refait ici, sans passer par l'arrière-plan."""
+    t = time.time()
+    if c.execute("SELECT 1 FROM alertes_envoyees WHERE compte = ? AND etat IN ('attente', 'envoi') AND maj <= ? AND quand > ?",
+                 (cid, t - REPRISE, t - ABANDON)).fetchone():
+        _sans_bruit(cid, t - REPRISE)
+
+
+def admin_html(c, e, jour):
+    """Tableau de /cafe-admin : les derniers départs annoncés, et à combien d'appareils."""
+    L = []
+    for r in c.execute("""SELECT a.*, p.pseudo FROM alertes_envoyees a LEFT JOIN profils p ON p.compte = a.compte
+                          ORDER BY a.quand DESC LIMIT 30""").fetchall():
+        etat = {'faite': f'{r["recus"] or 0} sur {r["appareils"] or 0}', None: '–'}.get(r['etat'], 'pas fini')
+        L.append(f'<tr><td>{jour(r["quand"])}</td><td>{e(r["pseudo"] or "?")}</td><td>{r["copains"] if r["copains"] is not None else "–"}</td>'
+                 f'<td>{etat}</td><td>{e(r["erreur"] or "")}</td></tr>')
+    n = c.execute('SELECT COUNT(DISTINCT compte), COUNT(*) FROM alerte_appareils').fetchone()
+    return (f'<h2>Alertes « un copain part rouler »</h2><p>{n[1]} appareils abonnés, {n[0]} comptes.</p><table><tr><th>Quand</th><th>Qui part</th>'
+            f'<th>Copains à prévenir</th><th>Appareils prévenus</th><th>Problème</th></tr>{"".join(L) or "<tr><td colspan=5>Aucune alerte.</td></tr>"}</table>')
 
 
 # ---------------- réglages de chacun (café, onglet Copains) ----------------
