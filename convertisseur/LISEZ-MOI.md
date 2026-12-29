@@ -30,7 +30,7 @@ Applications. Réglages, cache et journal : `~/Library/Application Support/Simul
   l'un après l'autre ; un fichier en échec n'arrête pas les suivants et il est retenté à la fin.
 - **Altitude réelle de la route en France** : elle est lue sur la route elle-même (BD TOPO de l'IGN), et non plus sur le terrain
   autour. Fini les fausses bosses dans les cols. Pour en profiter sur un parcours déjà converti, il faut le reconvertir.
-- États-Unis : relief et photo remis à leur place (ils étaient étirés du nord au sud).
+- États-Unis : relief et photo remis à leur place (ils étaient étirés du nord au sud). Un parcours déjà converti est à reconvertir.
 
 ## Nouveautés de la 1.17.0
 
