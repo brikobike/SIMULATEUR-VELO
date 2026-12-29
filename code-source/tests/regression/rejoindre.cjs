@@ -38,9 +38,9 @@ cafe.copain({'id':1},{'pseudo':'Marco'}); cafe.copain({'id':2},{'pseudo':'Patric
     const rejoindre = async (p) => { await p.evaluate(() => document.getElementById('cafeTab').click()); const f = p.frameLocator('#cafeVue iframe');
       await f.locator('button', { hasText: 'Suivre' }).first().click({ timeout: 40000 }); await f.locator('button.rejoindre').click({ timeout: 40000 }); };
     const parti = (p) => p.waitForFunction(() => !document.getElementById('hud').hidden && document.getElementById('loading').hidden && !document.getElementById('hud').hidden);
-    const voir = (p) => p.evaluate(() => ({ s: __dbg.bike.s, lui: __cafeCop.shown, vu: !!__cafeCop.g?.visible, n: __dbg.route().serie?.n, pts: __rec.pts.slice(-1)[0]?.[4], dplus: parseFloat(document.getElementById('dplus')?.textContent) }));
+    const voir = (p) => p.evaluate(() => ({ s: __dbg.bike.s, lui: __cafeCop.shown, vu: !!__cafeCop.g?.visible, n: __dbg.route().serie?.n, pts: __rec.pts.slice(-1)[0]?.[4], km: parseFloat((document.getElementById('dist')?.textContent || '').replace(',', '.')), dplus: parseFloat(document.getElementById('dplus')?.textContent) }));
     const controle = async (p, nom, ici) => { await parti(p); await p.waitForTimeout(6000); const e = await voir(p), v = ici();
-      ok(nom + ' : parti à côté de lui', Math.abs(e.s - v) < 150, { ...e, marco: v }); ok(nom + ' : il est visible', e.vu, e); return e; };
+      ok(nom + ' : parti à côté de lui', Math.abs(e.s - v) < 150, { ...e, marco: v }); ok(nom + ' : il est visible', e.vu, e); ok(nom + ' : compteurs partis de 0 (km roulés et D+)', e.km < 0.5 && e.dplus < 60, e); return e; };
 
     // 1) téléphone, aucun appareil connecté : le gros bouton « Rouler » part à côté de lui
     const tel = await page({ ...devices['Pixel 7'] }); const R = await lire(tel); let ici = await suivre(R, 7500);
