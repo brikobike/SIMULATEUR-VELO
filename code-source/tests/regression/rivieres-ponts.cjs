@@ -5,11 +5,12 @@ const URL = process.env.URL || 'http://localhost:8765/', LOT = process.env.LOT |
 let bad = 0; const ok = (c, m) => { console.log((c ? 'OK     ' : 'ÉCHEC  ') + m); if (!c) bad = 1; };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // dessin logiciel + plusieurs contrôles à la fois : la page répond lentement, d'où la petite fenêtre et les délais longs
   const open = async (extra, coupe) => {
-    const c = await b.newContext({ viewport: { width: 800, height: 450 }, locale: 'fr-FR', ignoreHTTPSErrors: true }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
+    const c = await b.newContext({ viewport: { width: 480, height: 270 }, locale: 'fr-FR', ignoreHTTPSErrors: true }), p = await c.newPage(), errs = []; p.on('pageerror', e => errs.push(String(e)));
     if (coupe) await c.route(/geopf|overpass|wikidata/, r => r.abort());
-    await p.goto(URL + '?tod=noon&q=basse' + extra); await p.waitForFunction(() => window.__dbg && !document.getElementById('menu').hidden, null, { timeout: 90000 });
-    if (LOT === 'alpe') { await p.setInputFiles('#gpxfile', path.join(__dirname, '../../../parcours-entrainement/montee-alpe-huez.simvelo')); await p.waitForFunction(() => !document.getElementById('packRow').hidden, null, { timeout: 90000 }); }
+    await p.goto(URL + '?tod=noon&q=basse' + extra); await p.waitForFunction(() => window.__dbg && !document.getElementById('menu').hidden, null, { timeout: 180000 });
+    if (LOT === 'alpe') { await p.setInputFiles('#gpxfile', path.join(__dirname, '../../../parcours-entrainement/montee-alpe-huez.simvelo'), { timeout: 180000 }); await p.waitForFunction(() => !document.getElementById('packRow').hidden, null, { timeout: 240000 }); }
     return { p, errs, c };
   };
   const mesure = () => {
