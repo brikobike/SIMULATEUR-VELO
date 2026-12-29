@@ -1,4 +1,4 @@
-// 13.06 (Patrick : « désactiver automatiquement la fonction virtuelle lorsqu'un home-trainer autre que le Zwift Ride est connecté ») :
+// 13.08 (Patrick : « désactiver automatiquement la fonction virtuelle lorsqu'un home-trainer autre que le Zwift Ride est connecté ») :
 // vraies vitesses sans Zwift Ride, virtuelles avec, choix fait à la main retenu, rien de brusque en pleine sortie.
 const { chromium } = require('playwright');
 const fauxBt = () => {

@@ -29,8 +29,8 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     await p.evaluate(() => { document.getElementById('startkm').value = '3'; document.getElementById('go').click(); });
     await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 });
     await p.waitForTimeout(2500);
-    const mots = () => p.evaluate(() => ({ s: __dbg.bike.s, L: __dbg.banners.list.filter(o => o.mot).map(o => ({ s: o.s, kind: o.kind, txt: o.mot.txt, de: o.mot.de, dessine: !!o.mot.mat })), mobiles: __dbg.banners.list.filter(o => o.mobile).length, bulles: [...document.querySelectorAll('.cafemsg')].map(e => e.textContent) }));
-    let e = await mots(); ok('message d\'avant le départ : pas remis sur une banderole', !e.L.length && !e.bulles.length, e);
+    const mots = () => p.evaluate(() => ({ s: __dbg.bike.s, L: __dbg.banners.list.filter(o => o.mot).map(o => ({ s: o.s, txt: o.mot.txt, de: o.mot.de, dessine: !!o.mot.mat })), autres: __dbg.banners.list.filter(o => !o.mot).length, dessinees: __dbg.banners.group.children.length, bulles: [...document.querySelectorAll('.cafemsg')].map(e => e.textContent) }));
+    let e = await mots(); ok('décor naturel : aucune banderole au départ ni sur le parcours (13.07)', !e.autres && !e.dessinees, e); ok('message d\'avant le départ : pas remis sur une banderole', !e.L.length && !e.bulles.length, e);
     S.messages.push({ id: 2, de: 'Thierry', texte: '📣 Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Thierry', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '📣 Quelle forme !', moi: false });
     await p.waitForFunction(() => __dbg.banners.list.filter(o => o.mot?.mat).length === 2, null, { timeout: 60000 }).catch(() => {});
     e = await mots(); const [x, y] = e.L;
@@ -39,9 +39,11 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     ok('la conversation reste en bulle, l\'encouragement non', e.bulles.length === 1 && /en haut/.test(e.bulles[0]), e);
     await p.evaluate(() => { window.__cible = __dbg.banners.list.find(o => o.mot).s; __dbg.bike.s = window.__cible - 26; });
     await p.waitForTimeout(D ? 9000 : 1500); await p.evaluate(() => { __dbg.bike.s = window.__cible - 22; }); await p.waitForTimeout(700); await photo(p, '1-arche');
-    if (D) { await p.evaluate(() => { const B = __dbg.banners, o = B.list.find(o => o.kind === 'side' && o.s > __dbg.bike.s + 500); window.__cote = o.s; __dbg.bike.s = o.s - 150; B.encourage('Lâche rien !', 'Thierry'); }); await p.waitForTimeout(4000); await p.evaluate(() => { __dbg.bike.s = window.__cote - 16; }); await p.waitForTimeout(9000); await p.evaluate(() => { __dbg.bike.s = window.__cote - 14; }); await p.waitForTimeout(700); await photo(p, '2-cote'); }
     await p.evaluate(() => { __dbg.bike.s = Math.max(...__dbg.banners.list.filter(o => o.mot).map(o => o.s), window.__cible) + 130; }); await p.waitForTimeout(1500);
-    e = await mots(); ok('après le passage : adresse du site revenue, arches ajoutées retirées', !e.L.length && !e.mobiles, e);
+    e = await mots(); ok('après le passage : plus aucune banderole', !e.L.length && !e.autres && !e.dessinees, e);
+    await p.evaluate(() => { const s = __dbg.bike.s; __dbg.banners.setRace(s + 60, s + 900); }); await p.waitForTimeout(D ? 6000 : 1500); await photo(p, '2-course');
+    e = await mots(); ok('course : seulement DÉPART et ARRIVÉE', e.autres === 2 && e.dessinees === 2, e); await p.evaluate(() => __dbg.banners.setRace(null)); await p.waitForTimeout(1500);
+    e = await mots(); ok('après la course : arches retirées', !e.autres && !e.dessinees, e);
     // fin du parcours : plus de place, le mot n'est pas perdu
     await p.evaluate(() => { __dbg.bike.s = __dbg.route().length - 100; __dbg.banners.encourage('Presque fini', 'Marie'); }); await p.waitForFunction(() => [...document.querySelectorAll('.cafemsg')].some(e => /Presque fini/.test(e.textContent)), null, { timeout: 5000 }).then(() => ok('tout près de l\'arrivée : affiché en bulle', true), () => ok('tout près de l\'arrivée : affiché en bulle', false));
     await c.close();
