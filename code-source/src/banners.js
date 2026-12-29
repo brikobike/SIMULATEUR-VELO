@@ -1,5 +1,5 @@
 // Banderoles au-dessus de la route : seulement l'encouragement d'un copain (le temps du passage) et les lignes DÉPART / ARRIVÉE
-// d'une course. Plus aucune banderole « www.briko-bike.com » depuis la 13.03 (Patrick : « finalement ça gâche le décor naturel »).
+// d'une course. Plus aucune banderole « www.briko-bike.com » depuis la 13.07 (Patrick : « finalement ça gâche le décor naturel »).
 import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';

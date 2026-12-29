@@ -38,7 +38,8 @@ import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps } from './nightlights.js';
 import { Banners } from './banners.js';
 import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, remplirPays, monPays, garderPays, paysDe } from './drapeaux.js';
-import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements } from './banderole.js';
+import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements, MARQUE_ROUTE, ROUTE_MAX, lireRoute, pourRoute } from './banderole.js';
+import { Peinture } from './peinture.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { entretenirAlertes } from './cafe-alertes.js';
@@ -381,6 +382,7 @@ const IS_MOB = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const lamps = new StreetLamps(scene, IS_MOB ? 2 : 6);
 const banners = new Banners(scene); banners.sansPlace = (m) => cafeBulle({ de: m.de, texte: m.txt });
+const peinture = new Peinture(scene); peinture.sansPlace = (m) => banners.encourage(m.txt, m.de);   // 13.05 : pas de bout de goudron assez droit devant → banderole
 const towns = new TownSigns(scene); let curTown = null;
 const kmPosts = new KmPosts(scene);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
@@ -836,7 +838,7 @@ function loadRoute(gpx) {
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear();
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1526,7 +1528,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+    if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, bike.v, road); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
@@ -1557,7 +1559,7 @@ async function prepareAndStart(resume = null) {
   if (chain && chain.state !== 'missing') chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
-  if (!resume) banners.videMots(); banOrdre = null;
+  if (!resume) { banners.videMots(); peinture.vide(); } banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]);
   if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
@@ -3525,7 +3527,7 @@ function tvFrame(dt) {
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
   remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
   paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0;
-  if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; banners.encourage(pourBanderole(m.bn[1]), String(m.bn[2] || '').slice(0, 20)); }
+  if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; const de = String(m.bn[2] || '').slice(0, 20); if (m.bn[3]) peinture.ecrit(pourRoute(m.bn[1]), de); else banners.encourage(pourBanderole(m.bn[1]), de); }
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
   if (Math.abs(target - bike.s) > 300) bike.s = target;
   else bike.s = Math.max(0, Math.min(route.length, bike.s + (paused ? 0 : (m.v || 0) * dt) + (target - bike.s) * Math.min(1, dt * 2)));
@@ -4358,6 +4360,8 @@ const cafeRide = new CafeRide({
   onMessages: (list, anciens) => { for (const m of list) {
     const ban = lireBanderole(m.texte);   // encouragement à écrire sur une banderole de la route (pas de bulle)
     if (ban) { if (!anciens) banderoleRecue(ban, m.moi ? cafeMoi || t('Vous') : m.de); continue; }
+    const sol = lireRoute(m.texte);   // 13.05 : à peindre sur la chaussée
+    if (sol) { if (!anciens) banderoleRecue(sol, m.moi ? cafeMoi || t('Vous') : m.de, true); continue; }
     // 11.44 : URGENCE lancée depuis le café du téléphone (même compte) → pause et plus de résistance ici aussi
     if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
     cafeBulle(m); } },
@@ -4371,10 +4375,10 @@ function cafeResume() {
 }
 // ---------- 📣 encouragements écrits sur les banderoles (demande Patrick, 2026-12-26) ----------
 let banOrdre = null, banVu = null, banN = 0, cafeMoi = '';   // banOrdre : dernier mot, transmis à l'écran TV
-function banderoleRecue(txt, de) {
-  jlog('CAFÉ', 'encouragement reçu sur une banderole');
-  banOrdre = [Date.now() % 1e9 * 10 + (banN++ % 10), txt, de];
-  if (!document.body.classList.contains('dash')) banners.encourage(txt, de);   // sinon l'image est sur la TV, qui reçoit banOrdre
+function banderoleRecue(txt, de, sol = false) {
+  jlog('CAFÉ', sol ? 'message reçu, peint sur la route' : 'encouragement reçu sur une banderole');
+  banOrdre = [Date.now() % 1e9 * 10 + (banN++ % 10), txt, de, ...(sol ? [1] : [])];
+  if (!document.body.classList.contains('dash')) { if (sol) peinture.ecrit(txt, de); else banners.encourage(txt, de); }   // sinon l'image est sur la TV, qui reçoit banOrdre
 }
 // envoyer depuis la sortie : on choisit le copain qui roule, puis un mot tout prêt ou écrit
 async function banEnvoi() {
@@ -4390,16 +4394,22 @@ async function banEnvoi() {
   voixMontre(t('📣 Encourager qui ?'), [...L.slice(0, 8).map((p) => [p, () => banMot(p)]), [t('Annuler'), voixFerme]]);
 }
 function banMot(p) {
-  const envoyer = (v) => { v = pourBanderole(v); if (v) banPoste(p, v); };
-  voixMontre(`${t('📣 Une banderole pour {n}', { n: voixEsc(p) })}<small>${t('Touchez un mot tout prêt, ou écrivez le vôtre.')}</small><input maxlength="${BAN_MAX}" enterkeyhint="send">`,
+  // 13.05 (Patrick : « écrire à la peinture directement sur la route comme au Tour de France ») : banderole ou route, au choix
+  let sol = false; try { sol = localStorage.getItem('simvelo:motSol') === '1'; } catch (e) {}
+  const envoyer = (v) => { v = sol ? pourRoute(v) : pourBanderole(v); if (v) banPoste(p, v, sol); };
+  voixMontre(`${t('Un mot pour {n}', { n: voixEsc(p) })}<div class="motOu" role="group"><button type="button" data-sol="">${t('📣 Banderole')}</button><button type="button" data-sol="1">${t('🖌️ Peint sur la route')}</button></div><small>${t('Touchez un mot tout prêt, ou écrivez le vôtre.')}</small><input maxlength="${BAN_MAX}" enterkeyhint="send">`,
     [...encouragements(p).map((x) => [x, () => envoyer(x)]), [t('Envoyer'), () => envoyer($('voixBox').querySelector('input').value), 'ok'], [t('Annuler'), voixFerme]]);
   const i = $('voixBox').querySelector('input'); i.placeholder = t('Votre encouragement');
+  const ou = [...$('voixBox').querySelectorAll('.motOu button')], choix = (v) => { sol = v; try { localStorage.setItem('simvelo:motSol', v ? '1' : '0'); } catch (e) {}
+    i.maxLength = v ? ROUTE_MAX : BAN_MAX; if (i.value.length > i.maxLength) i.value = i.value.slice(0, i.maxLength); for (const b of ou) b.setAttribute('aria-pressed', String(!!b.dataset.sol === v)); };
+  for (const b of ou) b.addEventListener('click', (e) => { e.stopPropagation(); choix(!!b.dataset.sol); });
+  choix(sol);
   i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') envoyer(i.value); });
 }
-async function banPoste(p, v) {
+async function banPoste(p, v, sol = false) {
   voixMontre(t('Envoi…'), []);
-  try { await cafeApi('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: MARQUE + v } }); voixFerme(); toast(t('📣 {n} le verra sur une prochaine banderole', { n: p }), 4); }
-  catch (e) { voixMontre(t('Envoi impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Réessayer'), () => banPoste(p, v), 'ok'], [t('Fermer'), voixFerme]]); }
+  try { await cafeApi('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: (sol ? MARQUE_ROUTE : MARQUE) + v } }); voixFerme(); toast(sol ? t('🖌️ {n} le verra peint sur sa route', { n: p }) : t('📣 {n} le verra sur une prochaine banderole', { n: p }), 4); }
+  catch (e) { voixMontre(t('Envoi impossible : {m}', { m: voixEsc(e.message || e) }), [[t('Réessayer'), () => banPoste(p, v, sol), 'ok'], [t('Fermer'), voixFerme]]); }
 }
 function cafeBulle(m) {
   const box = $('cafeMsgs'); if (!box || !running) return;
@@ -4593,7 +4603,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
