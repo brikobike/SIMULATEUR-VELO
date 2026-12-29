@@ -14,6 +14,7 @@ echo "== pas de message au passage des lieux connus"; node tests/regression/anno
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
+echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1

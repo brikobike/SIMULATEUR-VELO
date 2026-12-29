@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { asphalt, trackTex } from './textures.js';
 import { ROAD_HALF, TRACK_W } from './road.js';
 import { roundLines, nodeKey, joinCurve } from './roadshape.js';
+import { mouth, trimmed, pairs, verge, drawMouth, placeSigns, drawSigns } from './carrefours.js';
 import { SEA_GLSL, SEASON_U } from './season.js';
 
 const DEF_W = [7, 5.2, 6.5, 4.5, 3.6, 2.6, 9];
@@ -25,6 +26,7 @@ export function decodeRoads(rows) {
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
 const OLD_SIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldside');   // essais : routes voisines sans talus (avant 11.26)
 const OLD_ANGLES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldangles');   // essais : routes voisines en lignes droites et sans neige (avant 13.08)
+const OLD_CROSS = OLD_SIDE || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldcross'));   // essais : carrefours d'avant (sans angles, marquages ni panneaux)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
 let RIVERS = null; export function setRiverClear(f) { RIVERS = f; }   // rivières : ni arbre ni herbe dans l'eau
 export function roadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
@@ -70,16 +72,18 @@ export class SideRoads {
       dirt: new THREE.MeshStandardMaterial({ map: trackTex(2), roughness: 1, vertexColors: true, transparent: true, depthWrite: false, ...po }),
       grass: new THREE.MeshStandardMaterial({ color: 0x5d7a3a, roughness: 1, ...po }),
       curb: new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8, side: THREE.DoubleSide }),
+      paint: new THREE.MeshStandardMaterial({ color: 0xe4e2d9, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
     };
-    if (!OLD_ANGLES) for (const k of ['big', 'small', 'gravel', 'dirt', 'grass']) snowy(this.mats[k], k);
+    this.mouths = []; this.mouthAt = new Map(); this.signs = [];   // carrefours (carrefours.js), rangés par cases de 40 m
+    if (!OLD_ANGLES) for (const k of ['big', 'small', 'gravel', 'dirt', 'grass', 'paint']) snowy(this.mats[k], k === 'paint' ? 'grass' : k);
   }
   clear() {
-    if (this.group) { this.scene.remove(this.group); this.group.traverse(o => o.geometry?.dispose()); this.group = null; }
+    if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (!o.userData.keep) o.geometry?.dispose(); else o.dispose(); }); this.group = null; }
     this.cx = this.cz = 1e9;
   }
   // list : données ci-dessus ; route : parcours ; terrain : pour l'altitude
   setRoute(list, route, terrain) {
-    this.clear(); this.route = route; this.terrain = terrain; this.lines = []; this.grid = new Map(); this.events = []; this.islands = []; this.nodes.clear();
+    this.clear(); this.route = route; this.terrain = terrain; this.lines = []; this.grid = new Map(); this.events = []; this.islands = []; this.mouths = []; this.mouthAt = new Map(); this.signs = []; this.nodes.clear();
     this.bed = new Map(); terrain.side = null;
     route.junctions = [];
     for (const k of ['big', 'small']) this.mats[k].color.setRGB(...(route.worn ? [1.5, 1.38, 1.2] : [1, 1, 1]));   // pays aux routes usées : goudron blanchi, poussiéreux
@@ -152,6 +156,8 @@ export class SideRoads {
       // ou il s'arrête seul en pointant vers le parcours
       const loose = (i, back) => {
         const p = R[i], q = R[back], f = info[i]; if (f.cut || f.d >= 24) return false;
+        // jamais à travers le terre-plein d'un rond-point
+        if (!OLD_CROSS && this.islands.some(o => [0.25, 0.5, 0.75, 1].some(t => Math.hypot(p[0] + (f.px - p[0]) * t - o.x, p[1] + (f.pz - p[1]) * t - o.z) < o.r * 0.75))) return false;
         const key = nodeKey(p); if (cutNodes.has(key)) return true;
         return nEnds.get(key) === 1 && ((f.px - p[0]) * (p[0] - q[0]) + (f.pz - p[1]) * (p[1] - q[1])) > 0.7 * f.d * Math.hypot(p[0] - q[0], p[1] - q[1]);
       };
@@ -208,6 +214,15 @@ export class SideRoads {
         for (const key of keys) { let a = this.grid.get(key); if (!a) this.grid.set(key, a = []); a.push(li, i); }
       }
     });
+    if (!OLD_CROSS) {   // ouvertures de carrefour (carrefours.js)
+      for (const l of this.lines) if (l.k <= 3) {
+        l.m = [l.a0 ? mouth(this, l, 0) : null, l.a1 ? mouth(this, l, 1) : null];
+        for (const m of l.m) if (m) this.mouths.push(m);
+        l.rib = l.m[0] || l.m[1] ? trimmed(l) : null;
+      }
+      for (const m of this.mouths) for (const k of new Set([-16, 16].flatMap(u => [-16, 16].map(v => Math.floor((m.x + u) / 40) * 100003 + Math.floor((m.z + v) / 40))))) { let a = this.mouthAt.get(k); if (!a) this.mouthAt.set(k, a = []); a.push(m); }
+      pairs(this.mouths); this.signs = placeSigns(this);
+    }
     // 4) carrefours : où le parcours tourne (ou quitte la route principale) près d'un embranchement
     const step = route.step, headAt = (s) => { const i = Math.max(0, Math.min(route.n - 1, Math.round(s / step))); return route.head[i]; };
     const meanHead = (s0, s1) => { let sx = 0, sz = 0; for (let s = s0; s <= s1; s += step) { const h = headAt(s); sx += Math.sin(h); sz += Math.cos(h); } return Math.atan2(sx, sz); };
@@ -326,6 +341,16 @@ export class SideRoads {
     }
     return sw ? h + (sy / sw - h) * top * smooth(3.6, 7, d) : h;
   }
+  // hauteur de la chaussée voisine en (x, z) près d'un carrefour ; P : point de l'axe, nr : point du parcours en face
+  lift(x, z, P, k, bias, y, nr) {
+    const g = y(x, z) + bias, h0 = this.half(nr.i), yn = this.routeE(nr);
+    if (!(P[5] > 0)) return nr.d < h0 + 1 ? yn + 0.09 : g;
+    let yq = P[4] + bias; const dy = yn - P[3], yr = yn + 0.04 + bias;
+    if (Math.abs(dy) < 2) yq += dy * (1 - smooth(h0, h0 + 8, nr.d));
+    if (Math.abs(yq - yr) < 2) yq += (yr - yq) * (1 - smooth(h0 + 1.2, h0 + 4.5, nr.d));
+    yq += 0.045 * (1 - smooth(h0, h0 + 2, nr.d));
+    return Math.max(g + (yq - g) * P[5], nr.d > h0 ? g - 0.14 : -1e9);
+  }
   // point de raccord : sur le bord de la chaussée du parcours, en face du bout du tronçon
   attach(inf, toward, k) {
     const nx = toward[0] - inf.px, nz = toward[1] - inf.pz, l = Math.hypot(nx, nz);
@@ -343,6 +368,11 @@ export class SideRoads {
         const d = Math.hypot(x - ax - vx * t, z - az - vz * t) - l.w / 2;
         if (d < best) best = d;
       }
+    }
+    const near = this.mouthAt.get(ci * 100003 + cj); if (near) for (const m of near) if (Math.abs(x - m.x) < 16 && Math.abs(z - m.z) < 16) {   // angles arrondis des carrefours
+      const v = m.near(x, z).d - m.H; if (v < 0 || v >= m.r + 3) continue;
+      let u = Infinity; for (const q of m.rows) u = Math.min(u, Math.hypot(x - q.p[0], z - q.p[1])); u -= m.hw;
+      if (u < m.r) best = Math.min(best, m.r - Math.hypot(Math.max(0, m.r - u), m.r - v));
     }
     for (const r of this.islands) { const d = Math.hypot(x - r.x, z - r.z); if (d < r.r + 6) best = Math.min(best, Math.abs(d - r.r) - 3.5); }
     return best;
@@ -365,23 +395,25 @@ export class SideRoads {
     this.clear(); this.cx = x; this.cz = z;
     if (this.nodes.size > 150000) this.nodes.clear();
     const T = this.terrain, R = this.R, R2 = (R + 60) ** 2;
-    const buf = { big: [], small: [], gravel: [], dirt: [], grass: [], curb: [] };
+    const buf = { big: [], small: [], gravel: [], dirt: [], grass: [], curb: [], verge: [], paint: [] };
     const y = OLD_SIDE ? (px, pz) => T.sample(px, pz).h + 0.16 : (px, pz) => this.ground(px, pz) + 0.16;
     for (const l of this.lines) {
       // partie du tronçon dans la fenêtre
       let seg = [];
       const emit = () => { if (seg.length >= 2) this.ribbon(densify(seg, OLD_SIDE ? 4 : 2), l, buf, y); seg = []; };
-      for (const p of l.pts) { if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < R2) seg.push(p); else emit(); }
+      for (const p of l.rib || l.pts) { if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < R2) seg.push(p); else emit(); }
       emit();
     }
+    for (const m of this.mouths) if ((m.x - x) ** 2 + (m.z - z) ** 2 < R2) drawMouth(this, m, buf, y);
     for (const r of this.islands) if (Math.hypot(r.x - x, r.z - z) < R) this.island(r, buf, y);
     const g = new THREE.Group();
     for (const k in buf) {
       if (!buf[k].length) continue;
-      const geo = merge(buf[k]); const m = new THREE.Mesh(geo, this.mats[k]); m.receiveShadow = true;
+      const geo = merge(buf[k]); const m = new THREE.Mesh(geo, k === 'verge' ? this.groundMat : this.mats[k]); m.receiveShadow = true;
       if (k === 'curb') m.castShadow = true;
       g.add(m);
     }
+    if (this.signs.length) drawSigns(this, x, z, g, y);
     this.group = g; this.scene.add(g);
   }
   ribbon(pts, l, buf, y) {
@@ -394,7 +426,8 @@ export class SideRoads {
     // 11.68 (Patrick, Alpe d'Huez : route en morceaux derrière le virage) : dans une pente, le sol dessiné traversait la
     // chaussée entre ses deux bords. Elle suit maintenant les triangles du sol, avec des points tous les 2 m et en travers.
     const across = OLD_SIDE ? (soft ? [[1.25, 0], [0.7, 1], [-0.7, 1], [-1.25, 0]] : [[1, 1], [-1, 1]])
-      : soft ? [[1.25, 0], [0.7, 1], [0, 1], [-0.7, 1], [-1.25, 0]] : [[1.14, 1, -0.7], [1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1], [-1.14, 1, -0.7]];
+      : soft ? [[1.25, 0], [0.7, 1], [0, 1], [-0.7, 1], [-1.25, 0]] : OLD_CROSS || !this.colAt ? [[1.14, 1, -0.7], [1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1], [-1.14, 1, -0.7]] : [[1, 1], [0.5, 1], [0, 1], [-0.5, 1], [-1, 1]];
+    const banks = !soft && !OLD_CROSS && this.colAt ? [[], []] : null;   // bas-côtés en herbe ou en terre (carrefours.js)
     const m = across.length;
     let s = 0;
     for (let i = 0; i < n; i++) {
@@ -437,12 +470,14 @@ export class SideRoads {
           pos.push(xo, yy + (P[5] > 0 ? 2 * drop : drop), zo); uv.push(Math.min(1, Math.max(0, (1 - f) / 2)), v); col.push(1, 1, 1, al); edge++; continue;
         }
         pos.push(x, yy, z); uv.push(Math.min(1, Math.max(0, (1 - f) / 2)), v); col.push(1, 1, 1, al);
+        if (banks && (f === 1 || f === -1)) banks[f > 0 ? 0 : 1].push([x, yy, z]);
       }
       if (i < n - 1) for (let c = 0; c < m - 1; c++) { const q = i * m + c; idx.push(q, q + m, q + 1, q + 1, q + m, q + m + 1); }
     }
+    if (banks) { verge(banks[0], 1, this, y, buf); verge(banks[1], -1, this, y, buf); }
     // bouts arrondis : deux tronçons qui se suivent en tournant laissaient un coin d'herbe dans la chaussée
     if (!soft && !OLD_SIDE) for (const [e, q] of [[0, 1], [n - 1, n - 2]]) {
-      const P = pts[e], Q = pts[q]; if (P[2] !== undefined && P[2] < 5) continue;   // raccord au parcours : déjà posé contre la route
+      const P = pts[e], Q = pts[q]; if ((P[2] !== undefined && P[2] < 5) || (l.rib && ((l.m[0] && P === l.rib[0]) || (l.m[1] && P === l.rib[l.rib.length - 1])))) continue;   // raccord au parcours : déjà posé contre la route
       const a0 = Math.atan2(P[1] - Q[1], P[0] - Q[0]), base = pos.length / 3, K = 10;
       const put = (x, z, u, v) => { const g = y(x, z) + bias; pos.push(x, (P[5] > 0 ? Math.max(g + (P[4] + bias - g) * P[5], g - 0.14) : g) - 0.012, z); uv.push(u, v); col.push(1, 1, 1, 1); };
       put(P[0], P[1], 0.3, 0);
