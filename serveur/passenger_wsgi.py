@@ -601,13 +601,13 @@ def _api_cafe(environ, start, parts, meth):
 
 def _api_circuits(environ, start, parts, meth):
     import circuits as X
-    if meth in ('GET', 'HEAD') and len(parts) == 4 and parts[3] == 'image':
-        p, mime = X.image(parts[2])
+    if meth in ('GET', 'HEAD') and len(parts) == 5 and parts[3] == 'image':
+        p, mime = X.image(parts[2], parts[4])
         if not p:
             return _json(start, environ, '404 Not Found', {'erreur': 'photo absente'})
         with open(p, 'rb') as fh:
             body = fh.read()
-        start('200 OK', [('Content-Type', mime), ('Content-Length', str(len(body))), ('Cache-Control', 'public, max-age=3600'),
+        start('200 OK', [('Content-Type', mime), ('Content-Length', str(len(body))), ('Cache-Control', 'public, max-age=31536000, immutable'),
                          ('X-Content-Type-Options', 'nosniff'), ('Access-Control-Allow-Origin', '*')])
         return [body]
     c = _compte(environ) if _jeton(environ) else None

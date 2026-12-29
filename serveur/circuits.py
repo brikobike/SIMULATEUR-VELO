@@ -3,10 +3,11 @@
 # FERMÉ tant que Patrick n'appuie pas sur « Ouvrir » : seul un compte administrateur les voit. Aucun paiement ici : l'accès
 # d'un compte est donné à la main sur la page de Patrick (plus tard, le paiement appellera donner_acces()).
 #   GET  /api/circuits               -> {ouvert, abonne, fin, jours, circuits: [{id, nom, texte, region, km, dplus, profil, n, octets,
-#                                        gratuit, image, acces, valable}]}   liste visible par tous, « acces » selon le compte
-#   GET  /api/circuits/<id>/image    -> photo du circuit
+#                                        serie, h, gratuit, images, acces, valable}]}   liste visible par tous, « acces » selon le compte
+#   GET  /api/circuits/<id>/image/<photo>  -> une photo du circuit (la première de la liste « images » sert de couverture)
 #   GET  /api/circuits/<id>/pack/<i> -> tronçon i (de 0 à n-1), seulement si le circuit est gratuit ou le compte abonné
 #   /circuits-admin?cle=…            page de Patrick (même clé que /stats) ; envois de fichiers en PUT (?a=pack ou ?a=image)
+# « h » : empreinte de chaque tronçon, pour que l'appli ne retélécharge que ce qui a changé
 # « valable » : date (secondes) jusqu'à laquelle l'appli peut garder le circuit pour rouler sans internet, au plus JOURS jours
 # et jamais après la fin de l'abonnement ; elle redemande la liste pour prolonger.
 import html, json, math, os, re, secrets, shutil, struct, time
@@ -19,7 +20,8 @@ ABONNES = os.path.join(DOSSIER, 'abonnes')       # index.json : {e-mail: {fin, s
 ID_RE = re.compile(r'^[0-9a-f]{10}$')
 JOURS = 30
 TRONCONS_MAX = 60
-IMAGE_MAX = 4 * 1024 * 1024
+IMAGE_MAX = 4 * 1024 * 1024      # la page réduit les photos avant l'envoi
+IMAGES_MAX = 12
 POINTS_PROFIL = 120
 IMAGES = {b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG': 'image/png'}
 
@@ -63,7 +65,8 @@ def liste(compte):
         if a and not admin and not v['gratuit']:
             limite = min(limite, fin)
         r['circuits'].append(dict(id=k, acces=a, valable=limite if a else None, **{x: v[x] for x in
-                             ('nom', 'texte', 'region', 'km', 'dplus', 'profil', 'n', 'gratuit', 'image')},
+                             ('nom', 'texte', 'region', 'km', 'dplus', 'profil', 'n', 'serie', 'gratuit')},
+                             images=[x['id'] for x in v['images']], h=[v['troncons'][str(i)]['sha'][:12] for i in range(v['n'])],
                              octets=sum(x['octets'] for x in v['troncons'].values())))
     return r
 
@@ -89,11 +92,12 @@ def pack(cid, i, compte):
     return (p, None) if os.path.exists(p) else (None, ('404 Not Found', {'erreur': 'fichier absent'}))
 
 
-def image(cid):
+def image(cid, photo):
     """Photo (publique, comme une affiche) : (chemin, type) ou (None, None)."""
     v = _tout()[1].get(cid)
-    p = os.path.join(DOSSIER, cid, 'image') if v and v['image'] else None
-    return (p, v['image']) if p and os.path.exists(p) else (None, None)
+    x = next((x for x in v['images'] if x['id'] == photo), None) if v else None
+    p = os.path.join(DOSSIER, cid, 'photo-' + x['id']) if x else None
+    return (p, x['type']) if p and os.path.exists(p) else (None, None)
 
 
 def _fichier(cid, i):
@@ -224,8 +228,11 @@ def recevoir_troncon(cid, environ):
 
 
 def recevoir_image(cid, environ):
-    if cid not in _tout()[1]:
+    v = _tout()[1].get(cid)
+    if not v:
         return '404 Not Found', {'erreur': 'circuit inconnu'}
+    if len(v['images']) >= IMAGES_MAX:
+        return '400 Bad Request', {'erreur': f'{IMAGES_MAX} photos au plus par circuit'}
     try:
         n = int(environ.get('CONTENT_LENGTH') or 0)
     except ValueError:
@@ -236,13 +243,12 @@ def recevoir_image(cid, environ):
     mime = next((m for s, m in IMAGES.items() if b.startswith(s)), 'image/webp' if b[:4] == b'RIFF' and b[8:12] == b'WEBP' else None)
     if not mime or len(b) != n:
         return '400 Bad Request', {'erreur': 'photo illisible : JPG, PNG ou WebP'}
-    p = os.path.join(DOSSIER, cid, 'image')
-    with open(p + '.part', 'wb') as f:
+    photo = secrets.token_hex(5)
+    with open(os.path.join(DOSSIER, cid, 'photo-' + photo), 'wb') as f:
         f.write(b)
-    os.replace(p + '.part', p)
     with _Index(DOSSIER) as d:
         if cid in d:
-            d[cid]['image'] = mime
+            d[cid]['images'].append({'id': photo, 'type': mime})
     return '200 OK', {'ok': True}
 
 
@@ -254,7 +260,7 @@ def action(form):
         os.makedirs(os.path.join(DOSSIER, cid), exist_ok=True)
         with _Index(DOSSIER) as d:
             d[cid] = {'nom': _texte(form.get('nom'), 80), 'region': _texte(form.get('region'), 60), 'texte': _texte(form.get('texte'), 400),
-                      'gratuit': form.get('gratuit') == '1', 'publie': False, 'image': None, 'n': 0, 'serie': '', 'troncons': {},
+                      'gratuit': form.get('gratuit') == '1', 'publie': False, 'images': [], 'n': 0, 'serie': '', 'troncons': {},
                       'km': 0, 'dplus': 0, 'profil': [], 'ajoute': time.time()}
         return 'Circuit ajouté en brouillon.', cid
     if a in ('ouvrir', 'fermer'):
@@ -284,6 +290,19 @@ def action(form):
         if a in ('publier', 'brouillon'):
             v['publie'] = a == 'publier'
             return f'« {v["nom"]} » ' + ('publié.' if v['publie'] else 'remis en brouillon.'), None
+        if a in ('photo-premiere', 'photo-supprimer'):
+            x = next((x for x in v['images'] if x['id'] == form.get('photo')), None)
+            if not x:
+                return 'Photo introuvable.', None
+            v['images'].remove(x)
+            if a == 'photo-premiere':
+                v['images'].insert(0, x)
+                return 'Photo mise en premier.', None
+            try:
+                os.remove(os.path.join(DOSSIER, cid, 'photo-' + x['id']))
+            except OSError:
+                pass
+            return 'Photo supprimée.', None
         if a == 'supprimer':
             d.pop(cid)
             shutil.rmtree(os.path.join(DOSSIER, cid), ignore_errors=True)
@@ -310,15 +329,21 @@ def page(cle, info=''):
         f'<label>Région<input name=region maxlength=60 value="{e(v.get("region", ""))}" placeholder="Corse"></label>'
         f'<label class=l>Description<textarea name=texte maxlength=400 rows=3>{e(v.get("texte", ""))}</textarea></label>'
         f'<label class="l k"><input type=checkbox name=gratuit value=1 {"checked" if v.get("gratuit") else ""}> Circuit gratuit (ouvert à tous, sans abonnement)</label>')
+    photos = lambda k, v: '<div class=ph>' + ''.join(
+        f'<figure><img src="api/circuits/{k}/image/{x["id"]}" alt="" loading=lazy><figcaption>'
+        + ('<b>Couverture</b>' if not i else bt('photo-premiere', 'En premier', k, plus=f'<input type=hidden name=photo value={x["id"]}>'))
+        + bt('photo-supprimer', 'Supprimer', k, 'rouge', 'Supprimer cette photo ?', f'<input type=hidden name=photo value={x["id"]}>') + '</figcaption></figure>'
+        for i, x in enumerate(v['images'])) + '</div>'
     L = []
     for k, v in sorted(d.items(), key=lambda x: -x[1]['ajoute']):
         ok = _complet(v)
         st = '<span class=oui>publié</span>' if v['publie'] else '<span class=att>brouillon</span>' if ok else f'<span class=non>envoi incomplet ({len(v["troncons"])} sur {v["n"] or "?"})</span>'
         L.append(f'<div class=c><div class=h><b>{e(v["nom"] or "Sans nom")}</b> <span>{"Gratuit · " if v["gratuit"] else ""}{st}</span></div>'
-                 + (f'<img src="api/circuits/{k}/image" alt="">' if v['image'] else '') + _svg(v['profil'])
+                 + photos(k, v) + _svg(v['profil'])
                  + f'<p>{e(v["region"])}{" · " if v["region"] else ""}{str(v["km"]).replace(".", ",")} km · {v["dplus"]} m D+ · {v["n"]} fichier(s), {math.ceil(sum(x["octets"] for x in v["troncons"].values()) / 1e6)} Mo</p>'
                  + f'<p>{e(v["texte"])}</p><div class=b>' + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '')
-                 + f'<label class=bt>Ajouter les fichiers ou la photo<input type=file multiple hidden data-id={k} accept=".simvelo,image/*"></label>'
+                 + f'<label class="bt photo">📷 Ajouter des photos<input type=file multiple hidden data-id={k} accept="image/*"></label>'
+                 + f'<label class=bt>Ajouter ou remplacer les fichiers .simvelo<input type=file multiple hidden data-id={k}></label>'
                  + bt('supprimer', 'Supprimer', k, 'rouge', 'Supprimer ce circuit du serveur ? Cette action est définitive.') + '</div>'
                  + f'<details><summary>Modifier</summary><form method=post {act} class=f><input type=hidden name=action value=modifier><input type=hidden name=id value={k}>{champs(v)}<button>Enregistrer</button></form></details></div>')
     abo = sorted(_lire(ABONNES).items(), key=lambda x: -x[1]['fin'])
@@ -337,12 +362,13 @@ def page(cle, info=''):
 button,.bt{{font:inherit;font-size:15px;padding:9px 14px;border-radius:8px;border:1px solid #bbb;background:#f6f6f6;color:#222;cursor:pointer;display:inline-block}}
 .vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
 .f{{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px}}.f label{{font-size:14px}}.f .l{{grid-column:1/-1}}.f input:not([type=checkbox]),.f textarea{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
-.c img{{width:100%;max-height:220px;object-fit:cover;border-radius:8px;margin-top:8px}}svg{{width:100%;height:60px;display:block;margin-top:8px}}polygon{{fill:#c9d8c4}}details{{margin-top:10px}}summary{{cursor:pointer}}
+.ph{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}}figure{{margin:0}}.ph img{{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block}}figcaption{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}}figcaption button{{font-size:14px;padding:7px 10px}}.c>label{{display:block}}.photo{{background:#1f4f7a;color:#fff;border-color:#1f4f7a}}svg{{width:100%;height:60px;display:block;margin-top:8px}}polygon{{fill:#c9d8c4}}details{{margin-top:10px}}summary{{cursor:pointer}}
 ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}}.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
 <p><a href="testeurs?cle={e(cle)}">← Codes testeurs</a></p><h1>Circuits Premium</h1>
 <p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p>{etat}
 <h2>Ajouter un circuit</h2><form id=nouveau class="c"><input type=hidden name=action value=creer>
-<label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble) et une photo si vous voulez<br><input type=file id=fic multiple required accept=".simvelo,image/*" style="margin:8px 0"></label>
+<label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<br><input type=file id=fic multiple required style="margin:8px 0"></label>
+<label>Vos captures d'écran ou photos ({IMAGES_MAX} au plus, vous pourrez en ajouter plus tard)<br><input type=file id=pho multiple accept="image/*" style="margin:8px 0"></label>
 <div class=f>{champs({})}</div><p><button class=vert>Ajouter en brouillon</button></p></form>
 <h2>Mes circuits ({len(L)})</h2>{"".join(L) or "<p>Aucun circuit pour le moment.</p>"}
 <h2>Comptes qui ont l'accès ({len(abo)})</h2><div class=c><p>Pour essayer ou offrir l'accès, avec l'e-mail du compte BRIKO-RIDE.</p><form method=post {act} class=f><input type=hidden name=action value=acces>
@@ -351,15 +377,19 @@ ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center
 const dire=(m)=>{{I.hidden=false;I.textContent=m;I.scrollIntoView({{block:'nearest'}})}};
 const envoi=(a,id,f,p)=>new Promise((ok,ko)=>{{const x=new XMLHttpRequest();x.open('PUT',U+'&a='+a+'&id='+id);x.setRequestHeader('Content-Type','application/octet-stream');
 x.upload.onprogress=e=>p(e.loaded/e.total);x.onerror=()=>ko(Error('connexion coupée'));x.onload=()=>{{let j={{}};try{{j=JSON.parse(x.responseText)}}catch(e){{}}x.status===200?ok(j):ko(Error(j.erreur||'erreur '+x.status))}};x.send(f)}});
-async function tout(id,F){{let i=0;for(const f of F){{i++;const im=!/\\.simvelo$/i.test(f.name);
-try{{await envoi(im?'image':'pack',id,f,q=>dire('Envoi '+i+' sur '+F.length+' : '+f.name+' ('+Math.round(q*100)+' %)'))}}catch(e){{throw Error(f.name+' : '+e.message)}}}}}}
+// photo réduite avant l'envoi : une capture de téléphone pèse souvent plus de 4 Mo
+const reduire=async f=>{{let b;try{{b=await createImageBitmap(f)}}catch(e){{throw Error('photo illisible sur cet appareil')}}
+const k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
+return new Promise((ok,ko)=>c.toBlob(x=>x?ok(x):ko(Error('photo illisible')),'image/jpeg',.86))}};
+async function tout(id,F){{let i=0;for(const f of F){{i++;const im=f.type.startsWith('image/');
+try{{await envoi(im?'image':'pack',id,im?await reduire(f):f,q=>dire('Envoi '+i+' sur '+F.length+' : '+f.name+' ('+Math.round(q*100)+' %)'))}}catch(e){{throw Error(f.name+' : '+e.message)}}}}}}
 const fini=(m)=>{{location.href=U+'&info='+encodeURIComponent(m)}};
-document.getElementById('nouveau').onsubmit=async e=>{{e.preventDefault();const f=e.target,b=f.querySelector('button'),F=[...document.getElementById('fic').files];
+document.getElementById('nouveau').onsubmit=async e=>{{e.preventDefault();const f=e.target,b=f.querySelector('button'),F=[...document.getElementById('fic').files,...document.getElementById('pho').files];
 if(!F.some(x=>/\\.simvelo$/i.test(x.name)))return dire('Choisissez au moins un fichier .simvelo.');b.disabled=true;let id;
 try{{const r=await fetch(U+'&a=creer',{{method:'PUT',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:new URLSearchParams(new FormData(f))}});if(!r.ok)throw Error('erreur '+r.status);
 id=(await r.json()).id;await tout(id,F);fini('Circuit ajouté en brouillon : vérifiez-le puis appuyez sur Publier.')}}
 catch(x){{id?fini('Envoi arrêté. '+x.message+'. Le circuit est resté dans la liste : complétez-le ou supprimez-le.'):dire('Envoi impossible : '+x.message);b.disabled=false}}}};
-document.querySelectorAll('input[data-id]').forEach(n=>n.onchange=async()=>{{try{{await tout(n.dataset.id,[...n.files]);fini('Fichiers ajoutés.')}}catch(x){{dire('Envoi arrêté. '+x.message)}}n.value=''}});
+document.querySelectorAll('input[data-id]').forEach(n=>n.onchange=async()=>{{try{{await tout(n.dataset.id,[...n.files]);fini(n.accept?'Photos ajoutées.':'Fichiers ajoutés.')}}catch(x){{dire('Envoi arrêté. '+x.message)}}n.value=''}});
 // tous les boutons passent en PUT : la protection de l'hébergeur renvoie les POST des navigateurs (voir passenger_wsgi.py, 1.13.6)
 const partir=async f=>{{try{{const r=await fetch(U,{{method:'PUT',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:new URLSearchParams(new FormData(f))}});
 if(!r.ok)throw Error('erreur '+r.status);location.href=r.url}}catch(x){{dire('Impossible : '+x.message)}}}};

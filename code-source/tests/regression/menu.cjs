@@ -28,7 +28,7 @@ const TEL = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: t
         if (await p.evaluate((x) => !!document.querySelector(`section.tab[data-tab="${x}"]`).dataset.parent, s)) { if (!await va(p, '#mRetour') || await cur(p) !== m) pb.push(`Retour depuis ${s} : ${await cur(p)}`); await p.waitForTimeout(60); } else await va(p, `.mnav [data-tab=${m}]`);
       }
     }
-    const manque = (await p.evaluate(() => [...document.querySelectorAll('section.tab')].map(e => e.dataset.tab))).filter(x => !vus.has(x) && x !== 'compte');
+    const manque = (await p.evaluate(() => [...document.querySelectorAll('section.tab')].map(e => e.dataset.tab))).filter(x => !vus.has(x) && x !== 'compte' && x !== 'circuits');   // circuits : bouton montré par le serveur, voir circuits.cjs
     ok(nom + ' : toutes les pages accessibles, Retour juste, rien ne déborde', !pb.length && !manque.length, { pb, manque });
     const hors = await p.evaluate(() => [...document.querySelectorAll('#menu button, #menu input, #menu select, #menu textarea')].filter(e => !e.closest('section.tab,.mhead,.mnav,.mfoot')).map(e => e.id)); ok(nom + ' : aucun réglage perdu hors des pages', !hors.length, hors);
     ok(nom + ' : aucune erreur', !p.errs.length, p.errs); return p;

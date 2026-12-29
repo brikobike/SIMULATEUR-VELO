@@ -15,6 +15,22 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- circuits Premium (circuits.js) ----
+  "Circuits Premium": ["Premium routes", "Premium-Strecken", "Percorsi Premium", "Recorridos Premium"],
+  "Des circuits préparés et soignés par BRIKO-RIDE": ["Routes carefully prepared by BRIKO-RIDE", "Von BRIKO-RIDE sorgfältig vorbereitete Strecken", "Percorsi preparati con cura da BRIKO-RIDE", "Recorridos preparados con esmero por BRIKO-RIDE"],
+  "Photo précédente": ["Previous photo", "Vorheriges Foto", "Foto precedente", "Foto anterior"],
+  "Photo suivante": ["Next photo", "Nächstes Foto", "Foto successiva", "Foto siguiente"],
+  "plus assez de place sur cet appareil : il faut {m} Mo": ["not enough space on this device: {m} MB needed", "nicht genug Platz auf diesem Gerät: {m} MB nötig", "spazio insufficiente su questo dispositivo: servono {m} MB", "no hay espacio suficiente en este dispositivo: hacen falta {m} MB"],
+  "Votre abonnement est actif jusqu'au {d}.": ["Your subscription is active until {d}.", "Ihr Abo ist aktiv bis {d}.", "Il tuo abbonamento è attivo fino al {d}.", "Tu suscripción está activa hasta el {d}."],
+  "Les circuits gratuits sont ouverts à tous. Les autres sont réservés aux abonnés.": ["Free routes are open to everyone. The others are for subscribers only.", "Kostenlose Strecken stehen allen offen. Die anderen sind Abonnenten vorbehalten.", "I percorsi gratuiti sono aperti a tutti. Gli altri sono riservati agli abbonati.", "Los recorridos gratuitos están abiertos a todos. Los demás están reservados a los suscriptores."],
+  "Rubrique fermée : vous seul voyez ces circuits.": ["Section closed: only you can see these routes.", "Bereich geschlossen: Nur Sie sehen diese Strecken.", "Sezione chiusa: solo tu vedi questi percorsi.", "Sección cerrada: solo tú ves estos recorridos."],
+  "Gratuit": ["Free", "Gratis", "Gratis", "Gratis"],
+  "Inclus": ["Included", "Inklusive", "Incluso", "Incluido"],
+  "Abonnés": ["Subscribers", "Abonnenten", "Abbonati", "Suscriptores"],
+  "Rouler ce circuit": ["Ride this route", "Diese Strecke fahren", "Pedala su questo percorso", "Rodar este recorrido"],
+  "Réservé aux abonnés": ["Subscribers only", "Nur für Abonnenten", "Riservato agli abbonati", "Solo para suscriptores"],
+  "Impossible de charger ce circuit : {m}": ["Unable to load this route: {m}", "Diese Strecke kann nicht geladen werden: {m}", "Impossibile caricare questo percorso: {m}", "No se puede cargar este recorrido: {m}"],
+  "circuit Premium, jusqu'au {d}": ["Premium route, until {d}", "Premium-Strecke, bis {d}", "percorso Premium, fino al {d}", "recorrido Premium, hasta el {d}"],
   // ---- drapeaux ----
   "Drapeau à côté du nom": ["Flag next to your name", "Flagge neben dem Namen", "Bandiera accanto al nome", "Bandera junto al nombre"],
   "Aucun drapeau": ["No flag", "Keine Flagge", "Nessuna bandiera", "Sin bandera"],
