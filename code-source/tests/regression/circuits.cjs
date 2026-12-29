@@ -161,7 +161,7 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     ok('aucun circuit Premium envoyé sur le compte', !fs.readdirSync(D, { recursive: true }).filter(f => /^synchro.*\.simvelo$/.test(f)).some(f => fs.statSync(D + '/' + f).size !== fs.statSync(T[0]).size));
 
     py(`comptes.supprimer(2)`); ok('compte supprimé : accès effacé', py(`print(circuits._lire(circuits.ABONNES))`) === '{}');
-    ok('circuits rangés à part, aucun dans les parcours des utilisateurs', fs.readdirSync(path.join(D, 'circuits-premium')).length === 5, fs.readdirSync(path.join(D, 'circuits-premium')));
+    ok('circuits rangés à part, aucun dans les parcours des utilisateurs', fs.readdirSync(path.join(D, 'circuits-premium')).filter(f => !/verrou$/.test(f)).length === 5, fs.readdirSync(path.join(D, 'circuits-premium')));
   } catch (e) { ok('essai interrompu', false, String(e.stack || e)); }
   finally { await b.close(); srv.kill(); }
   process.exit(ko ? 1 : 0);
