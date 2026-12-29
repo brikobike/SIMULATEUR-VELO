@@ -77,7 +77,7 @@ class PhotoSource:
                      BBOX=f'{lo0:.6f},{la0:.6f},{lo1:.6f},{la1:.6f}', WIDTH=str(rw), HEIGHT=str(rh), FORMAT=self.fmt)
         else:  # arcgis
             p = dict(bbox=f'{lo0:.6f},{la0:.6f},{lo1:.6f},{la1:.6f}', bboxSR='4326', imageSR='4326', size=f'{rw},{rh}',
-                     format='jpg', f='image')
+                     format='jpg', adjustAspectRatio='false', f='image')     # sinon ArcGIS agrandit la zone demandée
         a = decode_rgb(net.get(self.url, p))
         ok = valid_mask(a)
         if a.shape[0] != h or a.shape[1] != w:
@@ -244,7 +244,7 @@ USGS_3DEP = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevatio
 def usgs_dem(net, bll, w, h):
     la0, lo0, la1, lo1 = bll
     b = net.get(USGS_3DEP, dict(bbox=f'{lo0:.6f},{la0:.6f},{lo1:.6f},{la1:.6f}', bboxSR='4326', imageSR='4326', size=f'{w},{h}',
-                                format='tiff', pixelType='F32', compression='None', noData='-99999',
+                                adjustAspectRatio='false', format='tiff', pixelType='F32', compression='None', noData='-99999',
                                 interpolation='RSP_BilinearInterpolation', f='image'), timeout=180)
     a = Tiff.from_bytes(b).read(0)
     a[~np.isfinite(a) | (a < -1000)] = np.nan

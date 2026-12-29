@@ -24,6 +24,14 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
+## Nouveautés de la 1.18.0
+
+- **Plusieurs parcours à la suite** : glissez autant de fichiers GPX que vous voulez, ou un dossier entier. Ils sont convertis
+  l'un après l'autre ; un fichier en échec n'arrête pas les suivants et il est retenté à la fin.
+- **Altitude réelle de la route en France** : elle est lue sur la route elle-même (BD TOPO de l'IGN), et non plus sur le terrain
+  autour. Fini les fausses bosses dans les cols. Pour en profiter sur un parcours déjà converti, il faut le reconvertir.
+- États-Unis : relief et photo remis à leur place (ils étaient étirés du nord au sud).
+
 ## Nouveautés de la 1.17.0
 
 - L'ordinateur ne se met plus en veille tout seul pendant une conversion (laissez-le branché, capot ouvert).
@@ -46,6 +54,11 @@ Relancer la conversion d'un même GPX ne décompte rien de plus.
    (selon la connexion). Le pack est enregistré à côté du GPX, avec le même nom et l'extension `.simvelo`.
 4. Dans le simulateur : **Charger un autre parcours** → choisissez le fichier `.simvelo`.
    Sur Android, copiez d'abord le fichier sur le téléphone (câble USB, Google Drive, e-mail…).
+
+**Plusieurs parcours** : glissez plusieurs fichiers ou un dossier (ou choisissez-en plusieurs avec Ctrl). Une liste montre
+l'état de chacun ; vous pouvez en ajouter pendant la conversion, ou en retirer (touche Suppr). « Changer… » range tous les
+packs dans un même dossier. « Annuler » arrête la liste, « Créer » la reprend où elle en était, même après un redémarrage du
+PC. Si Internet est coupé, le convertisseur attend et réessaie chaque minute, pendant un quart d'heure.
 
 **Longs parcours** : au-delà de 60 km, le convertisseur découpe tout seul le tracé en tronçons
 d'environ 50 km (« … - troncon 01 sur 20.simvelo », etc.). Chargez le premier : le simulateur
@@ -78,7 +91,7 @@ Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gra
 
 | Où | Relief | Photo aérienne |
 |---|---|---|
-| France (métropole, DOM) | IGN RGE ALTI (1 m) | IGN BD ORTHO (20 cm) |
+| France (métropole, DOM) | IGN RGE ALTI (1 m), route : altitude de la BD TOPO | IGN BD ORTHO (20 cm) |
 | Suisse | swisstopo swissALTI3D (ramené à 4 m) | swisstopo SWISSIMAGE (10 cm) |
 | Espagne | Copernicus 30 m | IGN España PNOA (25 cm) |
 | Pays-Bas | Copernicus 30 m | PDOK (8 cm) |
@@ -130,4 +143,5 @@ l'appli depuis la version 10.52 : il ne sert plus qu'aux essais.
 ## En ligne de commande (facultatif)
 
 `ConvertisseurGPX.exe --cli parcours.gpx [sortie.simvelo]` (journal dans `%LOCALAPPDATA%\SimulateurVelo\journal.txt`).
+Plusieurs parcours : `--cli --lot dossier_ou_fichiers… [--vers dossier]`.
 Depuis les sources : `pip install -r requirements.txt` puis `python ConvertisseurGPX.py`.

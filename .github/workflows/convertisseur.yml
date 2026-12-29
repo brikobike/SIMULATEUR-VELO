@@ -28,12 +28,17 @@ jobs:
           "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Essai des demandes bloquées et de l'annulation
         run: python tests\essai_blocage.py
+      - name: Essai de la liste d'attente, de l'altitude de la route et de la fenêtre (faux serveur)
+        run: |
+          foreach ($t in 'essai_lot.py', 'essai_altiroute.py', 'essai_fenetre.py') {
+            python "tests\$t"; if ($LASTEXITCODE -ne 0) { throw "$t a échoué" }
+          }
       - name: Programme (PyInstaller)
         run: |
           pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
             --add-data "icone.ico;." --collect-all tkinterdnd2 ConvertisseurGPX.py
       - name: Essai réel (serveur d'essai qui exige un droit, tracé à la frontière franco-italienne)
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           $srv = Start-Process python -ArgumentList 'tests\serveur_essai.py' -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 3
@@ -50,6 +55,12 @@ jobs:
             Start-Sleep -Seconds 1
           }
           Get-Content "$cfg\journal.txt" -ErrorAction SilentlyContinue
+          # deux parcours à la suite, avec un fichier illisible au milieu : les deux bons doivent sortir signés
+          New-Item -ItemType Directory lot-gpx | Out-Null
+          Copy-Item tests\test-frontiere.gpx lot-gpx\a.gpx; 'rien' | Out-File lot-gpx\b.gpx; Copy-Item tests\test-frontiere.gpx lot-gpx\c.gpx
+          Start-Process -FilePath $exe -ArgumentList '--cli','--lot','lot-gpx','--vers','lot-packs' -Wait
+          Get-Content "$cfg\journal.txt" -Tail 20
+          if (@(Get-ChildItem lot-packs\*.simvelo).Count -ne 2) { throw 'liste de parcours : il manque des packs' }
           Stop-Process -Id $srv.Id
           if (-not $veille) { throw 'mise en veille non bloquée pendant la conversion' }
           if ((powercfg /requests | Out-String) -match 'ConvertisseurGPX') { throw 'mise en veille encore bloquée après la conversion' }

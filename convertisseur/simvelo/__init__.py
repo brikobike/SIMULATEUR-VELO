@@ -1,2 +1,2 @@
 """Convertisseur GPX -> pack de parcours .simvelo pour le Simulateur vélo."""
-VERSION = '1.17.0'
+VERSION = '1.18.0'
