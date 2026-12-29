@@ -1,4 +1,4 @@
-// Corbeille (13.09, serveur 1.17.0 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur). Deux appareils du même compte, vrai serveur :
+// Corbeille (13.10, serveur 1.17.0 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur). Deux appareils du même compte, vrai serveur :
 // supprimer, récupérer depuis l'autre appareil, sans réseau, effacer pour de bon, 30 jours passés, place du compte ; puis avec un
 // serveur d'avant la 1.17.0 et sans compte. CAPT=dossier : captures.
 const { chromium } = require('playwright'), { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');

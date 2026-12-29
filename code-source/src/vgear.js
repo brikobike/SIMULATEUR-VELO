@@ -25,6 +25,12 @@ export class VGear {
   }
   // le rapport seul, pour le bandeau de données : « 6/12 » ou « 50×17 »
   court() { return this.label((v) => v, (s, o) => `${o.g}/${o.n} ·`).split(' ·')[0]; }
+  // rapport le plus proche de r
+  caler(r) {
+    const pres = (l) => l.reduce((b, x, i) => Math.abs(Math.log(x / r)) < Math.abs(Math.log(l[b] / r)) ? i : b, 0);
+    if (this.mode === 'cog') { this.cog = pres(COG); return; }
+    const C = this.C, tout = this.F.flatMap((f, fi) => C.map((c, k) => [f / c, fi, C.length - 1 - k])), m = tout[pres(tout.map(x => x[0]))]; this.fi = m[1]; this.ri = m[2];
+  }
   // d = +1 plus dur, −1 plus facile ; front = changement de plateau
   shift(d, front = false) {
     if (this.mode === 'cog') this.cog += d;

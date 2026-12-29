@@ -123,7 +123,7 @@ async function _libAdd(name, kind, data, km, extra = null) {
   if (bis.length) await _corbEffacer(bis);
   return id;
 }
-// ---------- corbeille (13.09 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) : 30 jours sur l'appareil ----------
+// ---------- corbeille (13.10 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) : 30 jours sur l'appareil ----------
 // index 'corbindex' = mêmes fiches que 'libindex' + supprime (ms), h (empreinte sur le compte), attente (suppression pas
 // encore faite sur le compte). Le pack reste à sa place ('lib:<id>') : supprimer et récupérer sont immédiats.
 export const CORB_JOURS = 30;
