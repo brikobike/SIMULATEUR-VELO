@@ -71,12 +71,12 @@ def bake(name):
         print(name, k, 'demi', len(out['lods'][-1][0]['t']), 'centre', len(out['lods'][-1][1]['t']) if sing else 0, flush=True)
     os.makedirs('/tmp/animaux', exist_ok=True); pickle.dump(out, open(f'/tmp/animaux/{name}.pkl', 'wb')); return name
 
-def write():
+def write(noms=None, sortie='animaux.bin'):
     here = os.path.dirname(os.path.abspath(__file__)); meta = {}; buf = bytearray()
     def put(x):
         while len(buf) % 4: buf.append(0)
         o = len(buf); buf.extend(x.tobytes()); return o
-    for name in ALL:
+    for name in noms or ALL:
         o = pickle.load(open(f'/tmp/animaux/{name}.pkl', 'rb')); m = {'J': o['J'], 'h': o['h'], 'q': 0, 'l': []}
         q = max(np.abs(p['p']).max() for l in o['lods'] for p in l if p)/32000; m['q'] = q
         for l in o['lods']:
@@ -91,7 +91,7 @@ def write():
             m['l'].append(r)
         meta[name] = m
     j = json.dumps(meta, separators=(',', ':')).encode(); j += b' '*(-len(j) % 4)
-    raw = np.uint32(len(j)).tobytes()+j+bytes(buf); z = gzip.compress(raw, 9, mtime=0); p = here+'/../../src/assets/animaux.bin'; open(p, 'wb').write(z); print(len(raw), '->', len(z))
+    raw = np.uint32(len(j)).tobytes()+j+bytes(buf); z = gzip.compress(raw, 9, mtime=0); p = here+'/../../src/assets/'+sortie; open(p, 'wb').write(z); print(len(raw), '->', len(z))
 if __name__ == '__main__':
     L = sys.argv[1:] or list(ALL)
     if L != ['-']:

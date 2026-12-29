@@ -80,7 +80,7 @@ export class KmPosts {
     const R = this.route, st = sampleAt(R, b.s), g = new THREE.Group();
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
     const off = ROAD_HALF + 1.0, x = st.x + rx * off, z = st.z + rz * off;
-    const h = Math.min(this.terrain.sample(x, z).h, st.e + 0.6) - 0.08;
+    const h = Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 0.6), R.trottoirs?.sol(x, z) ?? -1e9) - 0.08;
     const a = 0.35, nx = -fx * Math.cos(a) - rx * Math.sin(a), nz = -fz * Math.cos(a) - rz * Math.sin(a);
     g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
     const H = 0.95;

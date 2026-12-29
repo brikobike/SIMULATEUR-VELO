@@ -73,7 +73,7 @@ export class TownSigns {
     const R = this.route, st = sampleAt(R, b.s), g = new THREE.Group();
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
     const off = ROAD_HALF + (OLD ? 1.6 : 1.1), x = st.x + rx * off, z = st.z + rz * off;
-    const h = Math.min(this.terrain.sample(x, z).h, st.e + 1.0);
+    const h = Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 1.0), R.trottoirs?.sol(x, z) ?? -1e9);
     const a = 0.4, nx = -fx * Math.cos(a) - rx * Math.sin(a), nz = -fz * Math.cos(a) - rz * Math.sin(a);
     g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
     // taille réelle d'un panneau EB10 : environ 1,30 × 0,50 m (1,0 à 1,8 m de large selon le nom), bas du panneau à ~1 m du sol

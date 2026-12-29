@@ -43,7 +43,7 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 
 // neige sur les routes voisines : elles restaient brunes au milieu d'un sol tout blanc. Même limite que le sol, bords blancs,
 // traces de roues à demi dégagées. Sans neige, image inchangée.
-function snowy(mat, kind) {
+export function snowy(mat, kind) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SEASON_U);
     sh.vertexShader = 'varying vec3 vSnW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSnW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
