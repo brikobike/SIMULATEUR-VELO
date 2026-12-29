@@ -16,6 +16,7 @@ echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== heure et météo du lieu du parcours"; node tests/regression/heure-lieu.cjs || ok=1
 echo "== cours d'eau et ponts hors de France"; node tests/regression/rivieres-osm.mjs || ok=1
 echo "== mini-carte (écran à densité non entière)"; PACK=non node tests/regression/mini-carte.cjs || ok=1
 echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT=$l node tests/regression/grande-carte.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
