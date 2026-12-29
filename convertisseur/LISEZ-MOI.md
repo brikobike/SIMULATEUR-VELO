@@ -49,6 +49,7 @@ Chaque tronçon est utilisable dès qu'il est terminé : vous pouvez commencer �
 Si la conversion s'arrête (serveur IGN en panne, PC éteint…), relancez-la sur le même fichier : les tronçons déjà
 faits sont gardés et elle reprend au suivant. Quand un serveur ne répond plus, le convertisseur le réessaie toutes les
 2 minutes et s'arrête avec un message clair au bout d'une heure, au lieu d'attendre indéfiniment.
+Pendant une conversion, l'ordinateur ne se met plus en veille tout seul (l'écran peut s'éteindre) : laissez-le branché, capot ouvert.
 
 **Envoi direct dans l'appli** : cliquez **Se connecter…** et entrez l'adresse e-mail de votre compte
 BRIKO-RIDE (la même que dans l'appli), puis le code reçu par e-mail. Avec la case « Envoyer les parcours dans

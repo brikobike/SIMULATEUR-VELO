@@ -231,7 +231,7 @@ class Builder:
                  f'nwr["man_made"~"^(mast|tower)$"]["tower:type"="communication"]({b});'
                  f'way["natural"="water"]({b});relation["natural"="water"]({b});node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
             try:
-                raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
+                raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=4 if self.osm_ok else 2, timeout=90)
                 self.osm_ok = True
                 self.sources.add('osm')
                 return json.loads(raw).get('elements', [])
@@ -240,6 +240,8 @@ class Builder:
             except Exception as e:
                 if self.osm_ok is None:
                     self.log('OpenStreetMap injoignable, bâtiments hors de France ignorés (%s)' % str(e)[:120])
+                else:
+                    self.log('ATTENTION : OpenStreetMap ne répond plus, bâtiments et routes voisines incomplets sur cette partie (%s)' % str(e)[:120])
                 self.osm_ok = False
                 return None
 

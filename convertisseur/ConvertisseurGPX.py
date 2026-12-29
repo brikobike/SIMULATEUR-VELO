@@ -403,8 +403,10 @@ def cli(args):
         if time.time() - last[0] > 2 or f >= 0.99:
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
-    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
-                on_file=env.ajouter if env else None, km_from=km_from, km_to=km_to, licence=L.Licence(jeton, lambda m: print(m, flush=True)))
+    with PasDeVeille() as v:
+        if v.ok: print('Mise en veille automatique bloquée pendant la conversion', flush=True)
+        r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
+                    on_file=env.ajouter if env else None, km_from=km_from, km_to=km_to, licence=L.Licence(jeton, lambda m: print(m, flush=True)))
     if env:
         ok, ko = env.finir(); print(f'Envoyé dans l\'appli : {len(ok)} fichier(s), échecs : {len(ko)}')
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
@@ -636,7 +638,7 @@ def gui(initial=None):
         env = compte.Envoyeur(cfg['jeton'], log) if cfg.get('jeton') and sendvar.get() else None
 
         def work():
-            veille = empecher_veille()
+            veille = PasDeVeille().__enter__()
             try:
                 r = convert(st['gpx'], out, lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
                             on_file=env.ajouter if env else None, km_from=kf, km_to=kt, licence=L.Licence(cfg.get('jeton'), log))
@@ -654,7 +656,7 @@ def gui(initial=None):
                 if env: env.finir()   # les tronçons déjà finis partent quand même dans l'appli
                 q.put(('err', str(e)))
             finally:
-                if veille: veille.terminate()
+                veille.__exit__()
         st['worker'] = threading.Thread(target=work, daemon=True); st['worker'].start()
         refresh()
 
@@ -781,14 +783,36 @@ def gui(initial=None):
     root.mainloop()
 
 
-def empecher_veille():
-    """Mac : pas de mise en veille automatique pendant une longue conversion (s'arrête avec le programme)."""
-    if not MAC:
-        return None
-    try:
-        return subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())])
-    except OSError:
-        return None
+class PasDeVeille:
+    """Pas de mise en veille automatique pendant une conversion (Windows et Mac). L'écran peut s'éteindre. À utiliser dans le fil
+    qui convertit : Windows rattache la demande à ce fil. Fermer le capot ou choisir « Mettre en veille » endort quand même le PC."""
+
+    @staticmethod
+    def _windows(etat):
+        import ctypes
+        f = ctypes.windll.kernel32.SetThreadExecutionState
+        f.argtypes, f.restype = [ctypes.c_uint32], ctypes.c_uint32
+        return f(etat)
+
+    def __enter__(self):
+        self.p, self.ok = None, False
+        try:
+            if sys.platform == 'win32':
+                self.ok = bool(self._windows(0x80000001))    # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+            elif MAC:
+                self.p = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())]); self.ok = True
+        except (OSError, AttributeError):
+            pass
+        return self
+
+    def __exit__(self, *_):
+        try:
+            if sys.platform == 'win32':
+                self._windows(0x80000000)                    # ES_CONTINUOUS : comportement normal
+            elif self.p:
+                self.p.terminate()
+        except (OSError, AttributeError):
+            pass
 
 
 def log_path():

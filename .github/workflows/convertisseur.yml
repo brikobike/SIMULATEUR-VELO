@@ -26,6 +26,8 @@ jobs:
         run: |
           $v = (Select-String -Path simvelo/__init__.py -Pattern "VERSION = '(.+)'").Matches[0].Groups[1].Value
           "APP_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Essai des demandes bloquées et de l'annulation
+        run: python tests\essai_blocage.py
       - name: Programme (PyInstaller)
         run: |
           pyinstaller --noconfirm --clean --windowed --name ConvertisseurGPX --icon icone.ico `
@@ -41,9 +43,16 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--cli','tests\test-frontiere.gpx','sans.simvelo' -Wait -PassThru
           if (Test-Path sans.simvelo) { throw 'conversion acceptée sans compte : le verrou ne marche pas' }
           '{"jeton": "essai"}' | Out-File "$cfg\reglages.json" -Encoding ascii
-          $p = Start-Process -FilePath $exe -ArgumentList '--cli','tests\test-frontiere.gpx','test.simvelo' -Wait -PassThru
+          $p = Start-Process -FilePath $exe -ArgumentList '--cli','tests\test-frontiere.gpx','test.simvelo' -PassThru
+          $veille = $false     # pendant la conversion, Windows doit voir que le convertisseur bloque la mise en veille
+          while (-not $p.HasExited) {
+            if (-not $veille -and ((powercfg /requests | Out-String) -match 'ConvertisseurGPX')) { $veille = $true; powercfg /requests }
+            Start-Sleep -Seconds 1
+          }
           Get-Content "$cfg\journal.txt" -ErrorAction SilentlyContinue
           Stop-Process -Id $srv.Id
+          if (-not $veille) { throw 'mise en veille non bloquée pendant la conversion' }
+          if ((powercfg /requests | Out-String) -match 'ConvertisseurGPX') { throw 'mise en veille encore bloquée après la conversion' }
           if (-not (Test-Path test.simvelo)) { throw "pack non créé (code $($p.ExitCode))" }
           $b = [System.IO.File]::ReadAllBytes("$PWD\test.simvelo")
           if ([System.Text.Encoding]::ASCII.GetString($b, 0, 8) -ne 'SIMVELO3') { throw 'pack sans licence' }
