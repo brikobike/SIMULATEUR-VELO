@@ -1,4 +1,4 @@
-// Fausses pointes de cadence (12.98) : un ami de Patrick pédalait à 94 tr/min au plus, Strava affichait 194.
+// Fausses pointes de cadence (13.00) : un ami de Patrick pédalait à 94 tr/min au plus, Strava affichait 194.
 // Un seul relevé faux du capteur (deux tours comptés d'un coup, trames Bluetooth reçues groupées) suffit : Strava prend le maximum brut.
 // Une vraie accélération monte en plusieurs secondes et dure ; un relevé faux saute d'un coup et retombe aussitôt.
 export const seuilPointe = (ref) => Math.max(110, ref * 1.25 + 10);

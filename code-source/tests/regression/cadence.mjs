@@ -1,4 +1,4 @@
-// 12.98 (un ami de Patrick : 94 tr/min au plus en pédalant, « Cadence max. 194 » sur Strava) : un relevé faux du capteur ne passe plus,
+// 13.00 (un ami de Patrick : 94 tr/min au plus en pédalant, « Cadence max. 194 » sur Strava) : un relevé faux du capteur ne passe plus,
 // ni en direct, ni dans le fichier envoyé à Strava. Les vraies accélérations restent entières. Sans navigateur, fichier FIT relu octet par octet.
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 let T = 1000; Object.defineProperty(globalThis, 'performance', { value: { now: () => T }, configurable: true });

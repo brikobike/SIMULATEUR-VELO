@@ -1155,7 +1155,7 @@ function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
   bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
     upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), vent: (bike.wind || 0) * 3.6 || 0,
-    erg: !!(wk && !wk.done && wk.target() != null), rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
+    erg: !!(wk && !wk.done && wk.target() != null), ride: zr.count > 0, rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
   if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
 }
