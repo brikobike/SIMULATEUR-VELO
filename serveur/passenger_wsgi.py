@@ -30,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.18.0'
+VERSION = '1.19.0'
+# 1.19.0 : fichiers .simvelo déposés dans l'appli (administrateur) sur la page Circuits Premium (circuits.ajouter)
 # 1.18.0 : dossiers pour classer les circuits Premium (circuits.py) ; contient la 1.17.0
 # 1.17.0 : corbeille des parcours supprimés, récupérables 30 jours sur tous les appareils (synchro.py) ; contient la 1.16.0
 # 1.16.0 : circuits Premium réservés aux abonnés, dans un dossier à part, fermés tant que Patrick ne les ouvre pas (circuits.py)
@@ -625,6 +626,13 @@ def _api_circuits(environ, start, parts, meth):
     c = _compte(environ) if _jeton(environ) else None
     if meth == 'GET' and len(parts) == 2:
         return _json(start, environ, '200 OK', X.liste(c))
+    if meth == 'POST' and len(parts) == 3 and parts[2] in ('ajouter', 'publier'):
+        if not X._admin(c):
+            return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'administrateur'})
+        if parts[2] == 'publier':
+            return _json(start, environ, '200 OK', {'publies': X.publier(_corps_json(environ, 20000).get('ids'))})
+        from urllib.parse import parse_qs
+        return _json(start, environ, *X.ajouter((parse_qs(environ.get('QUERY_STRING', '')).get('dossier') or [''])[0], environ))
     if meth == 'GET' and len(parts) == 5 and parts[3] == 'pack':
         p, refus = X.pack(parts[2], parts[4], c)
         return _envoyer_fichier(environ, start, p) if p else _json(start, environ, *refus)

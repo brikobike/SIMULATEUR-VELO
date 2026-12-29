@@ -65,7 +65,7 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     await classer('Bédoin', 'Cols de <i>Provence</i>'); await classer('Calanques', 'Corse'); await classer('Reynard', 'À jeter');
     await ligne('À jeter').locator('button', { hasText: 'Supprimer' }).click(); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : supprimer")')]);
     { const r = (await get('/api/circuits', 'Jpatrick')).j, de = (n) => r.dossiers.find(d => d.id === r.circuits.find(c => c.nom.includes(n)).dossier)?.nom;
-      ok('circuits classés, dossier supprimé sans perdre son circuit, dossier vide non montré', r.dossiers.map(d => d.nom).join() === 'Cols de <i>Provence</i>,Corse' && /Provence/.test(de('Bédoin')) && de('Calanques') === 'Corse' && !de('Reynard') && r.circuits.length === 3, r); }
+      ok('circuits classés, dossier supprimé sans perdre son circuit, dossier vide montré à Patrick seulement', r.dossiers.map(d => d.nom).join() === 'Cols de <i>Provence</i>,Corse,Vide' && /Provence/.test(de('Bédoin')) && de('Calanques') === 'Corse' && !de('Reynard') && r.circuits.length === 3, r); }
     await ligne('Provence').locator('summary').click(); await ligne('Provence').locator('[name=nom]').fill('Cols de Provence'); await Promise.all([p.waitForNavigation(), ligne('Provence').locator('button', { hasText: 'Enregistrer' }).click()]);
     // photos : ajoutées depuis un téléphone (capture de 6 Mo réduite avant l'envoi), première choisie, supprimée
     const tel = await b.newContext({ ...devices['Pixel 7'], locale: 'fr-FR' }), pt = await tel.newPage(); pt.on('pageerror', e => ok('erreur JavaScript (page de Patrick, téléphone)', false, String(e)));
