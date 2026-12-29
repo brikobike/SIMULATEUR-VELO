@@ -1236,7 +1236,7 @@ function updateHUD(st) {
   const np = nextPlace(bike.s);
   $('next').textContent = t('Prochain km : {g} %', { g: (g >= 0 ? '+' : '') + fmt(g * 100, 1) }) + (np ? ' · ' + t('{n} dans {d} km', { n: placeLabel(np), d: fmt((np.s - bike.s) / 1000, 1) }) : '');
   turnHint();
-  $('src').textContent = src === remote ? t('Téléphone') : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : src === pm ? t('{name} · pédales, sans home-trainer', { name: pm.label }) : t('Clavier (pas de home-trainer)');
+  $('src').textContent = src === remote ? t('Téléphone') : ergEtat() === 'on' ? t('{name} · mode ERG : {w} W', { name: src.label, w: trainer.sentTarget }) : src === trainer ? (vgActive() && !(wk && !wk.done && wk.target() != null) ? t('{name} · pente envoyée {g} %', { name: src.label + ' · ' + vg.label(fmt, t), g: fmt((trainer.sentGrade || 0) * 100, 1) }) : t('{name} · pente envoyée {g} %', { name: src.label, g: fmt((src.grade * trainer.difficulty + (trainer.gearOff || 0)) * 100, 1) }) + (zr.connected ? t(' · vitesse {g}', { g: gear }) : '')) : src === pm ? t('{name} · pédales, sans home-trainer', { name: pm.label }) : t('Clavier (pas de home-trainer)');
   if (src === trainer && pm.live) $('src').append(' · ' + t('puissance des pédales'));
   // rapport des vitesses virtuelles en gras dans la ligne du home-trainer (demande Patrick, à la place de l'encart)
   if (src === trainer && vgActive() && !(wk && !wk.done && wk.target() != null)) {
@@ -2368,7 +2368,20 @@ $('ftp').addEventListener('change', () => { ftpKnown = null; $('ftp').value = ge
 // graphique de la séance : dessiné quand il a une taille (onglet Entraînement caché au chargement, fenêtre agrandie…)
 if (window.ResizeObserver) new ResizeObserver(() => { const w = WORKOUTS.find(x => x.id === $('prog').value); if (w && $('progChart').clientWidth) drawWorkout($('progChart'), w, getFtp()); }).observe($('progChart'));
 updateProg(); showFtpHist();
+// mode ERG pendant une séance, d'après ce que le home-trainer reçoit vraiment : 'on' puissance imposée, 'libre' étape où
+// l'on dose soi-même (test FTP), 'sans' pas de home-trainer pilotable (clavier, pédales seules, liaison coupée), '' hors séance
+const ERG = { on: ['ERG actif', 'Mode ERG activé : le home-trainer règle tout seul la résistance. Gardez une cadence régulière.'],
+  libre: ['ERG en pause', "Mode ERG en pause : c'est vous qui dosez l'effort."],
+  sans: ['Sans ERG', "Pas de mode ERG : la résistance n'est pas pilotée, suivez vous-même les watts affichés."] };
+let ergVu = '';
+function ergEtat() {
+  if (!wk || wk.done) return '';
+  if (src !== trainer || !trainer.connected || !trainer.cp) return 'sans';
+  return wk.target() == null ? 'libre' : trainer.ergOn ? 'on' : '';
+}
+function ergPastille(e) { const el = $('wkErg'); el.hidden = !ERG[e]; if (ERG[e]) { el.textContent = t(ERG[e][0]); el.title = t(ERG[e][1]); el.dataset.e = e; } }
 function startWorkout() {
+  ergVu = ''; ergPastille('');
   const w = WORKOUTS.find(x => x.id === $('prog').value);
   wk = w ? new WorkoutRun(w, getFtp()) : null; wkBias = 0;
   $('wk').hidden = !wk; document.querySelector('[data-act=skip]').hidden = !wk;
@@ -2405,6 +2418,8 @@ function updateWorkoutHud(dt) {
     const z = zoneOf(tg / wk.ftp); $('wkTarget').textContent = tg; $('wkZone').textContent = `${Math.round(tg / wk.ftp * 100)} % FTP · ${t(z.name)}`; $('wkZone').style.color = z.color;
   }
   $('wkLeft').textContent = mmss(wk.left);
+  const e = ergEtat(); ergPastille(e);
+  if (e && e !== ergVu) { if (e !== 'sans' || (src === trainer && trainer.connected)) toast(t(ERG[e][1]), 6); ergVu = e; }   // clavier ou liaison coupée : la pastille suffit
   const nx = wk.w.steps[wk.i + 1];
   $('wkNext').textContent = nx ? t('Ensuite : {l}', { l: `${tl(nx.label)}${nx.free ? '' : ` · ${Math.round(stepPct(nx, 0) * wk.ftp * (1 + wkBias))} W`} (${mmss(nx.d)})` }) : t('Dernière étape');
   drawWorkout($('wkChart'), wk.w, wk.ftp, wk.t);
@@ -3572,7 +3587,7 @@ try { $('tv3d').checked = localStorage.getItem('simvelo:tv3d') === '1'; localSto
 $('tv3d').addEventListener('change', () => { try { localStorage.setItem('simvelo:tv3d', $('tv3d').checked ? '1' : '0'); } catch (e) {} });
 let tvUiT = 0;
 function tvSend() {
-  const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] : 0;
+  const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent, ergEtat()] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
     p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), z: paused ? 1 : 0, f: finished ? 1 : 0,
     m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, bn: banOrdre || 0 });
@@ -3631,7 +3646,7 @@ function tvFrame(dt) {
   bike.v = m.v || 0;
   if ((m.m | 0) !== camMode && CAMS[m.m | 0]) { camMode = m.m | 0; $('cam').textContent = t(CAMS[camMode].name); placeCamera(0, true); }
   if ($('sex').value !== m.x || String(m.j | 0) !== $('mpJersey').value) { $('sex').value = m.x === 'f' ? 'f' : 'm'; $('mpJersey').value = String(m.j | 0); setJersey(); }
-  if (m.w) { $('wk').hidden = false; $('wkChart').hidden = true; [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] = m.w; }
+  if (m.w) { $('wk').hidden = false; $('wkChart').hidden = true; [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent] = m.w; ergPastille(m.w[5]); }
   else $('wk').hidden = true;
 }
 let defaultReal = null, defaultOrtho = null;

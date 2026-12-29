@@ -35,6 +35,7 @@ echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do 
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1
 echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
+echo "== mode ERG affiché pendant une séance"; node tests/regression/mode-erg.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
 echo "== corbeille des parcours supprimés"; node tests/regression/corbeille.cjs || ok=1
