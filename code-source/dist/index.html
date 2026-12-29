@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=12.99">
+<link rel="icon" href="icon-192.png?v=13.02">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -445,7 +445,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 12.99</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.02</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -982,7 +982,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '12.99';
+  var V = '13.02';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1039,6 +1039,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 13.02 (Patrick, « supprimer le cadran avec les vitesses sous le bandeau du haut lorsque l'on n'utilise pas un Zwift Ride ») : la vitesse enclenchée ne s'affiche sous le rond que si les manettes du Zwift Ride sont connectées
 // 12.96 (Patrick : « celle qui tourne toute seule dans le vide n'a même pas besoin d'être enregistrée, c'est juste pour visiter ») : sortie sans aucun appareil = visite, rien n'est gardé, ni envoyé au compte ou au café ; vraie sortie dès qu'un appareil est connecté, et elle le reste s'il se coupe (main.js, visiteReelle). Essai : ?reel
 // 12.95 (Patrick, « sur version PC afficher tous les parcours sans avoir besoin de scroller à droite », « adapter à chaque taille d'écran ») : Mes parcours en cartes, sur autant de colonnes que l'écran en contient, plus de petite zone à faire défiler ; nom entier ; tronçons en colonnes sur ordinateur
 // 12.94 (Patrick, BikingMan Maroc 555 : « adapter également le style des habitations locales ») : maisons en terre et en ciment à toit plat, mosquées à minaret carré (OpenStreetMap), cimetières sans croix, plus de lampadaires dans les villages (villes seulement).
@@ -1134,8 +1135,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=12.99"></script>
-<script src="data-ortho.js?v=12.99"></script>
-<script src="app.js?v=12.99"></script>
+<script src="data.js?v=13.02"></script>
+<script src="data-ortho.js?v=13.02"></script>
+<script src="app.js?v=13.02"></script>
 </body>
 </html>

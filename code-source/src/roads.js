@@ -24,7 +24,7 @@ export function decodeRoads(rows) {
 
 // distance (m) au bord de la route voisine la plus proche ; Infinity si aucune à moins de 30 m
 const OLD_SIDE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldside');   // essais : routes voisines sans talus (avant 11.26)
-const OLD_ANGLES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldangles');   // essais : routes voisines en lignes droites et sans neige (avant 12.99)
+const OLD_ANGLES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldangles');   // essais : routes voisines en lignes droites et sans neige (avant 13.02)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
 let RIVERS = null; export function setRiverClear(f) { RIVERS = f; }   // rivières : ni arbre ni herbe dans l'eau
 export function roadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
