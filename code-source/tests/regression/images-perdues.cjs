@@ -15,7 +15,9 @@ const { chromium } = require('playwright');
     await p.addStyleTag({ content: 'body>*:not(#view){visibility:hidden!important}' });
     // sans cyclistes virtuels
     await p.evaluate(() => { const e = document.getElementById('botsN'); e.value = '0'; e.dispatchEvent(new Event('change')); });
-    const heure = async (h) => { await p.evaluate(h => { const e = document.getElementById('todTime'); e.value = h; e.dispatchEvent(new Event('change')); }, h); await p.waitForTimeout(1500); };
+    // machine chargée (plusieurs contrôles à la fois) : attendre aussi des images dessinées, sinon la photo part avec la lumière de l'heure d'avant
+    const images = (n) => p.evaluate((n) => new Promise(r => { const f = () => n-- > 0 ? requestAnimationFrame(f) : r(); f(); }), n);
+    const heure = async (h) => { await p.evaluate(h => { const e = document.getElementById('todTime'); e.value = h; e.dispatchEvent(new Event('change')); }, h); await images(10); await p.waitForTimeout(1500); };
     const photo = async (n) => { const s = await p.screenshot(process.env.CAPT ? { path: `${process.env.CAPT}/${nom}-${n}.png` } : {}); return p.evaluate(async (u) => {
       const im = new Image(); im.src = u; await im.decode(); const v = document.createElement('canvas'); v.width = 480; v.height = 360; const g = v.getContext('2d'); g.drawImage(im, 0, 0);
       return [...g.getImageData(235, 195, 50, 80).data]; }, 'data:image/png;base64,' + s.toString('base64')); };
@@ -25,7 +27,7 @@ const { chromium } = require('playwright');
       __scene.traverse(o => { if (o.userData.glb) for (const m of o.material) for (const k of ['map', 'normalMap', 'roughnessMap']) m[k]?.image?.close?.(); }); });
     await p.waitForTimeout(800); await p.evaluate(() => __perte.restoreContext());
     if (!x.includes('oldimg')) await p.waitForFunction(() => /images du cycliste rechargées/.test(localStorage.getItem('simvelo:journal')), null, { timeout: 40000 }).catch(() => {});
-    await p.waitForTimeout(3000);
+    await images(10); await p.waitForTimeout(3000);
     const retour = ecart(avant, await photo('retour'));
     for (const h of ['22:30', '08:45', '12:00']) await heure(h);   // l'utilisateur change l'heure pour s'en sortir
     const apres = ecart(avant, await photo('apres')), journal = await p.evaluate(() => /images du cycliste rechargées/.test(localStorage.getItem('simvelo:journal')));
