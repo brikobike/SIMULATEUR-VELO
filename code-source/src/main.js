@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
 import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
-import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
+import { Terrain, buildTile, dehaze, dryGround, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
 import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, corbPurge, corbFin, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
@@ -57,6 +57,7 @@ import { VGear, FRONTS, CASSETTES, WHEEL } from './vgear.js';
 import { Regard, tourne, orbite } from './regard.js';
 import { fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { fuseauAppareil, fuseauValide, fuseauConnu, fuseauEstime, retenirFuseau, heureLa, decalage } from './fuseau.js';
+import { groundShift } from './relief-route.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
 import { WEATHER, Rain } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
@@ -281,6 +282,8 @@ function groundShader(mat, withMap) {
   return mat;
 }
 const terrainMat = groundShader(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25 }), false);
+// couleur du sol au pied du talus de la route (road.js)
+function bankColor(x, z, c) { c.set(0x5d6b3a); if (terrain.real) { terrain.wantCol = c; terrain.sample(x, z); terrain.wantCol = null; dryGround(dehaze(c), route.dry); } return c; }
 const orthoMats = new Map();
 function orthoMat(tex) {
   let m = orthoMats.get(tex);
@@ -821,6 +824,7 @@ function loadRoute(gpx) {
   route = buildRoute(W ? { ...gpx, ponts: W } : gpx); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
+  if (real) real.shift = realOn ? groundShift(route) : null;   // le terrain suit la route corrigée
   terrain = new Terrain(route, realOn ? real : null, !realOn || OLD_COAST ? null : real === defaultReal ? new Coast(CORSE_COAST, route) : region?.co ? new Coast(region.co, route, (x, z) => real.sample(x, z, false)) : null);
   calanques.setRoute(route, realOn ? terrain : null);
   $('realnote').textContent = realOn
@@ -831,7 +835,7 @@ function loadRoute(gpx) {
     rails.setRoute(!realOn ? null : real === defaultReal ? (corseRails ||= decodeRoads(CORSE_RAILS)) : packRails, route, terrain); }
   rivers.setRoute(realOn ? W : null, route, terrain, sideRoads); sideRoads.nodes.clear(); bridges.setRoute(route, terrain);
   if (road) for (const g of road.chunks.values()) scene.remove(g);
-  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z) });
+  road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat });
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
     setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];

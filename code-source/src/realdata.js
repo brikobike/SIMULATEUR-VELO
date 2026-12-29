@@ -110,6 +110,7 @@ export class RealData {
       col.setRGB(ch(0), ch(1), ch(2));
     }
     this.lastVeg = veg; this.lastFine = k >= 0;
+    if (this.shift && h > 1) h += this.shift(x0, z0) * Math.min(1, (h - 1) / 6);   // fausses bosses de la route (relief-route.js) ; jamais la mer
     return h;
   }
 

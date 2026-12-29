@@ -3,6 +3,7 @@
 // Ce module ne dépend pas du moteur 3D : la même logique sera reprise dans Unity.
 import { wildness, wander, TEST_SURF, WORN_W, OLD_TRACK } from './trackshape.js';
 import { aridite, goudronUse } from './climat.js';
+import { flattenBumps, OLD_BUMPS } from './relief-route.js';
 
 const orig2ll = (pts) => pts[pts.length >> 1];   // milieu du parcours : sert à connaître le climat
 export const STEP = 5; // m entre deux échantillons
@@ -81,9 +82,6 @@ export function buildRoute(gpx) {
   // lissage : tracé léger (on garde les virages), altitude plus fort (bruit GPS/MNT)
   const xs = gaussSmooth(X, 2.4), zs = gaussSmooth(Z, 2.4);
   const es = gaussSmooth(E, 20 / STEP);
-  const dup = snapRepeats(xs, zs, es, n);
-  const turns = uTurns(xs, zs, es, dup, n);
-  const clip = splitClips(xs, zs, turns, n);
   // revêtement (packs) : [[indice du point d'origine, code, largeur m ?], …] → code et largeur par échantillon
   // 0 asphalte, 1 gravier, 2 terre / piste, 3 sentier, 4 pavés
   const surf = new Uint8Array(n), surfW = new Float32Array(n);
@@ -93,6 +91,10 @@ export function buildRoute(gpx) {
     for (let i = 0; i < n; i++) { const d = i * STEP; while (m < segs.length - 1 && segs[m + 1][0] <= d) m++; if (segs[m][0] <= d || m === 0) { surf[i] = Math.min(4, segs[m][1]); surfW[i] = segs[m][2]; } }
   }
   if (TEST_SURF) surf.fill(TEST_SURF);   // essais : ?surf=
+  const fix = OLD_BUMPS ? null : flattenBumps(es, STEP, (i) => surf[i] > 0 || br[i] > 0);   // fausses bosses du modèle de terrain
+  const dup = snapRepeats(xs, zs, es, n);
+  const turns = uTurns(xs, zs, es, dup, n);
+  const clip = splitClips(xs, zs, turns, n);
   const mi = orig2ll(pts), dry = OLD_TRACK ? 0 : aridite(mi[0], mi[1]), worn = !OLD_TRACK && goudronUse(mi[0], mi[1]);
   if (worn) for (let i = 0; i < n; i++) if (!surf[i] && !(surfW[i] > 2)) surfW[i] = WORN_W;   // largeur inconnue : petite route
   const wild = wildness(surf, br, clip, n, STEP); wander(xs, zs, surf, wild, n);   // pistes : l'axe serpente un peu (gravel.js)
@@ -117,7 +119,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, wild, dry, worn, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, wild, dry, worn, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br, fix,
   };
 }
 
