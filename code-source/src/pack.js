@@ -115,10 +115,46 @@ async function _libAdd(name, kind, data, km, extra = null) {
   // tronçon ajouté (ou refait) d'un parcours déjà renommé : il prend le nom choisi, sinon toute la série reprenait l'ancien
   if (extra?.serie) { const f = list.find(e => e.nomT && e.serie?.id === extra.serie.id); if (f) { extra = { ...extra, serie: { ...extra.serie, nom: f.serie.nom } }; garde.nomT = f.nomT; } }
   const id = old ? old.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await idbPut('lib:' + id, data);
+  await putPlace('lib:' + id, data);
   const meta = { id, name, kind, km, size: data.byteLength || data.length || 0, date: Date.now(), nomVu: 1, ...garde, ...(extra || {}) };
   await idbPut('libindex', [meta, ...list.filter(e => e.id !== id)]);
+  // le même fichier était à la corbeille : il n'y est plus
+  const bis = []; for (const e of await corbList()) if (e.id !== id && await memeContenu(e, data)) bis.push(e.id);
+  if (bis.length) await _corbEffacer(bis);
   return id;
+}
+// ---------- corbeille (13.10 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) : 30 jours sur l'appareil ----------
+// index 'corbindex' = mêmes fiches que 'libindex' + supprime (ms), h (empreinte sur le compte), attente (suppression pas
+// encore faite sur le compte). Le pack reste à sa place ('lib:<id>') : supprimer et récupérer sont immédiats.
+export const CORB_JOURS = 30;
+export async function corbList() { try { return (await idbGet('corbindex')) || []; } catch (e) { return []; } }
+export const corbFin = (e) => Math.min(e.supprime + CORB_JOURS * 86400000, e.pretFin ? e.pretFin * 1000 : Infinity);
+async function _libJeter(ids, plus = {}) {
+  const list = await libList(), now = Date.now(), jetes = list.filter(e => ids.includes(e.id));
+  if (!jetes.length) return;
+  await idbPut('corbindex', [...jetes.map(e => ({ ...e, supprime: now, ...(plus[e.id] || {}) })), ...(await corbList()).filter(e => !ids.includes(e.id))]);
+  await idbPut('libindex', list.filter(e => !ids.includes(e.id)));
+}
+async function _libReprendre(ids) {
+  const corb = await corbList(), list = await libList(), n = [];
+  for (const { supprime, h, attente, ...e } of corb.filter(e => ids.includes(e.id))) if (!list.some(x => x.id === e.id) && await idbGet('lib:' + e.id)) n.push(e);
+  await idbPut('libindex', [...n, ...list]);
+  await idbPut('corbindex', corb.filter(e => !ids.includes(e.id)));
+  return n.length;
+}
+async function _corbEffacer(ids) {
+  const corb = await corbList(), vifs = new Set((await libList()).map(e => e.id));
+  await idbPut('corbindex', corb.filter(e => !ids.includes(e.id)));
+  for (const e of corb) if (ids.includes(e.id) && !vifs.has(e.id)) { await idbDel('lib:' + e.id); await idbDel('trace:' + e.id); }
+}
+async function _corbPurge() { const now = Date.now(), v = (await corbList()).filter(e => corbFin(e) < now).map(e => e.id); if (v.length) await _corbEffacer(v); return v.length; }
+async function _corbPatch(ids, o) { const l = await corbList(); let n = 0; for (const e of l) if (!ids || ids.includes(e.id)) { Object.assign(e, o); n++; } if (n) await idbPut('corbindex', l); }
+// plus de place sur l'appareil : la corbeille laisse la sienne au parcours qu'on ajoute, le plus ancien d'abord
+async function putPlace(k, data) {
+  for (;;) {
+    try { return await idbPut(k, data); }
+    catch (err) { const v = (await corbList()).sort((a, b) => a.supprime - b.supprime)[0]; if (!v) throw err; await _corbEffacer([v.id]); }
+  }
 }
 export async function libGet(id) { try { return await idbGet('lib:' + id); } catch (e) { return null; } }
 // tracé allégé de chaque tronçon, gardé à côté du pack : la grande carte de la sortie montre un parcours de 50 tronçons sans
@@ -182,6 +218,7 @@ export async function pretPurge(keep = null) {   // efface les prêts expirés (
 // en même temps s'écrasaient l'index (lire, modifier, réécrire), et le parcours reçu disparaissait de la liste.
 let libQ = Promise.resolve();
 const serial = (fn) => (...a) => { const r = libQ.then(() => fn(...a)); libQ = r.catch(() => {}); return r; };
+export const libJeter = serial(_libJeter), libReprendre = serial(_libReprendre), corbEffacer = serial(_corbEffacer), corbPurge = serial(_corbPurge), corbPatch = serial(_corbPatch);
 export const libAdd = serial(_libAdd), libDel = serial(_libDel), libRename = serial(_libRename),
   libPurgeAmi = serial(_libPurgeAmi), libPatch = serial(_libPatch), libNoms = serial(_libNoms), libTouch = serial(_libTouch);
 

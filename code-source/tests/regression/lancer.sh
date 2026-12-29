@@ -34,6 +34,7 @@ echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
+echo "== corbeille des parcours supprimés"; node tests/regression/corbeille.cjs || ok=1
 echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
 echo "== étiquette du graphique (position visible)"; node tests/regression/bulle-profil.cjs || ok=1
 echo "== curseur du graphique (glisser, pause)"; node tests/regression/curseur-profil.cjs || ok=1
@@ -55,7 +56,7 @@ echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-
 echo "== vraies vitesses ou virtuelles, choisies toutes seules"; node tests/regression/vitesses-auto.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
-echo "== message peint sur la route"; P=(); for l in route gravier ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== message peint sur la route"; P=(); for l in route gravier ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for k in 3,30,120 170,178,60 172,90; do LOT=decouvre KM=$k node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== conseils de santé (avant de rouler, bulles)"; node tests/regression/conseils.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1

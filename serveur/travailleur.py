@@ -52,6 +52,11 @@ def nettoyer():
                 shutil.rmtree(p, ignore_errors=True)
     except OSError:
         pass
+    try:   # parcours supprimés depuis plus de 30 jours (1.17.0)
+        import synchro
+        synchro.nettoyer_corbeilles()
+    except Exception:
+        log('corbeilles', traceback.format_exc())
     # cache des téléchargements : fichiers non relus depuis CACHE_JOURS
     limite = maintenant - C.CACHE_JOURS * 86400
     for racine, _, fichiers in os.walk(C.CACHE):

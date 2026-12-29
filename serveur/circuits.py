@@ -1,0 +1,399 @@
+# Circuits Premium (serveur 1.16.0, demande de Patrick le 2026-12-29) : circuits préparés par Patrick, réservés aux abonnés.
+# Rangés dans un dossier à part (DONNEES/circuits-premium), sans aucun lien avec les parcours des utilisateurs (synchro.py).
+# FERMÉ tant que Patrick n'appuie pas sur « Ouvrir » : seul un compte administrateur les voit. Aucun paiement ici : l'accès
+# d'un compte est donné à la main sur la page de Patrick (plus tard, le paiement appellera donner_acces()).
+#   GET  /api/circuits               -> {ouvert, abonne, fin, jours, circuits: [{id, nom, texte, region, km, dplus, profil, n, octets,
+#                                        serie, h, gratuit, images, acces, valable}]}   liste visible par tous, « acces » selon le compte
+#   GET  /api/circuits/<id>/image/<photo>  -> une photo du circuit (la première de la liste « images » sert de couverture)
+#   GET  /api/circuits/<id>/pack/<i> -> tronçon i (de 0 à n-1), seulement si le circuit est gratuit ou le compte abonné
+#   /circuits-admin?cle=…            page de Patrick (même clé que /stats) ; envois de fichiers en PUT (?a=pack ou ?a=image)
+# « h » : empreinte de chaque tronçon, pour que l'appli ne retélécharge que ce qui a changé
+# « valable » : date (secondes) jusqu'à laquelle l'appli peut garder le circuit pour rouler sans internet, au plus JOURS jours
+# et jamais après la fin de l'abonnement ; elle redemande la liste pour prolonger.
+import html, json, math, os, re, secrets, shutil, struct, time
+import commun as C
+import comptes as K
+from partage import _Index, _lire, _nombre, _recevoir, _texte
+
+DOSSIER = os.path.join(C.DONNEES, 'circuits-premium')
+ABONNES = os.path.join(DOSSIER, 'abonnes')       # index.json : {e-mail: {fin, source, depuis}}
+ID_RE = re.compile(r'^[0-9a-f]{10}$')
+JOURS = 30
+TRONCONS_MAX = 60
+IMAGE_MAX = 4 * 1024 * 1024      # la page réduit les photos avant l'envoi
+IMAGES_MAX = 12
+POINTS_PROFIL = 120
+IMAGES = {b'\xff\xd8\xff': 'image/jpeg', b'\x89PNG': 'image/png'}
+
+
+# ---------------------------------------------------------------- réglage et lecture
+def _tout():
+    d = _lire(DOSSIER)
+    return bool((d.get('_') or {}).get('ouvert')), {k: v for k, v in d.items() if ID_RE.match(k)}
+
+
+def _complet(v):
+    return v['n'] > 0 and len(v['troncons']) == v['n']
+
+
+def _admin(compte):
+    import courses
+    return courses.est_admin(compte)
+
+
+def fin_abonnement(compte):
+    """Fin de l'accès de ce compte (secondes), ou 0."""
+    a = _lire(ABONNES).get((compte or {}).get('email', '').lower()) if compte else None
+    return a['fin'] if a and a['fin'] > time.time() else 0
+
+
+def _acces(v, admin, fin):
+    return bool(admin or v['gratuit'] or fin)
+
+
+def liste(compte):
+    ouvert, d = _tout()
+    admin, fin, t = _admin(compte), fin_abonnement(compte), time.time()
+    r = {'ouvert': ouvert, 'abonne': bool(fin), 'fin': fin or None, 'jours': JOURS, 'circuits': []}
+    if not ouvert and not admin:
+        return r
+    for k, v in sorted(d.items(), key=lambda x: (not x[1]['gratuit'], x[1]['nom'].lower())):
+        if not v['publie'] or not _complet(v):
+            continue
+        a = _acces(v, admin, fin)
+        limite = t + JOURS * 86400
+        if a and not admin and not v['gratuit']:
+            limite = min(limite, fin)
+        r['circuits'].append(dict(id=k, acces=a, valable=limite if a else None, **{x: v[x] for x in
+                             ('nom', 'texte', 'region', 'km', 'dplus', 'profil', 'n', 'serie', 'gratuit')},
+                             images=[x['id'] for x in v['images']], h=[v['troncons'][str(i)]['sha'][:12] for i in range(v['n'])],
+                             octets=sum(x['octets'] for x in v['troncons'].values())))
+    return r
+
+
+def _visible(cid, compte):
+    ouvert, d = _tout()
+    v = d.get(cid)
+    if not v or not ((ouvert and v['publie'] and _complet(v)) or _admin(compte)):
+        return None
+    return v
+
+
+def pack(cid, i, compte):
+    """Rend (chemin, None) ou (None, (code HTTP, réponse))."""
+    v = _visible(cid, compte)
+    if not v or i not in v['troncons']:
+        return None, ('404 Not Found', {'erreur': 'circuit inconnu'})
+    if not _acces(v, _admin(compte), fin_abonnement(compte)):
+        if not compte:
+            return None, ('401 Unauthorized', {'erreur': 'connectez-vous à votre compte', 'compte_requis': True})
+        return None, ('403 Forbidden', {'erreur': 'circuit réservé aux abonnés', 'abonnement_requis': True})
+    p = _fichier(cid, i)
+    return (p, None) if os.path.exists(p) else (None, ('404 Not Found', {'erreur': 'fichier absent'}))
+
+
+def image(cid, photo):
+    """Photo (publique, comme une affiche) : (chemin, type) ou (None, None)."""
+    v = _tout()[1].get(cid)
+    x = next((x for x in v['images'] if x['id'] == photo), None) if v else None
+    p = os.path.join(DOSSIER, cid, 'photo-' + x['id']) if x else None
+    return (p, x['type']) if p and os.path.exists(p) else (None, None)
+
+
+def _fichier(cid, i):
+    return os.path.join(DOSSIER, cid, '%d.simvelo' % int(i))
+
+
+# ---------------------------------------------------------------- accès donné à un compte
+def donner_acces(email, fin, source):
+    """Accès jusqu'à « fin » ; ne raccourcit jamais un accès déjà donné."""
+    with _Index(ABONNES) as d:
+        a = d.get(email)
+        d[email] = {'fin': max(fin, a['fin'] if a else 0), 'source': source, 'depuis': a['depuis'] if a else time.time()}
+
+
+def retirer_acces(email):
+    with _Index(ABONNES) as d:
+        d.pop(email, None)
+
+
+def effacer_compte(email):
+    if email in _lire(ABONNES):
+        retirer_acces(email)
+
+
+# ---------------------------------------------------------------- lecture d'un parcours .simvelo
+def lire_pack(chemin):
+    """En-tête du parcours : nom, tronçon, distance, dénivelé, relief [(m, altitude)]. ValueError si illisible."""
+    from simvelo.packcrypt import decrypt_pack
+    try:
+        with open(chemin, 'rb') as f:
+            b = f.read()
+        if b[:8] == b'SIMVELO3':
+            b = b[76 + struct.unpack('<I', b[72:76])[0]:]
+        b = decrypt_pack(b)           # SIMVELO1 (non protégé) refusé, comme dans l'appli
+        h = json.loads(b[12:12 + struct.unpack('<I', b[8:12])[0]])
+        s, prec, relief = 0.0, None, []
+        for p in h['route']['pts']:
+            if prec:
+                s += math.hypot((p[0] - prec[0]) * 110540, (p[1] - prec[1]) * 111320 * math.cos(math.radians(p[0])))
+            relief.append((s, float(p[2])))
+            prec = p
+        if len(relief) < 2:
+            raise ValueError
+    except Exception:
+        raise ValueError('parcours illisible')
+    return {'nom': str(h.get('name') or 'Circuit'), 'serie': h.get('serie'), 'm': s, 'relief': relief, 'dplus': h.get('dplus')}
+
+
+def _montee(relief):
+    """D+ de secours (parcours sans dénivelé écrit) : les bosses de moins de 3 m ne comptent pas."""
+    bas, total = relief[0][1], 0.0
+    for _, z in relief:
+        if z > bas + 3:
+            total += z - bas
+            bas = z
+        elif z < bas:
+            bas = z
+    return total
+
+
+def _profil(relief, n):
+    """n altitudes régulièrement espacées."""
+    fin, j, r = relief[-1][0], 0, []
+    for k in range(n):
+        x = fin * k / (n - 1)
+        while j < len(relief) - 2 and relief[j + 1][0] < x:
+            j += 1
+        (a, za), (b, zb) = relief[j], relief[j + 1]
+        r.append(round(za + (zb - za) * (min(1, max(0, (x - a) / (b - a))) if b > a else 0)))
+    return r
+
+
+def _resumer(v):
+    """Distance, dénivelé et profil du circuit entier. Les tronçons débordent un peu l'un sur l'autre : chacun s'arrête où le suivant commence."""
+    L = [v['troncons'][str(i)] for i in range(v['n'])]
+    long = [(L[i + 1]['km0'] - t['km0']) if i + 1 < len(L) else t['km'] for i, t in enumerate(L)]
+    v['km'] = round(sum(long), 1)
+    v['dplus'] = round(sum(t['dplus'] * min(1, a / t['km']) for t, a in zip(L, long)))
+    pts = []
+    for t, a in zip(L, long):
+        m = len(t['profil']) - 1
+        pts += [((t['km0'] + t['km'] * k / m), z) for k, z in enumerate(t['profil']) if t['km'] * k / m <= a + 1e-6]
+    v['profil'] = _profil([(x - pts[0][0], z) for x, z in pts], POINTS_PROFIL)
+
+
+# ---------------------------------------------------------------- page de Patrick
+def recevoir_troncon(cid, environ):
+    if cid not in _tout()[1]:
+        return '404 Not Found', {'erreur': 'circuit inconnu'}
+    tmp = os.path.join(DOSSIER, cid, 'envoi-' + secrets.token_hex(4))
+    r = _recevoir(environ, tmp)
+    if isinstance(r, str):
+        return '400 Bad Request', {'erreur': r}
+    try:
+        try:
+            p = lire_pack(tmp)
+            S = p['serie'] or {'n': 1, 'total': 1, 'km0': 0}
+            i, total, km0 = int(S['n']) - 1, int(S['total']), float(S['km0'])
+        except (ValueError, KeyError, TypeError):
+            return '400 Bad Request', {'erreur': 'fichier illisible : il faut un parcours .simvelo du convertisseur'}
+        import droits
+        refus = droits.pack_refuse(tmp)
+        if refus:
+            return '403 Forbidden', {'erreur': refus}
+        if not 0 <= i < total <= TRONCONS_MAX:
+            return '400 Bad Request', {'erreur': 'numéro de tronçon invalide'}
+        with _Index(DOSSIER) as d:
+            v = d.get(cid)
+            if not v:
+                return '404 Not Found', {'erreur': 'circuit inconnu'}
+            serie = str(S.get('id') or '')
+            if v['troncons'] and (v['n'], v['serie']) != (total, serie):
+                return '400 Bad Request', {'erreur': 'ces fichiers ne viennent pas du même parcours'}
+            if i > 0 and km0 <= 0:
+                return '400 Bad Request', {'erreur': 'tronçon sans position dans le parcours'}
+            os.replace(tmp, _fichier(cid, i))
+            v['n'], v['serie'] = total, serie
+            v['troncons'][str(i)] = {'octets': r[1], 'sha': r[0], 'km0': km0, 'km': p['m'] / 1000,
+                                     'dplus': _nombre(p['dplus'], 0, 100000, None) if p['dplus'] is not None else _montee(p['relief']),
+                                     'profil': _profil(p['relief'], POINTS_PROFIL)}
+            v['nom'] = v['nom'] or _texte(S.get('nom') or p['nom'], 80)
+            if _complet(v):
+                _resumer(v)
+            return '200 OK', {'ok': True, 'recus': len(v['troncons']), 'n': total}
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def recevoir_image(cid, environ):
+    v = _tout()[1].get(cid)
+    if not v:
+        return '404 Not Found', {'erreur': 'circuit inconnu'}
+    if len(v['images']) >= IMAGES_MAX:
+        return '400 Bad Request', {'erreur': f'{IMAGES_MAX} photos au plus par circuit'}
+    try:
+        n = int(environ.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        n = 0
+    if not 8 < n <= IMAGE_MAX:
+        return '413 Payload Too Large', {'erreur': 'photo vide ou trop lourde (4 Mo au plus)'}
+    b = environ['wsgi.input'].read(n)
+    mime = next((m for s, m in IMAGES.items() if b.startswith(s)), 'image/webp' if b[:4] == b'RIFF' and b[8:12] == b'WEBP' else None)
+    if not mime or len(b) != n:
+        return '400 Bad Request', {'erreur': 'photo illisible : JPG, PNG ou WebP'}
+    photo = secrets.token_hex(5)
+    with open(os.path.join(DOSSIER, cid, 'photo-' + photo), 'wb') as f:
+        f.write(b)
+    with _Index(DOSSIER) as d:
+        if cid in d:
+            d[cid]['images'].append({'id': photo, 'type': mime})
+    return '200 OK', {'ok': True}
+
+
+def action(form):
+    """Boutons de la page. Rend (message, identifiant du circuit créé ou None)."""
+    a, cid = form.get('action'), form.get('id') or ''
+    if a == 'creer':
+        cid = secrets.token_hex(5)
+        os.makedirs(os.path.join(DOSSIER, cid), exist_ok=True)
+        with _Index(DOSSIER) as d:
+            d[cid] = {'nom': _texte(form.get('nom'), 80), 'region': _texte(form.get('region'), 60), 'texte': _texte(form.get('texte'), 400),
+                      'gratuit': form.get('gratuit') == '1', 'publie': False, 'images': [], 'n': 0, 'serie': '', 'troncons': {},
+                      'km': 0, 'dplus': 0, 'profil': [], 'ajoute': time.time()}
+        return 'Circuit ajouté en brouillon.', cid
+    if a in ('ouvrir', 'fermer'):
+        with _Index(DOSSIER) as d:
+            d['_'] = {'ouvert': a == 'ouvrir'}
+        return ('Rubrique ouverte : tout le monde voit les circuits publiés.' if a == 'ouvrir' else 'Rubrique fermée : vous seul voyez les circuits.'), None
+    if a == 'acces':
+        email = K.email_valide(form.get('email'))
+        jours = int(_nombre(form.get('jours'), 1, 3650, 0))
+        if not email or not jours:
+            return 'Adresse e-mail ou durée invalide.', None
+        donner_acces(email, time.time() + jours * 86400, 'offert')
+        return f'Accès donné à {email}.', None
+    if a == 'retirer-acces':
+        retirer_acces(str(form.get('email') or '').lower())
+        return 'Accès retiré.', None
+    with _Index(DOSSIER) as d:
+        v = d.get(cid) if ID_RE.match(cid) else None
+        if not v:
+            return 'Circuit introuvable.', None
+        if a == 'modifier':
+            v.update(nom=_texte(form.get('nom'), 80) or v['nom'], region=_texte(form.get('region'), 60), texte=_texte(form.get('texte'), 400),
+                     gratuit=form.get('gratuit') == '1')
+            return f'« {v["nom"]} » modifié.', None
+        if a == 'publier' and not _complet(v):
+            return f'Il manque des tronçons : {len(v["troncons"])} reçus sur {v["n"] or "?"}.', None
+        if a in ('publier', 'brouillon'):
+            v['publie'] = a == 'publier'
+            return f'« {v["nom"]} » ' + ('publié.' if v['publie'] else 'remis en brouillon.'), None
+        if a in ('photo-premiere', 'photo-supprimer'):
+            x = next((x for x in v['images'] if x['id'] == form.get('photo')), None)
+            if not x:
+                return 'Photo introuvable.', None
+            v['images'].remove(x)
+            if a == 'photo-premiere':
+                v['images'].insert(0, x)
+                return 'Photo mise en premier.', None
+            try:
+                os.remove(os.path.join(DOSSIER, cid, 'photo-' + x['id']))
+            except OSError:
+                pass
+            return 'Photo supprimée.', None
+        if a == 'supprimer':
+            d.pop(cid)
+            shutil.rmtree(os.path.join(DOSSIER, cid), ignore_errors=True)
+            return f'« {v["nom"]} » supprimé.', None
+    return '', None
+
+
+def _svg(profil):
+    if not profil:
+        return ''
+    a, b = min(profil), max(profil)
+    e = max(b - a, 60)
+    pts = ' '.join(f'{i * 300 / (len(profil) - 1):.1f},{56 - (z - a) * 50 / e:.1f}' for i, z in enumerate(profil))
+    return f'<svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,60 {pts} 300,60"/></svg>'
+
+
+def page(cle, info=''):
+    e, t = html.escape, time.time()
+    ouvert, d = _tout()
+    act = f'action="circuits-admin?cle={e(cle)}"'
+    bt = lambda a, txt, cid='', cl='', conf='', plus='': (f'<form method=post {act}' + (f' data-sur="{e(conf)}"' if conf else '') +
+        f'><input type=hidden name=action value={a}><input type=hidden name=id value="{e(cid)}">{plus}<button class="{cl}">{txt}</button></form>')
+    champs = lambda v: (f'<label>Nom<input name=nom maxlength=80 value="{e(v.get("nom", ""))}" placeholder="Celui du fichier si vide"></label>'
+        f'<label>Région<input name=region maxlength=60 value="{e(v.get("region", ""))}" placeholder="Corse"></label>'
+        f'<label class=l>Description<textarea name=texte maxlength=400 rows=3>{e(v.get("texte", ""))}</textarea></label>'
+        f'<label class="l k"><input type=checkbox name=gratuit value=1 {"checked" if v.get("gratuit") else ""}> Circuit gratuit (ouvert à tous, sans abonnement)</label>')
+    photos = lambda k, v: '<div class=ph>' + ''.join(
+        f'<figure><img src="api/circuits/{k}/image/{x["id"]}" alt="" loading=lazy><figcaption>'
+        + ('<b>Couverture</b>' if not i else bt('photo-premiere', 'En premier', k, plus=f'<input type=hidden name=photo value={x["id"]}>'))
+        + bt('photo-supprimer', 'Supprimer', k, 'rouge', 'Supprimer cette photo ?', f'<input type=hidden name=photo value={x["id"]}>') + '</figcaption></figure>'
+        for i, x in enumerate(v['images'])) + '</div>'
+    L = []
+    for k, v in sorted(d.items(), key=lambda x: -x[1]['ajoute']):
+        ok = _complet(v)
+        st = '<span class=oui>publié</span>' if v['publie'] else '<span class=att>brouillon</span>' if ok else f'<span class=non>envoi incomplet ({len(v["troncons"])} sur {v["n"] or "?"})</span>'
+        L.append(f'<div class=c><div class=h><b>{e(v["nom"] or "Sans nom")}</b> <span>{"Gratuit · " if v["gratuit"] else ""}{st}</span></div>'
+                 + photos(k, v) + _svg(v['profil'])
+                 + f'<p>{e(v["region"])}{" · " if v["region"] else ""}{str(v["km"]).replace(".", ",")} km · {v["dplus"]} m D+ · {v["n"]} fichier(s), {math.ceil(sum(x["octets"] for x in v["troncons"].values()) / 1e6)} Mo</p>'
+                 + f'<p>{e(v["texte"])}</p><div class=b>' + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '')
+                 + f'<label class="bt photo">📷 Ajouter des photos<input type=file multiple hidden data-id={k} accept="image/*"></label>'
+                 + f'<label class=bt>Ajouter ou remplacer les fichiers .simvelo<input type=file multiple hidden data-id={k}></label>'
+                 + bt('supprimer', 'Supprimer', k, 'rouge', 'Supprimer ce circuit du serveur ? Cette action est définitive.') + '</div>'
+                 + f'<details><summary>Modifier</summary><form method=post {act} class=f><input type=hidden name=action value=modifier><input type=hidden name=id value={k}>{champs(v)}<button>Enregistrer</button></form></details></div>')
+    abo = sorted(_lire(ABONNES).items(), key=lambda x: -x[1]['fin'])
+    from droits import _jour
+    A = ''.join(f'<li><span>{e(m)} · ' + (f'jusqu\'au {_jour(a["fin"])}' if a['fin'] > t else '<span class=non>terminé</span>') + '</span>'
+                + bt('retirer-acces', 'Retirer', '', 'rouge', 'Retirer l\'accès de ce compte ?', f'<input type=hidden name=email value="{e(m)}">') + '</li>' for m, a in abo)
+    etat = ('<div class="c on"><b>Rubrique ouverte</b><p>Tout le monde voit les circuits publiés dans l\'appli. Seuls les abonnés peuvent rouler ceux qui ne sont pas gratuits.</p>'
+            + bt('fermer', 'Fermer la rubrique', conf='Fermer ? Plus personne ne verra les circuits, abonnés compris.') if ouvert else
+            '<div class="c off"><b>Rubrique fermée</b><p>Vous seul voyez les circuits. Vous pouvez les préparer tranquillement.</p>'
+            + bt('ouvrir', 'Ouvrir la rubrique', conf='Ouvrir ? Tout le monde verra les circuits publiés.')) + '</div>'
+    return f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Circuits Premium – BRIKO-RIDE ULTRA</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 12px 40px;color:#222;line-height:1.45}}
+.c{{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:12px 0}}.on{{background:#eaf6ec}}.off{{background:#fff4e5}}.c p{{margin:6px 0 10px}}
+.h{{display:flex;justify-content:space-between;gap:8px}}.b{{display:flex;flex-wrap:wrap;gap:8px}}form{{margin:0}}[hidden]{{display:none!important}}
+button,.bt{{font:inherit;font-size:15px;padding:9px 14px;border-radius:8px;border:1px solid #bbb;background:#f6f6f6;color:#222;cursor:pointer;display:inline-block}}
+.vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
+.f{{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px}}.f label{{font-size:14px}}.f .l{{grid-column:1/-1}}.f input:not([type=checkbox]),.f textarea{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
+.ph{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}}figure{{margin:0}}.ph img{{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block}}figcaption{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}}figcaption button{{font-size:14px;padding:7px 10px}}.c>label{{display:block}}.photo{{background:#1f4f7a;color:#fff;border-color:#1f4f7a}}svg{{width:100%;height:60px;display:block;margin-top:8px}}polygon{{fill:#c9d8c4}}details{{margin-top:10px}}summary{{cursor:pointer}}
+ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}}.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
+<p><a href="testeurs?cle={e(cle)}">← Codes testeurs</a></p><h1>Circuits Premium</h1>
+<p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p>{etat}
+<h2>Ajouter un circuit</h2><form id=nouveau class="c"><input type=hidden name=action value=creer>
+<label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<br><input type=file id=fic multiple required style="margin:8px 0"></label>
+<label>Vos captures d'écran ou photos ({IMAGES_MAX} au plus, vous pourrez en ajouter plus tard)<br><input type=file id=pho multiple accept="image/*" style="margin:8px 0"></label>
+<div class=f>{champs({})}</div><p><button class=vert>Ajouter en brouillon</button></p></form>
+<h2>Mes circuits ({len(L)})</h2>{"".join(L) or "<p>Aucun circuit pour le moment.</p>"}
+<h2>Comptes qui ont l'accès ({len(abo)})</h2><div class=c><p>Pour essayer ou offrir l'accès, avec l'e-mail du compte BRIKO-RIDE.</p><form method=post {act} class=f><input type=hidden name=action value=acces>
+<label>E-mail<input name=email type=email required></label><label>Durée en jours<input name=jours type=number min=1 max=3650 value=30></label><button>Donner l'accès</button></form><ul>{A}</ul></div>
+<script>const U='circuits-admin?cle='+encodeURIComponent({json.dumps(cle).replace("<", chr(92) + "u003c")}),I=document.getElementById('info');
+const dire=(m)=>{{I.hidden=false;I.textContent=m;I.scrollIntoView({{block:'nearest'}})}};
+const envoi=(a,id,f,p)=>new Promise((ok,ko)=>{{const x=new XMLHttpRequest();x.open('PUT',U+'&a='+a+'&id='+id);x.setRequestHeader('Content-Type','application/octet-stream');
+x.upload.onprogress=e=>p(e.loaded/e.total);x.onerror=()=>ko(Error('connexion coupée'));x.onload=()=>{{let j={{}};try{{j=JSON.parse(x.responseText)}}catch(e){{}}x.status===200?ok(j):ko(Error(j.erreur||'erreur '+x.status))}};x.send(f)}});
+// photo réduite avant l'envoi : une capture de téléphone pèse souvent plus de 4 Mo
+const reduire=async f=>{{let b;try{{b=await createImageBitmap(f)}}catch(e){{throw Error('photo illisible sur cet appareil')}}
+const k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close();
+return new Promise((ok,ko)=>c.toBlob(x=>x?ok(x):ko(Error('photo illisible')),'image/jpeg',.86))}};
+async function tout(id,F){{let i=0;for(const f of F){{i++;const im=f.type.startsWith('image/');
+try{{await envoi(im?'image':'pack',id,im?await reduire(f):f,q=>dire('Envoi '+i+' sur '+F.length+' : '+f.name+' ('+Math.round(q*100)+' %)'))}}catch(e){{throw Error(f.name+' : '+e.message)}}}}}}
+const fini=(m)=>{{location.href=U+'&info='+encodeURIComponent(m)}};
+document.getElementById('nouveau').onsubmit=async e=>{{e.preventDefault();const f=e.target,b=f.querySelector('button'),F=[...document.getElementById('fic').files,...document.getElementById('pho').files];
+if(!F.some(x=>/\\.simvelo$/i.test(x.name)))return dire('Choisissez au moins un fichier .simvelo.');b.disabled=true;let id;
+try{{const r=await fetch(U+'&a=creer',{{method:'PUT',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:new URLSearchParams(new FormData(f))}});if(!r.ok)throw Error('erreur '+r.status);
+id=(await r.json()).id;await tout(id,F);fini('Circuit ajouté en brouillon : vérifiez-le puis appuyez sur Publier.')}}
+catch(x){{id?fini('Envoi arrêté. '+x.message+'. Le circuit est resté dans la liste : complétez-le ou supprimez-le.'):dire('Envoi impossible : '+x.message);b.disabled=false}}}};
+document.querySelectorAll('input[data-id]').forEach(n=>n.onchange=async()=>{{try{{await tout(n.dataset.id,[...n.files]);fini(n.accept?'Photos ajoutées.':'Fichiers ajoutés.')}}catch(x){{dire('Envoi arrêté. '+x.message)}}n.value=''}});
+// tous les boutons passent en PUT : la protection de l'hébergeur renvoie les POST des navigateurs (voir passenger_wsgi.py, 1.13.6)
+const partir=async f=>{{try{{const r=await fetch(U,{{method:'PUT',headers:{{'Content-Type':'application/x-www-form-urlencoded'}},body:new URLSearchParams(new FormData(f))}});
+if(!r.ok)throw Error('erreur '+r.status);location.href=r.url}}catch(x){{dire('Impossible : '+x.message)}}}};
+// confirmation en deux appuis (la page s'ouvre dans l'appli, où le navigateur bloque confirm())
+document.querySelectorAll('form[method=post]').forEach(f=>f.onsubmit=e=>{{e.preventDefault();if(!f.dataset.sur||f.dataset.ok)return partir(f);f.dataset.ok=1;const b=f.querySelector('button'),x=b.textContent;
+b.textContent='Confirmer : '+x.toLowerCase();const p=document.createElement('p');p.textContent=f.dataset.sur;p.setAttribute('role','alert');f.prepend(p);
+setTimeout(()=>{{delete f.dataset.ok;b.textContent=x;p.remove()}},15000)}})</script></html>'''

@@ -1,5 +1,5 @@
-// Message peint sur la route (demande de Patrick, 2026-12-29) : reçu, posé sur le goudron devant le cycliste, effacé après le passage,
-// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|gravier|ordinateur|telephone|cafe : une partie seulement.
+// Message peint sur la route (demande de Patrick, 2026-12-29) : reçu, posé sur le goudron devant le cycliste, jamais sous ses yeux (pixels du mot comptés dans l'image), effacé après le passage,
+// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|decouvre|gravier|ordinateur|telephone|cafe : une partie seulement ; KM=3,30 : ces endroits seulement (lot decouvre).
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;
 const lot = (n) => !process.env.LOT || process.env.LOT === n;
@@ -29,7 +29,16 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 }); await p.waitForTimeout(2500);
   };
   const etat = (p) => p.evaluate(() => { const P = __dbg.peinture; return { s: __dbg.bike.s, attente: P.attente.length, L: P.posees.map(o => ({ s: o.s, L: o.L, half: o.half, txt: o.mot.txt, de: o.mot.de, peint: !!o.mesh })), ban: __dbg.banners.list.filter(o => o.mot).map(o => o.mot.txt), bulles: [...document.querySelectorAll('.cafemsg')].map(e => e.textContent) }; });
-  const peints = (p, n) => p.waitForFunction((n) => __dbg.peinture.posees.filter(o => o.mesh).length === n, n, { timeout: 60000 }).catch(() => {});
+  // on avance de 15 m en 15 m jusqu'à ce que n mots soient peints
+  const peints = (p, n) => p.evaluate(async (n) => { const P = __dbg.peinture; for (let k = 0; k < 160 && P.posees.filter(o => o.mesh).length < n; k++) { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (k > 10) __dbg.bike.s += 15; } }, n);
+  // à chaque mot peint ou effacé : pixels de l'image qui changent selon qu'il est là ou non
+  const surveille = (p) => p.evaluate(() => { const P = __dbg.peinture, R = __renderer, g = R.getContext(), note = window.__note = [];
+    const lu = () => { R.render(__scene, __cam); const W = g.drawingBufferWidth, H = g.drawingBufferHeight, a = new Uint8Array(W * H * 4); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, a); return a; };
+    // la mer bouge entre deux images : on repeint le mot entier en rose vif et on compte les pixels roses
+    const rose = new __THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+    const compare = (o, quoi) => { const m = o.mesh, v = m.visible, M = m.material; m.visible = true; m.material = rose; const a = lu(); m.material = M; m.visible = v; let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] > 150 && a[i + 2] > 150 && a[i + 1] < 90) n++; note.push({ quoi, n, loin: Math.round(o.s - __dbg.bike.s) }); }; window.__compte = () => { const o = P.posees.find(o => o.mesh); if (!o) return -1; compare(o, 'x'); return note.pop().n; };
+    const peint = P.peint.bind(P), efface = P.efface.bind(P);
+    P.peint = (o, road) => { const ok = peint(o, road); if (ok) compare(o, 'peint'); return ok; }; P.efface = (o) => { if (o.mesh) compare(o, 'effacé'); efface(o); }; });
   if (lot('route')) { // réception pendant une sortie
     const { c, p, S } = await nouveau({ viewport: { width: 1280, height: 720 } });
     S.messages.push({ id: 1, de: 'Thierry', texte: '🖌️ Vieux message', moi: false });
@@ -38,7 +47,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     S.messages.push({ id: 2, de: 'Thierry', texte: '🖌️ Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Marie', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '🖌️ Quelle forme !', moi: false }, { id: 5, de: 'Marie', texte: '📣 Bravo', moi: false });
     await peints(p, 2); e = await etat(p); const [x, y] = e.L;
     ok('deux mots peints, dans l\'ordre, signés, 30 caractères au plus', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effor' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.peint && y.peint, e);
-    ok('devant le cycliste, l\'un après l\'autre', x && x.s > e.s + 60 && x.s < e.s + 760 && y.s >= x.s + x.L + 60, e);
+    ok('devant le cycliste, l\'un après l\'autre', x && x.s > e.s + 60 && x.s < e.s + 3000 && y.s >= x.s + x.L + 60, e);
     ok('la conversation reste en bulle, la banderole sur une banderole', e.bulles.length === 1 && /en haut/.test(e.bulles[0]) && e.ban.join() === 'Bravo', e);
     // la peinture touche la route : 6 mm au-dessus de la chaussée dessinée, sur toute sa surface, à l'endroit prévu
     const d = await p.evaluate(() => { const T = __THREE, R = __dbg.road(), out = []; for (const o of __dbg.peinture.posees) { const A = o.mesh.geometry.attributes.position, meshes = [...R.chunks.values()].flatMap(g => g.children.filter(m => R.mats.includes(m.material))), rc = new T.Raycaster(); let max = 0, n = 0;
@@ -49,14 +58,31 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
       for (const [i, r, n] of [[0, 9, '1-mot-long'], [1, 10, '2-mot-court']]) { await p.evaluate(([i, r]) => { window.__cible = __mots[i] - r; }, [i, r]); await p.waitForTimeout(8000); await photo(p, n); }
       await p.evaluate(() => clearInterval(window.__tenu));
     }
-    await p.evaluate(() => { const o = __dbg.peinture.posees.at(-1); __dbg.bike.s = o.s + o.L + 70; }); await p.waitForTimeout(1500);
+    await p.evaluate(() => { const o = __dbg.peinture.posees.at(-1); __dbg.bike.s = o.s + o.L + 400; }); await p.waitForTimeout(3000);
     e = await etat(p); ok('après le passage : effacé', !e.L.length, e);
     await p.evaluate(() => { __dbg.bike.s = __dbg.route().length - 100; __dbg.peinture.ecrit('Presque fini', 'Marie'); }); await p.waitForFunction(() => [...document.querySelectorAll('.cafemsg')].some(e => /Presque fini/.test(e.textContent)), null, { timeout: 8000 }).then(() => ok('tout près de l\'arrivée : affiché en bulle', true), () => ok('tout près de l\'arrivée : affiché en bulle', false));
     await c.close();
   }
+  if (lot('decouvre')) { // le mot n'apparaît ni ne disparaît jamais sous les yeux : lacets, bord de mer, montée ; toutes les vues
+    const { c, p } = await nouveau({ viewport: { width: 960, height: 540 } }); await partir(p, '3'); await surveille(p);
+    for (const [km, vue] of [[3, 0], [30, 0], [120, 0], [170, 0], [178, 1], [60, 2], [172, 2], [90, 3]]) {
+      if (process.env.KM && !process.env.KM.split(',').includes(String(km))) continue;
+      const r = await p.evaluate(async ([km, vue]) => {
+        const image = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), P = __dbg.peinture;
+        for (let k = 0; k < 5 && document.getElementById('cam').textContent !== ['Poursuite', 'Vue cycliste', 'Drone', 'Vue de côté'][vue]; k++) document.querySelector('[data-act=cam]').click();
+        __dbg.bike.s = km * 1000; for (let k = 0; k < 12; k++) await image(); __note.length = 0; P.ecrit('Allez Patrick !', 'Marie');
+        let s0 = __dbg.bike.s, k = 0; for (; k < 200 && !P.posees.some(o => o.mesh); k++) { await image(); __dbg.bike.s += 6; }
+        const o = P.posees[0]; if (!o) return { km, vue, rien: 1, s: __dbg.bike.s - s0 };
+        const attendu = Math.round(o.s - s0); for (let i = 0; i < 6; i++) { __dbg.bike.s = o.s - 6; await image(); } const vu = __compte(); __dbg.bike.s = o.s + o.L + 40; for (let i = 0; i < 40 && P.posees.length; i++) { await image(); __dbg.bike.s += 20; }
+        return { km, vue, attendu, vu, note: __note.slice(), reste: P.posees.length };
+      }, [km, vue]);
+      ok(`km ${km}, vue ${vue} : mot peint et effacé sans que l'image change`, !r.rien && (r.vu > 500 || vue > 2) && r.note[0]?.quoi === 'peint' && r.note.every(q => q.n <= 15), r); console.log('       ' + JSON.stringify(r));
+    }
+    await c.close();
+  }
   if (lot('gravier')) { // que du gravier : sur une banderole
     const { c, p } = await nouveau({ viewport: { width: 1280, height: 720 } });
-    await partir(p, '3', '&surf=1'); await p.evaluate(() => __dbg.peinture.ecrit('Allez !', 'Marie')); await p.waitForTimeout(2500);
+    await partir(p, '3', '&surf=1'); await p.evaluate(() => __dbg.peinture.ecrit('Allez !', 'Marie')); await p.waitForFunction(() => __dbg.banners.list.some(o => o.mot), null, { timeout: 90000 }).catch(() => {});
     const e = await etat(p); ok('sur le gravier : pas de peinture, une banderole', !e.L.length && e.ban.join() === 'Allez !', e); await c.close();
   }
   for (const [nom, o] of [['ordinateur', { viewport: { width: 1280, height: 720 } }], ['telephone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }]]) { // envoi depuis la sortie
