@@ -6,7 +6,7 @@ import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
 import { Terrain, buildTile, scatterTrees, scatterClumps, TREE_KINDS } from './terrain.js';
 import { loadRealData } from './realdata.js';
-import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
+import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, libList, libAdd, libGet, libDel, libTouch, libRename, libPatch, libPurgeAmi, corbPurge, corbFin, regionGet, regionPut, traceGet, tracePut, isPret, pretList, pretAdd, pretGet, pretPurge, noterVerrou } from './pack.js';
 import { buildBuildings, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { natural, rutPos, reliefAt } from './gravel.js';
@@ -47,7 +47,7 @@ import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnex
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
 import { Bienvenue, bienvenueUtile, secuUtile } from './bienvenue.js';
 import { Conseils } from './conseils.js';
-import { pushNoms, syncReglages, syncNow, lastSync, forgetOnAccount, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
+import { pushNoms, syncReglages, syncNow, lastSync, jeter, corbeille, recuperer, effacer, resetSync, versionOk, pushSettings, libHash, libIdForHash } from './sync.js';
 import { empreinte } from './synchro.js';
 import { TownSigns } from './townsigns.js';
 import { KmPosts, findClimbs } from './kmposts.js';
@@ -3715,14 +3715,65 @@ async function drawLib() {
         row.append(sh);
       }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
-      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }))) return; const ids = e.ids || [e.id]; for (const id of ids) { await libDel(id); forgetOnAccount(convSrv(), id); } if (ids.includes(curLib)) await openLib('corse'); else drawLib(); };
+      del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }) + '\n\n' + t('Il restera 30 jours dans la corbeille, en bas de la liste.'))) return;
+        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.04) : l'appareil tout de suite, le compte ensuite
+        await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
+        await envoi; drawCorb();
+      };
       row.append(del);
     }
     const item = document.createElement('div'); item.className = 'libitem' + (e.id === curLib ? ' cur' : ''); item.append(row);   // une carte par parcours (12.95)
     if (e.members && e.serie.total > 1) { item.append(ligneTroncons(e)); if (troncOuvert === e.serie.id) item.classList.add('ouvert'); }
     box.append(item);
   }
+  drawCorb();
 }
+// ---------- corbeille (13.04 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) ----------
+let corbOuverte = false, corbOccupe = false, corbGen = 0;
+// attend que les parcours aient quitté la liste (l'envoi au compte continue derrière)
+async function corbPrete(ids) { for (let i = 0; i < 100 && (await libList()).some(e => ids.includes(e.id)); i++) await new Promise(r => setTimeout(r, 30)); }
+async function drawCorb() {
+  const gen = ++corbGen; await corbPurge(); const L = await corbeille(); if (gen !== corbGen) return;
+  // tronçons d'un même parcours : une seule ligne. Sans fiche (supprimé par une version d'avant la 13.04), le serveur n'a que
+  // le nom du fichier, sans la barre : « Grand tour (14) » pour 1/4 ; on regroupe d'après ce qui précède
+  const G = new Map();
+  for (const e of L) {
+    const m = !e.serie && e.compte && /^(.*) \(\d{2,}\)$/.exec(e.name || ''), S = e.serie || (m ? { id: 'nom:' + m[1], nom: m[1] } : null), k = S ? 's:' + S.id : 'p:' + (e.id || e.h);
+    const g = G.get(k) || { nom: S ? S.nom || e.name : e.name, total: S?.total, km: 0, kmT: S?.km_total, sup: 0, fin: Infinity, L: [] }; G.set(k, g);
+    g.L.push(e); g.km += e.km || 0; g.sup = Math.max(g.sup, e.supprime); g.fin = Math.min(g.fin, e.fin ?? corbFin(e));
+  }
+  $('corbBox').hidden = !G.size; $('corbBtn').textContent = (corbOuverte ? '▾ ' : '▸ ') + '🗑️ ' + t('Corbeille ({n})', { n: G.size }); $('corbBtn').setAttribute('aria-expanded', corbOuverte);
+  $('corbIn').hidden = !corbOuverte; const box = $('corbList'); box.textContent = '';
+  const jour = (ms) => jourFin(ms / 1000);
+  for (const g of [...G.values()].sort((a, b) => b.sup - a.sup)) {
+    const it = document.createElement('div'), nm = document.createElement('span'), det = document.createElement('small'), rep = document.createElement('button'), eff = document.createElement('button');
+    it.className = 'corbitem'; nm.className = 'corbnom'; rep.type = eff.type = 'button'; rep.className = 'dev'; eff.className = 'dev libdel'; rep.disabled = eff.disabled = corbOccupe;
+    const km = g.kmT && g.L.length >= g.total ? g.kmT : g.km;
+    nm.textContent = g.nom + (g.total > 1 ? ' · ' + t('{a}/{b} tronçons', { a: g.L.length, b: g.total }) : g.L.length > 1 ? ' (' + g.L.length + ')' : '') + (km ? ' · ' + fmt(km, 1) + '\u00a0km' : '');
+    det.textContent = t('Supprimé le {a} · récupérable jusqu\'au {b}', { a: jour(g.sup), b: jour(g.fin) }) + (jeton() && g.L.some(e => !e.compte) ? ' · ' + t('sur cet appareil') : '');
+    rep.textContent = '↩ ' + t('Récupérer'); eff.textContent = '✕'; eff.title = t('Effacer définitivement'); eff.setAttribute('aria-label', eff.title);
+    rep.onclick = () => corbFaire(async () => {
+      $('corbSt').textContent = t('Récupération de « {n} »…', { n: g.nom });
+      await recuperer(convSrv(), g.L); await drawLib();
+      const res = await acctSync();   // parcours gardés sur le compte : téléchargés ici, puis sur les autres appareils à leur ouverture
+      if (g.L.some(e => e.compte) && (!res || res.fail)) return t('« {n} » est récupéré sur votre compte : il arrivera ici à la prochaine synchronisation.', { n: g.nom });
+      return t('« {n} » est de retour dans Mes parcours.', { n: g.nom });
+    });
+    eff.onclick = () => { if (confirm(t('Effacer définitivement « {n} » ? Il ne pourra plus être récupéré.', { n: g.nom }))) corbFaire(async () => { await effacer(convSrv(), g.L); return ''; }); };
+    it.append(nm, det, rep, eff); box.append(it);
+  }
+}
+async function corbFaire(f) {
+  if (corbOccupe) return; corbOccupe = true; for (const b of $('corbList').querySelectorAll('button')) b.disabled = true;
+  let msg = '';
+  try { msg = await f(); }
+  catch (e) {
+    msg = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) })
+      : e.message === 'introuvable' ? t('Une partie de ce parcours n\'est plus sur le compte.') : t('Impossible pour le moment : vérifiez la connexion Internet, le parcours reste dans la corbeille.');
+  }
+  corbOccupe = false; await drawLib(); $('corbSt').textContent = msg; $('corbMsg').hidden = !msg;
+}
+$('corbBtn').addEventListener('click', () => { corbOuverte = !corbOuverte; $('corbSt').textContent = ''; $('corbMsg').hidden = true; drawCorb(); });
 // ---------- choisir le tronçon à rouler (Patrick, « comment recommencer le tronçon 2 quand je suis dans le 3 ») ----------
 let troncOuvert = null, troncChoix = null, troncOccupe = false;   // série dépliée, tronçon dont on choisit le départ
 // endroits gardés pour un tronçon qui n'est pas chargé : même nom, longueur la plus proche (celle du tracé recalculé, à 2 % près)
@@ -4200,13 +4251,14 @@ async function addFromSync(buf, nom) {
   catch (e) { console.warn('pack du compte illisible', e); return null; }
 }
 let sessAuto = false;
-async function acctSync(manual = false) {
-  if (!acctReady || !jeton() || tvMode) return;
+async function acctSync(manual = false) {   // rend le résultat de la synchro (null si elle n'a pas eu lieu)
+  let r = null;
+  if (!acctReady || !jeton() || tvMode) return r;
   if (manual) $('acctSt').textContent = t('Synchronisation…');
   try {
-    const r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; } });
-    if (!r) { if (manual) acctUi(); return; }
-    acctUi(); if (r.down || r.gone || r.noms) drawLib();
+    r = await syncNow(convSrv(), { add: addFromSync, current: () => curLib, onProgress: (x) => { if (!$('menu').hidden) $('acctSt').textContent = t('Synchronisation…') + ' ' + x; if (corbOccupe) $('corbSt').textContent = x; } });
+    if (!r) { if (manual) acctUi(); return r; }
+    acctUi(); if (r.down || r.gone || r.noms) drawLib(); else drawCorb();
     if (r.down && running) toast(t('{n} parcours récupérés depuis votre compte', { n: r.down }), 4);
     // réglages changés sur un autre appareil : on recharge la page (hors sortie) pour tout appliquer
     // 11.28 : sortie commencée sur un autre appareil (PC → téléphone) : son parcours se charge tout seul ici
@@ -4215,16 +4267,17 @@ async function acctSync(manual = false) {
       if (o && o.dev && o.dev !== DEV_ID && !sessSameRoute(o) && sessLib(o)) {
         sessAuto = true; jlog('REPRISE', `sortie d'un autre appareil : « ${o.rn} » km ${fmt(o.s / 1000, 1)}, parcours chargé`);
         try { await openLib(sessLib(o)); toast(t('Sortie en cours sur un autre appareil : « {n} » est prêt, appuyez sur « Reprendre la sortie ».', { n: o.rn }), 6); } catch (e) {}
-        showSessBox(); if (!r.changed) return;
+        showSessBox(); if (!r.changed) return r;
       }
     }
     // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || climb.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return; }
+    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || climb.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return r; }
     if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => { if (cafeOuvert()) restoreUI(); else location.reload(); }, 900); }
   } catch (e) {
-    if (!jeton()) { acctUi(); return; }   // jeton refusé : déconnecté
+    if (!jeton()) { acctUi(); return null; }   // jeton refusé : déconnecté
     $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) }) : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
   }
+  return r;
 }
 function acctPanel(show) { $('acctPanel').hidden = !show; if (show) { $('acctMsg').textContent = ''; $('acctCodeRow').hidden = true; } }
 $('acctLogin').addEventListener('click', () => acctPanel(true));

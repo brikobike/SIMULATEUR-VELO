@@ -32,6 +32,7 @@ echo "== menu à 5 pages"; node tests/regression/menu.cjs || ok=1
 echo "== onglet Entraînement"; node tests/regression/entrainement.cjs || ok=1
 echo "== reprise PC → téléphone"; node tests/regression/x-device.cjs || ok=1
 echo "== parcours renommés (deux appareils)"; node tests/regression/renommer.cjs || ok=1
+echo "== corbeille des parcours supprimés"; node tests/regression/corbeille.cjs || ok=1
 echo "== bas de l'écran (graphique et boutons)"; node tests/regression/bas-ecran.cjs || ok=1
 echo "== étiquette du graphique (position visible)"; node tests/regression/bulle-profil.cjs || ok=1
 echo "== curseur du graphique (glisser, pause)"; node tests/regression/curseur-profil.cjs || ok=1
