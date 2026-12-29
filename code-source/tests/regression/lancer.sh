@@ -82,6 +82,7 @@ echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
+echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
 echo "== rectangle noir (qualité Cinéma)"; node tests/regression/panneau-noir.cjs || ok=1
 echo "== vélodrome"; node tests/piste/physique.mjs || ok=1; node tests/piste/keirin.mjs || ok=1; PORT=8765 node tests/piste/page.cjs || ok=1; PORT=8765 node tests/piste/voix.cjs || ok=1

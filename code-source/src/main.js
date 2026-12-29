@@ -504,6 +504,7 @@ function applyDayWeather(st, dt) {
   if (flash > 0) { flash -= dt; hemi.intensity += (Math.sin(flash * 60) > 0 ? 3 : 0.5) * (flash / 0.35); }
   return { night: d.night, W };
 }
+const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
 boars.onCross = (k) => amb.call(k);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
@@ -1509,7 +1510,7 @@ function frame(now) {
   window.__tp = updateTiles(st.x, st.z, bike.v > 11 ? 13 : 9);
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 2);
   }
-  boars.portrait = camera.aspect < 1;
+  boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
   if (!dash && running) {
