@@ -25,7 +25,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
   { // réception pendant une sortie
     const { c, p, S } = await nouveau({ viewport: { width: 1280, height: 720 } });
     S.messages.push({ id: 1, de: 'Thierry', texte: '📣 Vieux message', moi: false });
-    await p.goto(URL0 + '?tod=noon&nocafe=1'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 });
+    await p.goto(URL0 + '?reel&tod=noon&nocafe=1'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 });
     await p.evaluate(() => { document.getElementById('startkm').value = '3'; document.getElementById('go').click(); });
     await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 });
     await p.waitForTimeout(2500);
@@ -48,7 +48,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
   }
   for (const [nom, o] of [['ordinateur', { viewport: { width: 1280, height: 720 } }], ['telephone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }]]) { // envoi depuis la sortie
     const { c, p, S } = await nouveau(o);
-    await p.goto(URL0 + '?tod=noon&nocafe=1'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 });
+    await p.goto(URL0 + '?reel&tod=noon&nocafe=1'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 120000 });
     await p.evaluate(() => { sessionStorage.setItem('simvelo:resterIci', '1'); document.getElementById('go').click(); }); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 });
     await p.evaluate(() => { document.querySelector('#ctrls .more').click(); document.getElementById('banbtn').click(); });
     await p.waitForSelector('#voixBox input'); await p.waitForTimeout(300); await photo(p, '3-envoi-sortie-' + nom);
