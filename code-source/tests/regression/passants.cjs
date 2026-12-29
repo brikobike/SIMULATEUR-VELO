@@ -17,11 +17,19 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
       const s = s0 + k * 0.8, av = new Map(); for (const g of P.G) for (const q of g.P) av.set(q, q.pos.clone());
       const t = performance.now(); T.update(s, 350); const t1 = performance.now(); P.update(0.1, s, __cam, {}); const t2 = performance.now(); o.ms += t2 - t1; D.push(t2 - t); o.max = Math.max(o.max, P.G.length); o.vus = Math.max(o.vus, P.vus);
       for (const g of P.G) for (const q of g.P) if (av.has(q) && av.get(q).distanceTo(q.pos) > 0.5) o.saut++;
-      if (k % 10) continue; { let n = 0; P.foule.group.traverse(m => { if (m.isMesh && m.visible) n++; }); o.dessins = Math.max(o.dessins, n); } for (const g of P.G) { const c = g.pous ? 'poussette' : g.chien ? 'chien' : g.meuble ? g.meuble.type : g.type; o.types[c] = (o.types[c] || 0) + 1; for (const q of g.P) { o.n++; if (axe(q.pos.x, q.pos.z) < 3.2) o.route++; if (T.maisons(q.pos.x, q.pos.z).some(Q => dans(Q, q.pos.x, q.pos.z))) o.mur++; } }
+      if (k % 10) continue; { let n = 0; P.foule.group.traverse(m => { if (m.isMesh && m.visible) n++; }); o.dessins = Math.max(o.dessins, n); } for (const g of P.G) { const c = g.pous ? 'poussette' : g.chien ? 'chien' : g.meuble ? g.meuble.type : g.type; o.types[c] = (o.types[c] || 0) + 1; for (const q of g.P) { o.n++; if (!g.trav && axe(q.pos.x, q.pos.z) < 3.2) o.route++; if (T.maisons(q.pos.x, q.pos.z).some(Q => dans(Q, q.pos.x, q.pos.z))) o.mur++; } }
     }
     o.ms = +(o.ms / N).toFixed(3); D.sort((a, b) => a - b); o.p99 = +D[N * 0.99 | 0].toFixed(1); o.pire = +D[N - 1].toFixed(1);
     // meubles : tout le parcours
     T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const M = faits(); o.meubles = M.length; o.mRoute = M.filter(m => axe(m.x, m.z) < 3.2).length; o.mMur = M.filter(m => T.maisons(m.x, m.z).some(Q => dans(Q, m.x, m.z))).length; o.bancs = M.filter(m => m.type === 'banc').length; o.abris = M.filter(m => m.type === 'abri').length; o.hors = M.filter(m => !T.zone(m.s)).length;
+    // passages cloutés
+    const PC = []; for (let c = 0; c * 30 < r.n; c++) { const q = T.passage(c); if (q) PC.push(q.s); } o.pc = PC.length; o.pcTrou = PC.filter(s => [-2, 0, 2].some(d => !T.large(s + d, 1) || !T.large(s + d, -1))).length; o.pcMeuble = PC.filter(s => M.some(m => Math.abs(m.s - s) < 2.2)).length;
+    // un cycliste passe et repasse à 45 km/h devant le premier passage de ville, un autre en face : qui est sur la chaussée quand il arrive ?
+    const S = PC.find(s => s > s0) ?? PC[0], me = { s: S - 300, v: 12.5 }, face = { s: S + 700, v: 9 }, hasard = Math.random; o.trav = 0; o.gene = 0; o.pres = 999; P.vider(); while (T.update(S, 350, 1000));
+    Math.random = () => hasard() * 0.999; for (let k = 0; k < 12000; k++) {
+      me.s += 1.25; if (me.s > S + 700) me.s = S - 500; face.s -= 0.9; if (face.s < S - 600) face.s = S + 600; P.update(0.1, S - 40, __cam, { velos: [me, face] });
+      for (const g of P.G) { if (g.traversees) { o.trav += g.traversees; g.traversees = 0; } for (const q of g.P) if (axe(q.pos.x, q.pos.z) < 3.2) for (const v of [me, face]) { const d = Math.abs(v.s - g.s); o.pres = Math.min(o.pres, Math.round(d)); if (d < 8) o.gene++; } }
+    } Math.random = hasard;
     // hors des villages : ni trottoir ni passant
     let c = -1; for (let s = 3000; s < r.length - 3000; s += 100) if (!T.zone(s) && !T.zone(s - 700) && !T.zone(s + 700) && !T.zone(s + 300) && !T.zone(s - 300)) { c = s; break; }
     P.vider(); for (let k = 0; k < 20; k++) P.update(0.1, c, __cam, {}); o.campagne = c; o.vide = P.G.length === 0 && !P.foule.group.visible; T.clear(); for (let k = 0; k < 12; k++) T.update(c, 200, 1000); o.dalles = [...T.live.values()].filter(Boolean).length;
@@ -32,6 +40,8 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
   dit('personne sur la chaussée ni dans un mur', !r.route && !r.mur); dit('aucun passant qui saute', r.saut <= 5, `${r.saut}`);
   dit('peu de calcul et peu de dessins', r.ms < 1.5 && r.p99 < 8 && r.max <= (TEL ? 10 : 20) && r.dessins > 0 && r.dessins <= 16, `${r.ms} ms par image (trottoirs compris : 99 % sous ${r.p99} ms, au pire ${r.pire} ms), ${r.max} groupes, ${r.dessins} dessins au plus`);
   dit('mobilier sur les trottoirs, hors chaussée et hors murs', r.bancs > 40 && r.abris > 5 && !r.mRoute && !r.mMur && !r.hors, `${r.meubles} objets, ${r.bancs} bancs, ${r.abris} abribus`);
+  dit('passages cloutés : un trottoir des deux côtés, aucun meuble dessus', r.pc > 20 && !r.pcTrou && !r.pcMeuble, `${r.pc} passages`);
+  dit('des passants traversent, jamais devant ni sur un cycliste', r.trav > 0 && !r.gene, `${r.trav} traversées, au plus près ${r.pres} m d'un cycliste`);
   dit('rien en pleine campagne', r.campagne > 0 && r.vide && !r.dalles, `km ${(r.campagne / 1000).toFixed(1)}`); dit('case décochée : plus personne', r.coupe);
   await b.close(); process.exit(ko ? 1 : 0);
 })();

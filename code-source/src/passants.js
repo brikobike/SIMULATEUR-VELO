@@ -40,6 +40,7 @@ function laisse() {   // x de 0 à 1, y = -1 au plus bas
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); const k = C('#7d1f1c'); g.setAttribute('color', new THREE.Float32BufferAttribute(p.map((_, i) => [k.r, k.g, k.b][i % 3]), 3)); return g;
 }
 
+const sampleE = (r, s) => { const f = Math.max(0, Math.min(r.n - 1.001, s / r.step)), i = Math.floor(f); return r.e[i] + (r.e[i + 1] - r.e[i]) * (f - i); };
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), VA = new THREE.Vector3(), VB = new THREE.Vector3(), SC = new THREE.Vector3(), FR = new THREE.Frustum(), SP = new THREE.Sphere(new THREE.Vector3(), 1.6);
 export class Passants {
   constructor(scene, trottoirs) { this.scene = scene; this.T = trottoirs; this.G = []; this.enabled = true; this.foule = null; this.chiens = []; this.t = 0; this.plein = false; this.vus = 0; }
@@ -72,7 +73,7 @@ export class Passants {
   bord(i, sd) { const T = this.T; return !T.largeur(i, sd) ? 0.06 : T.largeur(i - 1, sd) && T.largeur(i + 1, sd) ? HAUT : 0.075; }
   lieu(s, sd, l, out) {   // l : écart au bord de la chaussée ; rend x, y, z et le cap de la route
     const r = this.route, f = Math.max(0, Math.min(r.n - 1.001, s / r.step)), i = Math.floor(f), t = f - i; let d = r.head[i + 1] - r.head[i]; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
-    const h = r.head[i] + d * t, L = this.T.demi(i) + l, m = (A) => A[i] + (A[i + 1] - A[i]) * t; out.set(m(r.x) - Math.cos(h) * sd * L, m(r.e) + this.bord(i, sd) * (1 - t) + this.bord(i + 1, sd) * t, m(r.z) + Math.sin(h) * sd * L); return h;
+    const h = r.head[i] + d * t, L = this.T.demi(i) + l, m = (A) => A[i] + (A[i + 1] - A[i]) * t; out.set(m(r.x) - Math.cos(h) * sd * L, m(r.e) + this.bord(i, sd) * (1 - t) + this.bord(i + 1, sd) * t - this.T.creux(s, l, 2.4), m(r.z) + Math.sin(h) * sd * L); return h;
   }
   part(s0, s1) { let n = 0, k = 0, p = this.route.step; for (let i = Math.max(0, Math.floor(s0 / p)); i * p < s1; i += 2) { k += 2; for (const d of [1, -1]) if (this.T.fin.get(i * 2 + (d > 0))) n++; } return k ? n / k : 0; }
 
@@ -104,10 +105,10 @@ export class Passants {
   }
 
   // ---------- à chaque image ----------
-  update(dt, sr, camera, { night = 0, rain = 0, winter = 0 } = {}) {
+  update(dt, sr, camera, { night = 0, rain = 0, winter = 0, velos = [] } = {}) {
     if (this.chauffe) return this.montre(camera);
     const T = this.T, r = this.route; if (NON || !this.enabled || !r?.trottoirs || !pietonsPrets()) { if (this.G.length) this.vider(); if (this.foule?.group.visible) this.foule.group.visible = false; this.vus = 0; return; }
-    const q = T.canon(sr), s = q.s, e = q.sens, but = s + e * (VUE + 90); if (e !== this.sens || Math.abs(s - this.s) > 400) this.plein = false; this.s = s; this.sens = e;
+    const q = T.canon(sr), s = q.s, e = q.sens, but = s + e * (VUE + 90); if (e !== this.sens || Math.abs(s - this.s) > 400) this.plein = false; this.s = s; this.sens = e; this.velos = velos.map(o => ({ s: o.s === sr ? s : T.canon2(o.s), v: o.v, me: !!o.me }));
     // rien du tout loin des villages : ni calcul ni dessin
     if (!this.G.length && !T.zone(s) && !T.zone(but) && !T.zone(s + e * 130)) { if (this.foule) this.foule.group.visible = false; this.vus = 0; return; }
     if (!this.foule) this.init(); this.foule.group.visible = true; dt = Math.min(dt, 0.1); this.hiver = winter > 0.45;
@@ -121,17 +122,38 @@ export class Passants {
     for (const g of this.G) if (g.type === 'marche') this.marche(g, dt);
     this.dessine(dt, camera);
   }
+  // aucun cycliste (nous, les copains, les cyclistes virtuels) à moins de 10 s ni de 60 m avant le passage, quel que soit son sens
+  voieLibre(s, sec = 10, m = 60) { return !this.velos.some(o => { const d = Math.abs(o.s - s); return d < 6 || d < Math.max(m, Math.abs(o.v) * sec); }); }
+  traverse(g, dt) {
+    const T = this.T, q = g.trav, H = T.demi(Math.floor(q.s / this.route.step)), total = 2 * H + 0.84, fin = total + (g.P.length - 1) * 0.6; q.t += dt; let v = 0;
+    if (!q.va) { if (q.t > 0.8 && this.voieLibre(q.s)) q.va = 1; else if (q.t > 9) { g.trav = null; g.pcVu = q.s; for (const p of g.P) { p.av *= g.dir; p.clip = p.clip0; } return; } }   // pas de place : ils continuent leur chemin
+    if (q.va) { v = Math.max(1.25, g.v) * (this.voieLibre(q.s, 5, 25) ? 1 : 1.7); q.u = Math.min(fin, q.u + v * dt); }
+    const k = 1 - Math.exp(-dt * 2.5), cap = g.sd * Math.PI / 2;
+    g.P.forEach((p, i) => {
+      p.l += (0.42 - p.l) * k; const recul = i * 0.6, u = Math.max(0, Math.min(total, q.u - recul)); let d = cap - p.cap; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p.cap += Math.max(-3.5 * dt, Math.min(3.5 * dt, d));
+      const a = (i - (g.P.length - 1) / 2) * 0.62; p.av += (a - p.av) * k; const h = this.lieu(q.s + (g.s - q.s) + p.av, g.sd, p.l, p.pos), l = p.l - u, y = this.lieu(g.s + p.av, l > -H ? g.sd : -g.sd, 0.42, V), haut = V.y, ax = Math.abs(l + H) - H, f = Math.max(0, Math.min(1, ax / 0.25 + 0.5));
+      const e = sampleE(this.route, g.s + p.av) + 0.066; p.pos.x += Math.cos(h) * g.sd * u; p.pos.z -= Math.sin(h) * g.sd * u; p.pos.y = e + (haut - e) * f; p.dir = h + p.cap;
+      if (u > 0 && u < total) { p.clip = p.clip0; p.frame = (p.frame + v / this.foule.M[p.nom].pas / p.taille * 24 * dt) % 24; } else if (p.clip0 === 'walk') { p.clip = 'stand'; p.frame = (p.frame + dt * 2.4) % 24; }
+    });
+    g.s += (q.s - g.s) * k; g.va = v;
+    if (q.u >= fin) { g.sd = -g.sd; g.dir = Math.random() < 0.5 ? 1 : -1; for (const p of g.P) { p.l = 0.42; p.av *= g.dir; } g.trav = null; g.pcVu = q.s; g.traversees = (g.traversees || 0) + 1; }
+    if (!g.trav) for (const p of g.P) p.clip = p.clip0;
+  }
   marche(g, dt) {
+    if (g.trav) return this.traverse(g, dt);
     const T = this.T; let v = g.v;
+    // passage clouté : certains traversent (pas les chiens en laisse, ni quand un cycliste approche)
+    const pc = T.pcs.get(Math.floor(g.s / (30 * this.route.step))); if (!pc || Math.abs(pc.s - g.s) > 6) g.pcVu = null;
+    else if (g.pcVu !== pc.s && Math.abs(pc.s - g.s) < 0.6 && g.P[0].l != null) { g.pcVu = pc.s; if (!g.chien && Math.random() < 0.45 && !this.G.some(o => o !== g && o.trav && o.trav.s === pc.s)) { g.trav = { s: pc.s, t: 0, u: 0, va: 0 }; for (const p of g.P) { p.clip0 = p.clip; p.av *= g.dir; } return this.traverse(g, dt); } }
     // bout du trottoir : on traverse la rue s'il continue juste après, sinon demi-tour
     const av = g.s + g.dir * 1.6; if (!T.large(av, g.sd) && T.large(g.s, g.sd)) { let ok = 0; for (let k = 2; k <= 17 && !ok; k++) if (T.large(g.s + g.dir * k, g.sd)) ok = k; if (!ok || !T.rueSeule(g.s, g.s + g.dir * ok, g.sd)) { g.dir = -g.dir; for (const p of g.P) p.av = -p.av; } }
-    let file = 0, rang = null; for (const o of this.G) if (o !== g && o.sd === g.sd && o.type === 'marche') { const d = (o.s - g.s) * g.dir; if (o.dir === g.dir) { if (d > 0 && d < 3 && o.v < v) v = o.v; if (Math.abs(d) < 1.8 && (d > 0 || (d === 0 && g.v < o.v))) v *= 0.55; } else if (d > -2.2 && d < 6) { file = 1; rang = g.dir > 0 ? 0 : 1; } }
+    let file = 0, rang = null; for (const o of this.G) if (o !== g && o.sd === g.sd && o.type === 'marche' && !o.trav) { const d = (o.s - g.s) * g.dir; if (o.dir === g.dir) { if (d > 0 && d < 3 && o.v < v) v = o.v; if (Math.abs(d) < 1.8 && (d > 0 || (d === 0 && g.v < o.v))) v *= 0.55; } else if (d > -2.2 && d < 6) { file = 1; rang = g.dir > 0 ? 0 : 1; } }
     const c = Math.floor(g.s / (30 * this.route.step)); let serre = 0; for (const o of T.faits(c)) if (o.type === 'abri' && o.sd === g.sd && Math.abs(o.s - g.s) < 4) serre = 1; for (const q of T.obstacles || []) if (Math.abs(q - g.s) < 2.5) serre = 1; if (Math.abs(g.s / 32 - Math.round(g.s / 32)) * 32 < 2) serre = 1;   // lampadaires tous les 32 m
    
     g.s += v * g.dir * dt; const w = T.large(g.s, g.sd) || g.w || 2; g.w = w; const l0 = 0.42, l1 = Math.max(l0, Math.min(w - 0.32, serre ? 0.74 : 1.02)), et = serre || w < 1.6;
     g.P.forEach((p, i) => {
       const seul = file || (et && g.P.length > 1), b = file ? rang : seul ? 0.4 : p.b, l = l0 + (l1 - l0) * b, a = seul ? -i * 0.85 : p.a; const k = 1 - Math.exp(-dt * 1.8);
-      if (p.l === null) { p.l = l; p.av = a; p.cap = g.dir > 0 ? 0 : Math.PI; } else { p.l += (l - p.l) * k; p.av += (a - p.av) * k; const c0 = g.dir > 0 ? 0 : Math.PI, d = c0 - p.cap; p.cap += Math.max(-3 * dt, Math.min(3 * dt, d)); }
+      if (p.l === null) { p.l = l; p.av = a; p.cap = g.dir > 0 ? 0 : Math.PI; } else { p.l += (l - p.l) * k; p.av += (a - p.av) * k; const c0 = g.dir > 0 ? 0 : Math.PI, d = Math.atan2(Math.sin(c0 - p.cap), Math.cos(c0 - p.cap)); p.cap += Math.max(-3 * dt, Math.min(3 * dt, d)); }
       p.pos ||= new THREE.Vector3(); p.dir = this.lieu(g.s + p.av * g.dir, g.sd, p.l, p.pos) + p.cap; p.frame = (p.frame + v / this.foule.M[p.nom].pas / p.taille * 24 * dt) % 24;
     });
     g.va = v;

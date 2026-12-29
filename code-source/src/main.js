@@ -779,6 +779,7 @@ async function vieFor(pts, ms, essai = 0) {
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
 // ce qu'il y a déjà au bord de la route : ni meuble ni passant dedans
+function velosProches() { const L = [{ s: bike.s, v: bike.v, me: 1 }]; for (const b of bots.list) if (b.active) L.push({ s: b.s, v: b.v }); if (group.active) for (const p of group.peers.values()) L.push({ s: p.shown, v: p.v || 8 }); return L; }   // personne ne traverse devant un cycliste
 function trottoirsReperes() {
   trottoirs.obstacles = [...(towns.list || []).map(b => b.s), ...(kmPosts.list || []).map(b => b.s), ...rue.pass.map(p => p.at), ...sights.pass.map(p => sights.signAt(p))].filter(s => s != null);
   trottoirs.gene = (x, z, type) => type !== 'potelet' && (rue.shops.some(o => Math.hypot(o.x - x, o.z - z) < (o.t ? 9 : 4.5)) || rue.eaux.some(o => Math.hypot(o.x - x, o.z - z) < 3));
@@ -1546,7 +1547,7 @@ function frame(now) {
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); trottoirs.update(bike.s, q.bldDist);
-      passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: W.rain || 0, winter: SEASON_U.uSea.value.z }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+      passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: W.rain || 0, winter: SEASON_U.uSea.value.z, velos: velosProches() }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
     amb.rain = W.rain;
   }
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });

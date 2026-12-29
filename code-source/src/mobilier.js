@@ -57,7 +57,7 @@ export const vitres = () => new THREE.MeshStandardMaterial({ color: 0xa9c4c8, ve
 
 // objets du morceau c (N points) : { type, s, sd, l (écart à l'axe), x, y, z, ry, geo, verre }
 export function* meubler(T, c, N) {
-  const r = T.route, g = geos(), out = [], p = r.step, graine = Math.round(r.lat0 * 1e4) + c * 7919, fr = inFrance(r.lat0, r.lon0), HAUTEUR = 0.16;
+  const pc = T.passage(c), r = T.route, g = geos(), out = [], p = r.step, graine = Math.round(r.lat0 * 1e4) + c * 7919, fr = inFrance(r.lat0, r.lon0), HAUTEUR = 0.16;
   for (const sd of [1, -1]) {
     let h = graine * 2 + (sd > 0), n = 0; const R = () => hash(h * 131 + n++ * 17 + 5);
     const mettre = (type, s, recul, geo, verre, long = 0) => {   // recul : du bord extérieur (> 0) ou de la chaussée (< 0) au centre de l'objet
@@ -67,7 +67,7 @@ export function* meubler(T, c, N) {
       const x = m(r.x) + px * l, z = m(r.z) + pz * l; if (T.gene?.(x, z, type)) return false; for (const k of [-long, 0, long]) if (T.dansMaison(x + Math.sin(hd) * k, z + Math.cos(hd) * k)) return false;
       out.push({ type, i, s, sd, l, x, z, y: m(r.e) + HAUTEUR, ry: Math.atan2(-px, -pz), geo, verre, long }); return true;
     };
-    const libre = (s, d) => !out.some(o => o.sd === sd && Math.abs(o.s - s) < d + o.long) && Math.abs(s / 32 - Math.round(s / 32)) * 32 > Math.min(d, 6) * 0.55 && !(T.obstacles || []).some(q => Math.abs(q - s) < d + 1);
+    const libre = (s, d) => !out.some(o => o.sd === sd && Math.abs(o.s - s) < d + o.long) && Math.abs(s / 32 - Math.round(s / 32)) * 32 > Math.min(d, 6) * 0.55 && !(T.obstacles || []).some(q => Math.abs(q - s) < d + 1) && !(pc && Math.abs(pc.s - s) < d + 3.2);
     const s0 = c * N * p, L = N * p, z = T.zone(s0 + L / 2); if (!z) continue; const imp = z.imp, w0 = (s) => T.large(s, sd);
     // un abribus de loin en loin (surtout à droite), dans les vraies villes et les villages
     if (c % 3 === (sd > 0 ? 1 : 2) && hash(graine + 3) < (imp <= 2 ? 0.95 : 0.6) * (sd > 0 ? 1 : 0.6)) for (let k = 0; k < 10; k++) { const s = s0 + 12 + R() * (L - 24); if (w0(s) > 2.45 && libre(s, 3.2)) { const a = g.abri[c % 2]; if (mettre('abri', s, 0.75, a[0], a[1], 3)) break; } }

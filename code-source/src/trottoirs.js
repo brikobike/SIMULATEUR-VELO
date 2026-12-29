@@ -30,9 +30,9 @@ export class Trottoirs {
   mats() {
     if (this.M) return this.M;
     const sol = new THREE.MeshStandardMaterial({ map: dalles(), vertexColors: true, roughness: 0.92 }); snowy(sol, 'grass');
-    return this.M = { sol, meuble: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), vitre: vitres() };
+    return this.M = { sol, meuble: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), vitre: vitres(), blanc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }) };
   }
-  clear() { this.encours = null; for (const g of this.live.values()) this.drop(g); this.live.clear(); this.meubles.clear(); }
+  clear() { this.encours = null; this.pcs = new Map(); for (const g of this.live.values()) this.drop(g); this.live.clear(); this.meubles.clear(); }
   drop(g) { if (!g) return; this.scene.remove(g); g.traverse(o => o.geometry?.dispose()); }
   // towns : villes et villages (panneaux) pour l'importance ; à appeler avant de dessiner la route et le sol (bornes, herbes, vitrines)
   setRoute(route, terrain, on = true, road = null) {
@@ -99,6 +99,21 @@ export class Trottoirs {
     if (!w || Math.abs(lat) < this.demi(bi) - marge || Math.abs(lat) > this.demi(bi) + w + marge) return null;
     const j = Math.max(0, Math.min(r.n - 2, Math.floor(s / r.step))), t = s / r.step - j; return r.e[j] + (r.e[j + 1] - r.e[j]) * t + HAUT;
   }
+  // ---------- passages cloutés (13.18, Patrick : « des passages cloutés dans les centres-villes ») ----------
+  // un au plus par morceau de 150 m, en ligne droite, là où il y a un trottoir des deux côtés ; toujours au même endroit
+  passage(c) {
+    let P = this.pcs.get(c); if (P !== undefined) return P; const r = this.route, L = N * r.step, z = this.zone((c + 0.5) * L), H = (k) => { const v = Math.sin((c + 1) * 12.9898 + k * 78.233 + r.lat0 * 1000) * 43758.5453; return v - Math.floor(v); }; P = null;
+    if (z && H(0) < ({ 1: 0.8, 2: 0.55, 3: 0.3 }[z.imp] || 0)) for (let k = 1; k < 9 && !P; k++) {
+      const s = c * L + 14 + H(k) * (L - 28), i = Math.floor(s / r.step); if (i < 4 || i > r.n - 6) continue;
+      let v = r.head[i + 3] - r.head[i - 2]; while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; if (Math.abs(v) > 0.22) continue;
+      if (Math.abs(s / 32 - Math.round(s / 32)) * 32 < 3.2 || (this.obstacles || []).some(q => Math.abs(q - s) < 5)) continue;
+      let ok = true; for (const d of [-7.5, -2.5, 0, 2.5, 7.5]) if (!(this.large(s + d, 1) > 1.3 && this.large(s + d, -1) > 1.3)) ok = false; if (ok) P = { s };
+    }
+    this.pcs.set(c, P); return P;
+  }
+  pcPres(s, d) { const c = Math.floor(s / (N * this.route.step)); for (const k of [c, c - 1, c + 1]) { const p = this.passage(k); if (p && Math.abs(p.s - s) < d) return p; } return null; }
+  // trottoir abaissé devant le passage : m à retirer, à l'écart l du bord de la chaussée
+  creux(s, l, w) { const p = this.pcs.get(Math.floor(s / (N * this.route.step))); if (!p) return 0; const d = Math.abs(p.s - s); return d > 2.8 ? 0 : 0.075 * Math.min(1, (2.8 - d) / 0.7) * Math.max(0, Math.min(1, 1 - (l - 0.16) / Math.max(0.5, w - 0.16))); }
   *meublesPeu(c) { let L = this.meubles.get(c); if (!L) { L = yield* meubler(this, c, N); this.meubles.set(c, L); } return L; }
   faits(c) { return this.meubles.get(c) || []; }
   meublesDe(c) { return this.meubles.get(c) || dUnBloc(this.meublesPeu(c)); }
@@ -107,7 +122,7 @@ export class Trottoirs {
   // par petites étapes (yield), étalées sur plusieurs images : jamais d'à-coup en roulant
   *fabrique(c) {
     const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) { yield; any = this.largeur(i, 1) > 0; yield; any = this.largeur(i, -1) > 0 || any; } if (!any) return null; for (let i = i0; i <= i1; i++) { this.largeur(i, 1); yield; this.largeur(i, -1); yield; }
-    const C = axe(r, i0, i1), pos = [], nor = [], uv = [], col = [];
+    const pc = this.passage(c), C = axe(r, i0, i1); if (pc) this.noeuds(C, pc.s); const pos = [], nor = [], uv = [], col = [];
     const quad = (a, b, c, d, n, U, k) => { for (const [p, u] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { pos.push(...p); nor.push(...n); uv.push(...U[u]); col.push(k, k, k * 0.98); } };
     for (const sd of [1, -1]) for (let k = 0; k < C.length - 1; k++) {
       if (k % 8 === 7) yield;
@@ -115,16 +130,17 @@ export class Trottoirs {
       const wa = f(A), wb = f(B); if (!wa || !wb) continue;
       const ha = this.demi(A[6]), hb = this.demi(B[6]), P = (q, l, y) => [q[0] + q[3] * sd * l, q[2] + y, q[1] + q[4] * sd * l], bout = (n) => { const q = C[n]; return !q || !f(q); };
       // abaissé à chaque bout (passage de rue)
-      const ya = bout(k - 1) && k > 0 ? 0.075 : HAUT, yb = bout(k + 2) && k + 2 < C.length ? 0.075 : HAUT, nx = -A[3] * sd, nz = -A[4] * sd, up = [0, 1, 0], cr = 0.16, s0 = A[5], s1 = B[5];
+      const ya = bout(k - 1) && k > 0 ? 0.075 : HAUT, yb = bout(k + 2) && k + 2 < C.length ? 0.075 : HAUT, da = this.creux(A[5], 0, wa), db = this.creux(B[5], 0, wb), nx = -A[3] * sd, nz = -A[4] * sd, up = [0, 1, 0], cr = 0.16, s0 = A[5], s1 = B[5];
       const F = (a, b, c, d, n, U, v) => sd < 0 ? quad(a, d, c, b, n, [U[0], U[3], U[2], U[1]], v) : quad(a, b, c, d, n, U, v);
-      const bande = (l0a, l0b, l1a, l1b, v) => F(P(A, l0a, ya), P(A, l1a, ya), P(B, l1b, yb), P(B, l0b, yb), up, [[l0a / 2, s0 / 2], [l1a / 2, s0 / 2], [l1b / 2, s1 / 2], [l0b / 2, s1 / 2]], v);
-      bande(ha, hb, ha + cr, hb + cr, 1.22); bande(ha + cr, hb + cr, ha + wa, hb + wb, 1);
-      F(P(A, ha, -0.1), P(A, ha, ya), P(B, hb, yb), P(B, hb, -0.1), [nx, 0, nz], [[0, s0 / 2], [0.1, s0 / 2], [0.1, s1 / 2], [0, s1 / 2]], 1.1);
+      const bande = (l0a, l0b, l1a, l1b, v, c0a, c0b, c1a, c1b) => F(P(A, l0a, ya - c0a), P(A, l1a, ya - c1a), P(B, l1b, yb - c1b), P(B, l0b, yb - c0b), up, [[l0a / 2, s0 / 2], [l1a / 2, s0 / 2], [l1b / 2, s1 / 2], [l0b / 2, s1 / 2]], v);
+      bande(ha, hb, ha + cr, hb + cr, 1.22, da, db, da, db); bande(ha + cr, hb + cr, ha + wa, hb + wb, 1, da, db, 0, 0);
+      F(P(A, ha, -0.1), P(A, ha, ya - da), P(B, hb, yb - db), P(B, hb, -0.1), [nx, 0, nz], [[0, s0 / 2], [0.1, s0 / 2], [0.1, s1 / 2], [0, s1 / 2]], 1.1);
       F(P(A, ha + wa, ya), P(A, ha + wa, -0.8), P(B, hb + wb, -0.8), P(B, hb + wb, yb), [-nx, 0, -nz], [[0, s0 / 2], [0.4, s0 / 2], [0.4, s1 / 2], [0, s1 / 2]], 0.85);
       for (const [q, y, sens, w, h] of [[A, ya, -1, wa, ha], [B, yb, 1, wb, hb]]) if ((sens < 0 ? k > 0 && bout(k - 1) : k + 2 < C.length && bout(k + 2))) { const n = [q[4] * sens, 0, -q[3] * sens], a = P(q, h, -0.8), b = P(q, h + w, -0.8), c1 = P(q, h + w, y), d = P(q, h, y), T = [[0, 0], [w / 2, 0], [w / 2, 0.4], [0, 0.4]]; (sens * sd < 0) ? quad(a, b, c1, d, n, T, 0.9) : quad(a, d, c1, b, n, [T[0], T[3], T[2], T[1]], 0.9); }
     }
     const G = new THREE.Group(), M = this.mats(), geo = (p, n, u, c) => { const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), k); g.setAttribute('position', f(p, 3)); g.setAttribute('normal', f(n, 3)); if (u) g.setAttribute('uv', f(u, 2)); if (c) g.setAttribute('color', f(c, 3)); return g; };
     if (pos.length) { const m = new THREE.Mesh(geo(pos, nor, uv, col), M.sol); m.receiveShadow = true; m.name = 'trottoir'; G.add(m); }
+    if (pc) { const m = new THREE.Mesh(this.zebre(C, pc.s), M.blanc); m.receiveShadow = true; m.name = 'passage clouté'; G.add(m); }
     yield; const L = yield* this.meublesPeu(c), tas = () => ({ p: null, n: null, c: null, k: 0 }), V = tas(), W = tas();
     for (const [k, D] of [['geo', V], ['verre', W]]) { let n = 0; for (const o of L) if (o[k]) n += o[k].attributes.position.count * 3; if (n) { D.p = new Float32Array(n); D.n = new Float32Array(n); D.c = new Float32Array(n); } }
     for (const o of L) {
@@ -139,12 +155,26 @@ export class Trottoirs {
     if (W.k) { const m = new THREE.Mesh(geo(W.p, W.n, null, W.c), M.vitre); m.name = 'vitres'; m.renderOrder = 3; G.add(m); }
     this.scene.add(G); return G;
   }
+  // points ajoutés à l'axe autour du passage, sur la même ligne : la route n'en a pas besoin, elle est droite entre deux points
+  noeuds(C, s) {
+    for (const d of [-2.8, -2.1, -2, 2, 2.1, 2.8]) { const x = s + d, k = C.findIndex(q => q[5] > x); if (k < 1) continue; const A = C[k - 1], B = C[k], t = (x - A[5]) / (B[5] - A[5]); if (t < 0.002 || t > 0.998) continue;
+      const v = (j) => A[j] + (B[j] - A[j]) * t, n = Math.hypot(v(3), v(4)) || 1; C.splice(k, 0, [v(0), v(1), v(2), v(3) / n, v(4) / n, x, A[6], A[7]]); }
+  }
+  // bandes blanches de 50 cm dans le sens de la route, 4 m de long ; dalles claires à relief sur le trottoir, au bord
+  zebre(C, s) {
+    const p = [], c = [], q = C.filter(k => Math.abs(k[5] - s) < 2.001), H = this.demi(q[0][6]), e = H / 3.2;
+    const bande = (l0, l1, y, v) => { for (let k = 0; k < q.length - 1; k++) { const A = q[k], B = q[k + 1], P = (a, l) => [a[0] + a[3] * l, a[2] + y(a, Math.abs(l) - H), a[1] + a[4] * l], T = [P(A, l0), P(A, l1), P(B, l1), P(B, l0)]; for (const j of [0, 1, 2, 0, 2, 3]) { p.push(...T[j]); c.push(v, v, v * 0.98); } } };
+    for (const l of [-2.9, -1.95, -0.98, 0, 0.98, 1.95, 2.9]) bande(l * e - 0.25, l * e + 0.25, () => 0.066, 0.74);
+    for (const sd of [1, -1]) { const w = Math.min(...q.map(a => this.large(a[5], sd))), a = sd * (H + 0.22), b = sd * (H + 0.62); bande(Math.min(a, b), Math.max(a, b), (k, l) => HAUT + 0.006 - this.creux(k[5], l, w), 0.5); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+  }
   // le plus proche d'abord, « ms » millisecondes au plus par image ; rend le nombre de morceaux encore à construire
   // s ramené à la route dessinée : { s, sens } (sens = -1 : on la remonte à l'envers)
   canon(s) {
     const r = this.route, i = Math.max(0, Math.min(r.n - 1, Math.floor(s / r.step))); let o = this.double(i), d = 0; for (let k = 1; !o && this.surDouble && k < 13; k++) { if ((o = this.double(i + k))) d = k; else if ((o = this.double(i - k))) d = -k; }
     this.surDouble = !!o; if (!o) return { s, sens: 1 }; const sens = Math.cos(r.head[i + d] - r.head[o - 1]) >= 0 ? 1 : -1; return { s: (o - 1 - d * sens) * r.step + sens * (s - i * r.step), sens };
   }
+  canon2(s) { const r = this.route, o = this.double(Math.max(0, Math.min(r.n - 1, Math.floor(s / r.step)))); return o ? (o - 1) * r.step : s; }   // autres cyclistes : place sur la route dessinée
   update(s0, rayon = 700, ms = 1.5) {
     const r = this.route; if (!r?.trottoirs) return 0; const q = this.canon(s0), s = q.s; const l = N * r.step, av = Math.min(700, rayon), a = Math.max(0, Math.floor((s - (q.sens > 0 ? 160 : av)) / l)), b = Math.min(Math.floor((r.n - 1) / N), Math.floor((s + (q.sens > 0 ? av : 160)) / l)); let reste = 0;
     for (const [c, g] of this.live) if (c < a - 1 || c > b + 1) { this.drop(g); this.live.delete(c); }
