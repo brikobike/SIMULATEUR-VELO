@@ -4,6 +4,8 @@
 //   - envoi de la pente par le « Control Point » (0x2AD9), opération 0x11 « simulation ».
 // Ceinture cardio : service standard Heart Rate (0x180D), mesure 0x2A37.
 
+import { cadenceSure } from './cadence.js';
+
 // UUID complets partout : certains navigateurs (Bluefy sur iPhone) n'acceptent ni les nombres courts ni les noms
 const U = (n) => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
 const WAHOO_CP = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';   // extension Wahoo (pilotage) dans le service Cycling Power
@@ -12,12 +14,12 @@ const FEC_SVC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e', FEC_RX = '6e40fec2-b5a3-
 
 // cadence d'après les tours de pédalier (Cycling Power 0x2A63 ou Vitesse/Cadence 0x2A5B) : o.crank, o.crankAt, o.cadence
 function crankStep(o, rev, t) {
-  const now = performance.now();
+  const now = performance.now(), sure = (c) => cadenceSure(o, o._cadence ?? o.cadence, Math.min(200, Math.round(c)), now);   // _cadence : celle du home-trainer lui-même
   if (o.crank) {
     const dr = (rev - o.crank.rev) & 0xFFFF, dt = ((t - o.crank.t) & 0xFFFF) / 1024;
-    if (dr > 0 && dt > 0) { o.cadence = Math.min(200, Math.round(dr / dt * 60)); o.crankAt = now; }
+    if (dr > 0 && dt > 0) { o.cadence = sure(dr / dt * 60); o.crankAt = now; }
     // certains appareils comptent les tours sans mettre à jour l'heure du dernier tour : on prend l'horloge
-    else if (dr > 0 && o.crankAt) { const w = (now - o.crankAt) / 1000; if (w > 0.25) { o.cadence = Math.min(200, Math.round(dr / w * 60)); o.crankAt = now; } else return; }
+    else if (dr > 0 && o.crankAt) { const w = (now - o.crankAt) / 1000; if (w > 0.25) { o.cadence = sure(dr / w * 60); o.crankAt = now; } else return; }
     else if (dr > 0) o.crankAt = now;
     else if (now - (o.crankAt || 0) > 2500) o.cadence = 0;
   }
@@ -223,7 +225,7 @@ export class FtmsSource {
     const p = 4, page = v.getUint8(p);
     if (page === 0x10) { this.speedKmh = v.getUint16(p + 4, true) / 1000 * 3.6; const hr = v.getUint8(p + 6); if (hr && hr !== 0xFF) this.hr = hr; }
     else if (page === 0x19) {
-      const cad = v.getUint8(p + 2); this.cadence = cad === 0xFF ? 0 : cad;
+      const cad = v.getUint8(p + 2); this.cadence = cad === 0xFF ? 0 : cadenceSure(this, this._cadence, cad, performance.now());
       this.power = v.getUint8(p + 5) | ((v.getUint8(p + 6) & 0x0F) << 8);
       if (this.power === 0xFFF) this.power = 0;
     } else return;
@@ -263,7 +265,7 @@ export class FtmsSource {
     const flags = v.getUint16(0, true); let o = 2;
     if (!(flags & 0x1)) { this.speedKmh = v.getUint16(o, true) / 100; o += 2; }   // vitesse instantanée
     if (flags & 0x2) o += 2;                                                       // vitesse moyenne
-    if (flags & 0x4) { this.cadence = v.getUint16(o, true) / 2; o += 2; this.ftmsCad = true; }   // cadence (0,5 tr/min)
+    if (flags & 0x4) { this.cadence = cadenceSure(this, this._cadence, v.getUint16(o, true) / 2, performance.now()); o += 2; this.ftmsCad = true; }   // cadence (0,5 tr/min)
     else this.ftmsCad = this.ftmsCad || false;
     if (flags & 0x8) o += 2;                                                       // cadence moyenne
     if (flags & 0x10) o += 3;                                                      // distance totale

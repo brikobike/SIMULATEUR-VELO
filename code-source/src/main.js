@@ -1,3 +1,4 @@
+import { ecartees } from './cadence.js';
 import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
@@ -1177,7 +1178,7 @@ function bdoMesures(m) {
   const s = bike.s, tot = route.totalUp, heure = new Date();
   bdoD = { ...m, ...bdoMoy.lire(rec.pts), sansZones: !$('zoneBar').checked, v: bike.v * 3.6, vm: moy.t ? moy.d / moy.t * 3.6 : 0, kg: Math.max(30, parseFloat($('mass').value) || 75), fait: moy.d / 1000,
     upr: Math.max(0, tot - m.up), t: hms(elapsed), h: heure.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', timeZone: fuseau }), vent: (bike.wind || 0) * 3.6 || 0,
-    erg: !!(wk && !wk.done && wk.target() != null), rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
+    erg: !!(wk && !wk.done && wk.target() != null), ride: zr.count > 0, rap: vgActive() ? vg.court() : zr.connected && src === trainer ? gear + '/' + GEARS : null };
   if (bdoActif()) bdo.montrer(bdoD, fmt);
   if (running && !$('bdoPanel').hidden) bdoChoix.montrer(bdoD, fmt);
 }
@@ -1396,7 +1397,7 @@ const SESS = 'simvelo:sess';
 const REEL = new URLSearchParams(location.search).has('reel');
 const mesuree = () => REEL || [trainer, pm, hrm, cadS].some(d => d.connected || d.retrying);
 function visiteReelle() {   // appareil connecté en route (reconnexion automatique) : la sortie commence ici
-  visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
+  visite = rec.visite = false; rec.start(route); elapsed = 0; moy.d = moy.t = 0; startUp = sampleAt(route, bike.s).up; coachE.depart(); fanDepart();
   cafeRide.debut(); saveSession(); jlog('SORTIE', `appareil connecté : la visite devient une sortie, km ${fmt(bike.s / 1000, 1)}`);
   toast(t('Appareil connecté : la sortie est enregistrée à partir d\'ici.'), 6);
 }
@@ -1404,7 +1405,7 @@ function visiteReelle() {   // appareil connecté en route (reconnexion automati
 async function visiteFinie() {
   if (!visite) return;
   if (rec.pts.length) visiteT = [rec.pts[0][0], rec.pts[rec.pts.length - 1][0]];   // ses photos restent affichées dans le menu
-  visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
+  visite = rec.visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
 }
 let sessT = 0, bgLast = 0;
 function saveSession() {
@@ -1550,7 +1551,7 @@ function frame(now) {
 async function prepareAndStart(resume = null) {
   $('grpStart').hidden = true;
   if (resume) $('prog').value = resume.wk ? resume.wk.id : '';
-  visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
+  visite = rec.visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
   if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
   if (chain && chain.state !== 'missing') chainInit();
@@ -1744,7 +1745,7 @@ function showFinish(manual = false) {
   climb.level();   // Wahoo CLIMB : vélo remis à plat
   $('finSmall').textContent = t(manual ? 'Sortie terminée' : 'Arrivée'); $('finBig').textContent = t(manual ? 'Bien roulé !' : 'Bravo !');
   presence.fin(); cafeRide.fin(cafeResume()); setTimeout(acctSync, 3000);
-  alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'}`);
+  alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'} · cadence max ${rec.pts.length ? rec.cadences.reduce((m, c) => Math.max(m, c), 0) : 0}${ecartees.max ? ` (relevé isolé à ${Math.round(ecartees.max)})` : ''}`); ecartees.max = 0;
   if (captures.filming) captures.stopVideo();
   if (!visite) { clearSession(); rec.save(); }
   showRide(); showSummary($('sumFin'));

@@ -1,4 +1,4 @@
-// 13.00 (Patrick : « adapter non pas à l'endroit où l'utilisateur se trouve mais à l'endroit de la map ») : heure et météo du lieu du
+// 13.01 (Patrick : « adapter non pas à l'endroit où l'utilisateur se trouve mais à l'endroit de la map ») : heure et météo du lieu du
 // parcours, jamais la position de l'utilisateur ; heures choisies (matin, midi, nuit…) à l'heure du lieu ; sans réseau, fuseau estimé.
 const { chromium } = require('playwright'), path = require('path');
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : JSON.stringify(d)); };
