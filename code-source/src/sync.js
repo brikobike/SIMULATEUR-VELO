@@ -176,7 +176,7 @@ export function pushSettings(serveur, force = false) {
 export const libHash = (id) => getJ(LIBH, {})[id]?.h || null;
 export const libIdForHash = (h) => { if (!h) return null; const m = getJ(LIBH, {}); for (const id in m) if (m[id].h === h) return id; return null; };
 
-// ---------- corbeille (13.07) ----------
+// ---------- corbeille (13.09) ----------
 // Suppression ici : d'abord la corbeille de l'appareil, puis celle du compte (serveur ≥ 1.17.0), qui sert alors à tous les
 // appareils. Sans réseau, la suppression reste « en attente » et part à la synchro suivante ; avec un serveur plus ancien
 // ou sans compte, seul l'appareil garde le parcours.

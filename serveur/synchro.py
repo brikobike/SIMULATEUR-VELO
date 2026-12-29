@@ -313,7 +313,7 @@ def chemin_parcours(cid, h):
 
 
 def supprimer_parcours(cid, h):
-    """Applis d'avant la 13.07 : un parcours à la fois, sans ses informations. Même corbeille."""
+    """Applis d'avant la 13.09 : un parcours à la fois, sans ses informations. Même corbeille."""
     code, obj = action_corbeille(cid, {'action': 'supprimer', 'h': [h]})
     return (code, {'ok': True, 'corbeille': h in obj['faits']}) if 'faits' in obj else (code, obj)
 

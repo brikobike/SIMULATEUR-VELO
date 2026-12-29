@@ -1560,7 +1560,7 @@ async function prepareAndStart(resume = null) {
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (!resume) { banners.videMots(); peinture.vide(); } banOrdre = null;
-  if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]); else banners.addStart(km * 1000);
+  if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]);
   if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
@@ -3742,7 +3742,7 @@ async function drawLib() {
       }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }) + '\n\n' + t('Il restera 30 jours dans la corbeille, en bas de la liste.'))) return;
-        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.07) : l'appareil tout de suite, le compte ensuite
+        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.09) : l'appareil tout de suite, le compte ensuite
         await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
         await envoi; drawCorb();
       };
@@ -3754,7 +3754,7 @@ async function drawLib() {
   }
   drawCorb();
 }
-// ---------- corbeille (13.07 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) ----------
+// ---------- corbeille (13.09 ; Patrick, 2026-12-29 : BikingMan 555 supprimé par erreur) ----------
 let corbOuverte = false, corbOccupe = false, corbGen = 0;
 // attend que les parcours aient quitté la liste (l'envoi au compte continue derrière)
 async function corbPrete(ids) { for (let i = 0; i < 100 && (await libList()).some(e => ids.includes(e.id)); i++) await new Promise(r => setTimeout(r, 30)); }
