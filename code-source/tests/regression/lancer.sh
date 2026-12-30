@@ -13,12 +13,14 @@ echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs |
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
+echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
 echo "== route jamais noyée en bord de mer (Hilo)"; node tests/regression/route-noyee.cjs || ok=1
 echo "== balises blanches seulement sur les routes nationales"; node tests/regression/nationales.cjs || ok=1
+echo "== petites routes de montagne, neige sur les bords, plus de bande marron"; node tests/regression/montagne.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== heure et météo du lieu du parcours"; node tests/regression/heure-lieu.cjs || ok=1
@@ -100,6 +102,7 @@ echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regress
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
 echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== animaux jamais sur la chaussée"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-chaussee.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
 echo "== rectangle noir (qualité Cinéma)"; node tests/regression/panneau-noir.cjs || ok=1
 echo "== pas de saccade en descente"; node tests/regression/fluidite-descente.cjs || ok=1

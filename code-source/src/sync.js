@@ -138,7 +138,7 @@ async function syncLib(s, st, { add, current, onProgress }) {
 }
 
 // réglages seuls, sans les parcours (première connexion, 11.86) ; true si des réglages du compte ont été reçus
-// abandon() vrai quand la réponse arrive : rien n'est écrit (13.35, démarrage déjà lancé)
+// abandon() vrai quand la réponse arrive : rien n'est écrit (13.37, démarrage déjà lancé)
 export const syncReglages = async (serveur, abandon) => (await syncData(new Synchro(serveur, jeton()), abandon)).changed;
 
 let busy = null, busyAt = 0;

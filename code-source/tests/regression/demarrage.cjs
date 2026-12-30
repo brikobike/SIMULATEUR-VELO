@@ -1,4 +1,4 @@
-// 13.35 (Patrick : « l'appli démarre en 2 ou 3 fois ») : une seule ouverture, rien ne se recharge ni ne bouge une fois le menu visible.
+// 13.37 (Patrick : « l'appli démarre en 2 ou 3 fois ») : une seule ouverture, rien ne se recharge ni ne bouge une fois le menu visible.
 // LOT=compte, lent, version, tardive, plein, direct, appli (en parallèle si besoin)
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`;

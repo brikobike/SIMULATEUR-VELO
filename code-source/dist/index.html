@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.35">
+<link rel="icon" href="icon-192.png?v=13.37">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -447,7 +447,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.35</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.37</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -566,7 +566,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <span class="st">Le soleil suit l'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.</span>
       </div>
       <div class="devs"><b class="mptitle">Animaux</b>
-      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
+      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux au bord de la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
       </div>
       <div class="devs"><b class="mptitle">Villes et villages</b>
@@ -990,9 +990,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><p id="finFan" style="margin:0 0 14px;font-size:16px;color:#8fe3ff" hidden></p><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
-// 13.35 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
+// 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.35', K = 'simvelo:majvue';
+  var V = '13.37', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1012,7 +1012,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 })();
 </script>
 <script>
-// 13.35 (Patrick : « l'appli démarre en 2 ou 3 fois, les icônes sont décalées parce que ça passe en mode plein écran ») : nouvelle version et réglages du compte pris pendant l'écran de chargement (entree.js), plus de rechargement ensuite ; écran de chargement gardé jusqu'à ce que la page réponde (devoiler, main.js) ; plein écran seulement en changeant de page
+// 13.37 (Patrick : « l'appli démarre en 2 ou 3 fois, les icônes sont décalées parce que ça passe en mode plein écran ») : nouvelle version et réglages du compte pris pendant l'écran de chargement (entree.js), plus de rechargement ensuite ; écran de chargement gardé jusqu'à ce que la page réponde (devoiler, main.js) ; plein écran seulement en changeant de page
 // 12.35 (Patrick, « rajouter le micro pour dicter les messages également dans le Briko-ride café », ses copains sur Mac suivent au café sur leur téléphone) : bouton 🎤 à côté des cases de message du café (discussion de sortie, copain suivi, commentaires et messages du comptoir), src/dictee.js : dictée Google de l'appli Android, dictée du navigateur (Chrome, Safari), sinon micro du clavier ; le texte s'ajoute à la case, on relit puis Envoyer ; pseudo déjà pris : bulle « ajoutez quelque chose derrière » sous la case (Patrick)
 // 12.21 (retour d'un utilisateur, Patrick) : page des appareils, bouton « Suivant » dès qu'un appareil est connecté, les autres restant facultatifs
 // 12.10 (Patrick, « le micro pour textes vocaux ne fonctionne pas, il ne se passe rien ») : le bouton 🎤 affiche toujours un cadre (explication si pas de compte ou sortie non suivie), dictée de l'appli seulement si elle existe vraiment, case de texte si sa fenêtre ne s'ouvre pas en 4 s, étapes notées au journal ; bouton 🎤 visible dans toute sortie, même sans compte connecté (il dit alors de se connecter)
@@ -1046,6 +1046,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 13.34 (Patrick : « des petites routes de montagne ») : chaussée étroite, sans marquage, abîmée (montagne.js) ; neige irrégulière sur les bords, talus enneigés, plus de bandes marron
+// 13.31 (Patrick, 7 Majeurs, descente de la Lombarde : épingles « mal représentées », église « qui dépasse sur le bord de la route ») : épingles au rayon d’une vraie route (epingles.js), cycliste gardé à l’image dans le virage (cadrage.js), églises et bâtiments écartés de la chaussée (churches.js, buildings.js). Essais : ?oldepingles, ?oldcadre, ?oldbord
+// 13.31 (Patrick : « les animaux devaient rester sur le bord de route ») : plus aucun animal ne traverse ; un cycliste virtuel passait à travers une vache (boars.js, keepOff)
 // 13.27 (Patrick : vue hélicoptère, pour profiter du paysage) : 6e vue du bouton Caméra, 300 m au-dessus du cycliste, parcours tracé par-dessus le décor
 // 13.25 (Patrick, départ de Hilo à Hawaï dans l'eau) : la route ne descend plus sous le niveau de la mer quand le relief du parcours est faux (liftLow, relief-route.js)
 // 13.28 (Patrick : « revoir les icônes de cette section ») : dessins à la place des emojis dans les Sacoches (kiticons.js)
@@ -1150,7 +1153,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // installée (déjà en plein écran), pas sur iPhone (Safari ne sait pas). Revient après un passage dans une autre appli ;
 // si on quitte le plein écran soi-même (geste retour), on ne le remet pas avant le prochain retour dans l'appli.
 // Plein écran dans un navigateur (il refuse de s'ouvrir tout seul ainsi : il faut un appui). Les applis installées le font déjà.
-// Téléphone (11.11) : au premier appui. Ordinateur (10.96, revu en 13.35, Patrick : « les icônes sont décalées parce que ça passe
+// Téléphone (11.11) : au premier appui. Ordinateur (10.96, revu en 13.37, Patrick : « les icônes sont décalées parce que ça passe
 // en mode plein écran ») : seulement sur un bouton qui change de page (Suivant, Passer, Rouler), une fois l'appui terminé, jamais
 // entre l'appui et le relâchement. Un voile cache le menu pendant qu'il se remet à la taille de l'écran.
 (function(){try{
@@ -1180,8 +1183,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.35"></script>
-<script src="data-ortho.js?v=13.35"></script>
-<script src="app.js?v=13.35"></script>
+<script src="data.js?v=13.37"></script>
+<script src="data-ortho.js?v=13.37"></script>
+<script src="app.js?v=13.37"></script>
 </body>
 </html>

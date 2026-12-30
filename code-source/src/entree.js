@@ -1,4 +1,4 @@
-// 13.35 (Patrick : « l'appli démarre en 2 ou 3 fois ») : point d'entrée. Tout ce qui obligeait à recharger la page est fait
+// 13.37 (Patrick : « l'appli démarre en 2 ou 3 fois ») : point d'entrée. Tout ce qui obligeait à recharger la page est fait
 // AVANT de lancer l'appli, pendant l'écran « Chargement en cours… » : nouvelle version (window.__maj, index.html) et
 // réglages du compte changés sur un autre appareil. Ensuite, plus aucun rechargement automatique.
 import './reseau.js';   // en premier : passe les envois au serveur en PUT

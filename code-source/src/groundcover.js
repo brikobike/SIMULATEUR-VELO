@@ -83,7 +83,7 @@ export class GroundCover {
     }
     yield;
     // pistes : herbes et cailloux jusqu'au bord, posés sur le talus (y = de l'altitude de la route au sol)
-    if (R?.offroad) edgeCover(R, terrain.fine.near((ci + 0.5) * CELL, (cj + 0.5) * CELL, 1), ci * CELL, cj * CELL, CELL, density, rnd, (kind, x, e, z, sc, rot, down) => {
+    if (R?.offroad || R?.mont) edgeCover(R, terrain.fine.near((ci + 0.5) * CELL, (cj + 0.5) * CELL, 1), ci * CELL, cj * CELL, CELL, density, rnd, (kind, x, e, z, sc, rot, down) => {
       if (inRock(x, z) || inRue(x, z) || sideRoadClear(x, z) < 0.6 || dist(x, z) < 0.3) return;
       const s = terrain.sample(x, z); if (s.h < 0.6) return;
       const y = e + 0.05 + (Math.min(e + 0.6, s.h) - e - 0.05) * Math.min(1, down * 0.95); out[kind].push(x, y - (kind === 2 ? sc * 0.15 : 0.05), z, sc, rot);

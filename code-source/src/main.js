@@ -14,6 +14,7 @@ import { parsePack, savePack, loadSavedPack, forgetPack, unwrapPack, isPack, lib
 import { buildBuildings, buildBuildingsG, makeBuildingMaterial, setBuildingMask } from './buildings.js';
 import { Road, ROAD_HALF, TRACK_W } from './road.js';
 import { natural, rutPos, reliefAt } from './gravel.js';
+import { petitesRoutes } from './montagne.js';
 import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, ClimbMast, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
@@ -74,6 +75,7 @@ import { analyse, renderSummary, enRoulant, V_ARRET } from './summary.js';
 import { Coast } from './coast.js';
 import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
+import { OLD_CADRE, retenir, recadre } from './cadrage.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { Sights } from './sights.js';
@@ -531,7 +533,7 @@ function applyDayWeather(st, dt) {
   return { night: d.night, W };
 }
 const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
-boars.onCross = (k) => amb.call(k);
+boars.onNear = (k) => amb.call(k);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {
@@ -841,11 +843,13 @@ async function natFor(pts, ms, essai = 0) {
     }).catch(e => { jlog('NATIONALES', 'échec : ' + (e?.message || e)); return keep; }).finally(() => natJobs.delete(k));
     natJobs.set(k, job);
     job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) natFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
-    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; placeNat(); } });
+    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; if (!(route.mont && surNationale(r, route)?.some((v, i) => v && route.mont[i]) && recharger())) placeNat(); } });
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
-function placeNat() { route.nat = surNationale(NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat, route); road.balises(); }
+const NO_MONT = new URLSearchParams(location.search).has('nomont');   // essais : routes de montagne larges et peintes, comme avant
+const natData = () => NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat;
+function placeNat() { route.nat = surNationale(natData(), route); road.balises(); }
 // points d'eau du parcours chargé, pour la grande carte
 function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
 // cours d'eau et ponts du parcours chargé, pour la grande carte
@@ -894,7 +898,7 @@ function placeSights() {
 function loadRoute(gpx) {
   curGpx = gpx;
   const W = NO_WATER ? null : real && real === defaultReal ? CORSE_WATER : eau;
-  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); setOrigin(route.lat0, route.lon0); applySeason();
+  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); if (!NO_MONT) petitesRoutes(route, surNationale(natData(), route)); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   if (real) real.shift = realOn ? groundShift(route) : null;   // le terrain suit la route corrigée
@@ -1373,16 +1377,21 @@ function placeCamera(dt, snap) {
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : camMode === 4 ? 9 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
+  if (!OLD_CADRE && (camMode === 0 || camMode === 4)) retenir(camPos, tp, camMode ? 0.4 : 0.9);   // épingles : ne coupe plus par l'intérieur du lacet
   camera.position.copy(camPos).add(ref); 
   if (snap) regard.reset();
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
+  if (!OLD_CADRE && camMode !== 1 && !c.side && !c.helico) {   // épingles : le cycliste reste à l'image, quelle que soit la largeur de l'écran
+    const t = recadre(camPos, tmpLook, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 0.5);
+    if (t) tmpLook.sub(camPos).applyAxisAngle(UP_Y, t).add(camPos);
+  }
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
   else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
     orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side && !c.helico);
     camera.position.copy(tmpPos).add(ref);
     camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + (c.helico ? HELI_H * 0.4 : 0.6));
-  }
+  } else if (!OLD_CADRE && camMode !== 1 && !c.helico) camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 1.1);   // ni sous la route, ni dans le talus
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1 || c.helico);
@@ -1592,7 +1601,7 @@ function frame(now) {
   const st = sampleAt(route, bike.s);
   { // écart pour éviter un animal, sans sortir de la chaussée ou de la piste
     const i = Math.min(route.n - 1, Math.round(bike.s / route.step)), c = route.surf[i], w = route.surfW[i];
-    const maxLat = c ? Math.max(0.2, Math.max(w || 0, TRACK_W[c] || 3) / 2 - 0.5) : ROAD_HALF - 0.5;
+    const maxLat = c ? Math.max(0.2, Math.max(w || 0, TRACK_W[c] || 3) / 2 - 0.5) : Math.min(ROAD_HALF, w > 2 ? w / 2 : ROAD_HALF) - 0.5;
     const av = boars.herds.length ? boars.avoid(st, lane, maxLat) : null;
     const bp = av == null && running ? bots.myPass({ s: bike.s, v: bike.v, lane }, laneFor(), maxLat) : null;   // doubler un cycliste virtuel plus lent
     lane += ((av ?? bp ?? laneFor()) - lane) * Math.min(1, dt * (av != null ? 2.2 : 0.8)); }
@@ -4531,7 +4540,7 @@ async function acctSync(manual = false) {   // rend le résultat de la synchro (
         showSessBox(); if (!r.changed) return r;
       }
     }
-    // 13.35 (Patrick : « l'appli démarre en 2 ou 3 fois ») : plus de rechargement tout seul, les réglages sont lus avant l'ouverture
+    // 13.37 (Patrick : « l'appli démarre en 2 ou 3 fois ») : plus de rechargement tout seul, les réglages sont lus avant l'ouverture
     // (entree.js). Reçus plus tard : appliqués sans recharger. Seul le bouton « Synchroniser » recharge, et jamais avec le
     // Bluetooth ou le café en cours (11.86).
     if (r.changed && !running && !$('menu').hidden) {
@@ -4899,7 +4908,7 @@ function restoreUI2() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
-// 13.35 : l'écran de chargement (par-dessus tout) ne s'enlève qu'une fois la page prête à répondre : décor du fond dessiné,
+// 13.37 : l'écran de chargement (par-dessus tout) ne s'enlève qu'une fois la page prête à répondre : décor du fond dessiné,
 // plus de blocage, fenêtre à sa taille définitive (l'appli PC/Mac passe en plein écran juste après son ouverture).
 function devoiler() {
   const fin = () => { $('boot').hidden = true; };

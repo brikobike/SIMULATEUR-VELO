@@ -35,10 +35,11 @@ export function wander(xs, zs, surf, W, n) {
 }
 
 // ---------- profil en travers ----------
+export const MONT = 6;   // petite route de montagne (montagne.js) : même forme que le goudron usé, autre matière
 export const WORN = 5, WORN_W = 5.2;   // goudron usé : matière et largeur par défaut (m)
-export const rutPos = (c) => c === 3 ? 0 : c === WORN ? 1.2 : 0.72;   // écart des ornières à l'axe (m) ; le cycliste roule dans celle de droite
+export const rutPos = (c) => c === 3 ? 0 : c >= WORN ? 1.2 : 0.72;   // écart des ornières à l'axe (m) ; le cycliste roule dans celle de droite
 //            ornière  milieu  bord (m, par rapport au plan de la route)
-const PROF = [null, [-0.02, 0.025, 0.02], [-0.055, 0.05, 0.03], [-0.035, -0.035, 0.03], null, [0, 0, 0]];
+const PROF = [null, [-0.02, 0.025, 0.02], [-0.055, 0.05, 0.03], [-0.035, -0.035, 0.03], null, [0, 0, 0], [0, 0, 0]];
 export const BANK = 1.7;                                   // largeur du talus (m)
 // hauteur de la piste à l'écart lat, sans les bosses (demi-largeur hw)
 export function profile(c, lat, hw) {
