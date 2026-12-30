@@ -100,7 +100,7 @@ const VCOL = new THREE.Color();
 
 // dessine une ouverture : chaussée, bas-côtés, marquages
 export function drawMouth(S, m, buf, y) {
-  const { rows, near, H, hw, l } = m, bias = 0.012, pos = [], uv = [], idx = [], col = [], W = 9, big = !S.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5);
+  const { rows, near, H, hw, l } = m, bias = 0.012, pos = [], uv = [], idx = [], col = [], W = 9, mt = !!S.route.mont && S.route.mont[m.f.i] > 0, big = !mt && !S.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5);
   const Y = (x, z, p) => S.lift(x, z, p, l.k, bias, y, near(x, z));
   const edges = [[], []];
   rows.forEach((q, i) => {
@@ -113,6 +113,7 @@ export function drawMouth(S, m, buf, y) {
     });
     if (i) for (let j = 0; j < W - 1; j++) { const b = i * W + j, a = b - W; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   });
+  if (mt) S.gris(col);
   buf.small.push({ pos, uv, idx, col });
   // ux, uz pointe à droite du sens « en s'éloignant du parcours » : bord 0 = côté positif
   verge(edges[0], 1, S, y, buf); verge(edges[1], -1, S, y, buf);
@@ -122,7 +123,7 @@ export function drawMouth(S, m, buf, y) {
   const rowAt = (s) => { let i = 0; while (i < rows.length - 2 && rows[i + 1].s < s) i++; const A = rows[i], B = rows[i + 1], t = Math.min(1, Math.max(0, (s - A.s) / ((B.s - A.s) || 1))); return { p: A.p.map((v, j) => mix(v, B.p[j], t)), ux: mix(A.ux, B.ux, t), uz: mix(A.uz, B.uz, t), L: mix(A.L, B.L, t), R: mix(A.R, B.R, t) }; };
   const P = (s, w) => { const q = rowAt(s), x = q.p[0] + q.ux * w, z = q.p[1] + q.uz * w; return [x, z, Y(x, z, q.p)]; };
   // ligne de rive du parcours, en pointillés devant l'ouverture (0,5 m peints, 0,5 m vides)
-  { const e = rows[0], A = near(e.p[0] + e.ux * e.L, e.p[1] + e.uz * e.L), B = near(e.p[0] - e.ux * e.R, e.p[1] - e.uz * e.R), sg = Math.sign((e.p[0] - m.f.px) * Math.cos(S.route.head[m.f.i]) - (e.p[1] - m.f.pz) * Math.sin(S.route.head[m.f.i])) || 1;
+  if (!mt) { const e = rows[0], A = near(e.p[0] + e.ux * e.L, e.p[1] + e.uz * e.L), B = near(e.p[0] - e.ux * e.R, e.p[1] - e.uz * e.R), sg = Math.sign((e.p[0] - m.f.px) * Math.cos(S.route.head[m.f.i]) - (e.p[1] - m.f.pz) * Math.sin(S.route.head[m.f.i])) || 1;
     let a = A.i - m.i0 + A.t, b = B.i - m.i0 + B.t; if (a > b) [a, b] = [b, a]; const st = 0.5 / S.route.step;
     const pt = (u, d) => { const i = Math.min(m.way.length - 2, Math.max(0, Math.floor(u))), t = u - i, p = m.way[i], q = m.way[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, x = mix(p[0], q[0], t) + (q[1] - p[1]) / L * d * sg, z = mix(p[1], q[1], t) - (q[0] - p[0]) / L * d * sg; return [x, z, Y(x, z, e.p)]; };
     for (let u = Math.ceil((a + m.i0) / (2 * st)) * 2 * st - m.i0; u + st < b; u += 2 * st) quad(pt(u, H - 0.3), pt(u + st, H - 0.3), pt(u, H - 0.16), pt(u + st, H - 0.16)); }

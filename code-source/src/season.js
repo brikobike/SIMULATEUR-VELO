@@ -84,6 +84,19 @@ const VERT_WP = `
 #endif
   vSeaW = (modelMatrix * sp).xyz; }`;
 
+// neige qui déborde sur la chaussée (Patrick, 2026-12-30 : bord « vraiment trop net ») : langues irrégulières, puis poudre éparse ;
+// d = mètres depuis le bord du goudron (> 0 : sur la chaussée)
+export const SNOW_EDGE = `
+float seaEdge(vec2 p, float d) {
+  if (d > 2.0) return 0.0;
+  vec2 q = vec2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y), r = vec2(0.45 * p.x + 0.89 * p.y, -0.89 * p.x + 0.45 * p.y);   // chaque échelle tournée : pas de damier
+  float g = seaN(p / 0.21) * 0.5 + seaN(q / 0.083) * 0.3 + seaN(r / 0.034) * 0.2;
+  float a = seaN(q / 5.3) * 0.5 + seaN(r / 1.4) * 0.32 + seaN(p / 0.47) * 0.18;
+  float lim = -0.08 + 1.05 * smoothstep(0.28, 0.85, a) + (g - 0.5) * 0.5;
+  return max(1.0 - smoothstep(lim - 0.12, lim + 0.06, d), 0.5 * smoothstep(0.5, 0.72, g) * (1.0 - smoothstep(lim - 0.1, lim + 0.7, d)));
+}
+`;
+
 // sol (tuiles proches avec photo / couleurs, tuiles lointaines) : code à placer dans le shader de sol
 export const SEA_GLSL = COMMON;
 

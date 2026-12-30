@@ -10,18 +10,19 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
   const r = await p.evaluate((s0) => {
     const P = __dbg.passants, T = __dbg.trottoirs, r = P.route, o = { n: 0, route: 0, mur: 0, saut: 0, ms: 0, max: 0, vus: 0, dessins: 0, types: {} }, faits = () => [...T.meubles.values()].flat();
     const dans = (Q, x, z) => { let c = false; for (let i = 0, j = Q.length - 1; i < Q.length; j = i++) if ((Q[i][1] > z) !== (Q[j][1] > z) && x < (Q[j][0] - Q[i][0]) * (z - Q[i][1]) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c; return c; };
-    const axe = (x, z) => { let d = 99; for (const i of T.terrain.fine.near(x, z, 1)) { if (i >= r.n - 1) continue; const ax = r.x[i], az = r.z[i], ux = r.x[i + 1] - ax, uz = r.z[i + 1] - az, q = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - ax - ux * q, z - az - uz * q)); } return d; };
+    // distance au bord réel de la chaussée (petites routes de montagne : demi-largeur de 2,1 à 2,7 m au lieu de 3,2)
+    const bord = (x, z) => { let d = 99; for (const i of T.terrain.fine.near(x, z, 1)) { if (i >= r.n - 1) continue; const ax = r.x[i], az = r.z[i], ux = r.x[i + 1] - ax, uz = r.z[i + 1] - az, q = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - ax - ux * q, z - az - uz * q) - Math.min(T.demi(i), T.demi(i + 1))); } return d; };
     // le cycliste avance de 1,2 km à 25 km/h, 1 500 images
     const N = 1500, D = []; P.vider(); while (T.update(s0, 350, 1000));
     for (let k = 0; k < N; k++) {
       const s = s0 + k * 0.8, av = new Map(); for (const g of P.G) for (const q of g.P) av.set(q, q.pos.clone());
       const t = performance.now(); T.update(s, 350); const t1 = performance.now(); P.update(0.1, s, __cam, {}); const t2 = performance.now(); o.ms += t2 - t1; D.push(t2 - t); o.max = Math.max(o.max, P.G.length); o.vus = Math.max(o.vus, P.vus);
       for (const g of P.G) for (const q of g.P) if (av.has(q) && av.get(q).distanceTo(q.pos) > 0.5) o.saut++;
-      if (k % 10) continue; { let n = 0; P.foule.group.traverse(m => { if (m.isMesh && m.visible) n++; }); o.dessins = Math.max(o.dessins, n); } for (const g of P.G) { const c = g.pous ? 'poussette' : g.chien ? 'chien' : g.meuble ? g.meuble.type : g.type; o.types[c] = (o.types[c] || 0) + 1; for (const q of g.P) { o.n++; if (!g.trav && axe(q.pos.x, q.pos.z) < 3.2) o.route++; if (T.maisons(q.pos.x, q.pos.z).some(Q => dans(Q, q.pos.x, q.pos.z))) o.mur++; } }
+      if (k % 10) continue; { let n = 0; P.foule.group.traverse(m => { if (m.isMesh && m.visible) n++; }); o.dessins = Math.max(o.dessins, n); } for (const g of P.G) { const c = g.pous ? 'poussette' : g.chien ? 'chien' : g.meuble ? g.meuble.type : g.type; o.types[c] = (o.types[c] || 0) + 1; for (const q of g.P) { o.n++; if (!g.trav && bord(q.pos.x, q.pos.z) < 0) o.route++; if (T.maisons(q.pos.x, q.pos.z).some(Q => dans(Q, q.pos.x, q.pos.z))) o.mur++; } }
     }
     o.ms = +(o.ms / N).toFixed(3); D.sort((a, b) => a - b); o.p99 = +D[N * 0.99 | 0].toFixed(1); o.pire = +D[N - 1].toFixed(1);
     // meubles : tout le parcours
-    T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const M = faits(); o.meubles = M.length; o.mRoute = M.filter(m => axe(m.x, m.z) < 3.2).length; o.mMur = M.filter(m => T.maisons(m.x, m.z).some(Q => dans(Q, m.x, m.z))).length; o.bancs = M.filter(m => m.type === 'banc').length; o.abris = M.filter(m => m.type === 'abri').length; o.hors = M.filter(m => !T.zone(m.s)).length;
+    T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const M = faits(); o.meubles = M.length; o.mRoute = M.filter(m => bord(m.x, m.z) < 0).length; o.pres0 = +Math.min(...M.map(m => bord(m.x, m.z))).toFixed(2); o.mMur = M.filter(m => T.maisons(m.x, m.z).some(Q => dans(Q, m.x, m.z))).length; o.bancs = M.filter(m => m.type === 'banc').length; o.abris = M.filter(m => m.type === 'abri').length; o.hors = M.filter(m => !T.zone(m.s)).length;
     // passages cloutés
     const PC = []; for (let c = 0; c * 30 < r.n; c++) { const q = T.passage(c); if (q) PC.push(q.s); } o.pc = PC.length; o.pcTrou = PC.filter(s => [-2, 0, 2].some(d => !T.large(s + d, 1) || !T.large(s + d, -1))).length; o.car = T.carrefours.length; o.pcCar = PC.filter(s => T.carrefours.some(m => Math.abs(m.s - s) < m.d + 3)).length; o.pcMeuble = PC.filter(s => M.some(m => Math.abs(m.s - s) < 2.2)).length;
     // un cycliste passe et repasse à 45 km/h devant le premier passage de ville, un autre en face : qui est sur la chaussée quand il arrive ?
@@ -29,7 +30,7 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
     const me = { s: S - 300, v: 12.5 }, face = { s: S + 700, v: 9 }; P.vider(); while (T.update(S, 350, 1000));
     Math.random = () => hasard() * 0.999; for (let k = 0; k < 5000; k++) {
       me.s += 1.25; if (me.s > S + 700) me.s = S - 500; face.s -= 0.9; if (face.s < S - 600) face.s = S + 600; P.update(0.1, S - 40, __cam, { velos: [me, face] });
-      for (const g of P.G) { if (g.traversees) { o.trav += g.traversees; g.traversees = 0; } for (const q of g.P) if (axe(q.pos.x, q.pos.z) < 3.2) for (const v of [me, face]) { const d = Math.abs(v.s - g.s); o.pres = Math.min(o.pres, Math.round(d)); if (d < 8) o.gene++; } }
+      for (const g of P.G) { if (g.traversees) { o.trav += g.traversees; g.traversees = 0; } for (const q of g.P) if (bord(q.pos.x, q.pos.z) < 0) for (const v of [me, face]) { const d = Math.abs(v.s - g.s); o.pres = Math.min(o.pres, Math.round(d)); if (d < 8) o.gene++; } }
     } Math.random = hasard; }
     // hors des villages : ni trottoir ni passant
     let c = -1; for (let s = 3000; s < r.length - 3000; s += 100) if (!T.zone(s) && !T.zone(s - 700) && !T.zone(s + 700) && !T.zone(s + 300) && !T.zone(s - 300)) { c = s; break; }
