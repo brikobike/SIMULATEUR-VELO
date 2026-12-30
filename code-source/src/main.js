@@ -1,3 +1,4 @@
+import { Helico, capGeneral, versCap, PORTEE, PRES } from './helico.js';
 import { initCircuits } from './circuits.js';
 import { ecartees } from './cadence.js';
 import { anglePour, vers } from './penche.js';
@@ -515,7 +516,12 @@ function applyDayWeather(st, dt) {
   clouds.uniforms.uCover.value = W.cover; clouds.uniforms.uLit.value.multiplyScalar(0.45 + 0.55 * W.sun);
   const far = q.far * 1.6;
   if (W.fog) { scene.fog.far = Math.min(far, W.fog * (1 - 0.4 * d.night)); scene.fog.near = W.fog < 1000 ? 8 : 150; } else { scene.fog.far = far; scene.fog.near = 300; }
-  const thick = W.fog && W.fog < 1000; sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
+  if (enHelico()) { hemi.color.lerp(LUNE, 0.8 * d.night); hemi.intensity += 1.1 * d.night;   // clair de lune, sinon le relief est tout noir la nuit
+    // de si haut : jamais dans la purée de pois, et le bord du paysage fondu dans la brume
+    const but = Math.min(helico.libre || 1e9, W.fog ? Math.max(W.fog, 6500) : 1e9); helico.vu = helico.vu ? helico.vu + (but - helico.vu) * Math.min(1, dt * 1.5) : but;
+    scene.fog.far = helico.vu; scene.fog.near = helico.vu * (W.fog ? 0.3 : 0.47);
+  } else helico.vu = 0;
+  const thick = W.fog && W.fog < 1000 && !enHelico(); sky.visible = !thick; clouds.mesh.visible = !thick; daylight.stars.visible = !thick; scene.background = thick ? scene.fog.color : null;
   renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
   for (const m of road.mats) { m.roughness = 0.88 - 0.62 * W.wet; m.color.setScalar(1 - 0.38 * W.wet); m.envMapIntensity = 1 + 1.5 * W.wet; }
   if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
@@ -639,8 +645,10 @@ function setAhead() {
   aheadPts = [];
   for (let k = 1; k <= n; k++) { const f = k / n, a = sampleAt(route, Math.min(route.length, bike.s + f * L * 1.5)); aheadPts.push([a.x, a.z, f * 0.8 * D / L * (L / D) ** 0.5]); }
 }
+// vue hélicoptère : maisons, photo aérienne et lacets visibles bien plus loin autour, même en qualité basse
+const rayonProche = () => enHelico() ? Math.max(q.radius, 1100) : q.radius, rayonBati = () => enHelico() ? Math.max(q.bldDist, 1000) : q.bldDist;
 function wantedTiles(x, z) {
-  const R = q.radius, out = [], D = q.treeDist;
+  const R = rayonProche(), out = [], D = q.treeDist;
   const i0 = Math.floor((x - R) / TILE), i1 = Math.floor((x + R) / TILE);
   const j0 = Math.floor((z - R) / TILE), j1 = Math.floor((z + R) / TILE);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -686,13 +694,13 @@ function* makeTile(w, otex) {
       pret.push(im); trees.push(im);
     }
   }
-  if (realOn && w.d < q.bldDist) {
+  if (realOn && w.d < rayonBati()) {
     yield; const photo = otex ? ortho.reader(otex) : null; yield;
     const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
     if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
   scene.add(...pret);
-  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < q.bldDist };
+  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
@@ -729,7 +737,7 @@ function updateTiles(x, z, budgetMs) {
       if (waitO) { const t = orthoWait.get(w.key) ?? orthoWait.set(w.key, performance.now()).get(w.key); if (performance.now() - t > 3000 && !(cur && cur.seg >= w.seg)) waitO = false; }
       else orthoWait.delete(w.key);
     }
-    const ok = cur && cur.seg >= w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < q.bldDist)) && (cur.otex === otex || waitO);
+    const ok = cur && cur.seg >= w.seg && (cur.treesWanted || !(w.d < q.treeDist)) && (cur.bldWanted || !(realOn && w.d < rayonBati())) && (cur.otex === otex || waitO);
     if (ok) continue;
     const isNear = !(w.d > NEAR_START);
     if (waitO && !cur) { pending++; if (isNear) near++; continue; }
@@ -743,12 +751,12 @@ function updateTiles(x, z, budgetMs) {
     if (++releaseN % 60 === 0) { for (const [tex, m] of orthoMats) if (![...tiles.values()].some(t => t.otex === tex)) { m.dispose(); orthoMats.delete(tex); } ortho.release(usedO); }
   }
   // tuiles lointaines
-  farUni.uC.value.set(x, z); farUni.uR.value = q.radius - 220;
-  const R = q.far, keepF = new Set(), fw = [];
+  farUni.uC.value.set(x, z); farUni.uR.value = rayonProche() - 220;
+  const R = enHelico() ? Math.max(q.far, PORTEE) : q.far, keepF = new Set(), fw = [];
   for (let i = Math.floor((x - R) / FTILE); i <= Math.floor((x + R) / FTILE); i++)
     for (let j = Math.floor((z - R) / FTILE); j <= Math.floor((z + R) / FTILE); j++) {
       const d = Math.hypot((i + 0.5) * FTILE - x, (j + 0.5) * FTILE - z);
-      if (d - FTILE * 0.71 > R || d + FTILE * 0.71 < q.radius - 220) continue;
+      if (d - FTILE * 0.71 > R || d + FTILE * 0.71 < rayonProche() - 220) continue;
       keepF.add(i + ',' + j); if (!farTiles.has(i + ',' + j)) fw.push({ i, j, d });
     }
   fw.sort((a, b) => a.d - b.d);
@@ -756,6 +764,8 @@ function updateTiles(x, z, budgetMs) {
     if (!chantier && performance.now() < fin) { chantier = { key: w.i + ',' + w.j, far: true, g: makeFar(w) }; if (suite()) continue; }
     pending++;
   }
+  // vue hélicoptère : la brume s'arrête là où le paysage n'est pas encore fabriqué (sinon on voyait des trous, puis la mer partout)
+  { let v = R; for (const w of fw) if (!farTiles.has(w.i + ',' + w.j)) { v = w.d - FTILE * 0.71; break; } helico.libre = Math.max(2600, v); }
   for (const [k, t] of farTiles) if (!keepF.has(k)) { disposeTile(t); farTiles.delete(k); }
   return { pending, near, total: want.length + keepF.size };
 }
@@ -1321,26 +1331,39 @@ function updateHUD(st) {
 }
 
 // ---------- caméra ----------
+let HELI_H = Math.max(100, +new URLSearchParams(location.search).get('hh') || 300);   // hauteur de l'hélicoptère (m), choisie par Patrick le 2026-12-30 (3 000 m : trop haut) ; essais : ?hh=600
 const CAMS = [
   { name: 'Poursuite', back: 6, up: 2.1, look: 14, lookUp: 1.0 },
   { name: 'Vue cycliste', back: -0.45, up: 1.62, look: 30, lookUp: 1.2 },
   { name: 'Drone', back: 28, up: 15, look: 25, lookUp: 0, lookK: 0.35 },   // lookK : on vise près du cycliste (sinon il sortait de l'écran dans les virages / sous les boutons)
   { name: 'Vue de côté', back: -1.2, up: 1.3, look: 0, lookUp: 0.9, side: 4.2 },
   { name: 'Vue maillot', back: 1.55, up: 1.5, look: 2.2, lookUp: 1.2 },
+  { name: 'Hélicoptère', get back() { return HELI_H * 1.5; }, get up() { return HELI_H; }, get look() { return HELI_H * 0.2; }, lookUp: 0, helico: true },   // toujours en dernier : le numéro de la vue est gardé sur l'appareil et envoyé à la TV
 ];
+const LUNE = new THREE.Color(0x8fa6cc), helico = new Helico(scene), enHelico = () => !!CAMS[camMode].helico;
 const tmpLook = new THREE.Vector3(), tmpPos = new THREE.Vector3();
 const UP_Y = new THREE.Vector3(0, 1, 0);
 let sansDessin = false;   // cyclistes virtuels en préparation (écran de chargement) : dessiner entre chacun rallongeait le départ de plus d'une minute sans carte graphique
 let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
 const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste), caméra autour du cycliste (autres vues)
 function placeCamera(dt, snap) {
-  const c = CAMS[camMode];
+  let c = CAMS[camMode];
+  if (c.helico && camera.aspect < 1) c = { ...c, back: c.back * 1.4, up: c.up * 1.4, look: c.look * 1.4 };   // téléphone tenu debout : image étroite, on recule un peu pour garder les lacets
+  { const n = c.helico ? PRES : 0.3; if (camera.near !== n) { camera.near = n; camera.far = c.helico ? 60000 : 20000; water.scale.setScalar(c.helico ? 4 : 1); camera.updateProjectionMatrix(); dayT = 0; } }   // dayT : brume réglée tout de suite pour la nouvelle vue
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
   const ra = [-Math.cos(a.head), Math.sin(a.head)], rb = [-Math.cos(b.head), Math.sin(b.head)];
   const tp = new THREE.Vector3(a.x + ra[0] * lane, a.e + c.up, a.z + ra[1] * lane);
   const tl = new THREE.Vector3(b.x + rb[0] * lane, b.e + c.lookUp, b.z + rb[1] * lane);
   if (c.side) { const sd = c.side * (camera.aspect < 1 ? 1.6 : 1); tp.x += ra[0] * sd; tp.z += ra[1] * sd; }
-  const groundHere = terrain.sample(tp.x, tp.z).h + 0.6;
+  if (c.helico) {   // derrière le cycliste par rapport au sens général du parcours, sans suivre les lacets
+    const m = sampleAt(route, bike.s), cap = capGeneral(route, bike.s, helico.cap);
+    helico.cap = snap ? cap : versCap(helico.cap, cap, 1 - Math.exp(-dt * 0.35));
+    const vx = Math.sin(helico.cap), vz = Math.cos(helico.cap);
+    // rien entre la caméra et le cycliste : on monte si une montagne ou un versant cache la route
+    let y = m.e + c.up; for (const f of [0.15, 0.3, 0.45, 0.6, 0.8]) y = Math.max(y, m.e + (terrain.sample(m.x - vx * c.back * f, m.z - vz * c.back * f).h + 25 - m.e) / f);
+    tp.set(m.x - vx * c.back, y, m.z - vz * c.back); tl.set(m.x + vx * c.look, m.e, m.z + vz * c.look);
+  }
+  const groundHere = terrain.sample(tp.x, tp.z).h + (c.helico ? HELI_H * 0.4 : 0.6);
   if (tp.y < groundHere) tp.y = groundHere;
   // lissage relatif au cycliste : la caméra ne « traîne » plus derrière quand on va vite
   const here = sampleAt(route, bike.s), hr = [-Math.cos(here.head), Math.sin(here.head)];
@@ -1356,13 +1379,17 @@ function placeCamera(dt, snap) {
   tmpLook.copy(camLook);
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
   else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
-    orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
+    orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side && !c.helico);
     camera.position.copy(tmpPos).add(ref);
-    camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
+    camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + (c.helico ? HELI_H * 0.4 : 0.6));
   }
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
-  hideRider(camMode === 1);
+  hideRider(camMode === 1 || c.helico);
+  // d'aussi haut les arbres ne sont que des points noirs qui scintillent : la couleur des forêts est déjà dans le sol
+  if (c.helico || helico.g.visible) for (const M of [tiles, farTiles]) for (const o of M.values()) if (o.trees) for (const m of o.trees) m.visible = !c.helico || HELI_H < 1500;
+  if (c.helico !== helico.clair) { helico.clair = c.helico; for (const m of [...treeMats, ...treeFarMats]) m.color.setScalar(c.helico ? 1.9 : 1); }   // vus d'en haut, les feuillages viraient au noir
+  helico.haut = c.helico ? HELI_H : 0; helico.update(!!c.helico, route, bike.s, ref.x, ref.y, ref.z, camera);
 }
 // 11.82 (Patrick : « l'image se fige quelques secondes » en passant en vue cycliste) : rider.visible = false retirait aussi
 // de la scène les 3 lumières du vélo (phare, feu arrière, frontale) ; le nombre de lumières changeait et three.js
@@ -1586,7 +1613,7 @@ function frame(now) {
   if (!dash) {
   // temps donné au décor : un quart de l'image (4 ms à 60 images/s), 9 ms au moins tant qu'il reste beaucoup à faire (départ, saut)
   const tDecor = performance.now(), retard = window.__tp && (__tp.near || __tp.pending > 60), quart = Math.min(60, rdt * 250), part = Math.max(retard ? 9 : 2.5, quart), finDecor = tDecor + part;
-  road.update(bike.s, q.radius + 300, 600, tDecor + 2);
+  road.update(bike.s, rayonProche() + 300, enHelico() ? rayonProche() : 600, tDecor + 2);
   fadeU.uNow.value = performance.now() / 1000;
   setAhead();
   bornAt = performance.now() / 1000;
@@ -2526,6 +2553,7 @@ const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () 
 const botFr = new THREE.Frustum(), botM = new THREE.Matrix4(), botSph = new THREE.Sphere(new THREE.Vector3(), 6);
 let botFrAt = -1;
 function botInView(obj) {
+  if (enHelico()) return false;   // d'aussi haut, un cycliste ne fait que deux ou trois points d'image, le rond le remplace
   if (NOCULL) return true;
   if (botFrAt !== frameNo) { botFrAt = frameNo; camera.updateMatrixWorld(); botM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); botFr.setFromProjectionMatrix(botM); }
   botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
@@ -2933,7 +2961,7 @@ function updateGroup(dt, bgOnly = false) {
     const slot = vis.indexOf(id);
     const other = !!(p.r && myR && p.r !== myR);   // ce cycliste roule sur un autre parcours : on ne le dessine pas
     if (other && !p.warned && running) { p.warned = true; toast(t('{n} roule sur un autre parcours (« {r} ») : choisissez tous le même parcours pour rouler ensemble.', { n: p.name, r: p.rn || '?' }), 7); }
-    const near = !other && Math.abs(p.shown - bike.s) < 450 && slot >= 0;
+    const near = !other && Math.abs(p.shown - bike.s) < 450 && slot >= 0 && !enHelico();
     if (!near) { if (g) g.obj.visible = false; continue; }
     const L = lookDe(p.sex, p.k);
     if (!g || g.jersey !== p.jersey || g.name !== p.name || g.sex !== p.sex || g.tkey !== L.key || g.pays !== p.pays) {
@@ -4867,7 +4895,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
