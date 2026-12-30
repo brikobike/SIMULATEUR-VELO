@@ -31,7 +31,7 @@ const { chromium } = require('playwright');
   for (const [n, ...a] of [['montée à 12 %', 0.12, 260, true], ['sprint', 0.02, 400, true], ['en se levant de la selle', 0.12, 260, false]]) {
     const r = await mesure(...a);
     dit('jambes de leur côté du tube, ' + n, r.vus > 50 && r.mm < 0, JSON.stringify(r));
-    dit('vélo encore vivant mais bassin calme, ' + n, r.penche > 1.5 && r.penche < 5 && r.bassin < 20);
+    dit('déhanchement au juste milieu, ' + n, r.penche > 3 && r.penche < 5.5 && r.bassin > 15 && r.bassin < 28);
   }
   await b.close(); process.exit(ko ? 1 : 0);
 })();

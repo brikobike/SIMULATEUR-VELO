@@ -735,14 +735,14 @@ export function makeRider(jersey = 0, look = {}) {
     const wantStand = pedaling && power > 60 && (grade > 0.1 || (grade > 0.07 && climbT % 45 > 30) || power > 1.5 * ftp) ? 1 : 0;
     stand += (wantStand - stand) * Math.min(1, dt * 2.5);
     // Patrick (2026-12-30) : « il se dandine tellement que les jambes passent de l'autre côté du tube horizontal ».
-    // Le vélo penche deux fois moins (3,4°) et du bon côté : à l'opposé de la jambe qui pousse, le tube s'écarte donc de la cuisse
+    // Puis « il ne se dandine plus assez, un juste milieu ». Le vélo penche moins (4,6°) et du bon côté : à l'opposé de la jambe qui pousse, le tube s'écarte donc de la cuisse
     // (avant, il penchait vers elle et la cuisse le traversait de 7 cm). Contrôle : tests/regression/danseuse.cjs
-    const roll = -stand * 0.06 * Math.sin(ang);
+    const roll = -stand * 0.08 * Math.sin(ang);
     bike.rotation.z = roll;
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
     effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
-    const sway = Math.sin(ang) * (0.008 + stand * 0.015 + effort * 0.012 * (1 - 0.7 * stand)) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
+    const sway = Math.sin(ang) * (0.008 + stand * 0.038 + effort * 0.012 * (1 - 0.7 * stand)) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
     // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
     aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
     const aw = aeroW * aeroW * (3 - 2 * aeroW);
