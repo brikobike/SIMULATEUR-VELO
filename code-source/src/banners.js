@@ -18,9 +18,9 @@ function bannerTex(txt, bg, fg, band) {
   return t;
 }
 
-// mot d'encouragement d'un copain, signé
+// mot d'encouragement d'un copain (le message seul)
 function motMat(m) {
-  const c = document.createElement('canvas'); c.width = BAN_W; c.height = BAN_H; dessineBanderole(c.getContext('2d'), m.txt, m.de);
+  const c = document.createElement('canvas'); c.width = BAN_W; c.height = BAN_H; dessineBanderole(c.getContext('2d'), m.txt);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide });
 }
