@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.37">
+<link rel="icon" href="icon-192.png?v=13.41">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -192,7 +192,7 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 .capit{position:relative;border-radius:8px;overflow:hidden;background:#000;aspect-ratio:16/10}.capit img,.capit video{width:100%;height:100%;object-fit:cover;display:block}
 .capkm{position:absolute;left:4px;bottom:4px;font-size:11px;background:#0009;color:#fff;padding:1px 5px;border-radius:6px;pointer-events:none}
 .capit .capsv,.capit .capdel{position:absolute;top:4px;width:28px;height:28px;min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;border:0;background:#000b;color:#fff;font-size:14px;line-height:28px;text-align:center;cursor:pointer}.capplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:26px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}.capsv{right:36px}.capdel{right:4px}
-#ctrls .stopb{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:700}#ctrls .stopb.stv{background:#fc4c02;border-color:#fc4c02}.stopstv{width:100%;margin:8px 0 0;padding:16px 14px;border-radius:12px;border:0;background:#fc4c02;color:#fff;font-size:18px;font-weight:700;cursor:pointer}.stopstv[hidden]{display:none}#stopNo{margin-top:0}.stopyes.sobre{background:#4a5257}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+#ctrls .stopb{background:#1f9d55;border-color:#1f9d55;color:#fff;font-weight:700}#ctrls .stopb.stv{background:#fc4c02;border-color:#fc4c02}.stopstv{width:100%;margin:8px 0 0;padding:16px 14px;border-radius:12px;border:0;background:#fc4c02;color:#fff;font-size:18px;font-weight:700;cursor:pointer}.stopstv[hidden]{display:none}#stopNo{margin-top:0}.stopyes.sobre{background:#4a5257}#somPanel{background:none;z-index:6;pointer-events:none}#somPanel .card{pointer-events:auto}@media(max-width:480px){#somPanel #somAuto,#somPanel #somBas{padding:0 42px}}@media(min-height:600px){#somPanel{place-items:start center;padding-top:calc(140px + var(--sat,0px))}}@media(min-height:501px) and (max-height:599px){#somPanel{place-items:start center;padding-top:calc(24px + var(--sat,0px))}}@media(max-width:480px) and (max-height:700px){#somPanel{padding-top:calc(112px + var(--sat,0px))}#somPanel .card{padding:12px 14px!important}#somPanel h1{font-size:26px;margin:0}#somPanel .mid{font-size:18px!important;margin:6px 0!important}#somPanel .sosrow{margin-right:44px}#somPanel .stopyes{padding:10px 8px;font-size:16px}}.stopyes{flex:1;padding:14px;border-radius:12px;border:0;background:#e0473f;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
 .stvhow{background:transparent;border:1px solid rgba(252,76,2,.6);color:#ffb08a}
 .stvhelp{width:min(560px,100%);max-height:92vh;overflow-y:auto;text-align:left}.stvhelp h1{font-size:22px;margin:0 0 8px}.stvhelp ol{margin:10px 0;padding-left:22px;line-height:1.45}.stvhelp li{margin:6px 0}
 .stvtabs{display:flex;gap:6px;margin-top:10px}.stvtabs button{flex:1;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.stvtabs button.on{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
@@ -448,7 +448,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.37</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.41</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -987,13 +987,17 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <h1>Terminer la sortie ?</h1><p class="mid" id="stopTxt">Elle est enregistrée : vous verrez le résumé et pourrez l'envoyer sur Strava.</p><p id="stopRace" class="rcwarn" hidden>Vous quittez la course : vous serez classé à la distance parcourue, sans points.</p>
   <button id="stopStv" type="button" class="stopstv" hidden>Terminer et envoyer sur Strava</button>
   <div class="sosrow"><button id="stopYes" type="button" class="stopyes">Terminer</button><button id="stopNo" type="button" class="sosno">Continuer à rouler</button></div></div></div>
+<div id="somPanel" class="panel" hidden><div class="card glass" style="width:min(600px,100%);padding:20px 26px;text-align:center">
+  <h1><small>Arrivée au sommet</small>Bravo !</h1><p class="mid" id="somTxt"></p>
+  <div class="sosrow"><button id="somOui" type="button" class="stopyes" style="background:#1f9d55;border-color:#1f9d55;color:#fff">⟲ Demi-tour et descente</button><button id="somNon" type="button" class="stopyes sobre">Terminer la sortie</button></div>
+  <p class="mid" id="somAuto" role="status" style="margin:12px 0 0;min-height:1.4em;font-size:calc(21px*var(--te,1));text-wrap:balance;color:var(--accent,#f4d35e)"></p><p class="lab" id="somBas" style="margin:6px 0 0"></p></div></div>
 <div id="capFlash" hidden></div>
 <div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><p id="finFan" style="margin:0 0 14px;font-size:16px;color:#8fe3ff" hidden></p><div id="finMots" hidden><h2>📣 Vos encouragements</h2><ul id="finMotsL"></ul></div><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.37', K = 'simvelo:majvue';
+  var V = '13.41', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1047,7 +1051,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
-// À publier (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
+// 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
 // 13.34 (Patrick : « des petites routes de montagne ») : chaussée étroite, sans marquage, abîmée (montagne.js) ; neige irrégulière sur les bords, talus enneigés, plus de bandes marron
 // 13.31 (Patrick, 7 Majeurs, descente de la Lombarde : épingles « mal représentées », église « qui dépasse sur le bord de la route ») : épingles au rayon d’une vraie route (epingles.js), cycliste gardé à l’image dans le virage (cadrage.js), églises et bâtiments écartés de la chaussée (churches.js, buildings.js). Essais : ?oldepingles, ?oldcadre, ?oldbord
@@ -1055,6 +1059,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 13.27 (Patrick : vue hélicoptère, pour profiter du paysage) : 6e vue du bouton Caméra, 300 m au-dessus du cycliste, parcours tracé par-dessus le décor
 // 13.25 (Patrick, départ de Hilo à Hawaï dans l'eau) : la route ne descend plus sous le niveau de la mer quand le relief du parcours est faux (liftLow, relief-route.js)
 // 13.36 (Patrick, remarque d’utilisateurs : « il se dandine tellement que les jambes passent de l’autre côté du tube horizontal », puis « les bras plus souples ») : danseuse au juste milieu, vélo penché du bon côté, coudes fléchis, homme et femme (rider.js, contrôle danseuse.cjs)
+// 13.40 (Patrick) : D+ du graphique et du bandeau cumulé d'un tronçon à l'autre (U0, UT, dplusProf).
+// 13.40 (Patrick : « il n'y a que la montée et arrivée au sommet ça se termine brutalement ») : arrivée au sommet d'une montée seule, demi-tour et descente par la même route proposés, même sortie (src/redescente.js).
 // 13.28 (Patrick : « revoir les icônes de cette section ») : dessins à la place des emojis dans les Sacoches (kiticons.js)
 // 13.23 (Patrick : « c'est pas un coupé-coller c'est un copier-coller, j'aurais voulu les déplacer totalement ») : un parcours rangé dans un dossier Premium quitte Mes parcours, une fois relu complet sur le serveur ; corbeille de 30 jours (circuits.js, deplacer)
 // 13.20 (Patrick : « des passages cloutés dans les centres-villes ») : passages cloutés entre deux trottoirs, jamais dans un carrefour ; des passants traversent quand aucun cycliste n'approche (trottoirs.js passage/zebre, passants.js traverse)
@@ -1188,8 +1194,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.37"></script>
-<script src="data-ortho.js?v=13.37"></script>
-<script src="app.js?v=13.37"></script>
+<script src="data.js?v=13.41"></script>
+<script src="data-ortho.js?v=13.41"></script>
+<script src="app.js?v=13.41"></script>
 </body>
 </html>
