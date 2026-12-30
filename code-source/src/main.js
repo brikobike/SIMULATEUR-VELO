@@ -524,7 +524,7 @@ function applyDayWeather(st, dt) {
   return { night: d.night, W };
 }
 const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
-boars.onCross = (k) => amb.call(k);
+boars.onNear = (k) => amb.call(k);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {
