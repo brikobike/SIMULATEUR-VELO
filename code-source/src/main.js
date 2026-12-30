@@ -1316,7 +1316,8 @@ function updateHUD(st) {
     $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   // Patrick : D+ total fait sur le parcours (reprises comprises, départ plus loin non compté) / D+ du parcours
-  $('dplus').textContent = fmt(upFait(st)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
+  $('dplus').textContent = fmt(upFait(st)); route.totalUp ??= sampleAt(route, route.length).up;
+  { const tot = UT(); $('dplusT').textContent = tot == null ? '' : ' / ' + fmt(tot); }
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
@@ -3799,6 +3800,13 @@ function U0() {
   if (route.up0L !== libCache) { route.up0L = libCache; route.up0 = dplusAvant(route.serie, libCache); }
   return route.up0;
 }
+// D+ du parcours entier (tous ses tronçons), null si l'un d'eux n'est pas sur l'appareil ; en course : le parcours chargé
+function UT() {
+  const S = route.serie; if (!S || race) return route.totalUp;
+  if (S.n === S.total) { const u = U0(); return u == null ? null : u + route.totalUp; }   // dernier tronçon : tracé chargé, même prolongé
+  if (route.upTL !== libCache) { route.upTL = libCache; const f = libCache.find(e => e.kind === 'pack' && e.serie?.id === S.id && e.serie.n === S.total && e.dfin?.length), u = f ? dplusAvant(f.serie, libCache) : null; route.upT = u == null ? null : u + f.dplus; }
+  return route.upT;
+}
 function dplusProf(s) {
   const up = Math.max(0, sampleAt(route, s).up), u0 = U0();
   return u0 == null ? `D+ ${fmt(up)} m (${t('tronçon {n}', { n: route.serie.n })})` : `D+ ${fmt(u0 + up)} m`;   // un tronçon d'avant manque : on dit que c'est celui du tronçon
@@ -3868,14 +3876,14 @@ function chainCheck() {
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
   const { p, r, o, g, w, v, n, id } = c.ready;
-  const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
+  const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, fait = upFait(old), clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
   fanFin();
   if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
   installPack(p, r, o, g, w, v, n);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
-  bike.s = ns; upSaute = sampleAt(route, ns).up; startUp = upSaute - climbed;
+  bike.s = ns; { const up = sampleAt(route, ns).up; upSaute = up - fait; startUp = up - climbed; }   // D+ fait : continue d'un tronçon à l'autre, comme les km roulés (Patrick, 2026-12-30)
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
   setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
