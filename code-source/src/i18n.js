@@ -848,6 +848,7 @@ const D = {
   'Poursuite': ['Chase', 'Verfolgung', 'Inseguimento', 'Persecución'],
   'Vue cycliste': ['Rider view', 'Fahrersicht', 'Vista ciclista', 'Vista ciclista'],
   'Drone': ['Drone', 'Drohne', 'Drone', 'Dron'],
+  'Hélicoptère': ['Helicopter', 'Hubschrauber', 'Elicottero', 'Helicóptero'],
   'Vue de côté': ['Side view', 'Seitenansicht', 'Vista laterale', 'Vista lateral'],
   'Vue maillot': ['Jersey view', 'Trikotansicht', 'Vista maglia', 'Vista maillot'],
   'Pause': ['Pause', 'Pause', 'Pausa', 'Pausa'],

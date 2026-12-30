@@ -69,7 +69,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
       if (process.env.KM && !process.env.KM.split(',').includes(String(km))) continue;
       const r = await p.evaluate(async ([km, vue]) => {
         const image = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), P = __dbg.peinture;
-        for (let k = 0; k < 5 && document.getElementById('cam').textContent !== ['Poursuite', 'Vue cycliste', 'Drone', 'Vue de côté'][vue]; k++) document.querySelector('[data-act=cam]').click();
+        for (let k = 0; k < 7 && document.getElementById('cam').textContent !== ['Poursuite', 'Vue cycliste', 'Drone', 'Vue de côté'][vue]; k++) document.querySelector('[data-act=cam]').click();
         __dbg.bike.s = km * 1000; for (let k = 0; k < 12; k++) await image(); __note.length = 0; P.ecrit('Allez Patrick !', 'Marie');
         let s0 = __dbg.bike.s, k = 0; for (; k < 200 && !P.posees.some(o => o.mesh); k++) { await image(); __dbg.bike.s += 6; }
         const o = P.posees[0]; if (!o) return { km, vue, rien: 1, s: __dbg.bike.s - s0 };

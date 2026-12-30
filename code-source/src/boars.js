@@ -131,7 +131,7 @@ export class Boars {
     if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 450 + this.r() * 900 : 30);
     for (const h of this.herds) {
       const keep = keepOff(h.kind);
-      if (h.voice && h.at - s < 70) { h.voice = false; this.onNear?.(h.kind); }   // cri de l'animal à l'approche (avant la 13.26 : quand il traversait)
+      if (h.voice && h.at - s < 70) { h.voice = false; this.onNear?.(h.kind); }   // cri de l'animal à l'approche (avant la 13.29 : quand il traversait)
       h.animals.forEach((a) => {
         let tx, tz, want;
         a.wander -= dt;
