@@ -36,7 +36,7 @@ async function mock(ctx) {
   const B = await b.newContext({ ...devices['Pixel 7'], locale: 'fr-FR' }); await mock(B);
   await B.addInitScript(() => { localStorage.setItem('simvelo:jeton', 'J1'); });
   const pb = await B.newPage(); pb.on('pageerror', e => console.log('B ERR', String(e)));
-  await pb.goto('http://localhost:8765/?reel&tod=noon'); await pb.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await pb.waitForTimeout(45000);
+  await pb.goto('http://localhost:8765/?reel&tod=noon'); await pb.waitForFunction(() => window.__dbg?.route()?.name === 'Siblas' && !document.getElementById('sessBox').hidden, null, { timeout: 180000, polling: 1000 }).catch(() => {}); await pb.waitForTimeout(3000);   // l'appli se recharge une fois avec les réglages du compte : durée variable
   console.log('B parcours chargé', await pb.evaluate(() => __dbg.route().name + ' ' + Math.round(__dbg.route().length)), 'sessBox', await pb.evaluate(() => !document.getElementById('sessBox').hidden && document.getElementById('sessTxt').textContent));
   await pb.screenshot({ path: '/tmp/regression-xdev-telephone.png' });
   await pb.click('#sessGo').catch(e => console.log('sessGo', e.message.split('\n')[0]));
