@@ -117,8 +117,8 @@ final class TerrainData {
     struct Parts { let v: SCNGeometrySource, n: SCNGeometrySource, c: SCNGeometrySource, uv: SCNGeometrySource?, e: SCNGeometryElement? }
 
     private func mesh(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8),
-                      skip: ((Int, Int) -> Bool)? = nil) -> SCNGeometry? {
-        let p = meshParts(nx: nx, nz: nz, drop: drop, pos: pos, col: col, skip: skip)
+                      skip: ((Int, Int) -> Bool)? = nil, flatten: Bool = true) -> SCNGeometry? {
+        let p = meshParts(nx: nx, nz: nz, drop: drop, pos: pos, col: col, skip: skip, flatten: flatten)
         guard let e = p.e else { return nil }
         let g = SCNGeometry(sources: [p.v, p.n, p.c], elements: [e])
         let m = SCNMaterial()
@@ -130,7 +130,7 @@ final class TerrainData {
     }
 
     func meshParts(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8),
-                   skip: ((Int, Int) -> Bool)? = nil, uv: Bool = false) -> Parts {
+                   skip: ((Int, Int) -> Bool)? = nil, uv: Bool = false, flatten: Bool = true) -> Parts {
         var v = [SCNVector3](), nrm = [SCNVector3](), cols = [Float]()
         v.reserveCapacity(nx * nz); nrm.reserveCapacity(nx * nz); cols.reserveCapacity(nx * nz * 4)
         var P = [(Float, Float, Float)](); P.reserveCapacity(nx * nz)
@@ -138,7 +138,7 @@ final class TerrainData {
         for j in 0..<nz { for i in 0..<nx {
             var p = pos(i, j); var dist: Float = 999
             // terrain aplani sous la route (comme la page : altitude de la route - 0,45 m jusqu'à 5,5 m, fondu jusqu'à 45 m)
-            if let rd = road, let nr = rd.nearest(p.0, p.2) {
+            if flatten, let rd = road, let nr = rd.nearest(p.0, p.2) {
                 let d = nr.0, re = nr.1
                 dist = d
                 let nearE = re - 0.45 - drop, t = smoothstep(5.5, 45, d)
@@ -208,12 +208,19 @@ final class TerrainData {
                 let ii = i0, jj = j0
                 if let g = mesh(nx: nxB, nz: nzB, drop: 1.5, pos: { i, j in
                     let (x, z) = self.fromD(c.x0 + Double(ii + i) * c.step, c.z0 + Double(jj + j) * c.step)
-                    let h = Double(self.ch[(jj + j) * c.nx + ii + i]) / 10 - 20
+                    var h = Double(self.ch[(jj + j) * c.nx + ii + i]) / 10 - 20
+                    // sous les tuiles fines : point grossier sous le plus bas point fin à ±100 m (sinon il perce le relief fin)
+                    let dx = c.x0 + Double(ii + i) * c.step, dz = c.z0 + Double(jj + j) * c.step
+                    let gx = Int((dx / Double(self.H.FS)).rounded()), gz = Int((dz / Double(self.H.FS)).rounded())
+                    let r = Int((c.step / Double(self.H.FS)).rounded())
+                    var lo = Double.infinity
+                    for b in -r...r { for a in -r...r { if let q = self.fineIndex(gx + a, gz + b) { lo = min(lo, Double(self.fh[q]) / 10 - 20) } } }
+                    if lo.isFinite { h = min(h, lo - 1.5) }
                     return (Float(x), Float(h - 1.5), Float(z))
                 }, col: { i, j in
                     let q = ((jj + j) * c.nx + ii + i) * 3
                     return (self.cc[q], self.cc[q + 1], self.cc[q + 2])
-                }) { root.addChildNode(SCNNode(geometry: g)) }
+                }, flatten: false) { root.addChildNode(SCNNode(geometry: g)) }
                 i0 += B
             }
             j0 += B
