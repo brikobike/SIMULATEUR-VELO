@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { placeAuBord, reserve } from './bord.js';
 
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldsigns');   // essais : anciens panneaux (trop grands)
 const RAD = { 1: 1100, 2: 450, 3: 280 };   // demi-longueur de l'agglomération selon l'importance (m), 200 m au-delà
@@ -22,6 +23,8 @@ function signTex(name, exit) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
+
+const largeur = (name) => Math.min(1.8, Math.max(1.0, 0.7 + 0.07 * name.length));   // m
 
 export class TownSigns {
   constructor(scene) {
@@ -52,8 +55,9 @@ export class TownSigns {
       if (t.a > 40 && t.a < L - 20) out.push({ s: t.a, name: t.name, exit: false });
       if (t.b > 40 && t.b < L - 20) out.push({ s: t.b, name: t.name, exit: true });
     }
-    for (const o of out) o.s = offBridge(route, o.s);
-    this.list = out.sort((a, b) => a.s - b.s); this.towns = towns;
+    const P = reserve(route, 'villes');   // place libre la plus proche, jamais sur une route voisine ni dans un mur (bord.js)
+    for (const o of out) { const W = OLD ? 1.6 : largeur(o.name); o.pl = placeAuBord(route, terrain, offBridge(route, o.s), { off: ROAD_HALF + (OLD ? 1.6 : 1.1), demi: OLD ? 0 : W / 2, eviter: P.occupe }); if (o.pl) { P.prend(o.pl); o.s = o.pl.s; } }
+    this.list = out.filter(o => o.pl).sort((a, b) => a.s - b.s); this.towns = towns;
   }
   // lieu dans lequel on roule (entre l'entrée et la sortie), sinon null
   townAt(s) { for (const t of this.towns || []) if (s >= t.a && s <= t.b) return t; return null; }
@@ -70,14 +74,14 @@ export class TownSigns {
   }
   // panneau sur deux poteaux, à droite, face aux cyclistes qui arrivent (légèrement tourné vers la route)
   sign(b) {
-    const R = this.route, st = sampleAt(R, b.s), g = new THREE.Group();
+    const R = this.route, st = b.pl.st, g = new THREE.Group();
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
-    const off = ROAD_HALF + (OLD ? 1.6 : 1.1), x = st.x + rx * off, z = st.z + rz * off;
+    const { x, z } = b.pl;
     const h = Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 1.0), R.trottoirs?.sol(x, z) ?? -1e9);
     const a = 0.4, nx = -fx * Math.cos(a) - rx * Math.sin(a), nz = -fz * Math.cos(a) - rz * Math.sin(a);
     g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
     // taille réelle d'un panneau EB10 : environ 1,30 × 0,50 m (1,0 à 1,8 m de large selon le nom), bas du panneau à ~1 m du sol
-    const W = OLD ? Math.min(3.6, Math.max(2.2, 1.4 + 0.16 * b.name.length)) : Math.min(1.8, Math.max(1.0, 0.7 + 0.07 * b.name.length)),
+    const W = OLD ? Math.min(3.6, Math.max(2.2, 1.4 + 0.16 * b.name.length)) : largeur(b.name),
       H = W * 400 / 1024, y0 = OLD ? 1.25 : 1.0;
     const face = new THREE.Mesh(this.plane, this.material(b.name, b.exit)); face.position.set(0, y0 + H / 2, 0); face.scale.set(W, H, 1); face.castShadow = true; g.add(face);
     const back = new THREE.Mesh(this.plane, this.back); back.position.set(0, y0 + H / 2, -0.015); back.rotation.y = Math.PI; back.scale.set(W, H, 1); g.add(back);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { placeAuBord, reserve } from './bord.js';
 
 const MIN_GAIN = 300, DIP = 80, STEP = 25;
 
@@ -66,7 +67,9 @@ export class KmPosts {
         out.push({ s: offBridge(route, s), km: k, alt: Math.round(e0), pct: Math.max(0, (e1 - e0) / 10) });
       }
     }
-    this.list = out.sort((a, b) => a.s - b.s); this.climbs = out.length;
+    const P = reserve(route, 'bornes');   // hors des carrefours : au plus 60 m plus loin, sinon pas de borne (bord.js)
+    for (const b of out) if ((b.pl = placeAuBord(route, terrain, b.s, { off: ROAD_HALF + 1.0, demi: 0.23, loin: 60, eviter: P.occupe }))) { P.prend(b.pl); b.s = b.pl.s; }
+    this.list = out.filter(b => b.pl).sort((a, b) => a.s - b.s); this.climbs = out.length;
   }
   clear() {
     for (const o of this.group.children.slice()) this.group.remove(o);
@@ -77,9 +80,9 @@ export class KmPosts {
     for (const b of this.list) if (b.s > s - 300 && b.s < s + 1800) this.group.add(this.borne(b));
   }
   borne(b) {
-    const R = this.route, st = sampleAt(R, b.s), g = new THREE.Group();
+    const R = this.route, st = b.pl.st, g = new THREE.Group();
     const rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
-    const off = ROAD_HALF + 1.0, x = st.x + rx * off, z = st.z + rz * off;
+    const { x, z } = b.pl;
     const h = Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 0.6), R.trottoirs?.sol(x, z) ?? -1e9) - 0.08;
     const a = 0.35, nx = -fx * Math.cos(a) - rx * Math.sin(a), nz = -fz * Math.cos(a) - rz * Math.sin(a);
     g.position.set(x, h, z); g.rotation.y = Math.atan2(nx, nz);
