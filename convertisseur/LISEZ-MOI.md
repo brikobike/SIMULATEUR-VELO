@@ -24,7 +24,7 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
-## Nouveautés de la 1.19.0
+## Nouveautés de la 1.19.0 (30 décembre 2026)
 
 - **États-Unis bien plus rapides** : photos et relief de l'USGS sont lus déjà découpés, au lieu du service qui les calcule à la demande
   (5 à 30 s par morceau, souvent en panne). L'ancien service ne sert plus que de secours.
