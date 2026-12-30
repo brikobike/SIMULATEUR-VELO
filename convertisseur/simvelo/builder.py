@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
-from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
+from .sources import (photo_sources, SwissAlti, UsgsDEM, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION, altiroute
 from .lakes import simplify, area as poly_area, stitch
 from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
@@ -75,13 +75,15 @@ def _num(s):
 class Builder:
     def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6, photo_key=None):
         self.name, self.pts = name, pts
-        self.net = net or Net(log=log)
+        self.net = Net(log=log) if net is None else net
         self.progress = progress or (lambda f, t='': None)
         self.log = log
         self.want_ortho = ortho
         self.workers = workers
         self.cop = CopDEM(self.net)
         self.swiss = SwissAlti(self.net)
+        self.usgs = UsgsDEM(self.net)
+        self.manque = set()         # ce qui manque faute de serveur (photo, relief, osm) : le tronçon sera refait
         self.photos = photo_sources(photo_key)
         self.fail_lock = threading.Lock()
         self.osm_ok = None          # None : pas encore essayé
@@ -195,7 +197,14 @@ class Builder:
                 dem[m] = v
                 if np.isfinite(v).any(): self.sources.add('alti:ch')
         if np.isnan(dem).any() and intersects(USA, bll):
-            d = self.try_source('alti:us', 'USGS 3DEP', lambda: usgs_dem(self.net, bll, w, h))
+            LAT, LON = pixel_grid(bll, w, h)
+            d = self.try_source('alti:us', 'USGS 3DEP', lambda: self.usgs.sample(LAT, LON, 2 * cop_level))
+            if d is None or (bll[2] > 50 and np.isnan(d).any()):      # service calculé à la demande, lent : secours et Alaska
+                e = self.try_source('alti:us2', 'USGS 3DEP (service)', lambda: usgs_dem(self.net, bll, w, h))
+                if e is None:
+                    self.manque.add('relief')
+                elif e.shape == dem.shape:
+                    d = e if d is None else np.where(np.isnan(d), e, d)
             if d is not None and d.shape == dem.shape:
                 m = np.isnan(dem) & np.isfinite(d)
                 dem[m] = d[m]
@@ -243,6 +252,7 @@ class Builder:
                 else:
                     self.log('ATTENTION : OpenStreetMap ne répond plus, bâtiments et routes voisines incomplets sur cette partie (%s)' % str(e)[:120])
                 self.osm_ok = False
+                self.manque.add('osm')
                 return None
 
     # ------------------------------------------------------------------ tuiles fines
@@ -510,7 +520,7 @@ class Builder:
                     out.append(f.result())
                     self.progress(p0 + (p1 - p0) * (k + 1) / max(1, n), f'{label} {k + 1}/{n}')
             except BaseException:
-                self.net.cancel.set()  # arrête aussi les téléchargements en cours
+                self.net.stop.set()  # arrête aussi les téléchargements en cours
                 for f in futs: f.cancel()
                 raise
         return out
@@ -666,16 +676,19 @@ class Builder:
         self.progress(0.73, 'Compression du décor…')
         return gzip.compress(raw, 9), newpts
 
-    def build_ortho(self, res=2.0, cor=420):
-        PX = int(OT / res)
-        F = self.F
+    def ortho_tiles(self, cor=420):
         tiles = set()
         for x, z in self.dens:
             for i in range(int((x - cor) // OT), int((x + cor) // OT) + 1):
                 for j in range(int((z - cor) // OT), int((z + cor) // OT) + 1):
                     dx = max(i * OT - x, 0, x - (i + 1) * OT); dz = max(j * OT - z, 0, z - (j + 1) * OT)
                     if dx * dx + dz * dz < cor * cor: tiles.add((i, j))
-        tiles = sorted(tiles)
+        return sorted(tiles)
+
+    def build_ortho(self, res=2.0, cor=420):
+        PX = int(OT / res)
+        F = self.F
+        tiles = self.ortho_tiles(cor)
         self.log(f'Photo aérienne fine : {len(tiles)} dalles')
 
         def fetch(t):
@@ -701,6 +714,7 @@ class Builder:
             got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.94, 0.98, 'Photo aérienne (2e essai) :') if d]
             if self.errors > e0:
                 self.ortho_warn = True
+                self.manque.add('photo')
                 self.log('ATTENTION : le serveur de photos a mal répondu, certaines dalles détaillées manquent. '
                          'Relancez la conversion plus tard : ce qui est déjà téléchargé est gardé, seul le manquant est redemandé.')
             got.sort()
@@ -739,6 +753,8 @@ class Builder:
         route = {'name': self.name, 'pts': newpts}
         extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), alti_route=self.alti_route, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
+        if self.manque:
+            extra['incomplet'] = sorted(self.manque)
         extra.update(getattr(self, 'extra_header', None) or {})
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 

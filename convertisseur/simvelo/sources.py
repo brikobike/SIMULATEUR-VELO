@@ -6,6 +6,7 @@ import io, json, math, re, threading
 import numpy as np
 from PIL import Image
 
+from .copdem import CopDEM, CopTile
 from .net import WMS as IGN_WMS
 from .tiffio import Tiff
 
@@ -139,6 +140,9 @@ def photo_sources(user_key=None):
                     'https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb'),
         PhotoSource('at', 'basemap.at (CC BY 4.0)', [(9.5, 46.35, 17.2, 49.05)], 0.3, 'xyz',
                     'https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg', zmax=18),
+        # mêmes photos déjà découpées en tuiles (jusqu'à 2 m) : 0,3 s par demande au lieu de 5 à 30 s, et presque jamais en panne
+        PhotoSource('us_tuiles', 'USGS The National Map : Orthoimagery (domaine public)', USA[:1], 2.0, 'xyz',
+                    'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}', zmax=16),
         PhotoSource('us', 'USGS NAIP (domaine public)', USA[:1], 0.6, 'arcgis',
                     'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage'),
     ]
@@ -236,6 +240,29 @@ class SwissAlti:
             i0 = u.astype(int); j0 = v.astype(int); fu = u - i0; fv = v - j0
             out[m] = (a[j0, i0] * (1 - fu) + a[j0, i0 + 1] * fu) * (1 - fv) + (a[j0 + 1, i0] * (1 - fu) + a[j0 + 1, i0 + 1] * fu) * fv
         return out
+
+
+class UsgsTile(CopTile):
+    """USGS 3DEP 1/3 seconde (~10 m) : fichiers de 1° sur le stockage public de l'USGS, lus par morceaux."""
+    VIDE = np.nan
+
+    def adresse(self):
+        n = f'n{self.lat + 1:02d}w{-self.lon:03d}'
+        return f'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{n}/USGS_13_{n}.tif'
+
+    def pixels(self, lat, lon, lv):     # les fichiers débordent un peu du degré : on suit leur calage
+        l0 = self.levels[0]
+        _, _, _, x0, y0, _ = l0.tie[:6]
+        return ((lon - x0) / l0.scale[0] * lv.w / l0.w - 0.5, (y0 - lat) / l0.scale[1] * lv.h / l0.h - 0.5)
+
+    def _block(self, li, tx, ty):
+        a = super()._block(li, tx, ty)
+        return np.where(a < -1000, np.nan, a) if (a < -1000).any() else a
+
+
+class UsgsDEM(CopDEM):
+    """NaN là où l'USGS n'a pas de fichier (Mexique, Canada, océan, une partie de l'Alaska)."""
+    TUILE = UsgsTile
 
 
 USGS_3DEP = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'

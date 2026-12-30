@@ -5,7 +5,8 @@ import locale, os, queue, re, shutil, subprocess, sys, threading, time, tracebac
 from simvelo import VERSION
 from simvelo.gpxread import read_track
 from simvelo.builder import Builder
-from simvelo.net import Net, Cancelled, default_cache_dir
+from simvelo.sources import intersects, USA
+from simvelo.net import Net, Cancelled, Injoignable, default_cache_dir
 from simvelo.packcrypt import encrypt_pack, decrypt_pack
 from simvelo import compte, lot, licence as L
 
@@ -260,6 +261,10 @@ def leg_done(path, sid, k, n):
         hl = struct.unpack('<I', b[8:12])[0]
         h = json.loads(b[12:12 + hl])
         se = h.get('serie') or {}
+        h['_dalles'] = 0                     # nombre de dalles de photo détaillée
+        so = (h.get('sections') or {}).get('ortho')
+        if so:
+            p = so['offset']; h['_dalles'] = json.loads(b[p + 4:p + 4 + struct.unpack('<I', b[p:p + 4])[0]])['n']
         return se.get('id') == sid and se.get('n') == k and se.get('total') == n, h
     except Exception:
         return False, None
@@ -371,45 +376,107 @@ def convert(gpx, out, progress, log, cancel=None, ortho=True, photo_key=None, fm
     return tot
 
 
+REPRISE_PAUSE = 600    # panne d'un serveur ou d'Internet pendant un long parcours : le tronçon est retenté toutes les 10 min…
+REPRISE_ESSAIS = 36    # … pendant 6 h au moins, avant d'arrêter la conversion
+
+
 def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ortho, photo_key, fmt, on_file=None, licence=None):
-    warn = False
-    for k, (sp, km0, nmain) in enumerate(legs, 1):
-        sname = name if n == 1 else f'{name} - tronçon {k}/{n}'
+    a_refaire = []       # tronçons où il manque des photos, du relief ou la carte (serveur en panne) : refaits une fois à la fin
+
+    def part(sp, nmain):                    # sans le km de recouvrement
+        return route_km(sp[:nmain]) / max(1e-6, route_km(sp))
+
+    def compte_leg(km, dplus, o, sp, nmain):
+        f = part(sp, nmain)
+        tot['km'] += km * f; tot['dplus'] += dplus * f; tot['mb'] += os.path.getsize(o) / 1e6; tot['files'].append(o)
+
+    def fabriquer(k, sp, km0, etiquette):
+        prog = (lambda f, t='': progress(((k - 1) + f) / n if etiquette != 'refait' else 1.0, (f'Tronçon {k}/{n} - ' if n > 1 else '') + t))
+        b = Builder(name if n == 1 else f'{name} - tronçon {k}/{n}', sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
         if n > 1:
-            log(f'--- Tronçon {k}/{n} (km {km0:.1f} à {km0 + route_km(sp[:nmain]):.1f})')
+            b.extra_header = dict(serie=dict(id=sid, n=k, total=n, km0=round(km0, 2), km_total=round(total_km, 1), nom=name))
+        data = b.build()
+        if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
+            data = encrypt_pack(data)
+        return b, data
+
+    def leg(k, sp, km0, nmain):
         o = stage_out(out, k, n)
         if n > 1:
             done, h = leg_done(o, sid, k, n)
             if done:
                 if licence:
                     sign_file(o, licence, k, route_km(sp))
-                log(f'Tronçon {k}/{n} déjà prêt (conversion précédente) : on passe au suivant')
-                part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))
-                tot['km'] += float(h.get('km') or 0) * part; tot['dplus'] += float(h.get('dplus') or 0) * part
-                tot['mb'] += os.path.getsize(o) / 1e6; tot['files'].append(o)
+                compte_leg(float(h.get('km') or 0), float(h.get('dplus') or 0), o, sp, nmain)
                 progress(k / n, f'Tronçon {k}/{n} déjà prêt')
+                if h.get('incomplet') or photos_perdues(h, sp, ortho):
+                    log(f'Tronçon {k}/{n} déjà prêt mais incomplet (serveur en panne la dernière fois) : il sera refait à la fin')
+                    a_refaire.append((k, sp, km0)); return
+                log(f'Tronçon {k}/{n} déjà prêt (conversion précédente) : on passe au suivant')
                 if on_file: on_file(o)
-                continue
+                return
         t_leg = time.time()
-        prog = (lambda f, t='', k=k: progress(((k - 1) + f) / n, (f'Tronçon {k}/{n} - ' if n > 1 else '') + t))
-        b = Builder(sname, sp, net=net, progress=prog, log=log, ortho=ortho, photo_key=photo_key)
-        if n > 1:
-            b.extra_header = dict(serie=dict(id=sid, n=k, total=n, km0=round(km0, 2), km_total=round(total_km, 1), nom=name))
-        data = b.build()
-        if (fmt or int(load_config().get('format', PACK_FORMAT))) >= 2:
-            data = encrypt_pack(data)
+        b, data = fabriquer(k, sp, km0, '')
         write_file(o, data)          # gardé même si la signature échoue (réseau) : relancer ne refait pas le tronçon
         if licence:
             sign_file(o, licence, k, route_km(sp))
-        warn = warn or b.ortho_warn
         if n > 1:
             dt = time.time() - t_leg; left = n - k
             log(f'Tronçon {k}/{n} terminé en {dt / 60:.0f} min : {os.path.basename(o)} est déjà utilisable dans l\'appli.'
-                + (f' Reste {left} tronçon(s), environ {dt * left / 3600:.1f} h si le serveur IGN garde ce rythme.' if left else ''))
-        part = route_km(sp[:nmain]) / max(1e-6, route_km(sp))   # sans le km de recouvrement
-        tot['km'] += b.km * part; tot['dplus'] += b.dplus * part; tot['mb'] += len(data) / 1e6; tot['files'].append(o)
+                + (f' Reste {left} tronçon(s), environ {dt * left / 3600:.1f} h à ce rythme.' if left else ''))
+        compte_leg(b.km, b.dplus, o, sp, nmain)
+        if n > 1 and b.manque:
+            log(f'Tronçon {k}/{n} : il manque des données, il sera refait à la fin.')
+            a_refaire.append((k, sp, km0)); return
+        tot['warn'] = tot['warn'] or b.ortho_warn
         if on_file: on_file(o)
-        tot['warn'] = warn
+
+    for k, (sp, km0, nmain) in enumerate(legs, 1):
+        if n > 1:
+            log(f'--- Tronçon {k}/{n} (km {km0:.1f} à {km0 + route_km(sp[:nmain]):.1f})')
+        essai = 0
+        while True:
+            net.stop.clear()
+            try:
+                leg(k, sp, km0, nmain); break
+            except (Injoignable, compte.CompteErreur) as e:
+                essai += 1
+                if n == 1 or essai > REPRISE_ESSAIS or isinstance(e, L.DroitErreur) or getattr(e, 'status', None) is not None:
+                    raise
+                log(f'{e}\nNouvel essai du tronçon {k} dans {REPRISE_PAUSE / 60:.0f} min, tout seul : rien à faire.')
+                if net.cancel.wait(REPRISE_PAUSE):
+                    raise Cancelled()
+
+    for k, sp, km0 in a_refaire:
+        o = stage_out(out, k, n)
+        log(f'--- Tronçon {k}/{n} refait pour compléter ce qui manquait')
+        net.stop.clear()
+        try:
+            b, data = fabriquer(k, sp, km0, 'refait')
+            if licence:
+                data = licence.signer(data, k, route_km(sp))
+            write_file(o, data)
+            if b.manque:
+                tot['warn'] = True
+                log(f'Tronçon {k}/{n} : il manque encore des données. Relancez la conversion plus tard pour le compléter.')
+            else:
+                log(f'Tronçon {k}/{n} complet.')
+        except (Injoignable, compte.CompteErreur) as e:      # la version d'avant reste en place et utilisable
+            tot['warn'] = True
+            log(f'Tronçon {k}/{n} gardé tel quel : {e}')
+        if on_file: on_file(o)
+
+
+def photos_perdues(h, sp, ortho):
+    """Tronçon des versions jusqu'à la 1.18, qui ne notaient pas les manques : aux États-Unis, une panne d'une heure du serveur
+    de photos laissait tous les tronçons suivants sans photo détaillée."""
+    m = re.search(r'(\d+)\.(\d+)\.\d+$', h.get('generator') or '')
+    if not ortho or not m or (int(m[1]), int(m[2])) >= (1, 19):
+        return False
+    la = [p[0] for p in sp]; lo = [p[1] for p in sp]
+    if not all(intersects(USA[:1], (a, b, a, b)) for a, b in zip(la[::50], lo[::50])):
+        return False
+    return h.get('_dalles', 0) < 0.9 * len(Builder('', sp, net=False).ortho_tiles())
 
 
 def cli_lot(args):

@@ -18,10 +18,11 @@ def tile_name(lat, lon):
 
 class CopTile:
     """Une tuile de 1°x1° (fichier COG) et ses niveaux de réduction."""
+    VIDE = 0.0                 # valeur hors fichier (océan)
 
     def __init__(self, net, lat, lon):
         self.net, self.lat, self.lon = net, lat, lon
-        self.url = tile_name(lat, lon)
+        self.url = self.adresse()
         self.cache = {}
         self.lock = threading.Lock()
         head = self._range(0, 65536)
@@ -30,6 +31,13 @@ class CopTile:
             return
         self.tiff = Tiff(self._range, head)
         self.levels = self.tiff.levels
+
+    def adresse(self):
+        return tile_name(self.lat, self.lon)
+
+    def pixels(self, lat, lon, lv):
+        """Position (colonne, ligne) dans un niveau, centre du premier pixel = 0."""
+        return (lon - self.lon) * lv.w - 0.5, (self.lat + 1 - lat) * lv.h - 0.5
 
     def _range(self, a, n):
         return self.net.get(self.url, headers={'Range': f'bytes={a}-{a + n - 1}'}, ok404=True)
@@ -49,11 +57,10 @@ class CopTile:
     def sample(self, lat, lon, level=0):
         """Altitude (bilinéaire) pour des tableaux lat/lon tous dans cette tuile."""
         if self.levels is None:
-            return np.zeros(lat.shape, np.float32)
+            return np.full(lat.shape, self.VIDE, np.float32)
         level = min(level, len(self.levels) - 1)
         lv = self.levels[level]
-        u = (lon - self.lon) * lv.w - 0.5
-        v = (self.lat + 1 - lat) * lv.h - 0.5
+        u, v = self.pixels(lat, lon, lv)
         u = np.clip(u, 0, lv.w - 1.001)
         v = np.clip(v, 0, lv.h - 1.001)
         i0 = np.floor(u).astype(int); j0 = np.floor(v).astype(int)
@@ -72,6 +79,8 @@ class CopTile:
 
 
 class CopDEM:
+    TUILE = CopTile
+
     def __init__(self, net):
         self.net = net
         self.tiles = {}
@@ -85,7 +94,7 @@ class CopDEM:
                 t = self.tiles[(la, lo)] = [threading.Lock(), None]
         with t[0]:
             if t[1] is None:
-                t[1] = CopTile(self.net, la, lo)
+                t[1] = self.TUILE(self.net, la, lo)
         return t[1]
 
     def sample(self, lat, lon, level=0):

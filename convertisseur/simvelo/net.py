@@ -13,6 +13,10 @@ class Cancelled(Exception):
     pass
 
 
+class Injoignable(RuntimeError):
+    """Serveur en panne, trop lent ou Internet coupé : la même demande peut réussir plus tard."""
+
+
 def default_cache_dir():
     if sys.platform == 'win32':
         base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
@@ -27,6 +31,7 @@ class Net:
         self.cache = cache_dir or default_cache_dir()
         os.makedirs(self.cache, exist_ok=True)
         self.cancel = cancel or threading.Event()
+        self.stop = threading.Event()   # échec d'une étape : arrête ses autres téléchargements, sans annuler la conversion
         self.log = log
         self.local = threading.local()
         # santé des serveurs : échecs de suite par hôte, début de panne, dernier essai pendant la panne
@@ -34,6 +39,7 @@ class Net:
         self.hfail = {}
         self.hdown = {}
         self.hprobe = {}
+        self.hrates = {}           # essais ratés pendant la panne en cours
         self.pace = {}             # hôte -> [intervalle entre requêtes (s), prochaine requête, pause jusqu'à]
         self.plog = {}
 
@@ -78,7 +84,8 @@ class Net:
 
     OUTAGE_FAILS = 10          # échecs de suite (tous fils confondus) = serveur en panne
     OUTAGE_PROBE = 120         # pendant une panne : un seul essai toutes les 2 min
-    OUTAGE_MAX = 3600          # au-delà d'1 h de panne : arrêt avec un message clair
+    OUTAGE_ESSAIS = 30         # après 30 essais ratés (environ 1 h) : erreur claire, sans attendre ; on compte les essais et non
+                               # l'heure, car le PC a pu dormir. Un essai toutes les 2 min continue : le serveur peut revenir.
 
     def _wait_host(self, host):
         """Pendant une panne d'un serveur, les fils attendent au lieu d'enchaîner les délais d'attente ;
@@ -90,12 +97,12 @@ class Net:
                 if t0 is None:
                     return
                 now = time.time()
-                if now - t0 > self.OUTAGE_MAX:
-                    raise RuntimeError(f'Le serveur {host} ne répond plus depuis plus d\'une heure. '
-                                       'Ce qui est fait est gardé : relancez la conversion plus tard, elle reprendra où elle s\'est arrêtée.')
                 if now - self.hprobe.get(host, 0) >= self.OUTAGE_PROBE:
                     self.hprobe[host] = now
                     return
+                if self.hrates.get(host, 0) >= self.OUTAGE_ESSAIS:
+                    raise Injoignable(f'Le serveur {host} ne répond plus depuis environ une heure. '
+                                      'Ce qui est fait est gardé : relancez la conversion plus tard, elle reprendra où elle s\'est arrêtée.')
             time.sleep(1)
 
     def _host_result(self, host, ok):
@@ -103,9 +110,11 @@ class Net:
             if ok:
                 if host in self.hdown:
                     self.log(f'Le serveur {host} répond de nouveau, la conversion continue.')
-                self.hfail[host] = 0; self.hdown.pop(host, None)
+                self.hfail[host] = 0; self.hdown.pop(host, None); self.hrates.pop(host, None)
                 return
             n = self.hfail[host] = self.hfail.get(host, 0) + 1
+            if host in self.hdown:
+                self.hrates[host] = self.hrates.get(host, 0) + 1
             if n >= self.OUTAGE_FAILS and host not in self.hdown:
                 self.hdown[host] = self.hprobe[host] = time.time()
                 self.log(f'Le serveur {host} ne répond plus. Nouvel essai toutes les 2 minutes (pendant 1 h au plus).')
@@ -135,7 +144,7 @@ class Net:
         maxi = max(self.DUREE_MAX, 3 * lecture)
         fin = time.monotonic() + maxi
         while not fini.wait(0.2):
-            if self.cancel.is_set() or time.monotonic() > fin:
+            if self.cancel.is_set() or self.stop.is_set() or time.monotonic() > fin:
                 self.local.s = None      # cette connexion reste au fil abandonné, la prochaine demande en ouvre une neuve
                 self.check()
                 raise requests.Timeout(f'pas de réponse complète en {maxi:.0f} s, demande abandonnée')
@@ -144,7 +153,7 @@ class Net:
         return res['r']
 
     def check(self):
-        if self.cancel.is_set():
+        if self.cancel.is_set() or self.stop.is_set():
             raise Cancelled()
 
     def _path(self, key):
@@ -204,6 +213,7 @@ class Net:
         err = ''
         host = urlsplit(url).netloc
         t = busy = 0
+        passager = dit = False
         while t < tries:
             self.check()
             self._wait_host(host)
@@ -239,15 +249,19 @@ class Net:
                     if m: err += ' : ' + m.group(1).strip()
             except requests.RequestException as e:
                 err = type(e).__name__ + ' : ' + str(e)[:120]
-            if not err.startswith('4') or err.startswith('429'):
+            passager = not err.startswith('4') or err.startswith('429')
+            if passager:
                 self._host_result(host, False)
-            if t == 1:
+                if host in self.hdown:
+                    continue        # panne générale : c'est _wait_host qui décide d'attendre ou d'abandonner
+            if t == 1 and not dit:
+                dit = True
                 self.log(f'Serveur lent ({host}) : nouvel essai… ({err[:100]})')
             for _ in range(int((2 + 3 * t) * 4)):
                 self.check()
                 time.sleep(0.25)
             t += 1
-        raise RuntimeError(f'Téléchargement impossible ({url}) : {err}')
+        raise (Injoignable if passager else RuntimeError)(f'Téléchargement impossible ({url}) : {err}')
 
     def wms(self, layer, fmt, lat_min, lon_min, lat_max, lon_max, w, h):
         return self.get(WMS, dict(SERVICE='WMS', VERSION='1.3.0', REQUEST='GetMap', LAYERS=layer, STYLES='',

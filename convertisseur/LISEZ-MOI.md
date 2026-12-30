@@ -24,6 +24,14 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
+## Nouveautés de la 1.19.0
+
+- **États-Unis bien plus rapides** : photos et relief de l'USGS sont lus déjà découpés, au lieu du service qui les calcule à la demande
+  (5 à 30 s par morceau, souvent en panne). L'ancien service ne sert plus que de secours.
+- **Longs parcours sans surveillance** : si un serveur ou Internet tombe, le tronçon est retenté tout seul toutes les 10 minutes,
+  et un serveur revenu après une longue panne est de nouveau utilisé.
+- Un tronçon où il manque des photos, du relief ou la carte est refait à la fin. Relancer le même GPX refait aussi ceux d'avant.
+
 ## Nouveautés de la 1.18.0
 
 - **Plusieurs parcours à la suite** : glissez autant de fichiers GPX que vous voulez, ou un dossier entier. Ils sont convertis
@@ -98,7 +106,7 @@ Le convertisseur choisit tout seul, endroit par endroit, la meilleure source gra
 | Belgique | Copernicus 30 m | Flandre (Digitaal Vlaanderen), Wallonie (SPW) |
 | Allemagne : Bavière, Rhénanie-du-Nord-Westphalie | Copernicus 30 m | DOP des Länder (10 à 40 cm) |
 | Autriche | Copernicus 30 m | basemap.at (30 cm) |
-| États-Unis | USGS 3DEP (1 à 10 m) | USGS NAIP (60 cm) |
+| États-Unis | USGS 3DEP (10 m) | USGS The National Map (2 m), secours NAIP |
 | Reste du monde (Italie comprise) | Copernicus 30 m | Sentinel-2 cloudless 2024 (10 m), ou votre clé MapTiler/Mapbox |
 
 - Gravel et VTT : le type de chemin est noté le long du tracé (asphalte, gravier, chemin de terre, sentier,
