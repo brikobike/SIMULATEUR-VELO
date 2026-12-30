@@ -113,6 +113,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
+import { KIT_ICONS, BAG_ICON } from './kiticons.js';
 import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts, routeMapJournal, routeMapRefaire } from './routemap.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
@@ -3547,14 +3548,14 @@ function kitWatts(k) {
   return s;
 }
 const KIT_ITEMS = [
-  ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
-  ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
-  ['feux', '🔆', 'Allumer mes feux', 'Lampe frontale et feu avant.'],   // seulement si « Feux automatiques » est sur Non
-  ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
-  ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
-  ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
-  ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
-  ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
+  ['lamp', KIT_ICONS.lamp, 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
+  ['light', KIT_ICONS.light, 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['feux', KIT_ICONS.feux, 'Allumer mes feux', 'Lampe frontale et feu avant.'],   // seulement si « Feux automatiques » est sur Non
+  ['aero', KIT_ICONS.aero, 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
+  ['rain', KIT_ICONS.rain, 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
+  ['puffy', KIT_ICONS.puffy, 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
+  ['gloves', KIT_ICONS.gloves, 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
+  ['camel', KIT_ICONS.camel, 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
 ];
 const kitOn = (k) => k === 'feux' ? feuxOn : k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
@@ -3574,6 +3575,7 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
+$('kitTitre').innerHTML = BAG_ICON;
 const kitF = fenetre('kit', 'kitList');
 function kitOpen() { kitUI(); kitF.ouvrir(); }
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive
