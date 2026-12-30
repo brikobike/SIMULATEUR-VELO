@@ -53,7 +53,7 @@ export class Peinture {
   }
   // prochain mot : endroits examinés de proche en proche, quelques-uns par image ; le premier qui ne se voit pas est pris
   cherche(s, vue) {
-    const mot = this.attente[0], L = longueurRoute(mot.txt, mot.de), der = this.posees.at(-1), bas = Math.max(s + PRES, der ? der.s + der.L + 60 : 0);
+    const mot = this.attente[0], L = longueurRoute(mot.txt), der = this.posees.at(-1), bas = Math.max(s + PRES, der ? der.s + der.L + 60 : 0);
     const q = this.q ||= { x: bas, virage: 0.35, bon: false, essais: 0, reprise: 0 };
     if (s < q.reprise) return;
     for (let k = 0, vues = 0; k < PAR_IMAGE && vues < 4; k++) {
@@ -88,7 +88,7 @@ export class Peinture {
       }
     }
     if (!pos.length) return false;   // route pas encore dessinée à cet endroit
-    const c = document.createElement('canvas'); c.width = PX; c.height = Math.min(2048, Math.round(o.L * 85)); dessineRoute(c.getContext('2d'), o.mot.txt, o.mot.de, c.width, c.height);
+    const c = document.createElement('canvas'); c.width = PX; c.height = Math.min(2048, Math.round(o.L * 85)); dessineRoute(c.getContext('2d'), o.mot.txt, c.width, c.height);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

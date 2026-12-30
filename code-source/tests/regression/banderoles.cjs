@@ -14,7 +14,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
       const J = (x, s = 200) => r.fulfill({ status: s, headers: H, contentType: 'application/json', body: JSON.stringify(x) });
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
       if (p === '/api/cafe/direct') return J({ pseudo: 'Patrick', copains: S.copains, demandes: [], envoyees: [], bloques: [], mes_sorties: [], comptoir: 0, ma_seance: null });
-      if (p === '/api/cafe/statut') { const d = JSON.parse(q.postData()).depuis; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
+      if (p === '/api/cafe/statut') { const d = S.depuis = JSON.parse(q.postData()).depuis; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
       if (p.startsWith('/api/cafe/fil/')) { if (q.method() !== 'GET') { S.posts.push([p.slice(14), JSON.parse(q.postData()).texte]); return J({ ok: true }); } return J({ seance, messages: [] }); }
       return J({ erreur: 'introuvable' }, 404);
     });
@@ -29,12 +29,13 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     await p.evaluate(() => { document.getElementById('startkm').value = '3'; document.getElementById('go').click(); });
     await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 });
     await p.waitForTimeout(2500);
+    for (let k = 0; k < 120 && !S.depuis; k++) await p.waitForTimeout(500);   // machine lente : premier échange avec le serveur terminé
     const mots = () => p.evaluate(() => ({ s: __dbg.bike.s, L: __dbg.banners.list.filter(o => o.mot).map(o => ({ s: o.s, txt: o.mot.txt, de: o.mot.de, dessine: !!o.mot.mat })), autres: __dbg.banners.list.filter(o => !o.mot).length, dessinees: __dbg.banners.group.children.length, bulles: [...document.querySelectorAll('.cafemsg')].map(e => e.textContent) }));
     let e = await mots(); ok('décor naturel : aucune banderole au départ ni sur le parcours (13.07)', !e.autres && !e.dessinees, e); ok('message d\'avant le départ : pas remis sur une banderole', !e.L.length && !e.bulles.length, e);
     S.messages.push({ id: 2, de: 'Thierry', texte: '📣 Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Thierry', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '📣 Quelle forme !', moi: false });
     await p.waitForFunction(() => __dbg.banners.list.filter(o => o.mot?.mat).length === 2, null, { timeout: 60000 }).catch(() => {});
     e = await mots(); const [x, y] = e.L;
-    ok('deux encouragements sur deux banderoles, dans l\'ordre, signés', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effort !' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.dessine && y.dessine, e);
+    ok('deux encouragements sur deux banderoles, dans l\'ordre', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effort !' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.dessine && y.dessine, e);
     ok('devant le cycliste, à moins de 450 m', x && x.s > e.s + 30 && x.s < e.s + 450 && y.s >= x.s + 60, e);
     ok('la conversation reste en bulle, l\'encouragement non', e.bulles.length === 1 && /en haut/.test(e.bulles[0]), e);
     await p.evaluate(() => { window.__cible = __dbg.banners.list.find(o => o.mot).s; __dbg.bike.s = window.__cible - 26; });

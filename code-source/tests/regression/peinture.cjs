@@ -1,5 +1,5 @@
 // Message peint sur la route (demande de Patrick, 2026-12-29) : reçu, posé sur le goudron devant le cycliste, jamais sous ses yeux (pixels du mot comptés dans l'image), effacé après le passage,
-// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|decouvre|gravier|ordinateur|telephone|cafe : une partie seulement ; KM=3,30 : ces endroits seulement (lot decouvre).
+// sur une banderole s'il n'y a que du gravier ; envoi depuis la sortie et depuis le café. Serveur simulé. CAPT=dossier : captures. LOT=route|bilan|decouvre|gravier|ordinateur|telephone|cafe : une partie seulement ; KM=3,30 : ces endroits seulement (lot decouvre).
 const { chromium } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;
 const lot = (n) => !process.env.LOT || process.env.LOT === n;
@@ -15,7 +15,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
       const J = (x, s = 200) => r.fulfill({ status: s, headers: H, contentType: 'application/json', body: JSON.stringify(x) });
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
       if (p === '/api/cafe/direct') return J({ pseudo: 'Patrick', copains: S.copains, demandes: [], envoyees: [], bloques: [], mes_sorties: [], comptoir: 0, ma_seance: null });
-      if (p === '/api/cafe/statut') { const d = JSON.parse(q.postData()).depuis; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
+      if (p === '/api/cafe/statut') { const d = S.depuis = JSON.parse(q.postData()).depuis; S.n = (S.n || 0) + 1; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
       if (p.startsWith('/api/cafe/fil/')) { if (q.method() !== 'GET') { S.posts.push([p.slice(14), JSON.parse(q.postData()).texte]); return J({ ok: true }); } return J({ seance, messages: [] }); }
       return J({ erreur: 'introuvable' }, 404);
     });
@@ -43,10 +43,11 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     const { c, p, S } = await nouveau({ viewport: { width: 1280, height: 720 } });
     S.messages.push({ id: 1, de: 'Thierry', texte: '🖌️ Vieux message', moi: false });
     await partir(p, '3');
+    for (let k = 0; k < 120 && !S.depuis; k++) await p.waitForTimeout(500);   // machine lente : premier échange avec le serveur terminé
     let e = await etat(p); ok('message d\'avant le départ : pas repeint', !e.L.length && !e.bulles.length, e);
     S.messages.push({ id: 2, de: 'Thierry', texte: '🖌️ Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Marie', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '🖌️ Quelle forme !', moi: false }, { id: 5, de: 'Marie', texte: '📣 Bravo', moi: false });
     await peints(p, 2); e = await etat(p); const [x, y] = e.L;
-    ok('deux mots peints, dans l\'ordre, signés, 30 caractères au plus', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effor' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.peint && y.peint, e);
+    ok('deux mots peints, dans l\'ordre, 30 caractères au plus', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effor' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.peint && y.peint, e);
     ok('devant le cycliste, l\'un après l\'autre', x && x.s > e.s + 60 && x.s < e.s + 3000 && y.s >= x.s + x.L + 60, e);
     ok('la conversation reste en bulle, la banderole sur une banderole', e.bulles.length === 1 && /en haut/.test(e.bulles[0]) && e.ban.join() === 'Bravo', e);
     // la peinture touche la route : 6 mm au-dessus de la chaussée dessinée, sur toute sa surface, à l'endroit prévu
@@ -61,6 +62,31 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     await p.evaluate(() => { const o = __dbg.peinture.posees.at(-1); __dbg.bike.s = o.s + o.L + 400; }); await p.waitForTimeout(3000);
     e = await etat(p); ok('après le passage : effacé', !e.L.length, e);
     await p.evaluate(() => { __dbg.bike.s = __dbg.route().length - 100; __dbg.peinture.ecrit('Presque fini', 'Marie'); }); await p.waitForFunction(() => [...document.querySelectorAll('.cafemsg')].some(e => /Presque fini/.test(e.textContent)), null, { timeout: 8000 }).then(() => ok('tout près de l\'arrivée : affiché en bulle', true), () => ok('tout près de l\'arrivée : affiché en bulle', false));
+    await c.close();
+  }
+  if (lot('bilan')) for (const [nom, o] of [['ordinateur', { viewport: { width: 1280, height: 720 } }], ['telephone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }]]) {
+    // 2026-12-30 (Patrick : « ne marquer que le message […] et à la fin de son parcours un récapitulatif avec le nom de celui qui a envoyé »)
+    const { c, p, S } = await nouveau(o); await p.addInitScript(() => { if (!sessionStorage.getItem('fait')) { sessionStorage.setItem('fait', '1'); localStorage.removeItem('simvelo:sess'); } });
+    const bilan = () => p.evaluate(() => { const f = document.getElementById('finMots'), r = f.getBoundingClientRect(); return { vu: !document.getElementById('finish').hidden && r.height > 0, large: f.scrollWidth <= f.clientWidth && r.left >= 0 && r.right <= innerWidth, L: [...f.querySelectorAll('li')].map(l => [...l.children].map(x => x.textContent).join(' | ')), html: f.querySelectorAll('img').length }; });
+    const finir = () => p.evaluate(() => document.getElementById('stopYes').click());
+    await partir(p, '3');
+    for (let k = 0; k < 120 && !(S.n > 1); k++) await p.waitForTimeout(500);   // machine lente : premier échange avec le serveur terminé
+    S.messages.push({ id: 2, de: 'Patrick', texte: '🖌️ Allez courage !', moi: false }, { id: 3, de: 'Marie', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Didier', texte: '📣 Mon propre mot', moi: true });
+    await p.waitForFunction(() => [...document.querySelectorAll('.cafemsg')].some(e => /en haut/.test(e.textContent)), null, { timeout: 60000 });
+    S.messages.push({ id: 5, de: 'Marie', texte: '📣 <img src=x> Quelle forme !', moi: false });
+    await p.waitForFunction(() => __dbg.banners.list.filter(o => o.mot?.mat).length === 2, null, { timeout: 60000 }).catch(() => {});
+    const rouge = await p.evaluate(() => { const o = __dbg.banners.list.find(o => o.mot?.mat && /forme/.test(o.mot.txt)); if (!o) return -1; const a = o.mot.mat.map.image.getContext('2d').getImageData(0, 26, 1024, 236).data; let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] > 150 && a[i + 1] < 90) n++; return n; });
+    ok(nom + ' : sur la banderole, le message seul, pas de signature', rouge === 0, rouge);
+    const attendu = ['Patrick | « Allez courage ! »', 'Marie | « <img src=x> Quelle forme ! »'];
+    // sortie coupée puis reprise : la liste est gardée
+    const sess = nom !== 'ordinateur' ? null : await p.evaluate(async () => { for (let k = 0, o; k < 160; k++) { dispatchEvent(new Event('pagehide')); o = JSON.parse(localStorage.getItem('simvelo:sess') || 'null'); if (o?.el > 31 || k === 159) return o; await new Promise(r => setTimeout(r, 500)); } });   // reprise proposée après 30 s de roulage
+    if (nom === 'ordinateur') { ok('sortie en cours : encouragements gardés avec elle', sess?.mots?.length === 2, sess); S.messages.length = 0;
+      await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden && !document.getElementById('sessBox').hidden, null, { timeout: 120000 }); await p.evaluate(() => document.getElementById('sessGo').click());
+      await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 }); await p.waitForTimeout(1500); }
+    await finir(); await p.waitForTimeout(600); let e = await bilan();
+    ok(nom + ' : à la fin, chaque encouragement avec son auteur, dans l\'ordre (ni la conversation, ni les siens)', e.vu && e.large && !e.html && JSON.stringify(e.L) === JSON.stringify(attendu), e); await photo(p, '6-bilan-' + nom);
+    if (nom === 'ordinateur') { S.messages.length = 0; await p.evaluate(() => { document.getElementById('again').click(); document.getElementById('go').click(); }); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 }); await p.waitForTimeout(1500);
+      await finir(); await p.waitForTimeout(600); e = await bilan(); ok('sortie suivante sans encouragement : pas de récapitulatif', !e.vu && !e.L.length, e); }
     await c.close();
   }
   if (lot('decouvre')) { // le mot n'apparaît ni ne disparaît jamais sous les yeux : lacets, bord de mer, montée ; toutes les vues

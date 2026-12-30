@@ -274,7 +274,7 @@ function feuilleBanderole(p, source, sol = false) {
   const vue = h('canvas', { width: BAN_W, height: sol ? 560 : BAN_H, class: 'banvue', role: 'img', 'aria-label': sol ? 'Aperçu de la peinture sur la route' : 'Aperçu de la banderole' });
   const inp = h('input', { maxlength: max, placeholder: 'Votre encouragement', enterkeyhint: 'send', value: court(source?.value) || encouragements(p)[0] });
   const reste = h('span', {});
-  const maj = () => { const t = court(inp.value) || '…'; if (sol) apercuRoute(vue, t, D?.pseudo); else dessineBanderole(vue.getContext('2d'), t, D?.pseudo); reste.textContent = `${inp.value.length} / ${max}`; };
+  const maj = () => { const t = court(inp.value) || '…'; if (sol) apercuRoute(vue, t); else dessineBanderole(vue.getContext('2d'), t); reste.textContent = `${inp.value.length} / ${max}`; };
   const go = h('button', { class: 'main ride', onclick: async () => {
     const t = court(inp.value); if (!t || go.disabled) return; go.disabled = true;
     try { await api('/fil/' + encodeURIComponent(p), { methode: 'POST', corps: { texte: (sol ? MARQUE_ROUTE : MARQUE) + t } }); if (source) source.value = ''; fermerFeuille(); toast(sol ? `🖌️ ${p} le verra peint sur sa route` : `📣 ${p} le verra sur une prochaine banderole`, 4); lireSuivis(); }
@@ -284,7 +284,7 @@ function feuilleBanderole(p, source, sol = false) {
   feuille(h('h2', {}, sol ? `🖌️ Un mot peint sur la route de ${p}` : `📣 Une banderole pour ${p}`), vue,
     h('div', { class: 'bans' }, encouragements(p).map(x => h('button', { class: 'ghost', onclick: () => { inp.value = x; maj(); } }, x))),
     h('div', { class: 'write' }, inp, boutonDictee(h, inp, toast)),
-    h('p', { class: 'mute small' }, sol ? 'Il apparaît en grand sur la chaussée, un peu devant, avec votre pseudo, puis s\'efface après son passage. ' : 'Elle apparaît au-dessus ou au bord de sa route, avec votre pseudo, puis disparaît après son passage. ', reste), go);
+    h('p', { class: 'mute small' }, sol ? 'Il apparaît en grand sur la chaussée, un peu plus loin, puis s\'efface après son passage. Votre pseudo n\'est pas écrit : il est donné à la fin de sa sortie, avec votre message. ' : 'Elle apparaît au-dessus ou au bord de sa route, puis disparaît après son passage. Votre pseudo n\'est pas écrit : il est donné à la fin de sa sortie, avec votre message. ', reste), go);
   maj();
 }
 function blocFil(qui, invite) {
