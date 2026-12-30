@@ -82,6 +82,7 @@ echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== café et grande carte : vrai fond hors de France"; node tests/regression/cafe-carte.cjs || ok=1
 echo "== café : bouton SOS déplaçable, titre entier"; node tests/regression/cafe-sos.cjs || ok=1
 echo "== fausses pointes de cadence (Strava)"; node tests/regression/cadence.mjs || ok=1
 echo "== pédales à capteur de puissance"; node tests/regression/pedales.cjs || ok=1
