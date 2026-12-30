@@ -114,7 +114,23 @@ final class TerrainData {
     var road: RoadIndex?
     private static let verge: (Float, Float, Float) = (0.198, 0.254, 0.063)   // 0x7b8a4a en linéaire
 
-    private func mesh(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8)) -> SCNGeometry {
+    struct Parts { let v: SCNGeometrySource, n: SCNGeometrySource, c: SCNGeometrySource, uv: SCNGeometrySource?, e: SCNGeometryElement? }
+
+    private func mesh(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8),
+                      skip: ((Int, Int) -> Bool)? = nil) -> SCNGeometry? {
+        let p = meshParts(nx: nx, nz: nz, drop: drop, pos: pos, col: col, skip: skip)
+        guard let e = p.e else { return nil }
+        let g = SCNGeometry(sources: [p.v, p.n, p.c], elements: [e])
+        let m = SCNMaterial()
+        m.lightingModel = .lambert
+        m.diffuse.contents = UIColor.white
+        m.isDoubleSided = false
+        g.materials = [m]
+        return g
+    }
+
+    func meshParts(nx: Int, nz: Int, drop: Float = 0, pos: (Int, Int) -> (Float, Float, Float), col: (Int, Int) -> (UInt8, UInt8, UInt8),
+                   skip: ((Int, Int) -> Bool)? = nil, uv: Bool = false) -> Parts {
         var v = [SCNVector3](), nrm = [SCNVector3](), cols = [Float]()
         v.reserveCapacity(nx * nz); nrm.reserveCapacity(nx * nz); cols.reserveCapacity(nx * nz * 4)
         var P = [(Float, Float, Float)](); P.reserveCapacity(nx * nz)
@@ -159,6 +175,7 @@ final class TerrainData {
         var idx = [UInt32](); idx.reserveCapacity((nx - 1) * (nz - 1) * 6)
         for j in 0..<(nz - 1) {
             for i in 0..<(nx - 1) {
+                if let sk = skip, sk(i, j) { continue }
                 let a = UInt32(j * nx + i), b = a + 1, c = a + UInt32(nx), d = c + 1
                 idx += [a, c, b, b, c, d]
             }
@@ -166,14 +183,14 @@ final class TerrainData {
         let colData = cols.withUnsafeBufferPointer { Data(buffer: $0) }
         let colSrc = SCNGeometrySource(data: colData, semantic: .color, vectorCount: nx * nz, usesFloatComponents: true,
                                        componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
-        let g = SCNGeometry(sources: [SCNGeometrySource(vertices: v), SCNGeometrySource(normals: nrm), colSrc],
-                            elements: [SCNGeometryElement(indices: idx, primitiveType: .triangles)])
-        let m = SCNMaterial()
-        m.lightingModel = .lambert
-        m.diffuse.contents = UIColor.white
-        m.isDoubleSided = false
-        g.materials = [m]
-        return g
+        var uvSrc: SCNGeometrySource? = nil
+        if uv {
+            var t = [CGPoint](); t.reserveCapacity(nx * nz)
+            for j in 0..<nz { for i in 0..<nx { t.append(CGPoint(x: Double(i) / Double(nx - 1), y: Double(j) / Double(nz - 1))) } }
+            uvSrc = SCNGeometrySource(textureCoordinates: t)
+        }
+        return Parts(v: SCNGeometrySource(vertices: v), n: SCNGeometrySource(normals: nrm), c: colSrc, uv: uvSrc,
+                     e: idx.isEmpty ? nil : SCNGeometryElement(indices: idx, primitiveType: .triangles))
     }
 
     /// Grille grossière (100 m), un peu abaissée pour passer sous les tuiles fines.
@@ -189,15 +206,14 @@ final class TerrainData {
             while i0 < c.nx - 1 {
                 let nxB = min(B + 1, c.nx - i0)
                 let ii = i0, jj = j0
-                let g = mesh(nx: nxB, nz: nzB, drop: 1.5, pos: { i, j in
+                if let g = mesh(nx: nxB, nz: nzB, drop: 1.5, pos: { i, j in
                     let (x, z) = self.fromD(c.x0 + Double(ii + i) * c.step, c.z0 + Double(jj + j) * c.step)
                     let h = Double(self.ch[(jj + j) * c.nx + ii + i]) / 10 - 20
                     return (Float(x), Float(h - 1.5), Float(z))
                 }, col: { i, j in
                     let q = ((jj + j) * c.nx + ii + i) * 3
                     return (self.cc[q], self.cc[q + 1], self.cc[q + 2])
-                })
-                root.addChildNode(SCNNode(geometry: g))
+                }) { root.addChildNode(SCNNode(geometry: g)) }
                 i0 += B
             }
             j0 += B
@@ -205,22 +221,58 @@ final class TerrainData {
         return root
     }
 
-    /// Tuiles fines (1 km, pas de 20 m) : une géométrie par tuile.
-    func fineNode() -> SCNNode {
+    /// Tuiles fines (1 km, pas de 20 m) : une géométrie par tuile. Les carrés couverts par une photo aérienne
+    /// (`ortho`) sont retirés : la photo a sa propre géométrie, posée exactement sur les mêmes points.
+    func fineNode(ortho: OrthoStore? = nil) -> SCNNode {
         let root = SCNNode()
         let N = H.FN, FT = H.FT, FS = H.FS
         for k in 0..<H.ntiles {
             let ti = Double(tl[2 * k]), tj = Double(tl[2 * k + 1]), base = k * N * N
-            let g = mesh(nx: N, nz: N, pos: { i, j in
+            let skip: ((Int, Int) -> Bool)? = ortho.map { o in { i, j in
+                o.covers(ti * FT + (Double(i) + 0.5) * FS, tj * FT + (Double(j) + 0.5) * FS) } }
+            if let g = mesh(nx: N, nz: N, pos: { i, j in
                 let (x, z) = self.fromD(ti * FT + Double(i) * FS, tj * FT + Double(j) * FS)
                 let h = Double(self.fh[base + j * N + i]) / 10 - 20
                 return (Float(x), Float(h), Float(z))
             }, col: { i, j in
                 let q = (base + j * N + i) * 3
                 return (self.fc[q], self.fc[q + 1], self.fc[q + 2])
-            })
-            root.addChildNode(SCNNode(geometry: g))
+            }, skip: skip) { root.addChildNode(SCNNode(geometry: g)) }
         }
         return root
+    }
+
+    /// Point de la grille fine (multiples de 20 m, repère du décor) : index (tuile, point) ou nil hors tuiles.
+    func fineIndex(_ gx: Int, _ gz: Int) -> Int? {
+        let N = H.FN, per = N - 1   // 50 pas de 20 m par tuile
+        var ti = Int(floor(Double(gx) / Double(per))), tj = Int(floor(Double(gz) / Double(per)))
+        var i = gx - ti * per, j = gz - tj * per
+        if let k = tileIdx[ti * 65536 + tj] { return k * N * N + j * N + i }
+        // bord commun : le point existe aussi dans la tuile voisine (i = 50)
+        if i == 0, let k = tileIdx[(ti - 1) * 65536 + tj] { ti -= 1; i = per; return k * N * N + j * N + i }
+        if j == 0, let k = tileIdx[ti * 65536 + tj - 1] { tj -= 1; j = per; return k * N * N + j * N + i }
+        if i == 0, j == 0, let k = tileIdx[(ti - 1) * 65536 + tj - 1] { return k * N * N + per * N + per }
+        return nil
+    }
+
+    /// Géométrie d'une tuile de photo (480 m, 25 x 25 points de la grille fine) : avec couleurs (en attendant la photo)
+    /// et sans couleurs, avec coordonnées de texture (photo chargée).
+    func orthoParts(ox: Int, oz: Int, OT: Int) -> (colored: SCNGeometry, textured: SCNGeometry)? {
+        let FS = Int(H.FS), n = OT / FS + 1, gx0 = ox * OT / FS, gz0 = oz * OT / FS
+        var ids = [Int](); ids.reserveCapacity(n * n)
+        for j in 0..<n { for i in 0..<n { guard let q = fineIndex(gx0 + i, gz0 + j) else { return nil }; ids.append(q) } }
+        let p = meshParts(nx: n, nz: n, pos: { i, j in
+            let (x, z) = self.fromD(Double((gx0 + i) * FS), Double((gz0 + j) * FS))
+            let h = Double(self.fh[ids[j * n + i]]) / 10 - 20
+            return (Float(x), Float(h), Float(z))
+        }, col: { i, j in
+            let q = ids[j * n + i] * 3
+            return (self.fc[q], self.fc[q + 1], self.fc[q + 2])
+        }, uv: true)
+        guard let e = p.e, let uv = p.uv else { return nil }
+        let a = SCNGeometry(sources: [p.v, p.n, p.c], elements: [e])
+        let ma = SCNMaterial(); ma.lightingModel = .lambert; ma.diffuse.contents = UIColor.white; a.materials = [ma]
+        let b = SCNGeometry(sources: [p.v, p.n, uv], elements: [e])
+        return (a, b)
     }
 }

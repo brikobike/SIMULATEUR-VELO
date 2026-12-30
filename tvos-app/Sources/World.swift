@@ -8,6 +8,15 @@ final class World {
     let rider = SCNNode()
     private let sun = SCNNode()
     var cameraMode = 0   // 0 derrière, 1 de côté, 2 drone
+    private(set) var ortho: OrthoStore? = nil
+    private var terrain: TerrainData? = nil
+    /// photos aériennes autour de la caméra (appelé à chaque image)
+    func updateOrtho() {
+        guard let o = ortho, let t = terrain else { return }
+        let p = camera.presentation.worldPosition
+        let (x, z) = t.toD(Double(p.x), Double(p.z))
+        o.update(x: x, z: z)
+    }
 
     init(route: Route, terrain: TerrainData?) {
         let sky = UIColor(red: 0.62, green: 0.76, blue: 0.90, alpha: 1)
@@ -34,8 +43,13 @@ final class World {
 
         if let t = terrain {
             t.road = RoadIndex(route)
+            self.terrain = t
             scene.rootNode.addChildNode(t.coarseNode())
-            scene.rootNode.addChildNode(t.fineNode())
+            if let url = Bundle.main.url(forResource: "ortho", withExtension: "bin"), let o = OrthoStore(url: url), o.matches(t) {
+                ortho = o
+                scene.rootNode.addChildNode(o.build(t))
+            }
+            scene.rootNode.addChildNode(t.fineNode(ortho: ortho))
         }
         scene.rootNode.addChildNode(World.road(route))
         buildRider()

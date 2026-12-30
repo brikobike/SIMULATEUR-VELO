@@ -36,6 +36,7 @@ jobs:
         run: |
           # décor et parcours pris sur main (version en ligne), code partagé du dépôt
           cp ../site/data.js ../data.js
+          cp ../site/data-ortho.js ../data-ortho.js
           cp ../site/code-source/src/*.js ../code-source/src/
           npm i --no-save esbuild@0.24.0
           node scripts/prepare.mjs
@@ -61,7 +62,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           APP=$(ls -d build/Build/Products/Release-appletvsimulator/*.app | head -1)
           xcrun simctl install "$UDID" "$APP"
-          ID=com.brikobike.brikorideultra
+          ID=com.brikobike.brikoride
           lance() { xcrun simctl terminate "$UDID" $ID 2>/dev/null || true; xcrun simctl launch --stdout="$PWD/shots/$1.log" --stderr="$PWD/shots/$1.log" "$UDID" $ID "${@:3}"; sleep $2; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
           lance 0-accueil 8
           lance 1-route-km1 45 -autoride -startkm 1 -power 220

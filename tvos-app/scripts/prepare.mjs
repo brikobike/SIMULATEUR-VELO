@@ -20,6 +20,13 @@ const m = data.match(/TERRAIN_B64\s*=\s*"([^"]+)"/);
 if (!m) throw new Error('TERRAIN_B64 introuvable dans data.js');
 fs.writeFileSync(path.join(res, 'terrain.gz'), Buffer.from(m[1], 'base64'));
 
+// photo aérienne fine du Cap Corse (window.ORTHO_B64 de data-ortho.js), facultative
+const op = path.join(depot, 'data-ortho.js');
+if (fs.existsSync(op)) {
+  const om = fs.readFileSync(op, 'utf8').match(/ORTHO_B64\s*=\s*"([^"]+)"/);
+  if (om) fs.writeFileSync(path.join(res, 'ortho.bin'), Buffer.from(om[1], 'base64'));
+}
+
 const dr = fs.readFileSync(path.join(depot, 'code-source/src/defaultRoute.js'), 'utf8');
 const r = dr.match(/DEFAULT_GPX\s*=\s*(\{[\s\S]*\})\s*;?\s*$/m) || dr.match(/DEFAULT_GPX\s*=\s*(\{.*\})/);
 if (!r) throw new Error('DEFAULT_GPX introuvable');

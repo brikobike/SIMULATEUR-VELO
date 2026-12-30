@@ -84,6 +84,7 @@ final class RideModel: NSObject, ObservableObject, SCNSceneRendererDelegate {
         let st = core.step(dt: paused ? 0 : dt, power: paused ? 0 : power)
         bt.setGrade(st.grade)
         w.place(x: st.x, y: st.e, z: st.z, head: st.head, grade: st.grade)
+        w.updateOrtho()
         if time - lastHud > 0.25 {
             lastHud = time
             let h = HudState(power: Int(power), cadence: bt.trainerConnected ? bt.cadence : 0, hr: bt.heartRate,
