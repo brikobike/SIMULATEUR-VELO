@@ -75,13 +75,16 @@ export class Terrain {
     const s = this.relief(x, z);
     this.wet = 99;   // distance à l'eau d'une rivière (rivers.js), pour la couleur des rives
     if (this.rivers) s.h = this.rivers.shape(x, z, s.h, s.d, this.onBr);
+    // au pied d'un lacet serré, le terrassement d'une route voisine ne remonte pas le sol sur la chaussée (Alpe d'Huez, km 6,24)
+    const pied = this.pied, h0 = s.h;
     if (this.side) s.h = this.side(x, z, s.h, s.d);
+    if (pied) s.h = Math.min(s.h, h0 + 0.2);
     if (this.onBr && s.d < 6) s.h = Math.min(s.h, this.cap);   // ni berge ni route voisine à travers le tablier d'un pont
     return s;
   }
   relief(x, z) {
     const r = this.r, br = r.bridges && r.bridges.length ? r.br : null;
-    let jm = -1, onB = false; this.onBr = 0;
+    let jm = -1, onB = false; this.onBr = 0; this.pied = false;
     // 1) proche : altitude de la route (pondération forte), distance mini
     let dmin2 = Infinity, sw = 0, se = 0, lo = Infinity, hi = -Infinity;
     const Nr = this.fine.near(x, z, 1);
@@ -94,7 +97,7 @@ export class Terrain {
       if (d2 < 400) { if (r.e[i] < lo) lo = r.e[i]; if (r.e[i] > hi) hi = r.e[i]; }
     }
     // deux lacets à quelques mètres : la route du dessus tirait vers le haut le sol au bord de celle du dessous, jusque sur le goudron.
-    // Le sol reste à plat au bord de la route du dessous (7 m), puis monte d'une rampe régulière jusque sous celle du dessus,
+    // Le sol reste à plat au bord de la route du dessous (9 m : une maille du sol de plus que l'accotement), puis monte d'une rampe régulière jusque sous celle du dessus,
     // dont le petit talus (road.js) ferme le côté.
     if (hi - lo > 2.5 && dmin2 < 400 && BENCH > 5) {
       const ej = r.e[jm]; let lw = Infinity, up = Infinity, w1 = 0, e1 = 0, w2 = 0, e2 = 0, w3 = 0, e3 = 0;
@@ -106,8 +109,9 @@ export class Terrain {
       const o2 = Math.min(lw, up);
       if (o2 < 900) {
         const d = Math.sqrt(dmin2), o = Math.sqrt(o2), D = d + o, bas = lw < up, own = e1 / w1, a = bas ? e2 / w2 : own, b = bas ? own : e3 / w3, m = se / sw;
-        const v = a + (b - a) * Math.min(1, Math.max(0, ((bas ? o : d) - 7) / Math.max(2, D - 9.5)));
+        const v = a + (b - a) * Math.min(1, Math.max(0, ((bas ? o : d) - 9) / Math.max(1.5, D - 11.5)));
         se = (m + (v - m) * (1 - smooth(18, 30, D))) * sw;
+        if (!bas && d < 9 && D < 24) this.pied = true;
       }
     }
     // 2) loin : moyenne pondérée des altitudes de route alentour + relief inventé

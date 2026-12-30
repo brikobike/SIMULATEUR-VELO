@@ -26,8 +26,12 @@ const { chromium } = require('playwright');
     const v = await p.evaluate(() => { const r = __dbg.route(), g = [...__dbg.road().chunks.values()]; let m = 0, peint = 0, brun = 0, larg = 0; const mats = __dbg.road().mats;
       for (const c of g) c.traverse(o => { if (!o.isMesh) return; if (o.name === 'montagne') m++; else if (mats.includes(o.material)) peint++; if (o.material === __dbg.road().matSh) brun++; });
       const i = Math.round(__dbg.bike.s / r.step); return { m, peint, brun, km: r.mont ? r.mont.reduce((a, x) => a + (x > 0), 0) * r.step / 1000 : 0, w: r.surfW[i] }; });
+    // entre deux lacets serrés, le sol ne passe plus au-dessus du bord de la route du dessous (photo de Patrick, 7 Majeurs)
+    v.perce = await p.evaluate(() => { const S = __dbg.sideRoads, R = __dbg.route(), out = [];
+      for (let i = 2; i < R.n - 2; i++) { if (R.br[i]) continue; const dx = R.x[i + 1] - R.x[i - 1], dz = R.z[i + 1] - R.z[i - 1], l = Math.hypot(dx, dz) || 1, w = R.surfW[i], H = w > 2 && w < 6.4 ? w / 2 : 3.2;
+        for (const q of [-1, 1]) for (const o of [H * .5, H, H + .45, H + .9]) if (S.ground(R.x[i] - dz / l * o * q, R.z[i] + dx / l * o * q) - R.e[i] > 0.02) { out.push(i * 5 / 1000); break; } } return out; });
     await p.close(); return v; };
   const [al, ca, av] = await Promise.all([lire('alpe', R + 'montee-alpe-huez.simvelo', '&sealine=600', 6), lire('camargue', R + 'plat-camargue-1.simvelo', '', 3), lire('avant', R + 'montee-alpe-huez.simvelo', '&nomont&oldshoulder', 6)]);
-  dit("Alpe d'Huez : petite route dans la montée", al.m > 0 && al.km > 11 && al.w < 5, JSON.stringify(al)); dit('Camargue : route normale', !ca.m && ca.peint > 0 && !ca.km, JSON.stringify(ca)); dit('plus de bande marron', !al.brun && !ca.brun); dit('?nomont&oldshoulder : comme avant', !av.m && av.brun > 0);
+  dit("Alpe d'Huez : petite route dans la montée", al.m > 0 && al.km > 11 && al.w < 5, JSON.stringify(al)); dit('Camargue : route normale', !ca.m && ca.peint > 0 && !ca.km, JSON.stringify(ca)); dit('lacets serrés : le sol reste sous le bord de la route', !al.perce.length && !av.perce.length, 'km ' + JSON.stringify([al.perce.slice(0, 5), av.perce.slice(0, 5)])); dit('plus de bande marron', !al.brun && !ca.brun); dit('?nomont&oldshoulder : comme avant', !av.m && av.brun > 0);
   await b.close(); process.exit(ko ? 1 : 0);
 })();
