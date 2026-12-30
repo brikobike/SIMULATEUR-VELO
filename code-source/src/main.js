@@ -102,6 +102,7 @@ import { convertirEnLigne, reprendreConversion, conversionEnCours, adresseServeu
 import { proposerConvertisseur } from './convertisseur-pc.js';
 import { CORSE_ROADS } from './roadsCorse.js';
 import { strava, stravaServeur } from './strava.js';
+import { STRAVA_BOUTON } from './stravabouton.js';
 import { captures } from './captures.js';
 import { zoneBar } from './zonebar.js';
 import { CoachEffort } from './coach-effort.js';
@@ -1800,7 +1801,11 @@ for (const id of ['stvHow', 'stvHow2']) $(id).addEventListener('click', () => op
 const stvRet = strava.catchReturn();
 function stvLabel() {
   const on = strava.available && rec.pts.length >= 30 && !visite;
-  for (const id of ['stv', 'stv2']) { $(id).hidden = !on; $(id).textContent = strava.connected ? t('Envoyer sur Strava') : t('Connecter Strava'); }
+  // pas encore connecté : bouton officiel « Connect with Strava », jamais redessiné ni traduit (règles de marque de Strava)
+  for (const id of ['stv', 'stv2']) {
+    const b = $(id), off = !strava.connected; b.hidden = !on; b.classList.toggle('stvoff', off);
+    if (off) { b.innerHTML = STRAVA_BOUTON; b.setAttribute('aria-label', 'Connect with Strava'); } else { b.textContent = t('Envoyer sur Strava'); b.removeAttribute('aria-label'); }
+  }
 }
 // 12.82 (Patrick : Strava à la place de « Terminer » dans la barre du bas) : seulement si l'envoi direct est possible tout de suite
 // (Strava connecté, sortie au home-trainer d'une minute au moins) ; sinon le bouton reste « Terminer ».
@@ -1823,7 +1828,7 @@ async function sendStrava() {
   for (const id of ['stv', 'stv2']) $(id).disabled = true;
   try {
     const url = await strava.upload(rec.toFIT(), rec.fileName(), t('Sortie virtuelle : {r}', { r: rec.vieille ? rec.name : nomChoisi(curLib) || route.name }), (s) => msg(t(s === 'envoi' ? 'Envoi sur Strava…' : 'Strava traite la sortie…')));
-    for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); e.append(a); e.hidden = false; }
+    for (const id of ['expmsg', 'expmsg2']) { const e = $(id); e.textContent = t('Sortie envoyée sur Strava !') + ' '; const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = 'View on Strava'; e.append(a); e.hidden = false; }
   } catch (e) { msg(/duplicate/i.test(e.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: e.message })); }
   for (const id of ['stv', 'stv2']) $(id).disabled = !rec.trainerOK;
   stvLabel();
