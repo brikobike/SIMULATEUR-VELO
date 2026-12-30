@@ -102,6 +102,7 @@ echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.m
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
 echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
+echo "== arbres en volume, épicéas en montagne, troncs dans la pente"; node tests/regression/arbres-volume.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1

@@ -635,7 +635,7 @@ function setQuality(name) {
 }
 
 function disposeTile(t) {
-  if (proches && t.trees) proches.sale = true;
+  if (proches && t.trees && t.pres) proches.sale = true;
   scene.remove(t.mesh); t.mesh.geometry.dispose();
   if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); if (m.geometry.attributes.aBorn) m.geometry.dispose(); }
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
@@ -715,8 +715,8 @@ function* makeTile(w, otex) {
     const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
     if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
-  scene.add(...pret); if (proches && trees) proches.sale = true;
-  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
+  scene.add(...pret); if (proches && trees && w.d < 200) proches.sale = true;   // seulement autour de la caméra : rien à renvoyer à la carte graphique pour une tuile lointaine
+  return { mesh, trees, blds, pres: w.d < 200, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
@@ -5082,7 +5082,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, proches, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

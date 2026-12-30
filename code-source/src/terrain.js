@@ -8,7 +8,7 @@ import { inRock } from './calanques.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
 import { dUnBloc } from './etale.js';
-import { massif, essence } from './massifs.js';
+import { massif, essence, regroupe } from './massifs.js';
 
 // ---------- bruit ----------
 function hash2(ix, iz) {
@@ -484,7 +484,7 @@ export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
     if ((kind = besideHouse(dist, x, z, kind, sc)) < 0) continue;
     out[kind].push(x, PLANTE ? pied(tile, u, w, PIED[kind] * sc) - (kind === 2 ? 0.05 : 0.15) : heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, sc, rot);
   }
-  return out;
+  return M ? regroupe(out) : out;
 }
 
 // photo claire et grise (éboulis, roche nue, ex. sommet du Ventoux) : pas d'arbre
@@ -517,5 +517,5 @@ export function* scatterClumpsG(tile, ox, oz, size, step, terrain) {
     if ((kind = besideHouse(dist, ox + u, oz + w, kind, sc)) < 0) continue;
     out[kind].push(ox + u, PLANTE ? pied(tile, u, w, PIED[kind] * sc) - 0.15 : heightOnMesh(tile, u, w) - 0.4, oz + w, sc, rot);
   }
-  return out;
+  return M ? regroupe(out) : out;
 }

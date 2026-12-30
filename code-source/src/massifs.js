@@ -21,11 +21,16 @@ export function massif(lat, lon) {
 }
 // a, b, c : tirages fixes 0..1 ; bruit -1..1 (bois d'une même espèce) ; vg : végétation de la carte ; rend l'espèce (0 pin, 1 feuillu, 2 buisson, 3 épicéa, 4 mélèze) ou -1
 export function essence(M, kind, h, vg, a, b, bruit) {
-  if (a > 1 - lis(M.haut - 60, M.haut + 220, h)) return -1;   // au-dessus de la limite des arbres
+  if (a >= 1 - lis(M.haut - 60, M.haut + 220, h)) return -1;   // au-dessus de la limite des arbres
   const m = M.part * lis(M.bas - 350, M.bas + 350, h);
   if (kind === 2) return b < m * 0.35 ? 3 : 2;                // jeunes épicéas parmi les buissons (petits, voir taille())
   const feuillu = kind === 1 ? 1 - lis(M.bas + (vg === 1 ? 500 : 0), M.bas + (vg === 1 ? 1000 : 500), h) : 0;
-  if (b > m * (1 - feuillu)) return kind;
+  if (b >= m * (1 - feuillu)) return kind;
   const mel = M.meleze * lis(M.bas + 250, M.bas + 1000, h);
   return bruit * 0.9 + 0.5 + (a - 0.5) * 0.5 < mel ? 4 : 3;
+}
+// quelques arbres isolés d'une espèce coûtent autant de travail qu'un bois entier : ils rejoignent l'espèce voisine de la tuile
+export function regroupe(out) {
+  for (const [k, v] of [[0, 3], [4, 3], [3, 4], [0, 1], [1, 3]]) if (out[k].length && out[k].length < 60 && out[v].length > out[k].length) { out[v].push(...out[k]); out[k].length = 0; }
+  return out;
 }
