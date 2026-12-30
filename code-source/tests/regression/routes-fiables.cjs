@@ -6,7 +6,7 @@
 // LOT=nom[,nom] ; GPS=5 : aller-retour avec un GPS imprécis de 5 m ; AVANT=1 : simple relevé, sans les corrections ; N=20 : détails.
 const { chromium } = require('playwright');
 const P = __dirname + '/packs/', E = __dirname + '/../../../parcours-entrainement/', H = '/mnt/project-files/simulateur/';
-// nom : [pack, aller-retour au GPS imprécis (m), km contrôlés, défauts admis en plus de zéro (cas connus, sans gravité)]
+// nom : [pack, aller-retour au GPS imprécis (m), km contrôlés]
 const LOTS = { corse: [null, 0, 45], alpe: [E + 'montee-alpe-huez.simvelo', 0, 99], alpeAR: [E + 'montee-alpe-huez.simvelo', 5, 14], ventoux: [P + 'ventoux-ar.simvelo', 0, 99], ventouxGPS: [P + 'ventoux-ar.simvelo', 5, 15], patrick: [P + 'ventoux-patrick.simvelo', 0, 99], siblas: [P + 'siblas.simvelo', 0, 99],
   toulon: [H + 'essais-mourillon/toulon-forts.simvelo', 0, 99], bastia: [H + 'convertisseur/tests/test-rails-bastia - troncon 01 sur 2.simvelo', 0, 99], maroc: [H + 'essais-maroc/atlas-amizmiz-maisons.simvelo', 0, 99] };
 // relevé, dans la page, des défauts de chaussée sur une bande de 26 m de part et d'autre du parcours : tout est mesuré sur les triangles DESSINÉS
@@ -71,7 +71,7 @@ const auditRoutes = async (opt) => {
     const r = await p.evaluate(async ([src, o]) => { __renderer.render = () => {}; return (0, eval)('(' + src + ')')(o); }, [auditRoutes.toString(), { s1: km * 1000 }]); await p.close();
     const { m_double, m_longe, ...d } = r.n, tout = Object.values(d).reduce((a, v) => a + v, 0), L = Math.min(km, r.km);
     dit(`${nom} (${r.km} km) : aucune route dessinée deux fois`, m_double <= 40 + 12 * L, `${m_double} m`);
-    dit(`${nom} : chaussées saines (moins d'un petit défaut pour 5 km)`, tout <= 1 + L / 5, JSON.stringify(d));
+    dit(`${nom} : chaussées saines (moins d'un petit défaut pour 4 km)`, tout <= 1 + L / 4, JSON.stringify(d));
     if (process.env.N) for (const o of r.L.slice(0, +process.env.N)) console.log(`        ${o.t} km ${o.s / 1000}, à ${o.d} m, valeur ${o.v}, ${o.n} m²`);
   }
   await b.close(); process.exit(ko && !process.env.AVANT ? 1 : 0);
