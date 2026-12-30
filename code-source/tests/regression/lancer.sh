@@ -59,6 +59,7 @@ echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== commerces, terrasses, cimetières, points d'eau"; node tests/regression/rue-donnees.mjs || ok=1; node tests/regression/rue.cjs || ok=1
 echo "== passants, trottoirs et mobilier"; P=(); for l in pc tel; do LOT=$l node tests/regression/passants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
+echo "== forts militaires"; node tests/regression/forts.mjs || ok=1; node tests/regression/forts.cjs || ok=1
 echo "== lampadaires seulement en agglomération"; node tests/regression/lampadaires.cjs || ok=1
 echo "== fumée des cheminées en hiver"; node tests/regression/fumee.cjs || ok=1
 echo "== églises (portes, vitraux, croix)"; node tests/regression/eglises.cjs || ok=1
@@ -103,6 +104,7 @@ echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
+echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
