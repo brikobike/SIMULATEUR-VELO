@@ -3,7 +3,7 @@
 // Ce module ne dépend pas du moteur 3D : la même logique sera reprise dans Unity.
 import { wildness, wander, TEST_SURF, WORN_W, OLD_TRACK } from './trackshape.js';
 import { aridite, goudronUse } from './climat.js';
-import { flattenBumps, OLD_BUMPS } from './relief-route.js';
+import { flattenBumps, liftLow, OLD_BUMPS } from './relief-route.js';
 
 const orig2ll = (pts) => pts[pts.length >> 1];   // milieu du parcours : sert à connaître le climat
 export const STEP = 5; // m entre deux échantillons
@@ -92,6 +92,7 @@ export function buildRoute(gpx) {
   }
   if (TEST_SURF) surf.fill(TEST_SURF);   // essais : ?surf=
   const fix = OLD_BUMPS ? null : flattenBumps(es, STEP, (i) => surf[i] > 0 || br[i] > 0);   // fausses bosses du modèle de terrain
+  const low = liftLow(es);   // jamais sous le niveau de la mer
   const dup = snapRepeats(xs, zs, es, n);
   const turns = uTurns(xs, zs, es, dup, n);
   const clip = splitClips(xs, zs, turns, n);
@@ -119,7 +120,7 @@ export function buildRoute(gpx) {
   return {
     name: gpx.name, lat0, lon0, n, step: STEP, length: (n - 1) * STEP,
     x: Float32Array.from(xs), z: Float32Array.from(zs), e: Float32Array.from(es),
-    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, wild, dry, worn, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br, fix,
+    grade, head, upCum, up, down, minE, maxE, bounds: { minX, maxX, minZ, maxZ }, surf, surfW, wild, dry, worn, offroad: surf.some(c => c > 0), dup, turns, clip, bridges, br, fix, low,
   };
 }
 
