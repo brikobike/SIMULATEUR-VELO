@@ -85,10 +85,10 @@ export class StreetLamps {
     this.clear(); this.built = s;
     const R = this.route, T = this.terrain, pts = [];
     const s0 = Math.max(0, s - 400), s1 = Math.min(R.length, s + 2200);
-    let side = 1;
     for (let at = Math.ceil(s0 / 32) * 32; at < s1; at += 32) {
       if (!this.inVillage(at) || offBridge(R, at) !== at) continue;
-      side = -side; const pl = placeAuBord(R, T, at, { off: ROAD_HALF + 1.3, cote: side, loin: 12, marge: 0.4 }); if (!pl) continue;   // jamais sur une route voisine ni dans un mur
+      const side = (at / 32) % 2 ? -1 : 1;   // toujours le même côté au même endroit
+      const pl = placeAuBord(R, T, at, { off: ROAD_HALF + 1.3, cote: side, loin: 12, marge: 0.4 }); if (!pl) continue;   // jamais sur une route voisine ni dans un mur
       const { st, x, z } = pl;
       const h = T.sample(x, z).h;
       if (h < 0.5 || Math.abs(h - st.e) > 2.5) continue;
