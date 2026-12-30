@@ -637,7 +637,7 @@ const D = {
   'Votre meilleur chrono': ['Your best time', 'Ihre Bestzeit', 'Il tuo miglior tempo', 'Tu mejor tiempo'],
   'Aucun': ['None', 'Keine', 'Nessuno', 'Ninguno'], 'Quelques-uns': ['A few', 'Ein paar', 'Pochi', 'Algunos'], 'Normal': ['Normal', 'Normal', 'Normale', 'Normal'], 'Beaucoup': ['Lots', 'Viele', 'Molti', 'Muchos'],
   'Pour ne pas rouler seul : certains roulent dans votre sens (on les double ou ils vous doublent), d\'autres arrivent en face. Jamais pendant une course.': ['So you never ride alone: some ride your way (you pass them or they pass you), others come the other way. Never during a race.', 'Damit Sie nie allein fahren: manche fahren in Ihre Richtung (Sie überholen sie oder sie Sie), andere kommen entgegen. Nie während eines Rennens.', 'Per non pedalare mai da soli: alcuni vanno nel tuo senso (li sorpassi o ti sorpassano), altri arrivano di fronte. Mai durante una gara.', 'Para no rodar nunca solo: algunos van en tu sentido (los adelantas o te adelantan), otros vienen de frente. Nunca durante una carrera.'],
-  'Animaux sur la route (selon la région)': ['Animals on the road (by region)', 'Tiere auf der Straße (je nach Region)', 'Animali sulla strada (secondo la regione)', 'Animales en la carretera (según la región)'],
+  'Animaux au bord de la route (selon la région)': ['Roadside animals (by region)', 'Tiere am Straßenrand (je nach Region)', 'Animali a bordo strada (secondo la regione)', 'Animales al borde de la carretera (según la región)'],
   // ---- page ----
   'Chargement en cours…': ['Loading…', 'Wird geladen…', 'Caricamento in corso…', 'Cargando…'],
   'Chargement du relief IGN…': ['Loading IGN terrain…', 'IGN-Gelände wird geladen…', 'Caricamento del rilievo IGN…', 'Cargando el relieve IGN…'],

@@ -74,6 +74,7 @@ import { analyse, renderSummary, enRoulant, V_ARRET } from './summary.js';
 import { Coast } from './coast.js';
 import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
+import { OLD_CADRE, retenir, recadre } from './cadrage.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { Sights } from './sights.js';
@@ -114,6 +115,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
+import { KIT_ICONS, BAG_ICON } from './kiticons.js';
 import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts, routeMapJournal, routeMapRefaire } from './routemap.js';
 import { jlog, journalText, journalClear, journalCount, alive, checkCrash, hookErrors } from './journal.js';
 
@@ -530,7 +532,7 @@ function applyDayWeather(st, dt) {
   return { night: d.night, W };
 }
 const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
-boars.onCross = (k) => amb.call(k);
+boars.onNear = (k) => amb.call(k);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {
@@ -1372,16 +1374,21 @@ function placeCamera(dt, snap) {
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : camMode === 4 ? 9 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
+  if (!OLD_CADRE && (camMode === 0 || camMode === 4)) retenir(camPos, tp, camMode ? 0.4 : 0.9);   // épingles : ne coupe plus par l'intérieur du lacet
   camera.position.copy(camPos).add(ref); 
   if (snap) regard.reset();
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
+  if (!OLD_CADRE && camMode !== 1 && !c.side && !c.helico) {   // épingles : le cycliste reste à l'image, quelle que soit la largeur de l'écran
+    const t = recadre(camPos, tmpLook, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 0.5);
+    if (t) tmpLook.sub(camPos).applyAxisAngle(UP_Y, t).add(camPos);
+  }
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
   else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
     orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side && !c.helico);
     camera.position.copy(tmpPos).add(ref);
     camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + (c.helico ? HELI_H * 0.4 : 0.6));
-  }
+  } else if (!OLD_CADRE && camMode !== 1 && !c.helico) camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 1.1);   // ni sous la route, ni dans le talus
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1 || c.helico);
@@ -3576,14 +3583,14 @@ function kitWatts(k) {
   return s;
 }
 const KIT_ITEMS = [
-  ['lamp', '🔦', 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
-  ['light', '💡', 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
-  ['feux', '🔆', 'Allumer mes feux', 'Lampe frontale et feu avant.'],   // seulement si « Feux automatiques » est sur Non
-  ['aero', '🚴', 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
-  ['rain', '🧥', 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
-  ['puffy', '🧣', 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
-  ['gloves', '🧤', 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
-  ['camel', '🎒', 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
+  ['lamp', KIT_ICONS.lamp, 'Lampe frontale (casque)', 'Éclaire là où vous regardez, la nuit.'],
+  ['light', KIT_ICONS.light, 'Feu avant', 'Éclaire la route devant le vélo, la nuit.'],
+  ['feux', KIT_ICONS.feux, 'Allumer mes feux', 'Lampe frontale et feu avant.'],   // seulement si « Feux automatiques » est sur Non
+  ['aero', KIT_ICONS.aero, 'Prolongateurs', 'Allongé sur le plat : moins de frein à l\'air.'],
+  ['rain', KIT_ICONS.rain, 'Imperméable', 'Au sec sous la pluie. Léger frein à l\'air.'],
+  ['puffy', KIT_ICONS.puffy, 'Doudoune', 'Au chaud la nuit. Frein à l\'air plus net.'],
+  ['gloves', KIT_ICONS.gloves, 'Gants chauds', 'Doigts au chaud la nuit et par temps froid.'],
+  ['camel', KIT_ICONS.camel, 'Sac d\'hydratation 2 L', '2,3 kg de plus sur le dos, un peu de frein.'],
 ];
 const kitOn = (k) => k === 'feux' ? feuxOn : k === 'aero' ? $('aero').checked : k === 'lamp' ? $('frontal').checked : k === 'light' ? kit.light : k === 'rain' ? kit.coat === 'rain' : k === 'puffy' ? kit.coat === 'puffy' : k === 'gloves' ? !!kit.gloves : kit.camel;
 function kitUI() {
@@ -3603,6 +3610,7 @@ function kitToggle(k) {
   applyMass(); kitUI();
 }
 $('kitList').addEventListener('click', (e) => { const b = e.target.closest('[data-kit]'); if (b) kitToggle(b.dataset.kit); });
+$('kitTitre').innerHTML = BAG_ICON;
 const kitF = fenetre('kit', 'kitList');
 function kitOpen() { kitUI(); kitF.ouvrir(); }
 // suggestions : une fois par sortie, à la tombée de la nuit et quand la pluie arrive

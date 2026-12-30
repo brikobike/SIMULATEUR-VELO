@@ -80,7 +80,7 @@ function belfry(K, wall, x, z, w, H, base, dome) {
 function church(K, o) {
   const { W, L, H, wall, base } = o, rise = W * 0.24, F = H + rise + 0.9;
   nave(K, wall, W, L, H, rise, base);
-  { const r = W * 0.34, g = new THREE.CylinderGeometry(r, r, H * 0.8 + base, 16, 1, false, Math.PI / 2, Math.PI); g.translate(0, (H * 0.8 - base) / 2, -L + 0.05); K.add(wall, g);   // chevet
+  if (!o.plat) { const r = W * 0.34, g = new THREE.CylinderGeometry(r, r, H * 0.8 + base, 16, 1, false, Math.PI / 2, Math.PI); g.translate(0, (H * 0.8 - base) / 2, -L + 0.05); K.add(wall, g);   // chevet
     const c = new THREE.ConeGeometry(r + 0.3, r * 0.5, 16, 1, false, Math.PI / 2, Math.PI); c.translate(0, H * 0.8 + r * 0.25, -L + 0.05); K.add('tile', c); }
   // façade : mur-écran un peu plus haut que la nef, épaules adoucies, fronton, pilastres, corniches
   const f = W / 2 + 0.25, s = new THREE.Shape(); s.moveTo(-f, -base); s.lineTo(f, -base); s.lineTo(f, H * 0.72); s.quadraticCurveTo(f * 0.62, H * 0.76, f * 0.6, H); s.lineTo(f * 0.6, F - W * 0.1); s.lineTo(0, F + W * 0.08); s.lineTo(-f * 0.6, F - W * 0.1); s.lineTo(-f * 0.6, H); s.quadraticCurveTo(-f * 0.62, H * 0.76, -f, H * 0.72);
@@ -89,21 +89,21 @@ function church(K, o) {
   K.box('trim', 0, H * 0.62, 0.72, f * 2 + 0.3, 0.42, 0.5); K.box('trim', 0, F - W * 0.1 - 0.3, 0.72, f * 1.2 + 0.3, 0.3, 0.4);
   door(K, Math.min(2.4, W * 0.22), Math.min(4, H * 0.42), 0.7); oculus(K, Math.min(1, W * 0.08), H * 0.84, 0.7); K.cross(0, F + W * 0.08, 0.35);
   for (const q of [-1, 1]) for (let k = 1; k <= Math.max(2, Math.round(L / 7)); k++) K.window('glass' + k % 3, 0.9, 1.9, H * 0.58, W / 2, q * Math.PI / 2, 0, -L * k / (Math.max(2, Math.round(L / 7)) + 1));   // fenêtres hautes de la nef
-  apseWindows(K, W * 0.34, H * 0.42, Math.min(1.9, H * 0.3), L, 16); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85);
+  if (!o.plat) apseWindows(K, W * 0.34, H * 0.42, Math.min(1.9, H * 0.3), L, 16); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85);
   if (o.tower) belfry(K, wall, o.tower * (W / 2 + o.tw / 2 - 0.2), -L * 0.72, o.tw, o.th, base, o.dome);
 }
 // hors de Corse (11.72) : église de pierre à pignon, contreforts, porche en arc, rosace, clocher-porche à flèche ; deux tours pour les plus grandes
 function stoneChurch(K, o) {
   const { W, L, H, wall, base } = o, rise = W * 0.42, two = L > 55 && W > 16;
   nave(K, wall, W, L, H, rise, base);
-  { const r = W * 0.36, g = new THREE.CylinderGeometry(r, r, H * 0.85 + base, 10, 1, false, Math.PI / 2, Math.PI); g.translate(0, (H * 0.85 - base) / 2, -L + 0.05); K.add(wall, g);
+  if (!o.plat) { const r = W * 0.36, g = new THREE.CylinderGeometry(r, r, H * 0.85 + base, 10, 1, false, Math.PI / 2, Math.PI); g.translate(0, (H * 0.85 - base) / 2, -L + 0.05); K.add(wall, g);
     const c = new THREE.ConeGeometry(r + 0.3, r * 0.9, 10, 1, false, Math.PI / 2, Math.PI); c.translate(0, H * 0.85 + r * 0.45, -L + 0.05); K.add('tile', c); }
   K.extr(wall, poly([-W / 2 - 0.2, -base], [W / 2 + 0.2, -base], [W / 2 + 0.2, H + 0.3], [0, H + rise + 0.6], [-W / 2 - 0.2, H + 0.3]), 0.6, 0);
   const n = Math.max(2, Math.round(L / 6));
   for (const q of [-1, 1]) for (let k = 0; k <= n; k++) {   // contreforts et fenêtres entre eux
     const z = -L * k / n; K.box(wall, q * (W / 2 + 0.45), -base, z, 1, H * 0.78 + base, 0.8); if (k === n) continue;
     K.window('glass' + k % 3, 1, H * 0.42, H * 0.34, W / 2, q * Math.PI / 2, 0, z - L / n / 2); }
-  apseWindows(K, W * 0.36, H * 0.34, H * 0.34, L, 10); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85); K.cross(0, H + rise + 0.6, 0.3);
+  if (!o.plat) apseWindows(K, W * 0.36, H * 0.34, H * 0.34, L, 10); K.cross(0, H + rise + 0.2, -L + 0.4, 0.85); K.cross(0, H + rise + 0.6, 0.3);
   door(K, Math.min(2.6, W * 0.24), Math.min(4.4, H * 0.45), 0.6);
   const spire = (x, z, w, h) => { K.box(wall, x, -base, z, w, h + base, w); K.box(wall, x, h - 0.35, z, w + 0.5, 0.35, w + 0.5);
     for (let f = 0; f < 4; f++) for (const u of [-0.2, 0.2]) K.window('louvre', w * 0.2, w * 0.55, h - w * 0.95, w / 2, f * Math.PI / 2, x + Math.cos(f * Math.PI / 2) * u * w, z - Math.sin(f * Math.PI / 2) * u * w);
@@ -156,6 +156,19 @@ export function inChurch(x, z) {
   return c.some(([cx, cz, a, l, w]) => { const u = x - cx, v = z - cz; return Math.abs(u * Math.cos(a) + v * Math.sin(a)) < l && Math.abs(v * Math.cos(a) - u * Math.sin(a)) < w; });
 }
 
+// tour de l'église telle qu'elle est dessinée (nef, contreforts, marches, chevet arrondi) : c'est lui, et pas la seule emprise de la
+// carte, qui ne doit pas toucher la route
+const OLD_BORD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbord');   // essais : églises d'avant
+export function contour(o, pierre) {
+  let dx = Math.cos(o.a), dz = Math.sin(o.a); if (dx > 0) { dx = -dx; dz = -dz; }   // vers la façade (ouest), comme build
+  const grande = o.k === 1 && o.L * o.W > 60, out = [], h = o.W / 2 + (grande && pierre ? 1 : 0.5), a = o.L / 2 + (o.k === 3 || o.k === 4 ? 0.5 : 1.6), b = o.L / 2 + (grande && pierre ? 0.5 : 0.4);
+  const P = (u, v) => out.push([o.x + dx * u - dz * v, o.z + dz * u + dx * v]), nu = Math.ceil((a + b) / 1.5), nv = Math.ceil(2 * h / 1.5);
+  for (let i = 0; i <= nu; i++) for (const q of [-1, 1]) { const u = -b + (a + b) * i / nu; P(u, q * (u > o.L / 2 + 1.1 ? o.W / 4 : h)); }
+  for (let i = 0; i <= nv; i++) P(-b, -h + 2 * h * i / nv);
+  P(a, 0); P(o.L / 2 + 1, h); P(o.L / 2 + 1, -h);
+  if (grande && !o.plat) { const r = o.W * 0.36 + 0.3; for (let i = 0; i <= 8; i++) { const t = (i / 8 - 0.5) * Math.PI; P(-o.L / 2 - r * Math.cos(t), r * Math.sin(t)); } }
+  return out;
+}
 export class Churches {
   constructor(scene) { this.scene = scene; this.group = null; this.mats = null; this.list = []; }
   local(list, route) {
@@ -169,14 +182,17 @@ export class Churches {
   }
   // points [x, z, rayon] où le bâtiment ordinaire n'est pas dessiné ; terrain : pour écarter celles qui touchent la route
   maskFor(list, route, terrain) {
-    const free = o => [-1, 1].every(i => [-1, 0, 1].every(j => terrain.sample(o.x + Math.cos(o.a) * j * o.L / 2 - Math.sin(o.a) * i * o.W / 2, o.z + Math.sin(o.a) * j * o.L / 2 + Math.cos(o.a) * i * o.W / 2).d > ROAD_HALF + 0.9));
+    const free = OLD_BORD ? o => [-1, 1].every(i => [-1, 0, 1].every(j => terrain.sample(o.x + Math.cos(o.a) * j * o.L / 2 - Math.sin(o.a) * i * o.W / 2, o.z + Math.sin(o.a) * j * o.L / 2 + Math.cos(o.a) * i * o.W / 2).d > ROAD_HALF + 0.9))
+      : o => contour(o, !!this.style).every(([x, z]) => terrain.axisDist(x, z) > ROAD_HALF + 0.9);
     this.style = churchStyle(route.lat0, route.lon0); this.rouge = route.lat0 < 32.2 && route.lat0 > 30.4 && route.lon0 < -6.9;
     this.list = this.local(list, route).filter(o => {
       if (terrain.sample(o.x, o.z).h <= 0.3) return false;
       if (free(o)) return true;
       // un angle touche la route (dessinée plus large que la vraie rue) : un peu plus loin, puis un peu plus petite
-      const d = (x, z) => terrain.sample(x, z).d, gx = d(o.x + 2, o.z) - d(o.x - 2, o.z), gz = d(o.x, o.z + 2) - d(o.x, o.z - 2), g = Math.hypot(gx, gz) || 1;
-      for (const k of [1, 0.85, 0.7]) for (let m = 0; m <= 6; m += 1.5) { const q = { ...o, x: o.x + gx / g * m, z: o.z + gz / g * m, L: o.L * k, W: o.W * k }; if (free(q)) { Object.assign(o, q); return true; } }
+      const d = (x, z) => OLD_BORD ? terrain.sample(x, z).d : terrain.axisDist(x, z), gx = d(o.x + 2, o.z) - d(o.x - 2, o.z), gz = d(o.x, o.z + 2) - d(o.x, o.z - 2), g = Math.hypot(gx, gz) || 1;
+      const essai = (k, m, plat) => { const q = { ...o, x: o.x + gx / g * m, z: o.z + gz / g * m, L: o.L * k, W: o.W * k, plat }; if (!free(q)) return false; Object.assign(o, q); return true; };
+      // le chevet arrondi, ajouté au bout de la nef, est la première chose qu'on enlève (Patrick, Lombarde : il était posé sur la route)
+      for (const k of [1, 0.85, 0.7]) for (const plat of OLD_BORD ? [false] : [false, true]) for (let m = 0; m <= (OLD_BORD ? 6 : 10.5); m += 1.5) if (essai(k, m, plat)) return true;
       return false;
     });
     CLEAR = new Map();   // pas d'arbre dans l'église ni devant sa porte
@@ -207,9 +223,9 @@ export class Churches {
         const H = Math.min(13, Math.max(5.5, (o.h || 8.5) * 0.85)), tw = Math.min(5, Math.max(3, o.W * 0.34)); let tower = 0;
         if (!this.list.some(q => q.k === 3 && Math.hypot(q.x - o.x, q.z - o.z) < o.L / 2 + 25)) for (const s of seed % 2 ? [1, -1] : [-1, 1]) {   // clocher : du côté libre, jamais sur la route
           const d = o.W / 2 + tw / 2, tx = fx - dx * o.L * 0.72 + side[0] * s * d, tz = fz - dz * o.L * 0.72 + side[1] * s * d;
-          if (!tower && terrain.sample(tx, tz).d > ROAD_HALF + tw * 0.8) tower = s;
+          if (!tower && (OLD_BORD ? terrain.sample(tx, tz).d > ROAD_HALF + tw * 0.8 : terrain.axisDist(tx, tz) > ROAD_HALF + 1.2 + tw * 0.72)) tower = s;
         }
-        (st ? stoneChurch : church)(K, { ...st, W: o.W, L: o.L, H, wall, base, tower, tw, th: Math.max(H * 1.9, 16), dome: seed % 3 === 0 });
+        (st ? stoneChurch : church)(K, { ...st, W: o.W, L: o.L, plat: o.plat, H, wall, base, tower, tw, th: Math.max(H * 1.9, 16), dome: seed % 3 === 0 });
       } else chapel(K, { W: Math.max(3, o.W), L: Math.max(4, o.L), H: Math.min(6, Math.max(3, (o.h || 4.2) * 0.8)), wall, base });
       const key = Math.floor(o.x / 1500) + ',' + Math.floor(o.z / 1500), C = cells.get(key) || cells.set(key, {}).get(key);
       const M = new THREE.Matrix4().makeRotationY(ry).setPosition(fx, y, fz);
