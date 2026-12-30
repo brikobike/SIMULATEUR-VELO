@@ -33,5 +33,16 @@ const { chromium } = require('playwright');
     dit('jambes de leur côté du tube, ' + n, r.vus > 50 && r.mm < 0, JSON.stringify(r));
     dit('déhanchement au juste milieu, ' + n, r.penche > 3 && r.penche < 5.5 && r.bassin > 15 && r.bassin < 28);
   }
+  // bras souples, en selle comme en danseuse : coude jamais tendu, main qui ne glisse pas sur la cocotte (173° et 55 mm avant)
+  for (const [n, pente, watts] of [['en danseuse', 0.12, 260], ['en selle', 0.02, 150]]) {
+    const r = await p.evaluate(([pente, watts]) => {
+      const R = __R, anime = R.userData.vraiAnimate, os = __B.skeleton.bones, ou = (n) => os.find(o => o.name === n).getWorldPosition(__B.position.clone()), M = { L: [], R: [] }; let min = 999, max = 0;
+      for (let i = 0; i < 100; i++) anime(0.05, 5, 75, pente, watts);
+      for (let q = 0; q < 24; q++) { anime(1 / 24 / 1.25, 5, 75, pente, watts); R.updateWorldMatrix(true, true); const inv = R.userData.veloG.matrixWorld.clone().invert();
+        for (const c of 'LR') { const e = ou('upperarm01.' + c), k = ou('lowerarm01.' + c), m = ou('wrist.' + c), a = e.sub(k).angleTo(m.clone().sub(k)) * 57.3; min = Math.min(min, a); max = Math.max(max, a); M[c].push(m.applyMatrix4(inv)); } }
+      return { min: Math.round(min), max: Math.round(max), main: Math.round(1000 * Math.max(...['L', 'R'].map(c => Math.max(...M[c].map(v => v.distanceTo(M[c][0])))))) };
+    }, [pente, watts]);
+    dit('coudes légèrement fléchis, ' + n, r.max < 162 && r.min > 115, JSON.stringify(r)); dit('mains posées sur les cocottes, ' + n, r.main < 8);
+  }
   await b.close(); process.exit(ko ? 1 : 0);
 })();

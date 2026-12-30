@@ -756,7 +756,11 @@ export function makeRider(jersey = 0, look = {}) {
     if (piste) shC.set(shC.x, hipY + PQ[1] + stand * 0.1 - pump * 0.012 * Math.abs(Math.sin(ang)), stemEnd.z + PQ[2] + stand * 0.03 + effort * 0.008);   // pistard : dos presque à plat, épaules au-dessus du cintre
     if (B.glb) shC.addScaledVector(_rd.copy(shC).sub(hipC).normalize(), TORSO_D * (1 - aw));   // buste plus long que l'ancien corps : épaules plus loin, pas de tassement
     if (REACH_D > 0 && !piste) shC.addScaledVector(_rd.set(0, stemEnd.y + 0.077, stemEnd.z + 0.02).sub(shC).normalize(), REACH_D * (1 - aw));   // bras plus courts : épaules un peu plus en avant et plus bas
-    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
+    // Patrick (2026-12-30) : « les bras plus souples, pas tendus sur le guidon ». En danseuse le guidon s'éloignait d'une main quand le vélo penche
+    // (bras à 173°, main qui quittait la cocotte de 5 cm) : épaules un peu plus basses et en avant, qui accompagnent le guidon. Coudes entre 145 et 157°.
+    if (B.glb && !piste) { shC.y -= stand * (fem ? 0.03 : 0.06); shC.z += stand * 0.02; }
+    shC.x += stand * 0.04 * Math.sin(ang);
+    side.set(1, 0, 0).applyAxisAngle(zAxis, roll * 1.5).applyAxisAngle(UP, sway * 2 * (1 - stand)).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02 + DOS[0], -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02 + DOS[1], 0)), shC.clone().add(V(0, 0.03 + DOS[2], 0)), shC.clone().add(V(0, 0.1 + DOS[3], 0.09)), headTop], false, 'centripetal');
