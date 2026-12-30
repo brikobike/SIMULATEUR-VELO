@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.28">
+<link rel="icon" href="icon-192.png?v=13.31">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -447,7 +447,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.28</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.31</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -566,7 +566,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         <span class="st">Le soleil suit l'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.</span>
       </div>
       <div class="devs"><b class="mptitle">Animaux</b>
-      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux sur la route (selon la région)</label>
+      <label class="check"><input id="boarsOn" type="checkbox" checked> Animaux au bord de la route (selon la région)</label>
       <label class="check"><input id="lifeOn" type="checkbox" checked> Bateaux sur l'eau et oiseaux</label>
       </div>
       <div class="devs"><b class="mptitle">Villes et villages</b>
@@ -991,7 +991,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '13.28';
+  var V = '13.31';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1048,6 +1048,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 13.31 (Patrick, 7 Majeurs, descente de la Lombarde : épingles « mal représentées », église « qui dépasse sur le bord de la route ») : épingles au rayon d’une vraie route (epingles.js), cycliste gardé à l’image dans le virage (cadrage.js), églises et bâtiments écartés de la chaussée (churches.js, buildings.js). Essais : ?oldepingles, ?oldcadre, ?oldbord
+// 13.31 (Patrick : « les animaux devaient rester sur le bord de route ») : plus aucun animal ne traverse ; un cycliste virtuel passait à travers une vache (boars.js, keepOff)
 // 13.27 (Patrick : vue hélicoptère, pour profiter du paysage) : 6e vue du bouton Caméra, 300 m au-dessus du cycliste, parcours tracé par-dessus le décor
 // 13.25 (Patrick, départ de Hilo à Hawaï dans l'eau) : la route ne descend plus sous le niveau de la mer quand le relief du parcours est faux (liftLow, relief-route.js)
 // 13.28 (Patrick : « revoir les icônes de cette section ») : dessins à la place des emojis dans les Sacoches (kiticons.js)
@@ -1168,8 +1170,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.28"></script>
-<script src="data-ortho.js?v=13.28"></script>
-<script src="app.js?v=13.28"></script>
+<script src="data.js?v=13.31"></script>
+<script src="data-ortho.js?v=13.31"></script>
+<script src="app.js?v=13.31"></script>
 </body>
 </html>
