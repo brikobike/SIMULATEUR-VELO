@@ -3,6 +3,7 @@
 // tracé complet, départ / arrivée, repères kilométriques, profil d'altitude relié à la carte.
 import { t, LOCALE } from './i18n.js';
 import { dessinGoutte } from './rue.js';
+import { FONDS, dessinerTuile } from './fonds.js';
 
 const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const R = 6371000, rad = Math.PI / 180;
@@ -11,11 +12,10 @@ const hav = (a, b) => 2 * R * Math.asin(Math.sqrt(Math.sin((b[0] - a[0]) * rad /
 const mx = (lon) => (lon + 180) / 360 * 256;
 const my = (lat) => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * rad); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
 const inFrance = (b) => b.s > 41.2 && b.n < 51.2 && b.w > -5.3 && b.e < 9.7;
-const IGN = (layer, fmtImg) => (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${fmtImg}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
 const SRC = {
-  plan: { url: IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), max: 18, att: '© IGN – Plan IGN' },
-  photo: { url: IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), max: 19, att: '© IGN – photographies aériennes' },
-  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, max: 19, att: '© les contributeurs d\'OpenStreetMap' },
+  plan: { ...FONDS.plan, att: '© IGN – Plan IGN' },
+  photo: { ...FONDS.photo, att: '© IGN – photographies aériennes' },
+  osm: { ...FONDS.osm, att: '© les contributeurs d\'OpenStreetMap' },
 };
 
 let ui = null;
@@ -126,14 +126,15 @@ function fit() {
   s.cx = (mx(b.e) + mx(b.w)) / 2; s.cy = (my(b.s) + my(b.n)) / 2;
   s.fz = s.z; s.fcx = s.cx; s.fcy = s.cy;
 }
-function tile(src, key, z, x, y) {
-  let im = ui.tiles.get(key);
+const deja = (k, z, x, y) => ui.tiles.get(k + '/' + z + '/' + x + '/' + y);
+function charger(k, z, x, y) {
+  const cle = k + '/' + z + '/' + x + '/' + y; let im = ui.tiles.get(cle);
   if (!im) {
     im = new Image(); im.decoding = 'async'; im.ok = false; im.bad = false;
     im.onload = () => { im.ok = true; draw(); };
     im.onerror = () => { im.bad = true; draw(); };
-    im.src = src.url(z, x, y); ui.tiles.set(key, im);
-    if (ui.tiles.size > 600) for (const k of [...ui.tiles.keys()].slice(0, 200)) ui.tiles.delete(k);
+    im.src = FONDS[k].url(z, x, y); ui.tiles.set(cle, im);
+    if (ui.tiles.size > 600) for (const q of [...ui.tiles.keys()].slice(0, 200)) ui.tiles.delete(q);
   }
   return im;
 }
@@ -145,25 +146,16 @@ function drawNow() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#a9d3e9'; c.fillRect(0, 0, W, H);   // bleu mer : le Plan IGN est transparent hors de sa zone
   const src = s.src(), zt = Math.max(1, Math.min(src.max, Math.round(s.z + (dpr > 1.4 ? 0.6 : 0)))), n = 2 ** zt, ts = 256 * k / n;
   const x0 = (s.cx - W / 2 / k) * n / 256, y0 = (s.cy - H / 2 / k) * n / 256;
-  let fails = 0, all = 0;
+  let fails = 0, all = 0; const couche = s.france ? s.layer : 'osm', vus = new Set();
   for (let ty = Math.floor(y0); ty < y0 + H / ts; ty++) {
     if (ty < 0 || ty >= n) continue;
     for (let tx = Math.floor(x0); tx < x0 + W / ts; tx++) {
       const wx = ((tx % n) + n) % n, sx = (tx - x0) * ts, sy = (ty - y0) * ts; all++;
-      // vue large (≤ niveau 9) : le Plan IGN est blanc hors de France (Italie, Espagne…) → OpenStreetMap, IGN en secours
-      const ign = tile(src, s.layer + s.fb + '/' + zt + '/' + wx + '/' + ty, zt, wx, ty);
-      const osm = s.france && (zt <= 9 && s.layer === 'plan' || ign.bad) ? tile(SRC.osm, 'osm/' + zt + '/' + wx + '/' + ty, zt, wx, ty) : null;
-      let im = osm && !osm.bad ? osm : ign;
-      if (im === osm && !osm.ok) { if (ign.ok) im = ign; }
-      if (im.ok) c.drawImage(im, sx, sy, ts + 0.5, ts + 0.5);
-      else { if (im.bad) fails++; // en attendant : la tuile d'un niveau au-dessus, agrandie
-        for (let u = 1; u <= 6; u++) {
-          const p = ui.tiles.get(s.layer + s.fb + '/' + (zt - u) + '/' + (wx >> u) + '/' + (ty >> u)), m = 2 ** u, q = 256 / m;
-          if (p?.ok) { c.drawImage(p, (wx % m) * q, (ty % m) * q, q, q, sx, sy, ts + 0.5, ts + 0.5); break; }
-        } }
+      const f = dessinerTuile(c, couche, zt, wx, ty, sx, sy, ts + 0.5, charger, deja);
+      if (f) vus.add(f); else if (f === null) fails++;
     }
   }
-  ui.$('rmapAtt').textContent = s.france && s.layer === 'plan' && zt <= 9 ? SRC.osm.att + ' · ' + src.att : src.att;
+  ui.$('rmapAtt').textContent = [...(vus.size ? vus : [couche])].map(f => SRC[f].att).join(' · ');
   if (all && fails === all) { c.fillStyle = '#1a2a30'; c.fillRect(0, 0, W, H); }
   msg(all && fails === all ? t('Fond de carte indisponible (pas de réseau ?) : le tracé reste affiché.') : '');
   // tracé
@@ -305,7 +297,7 @@ export function showRouteMap(pts, opts = {}) {
   if (!ui) build();
   const T = lire(pts), { box, eMax, hasEle, pts: P, total: d } = T, ride = opts.ride || null;
   const france = inFrance(box), lat0 = (box.n + box.s) / 2;
-  ui.st = { ...T, ride, pos: null, follow: !!ride, depart: true, arrivee: true, france, layer: 'plan', fb: france ? '' : 'o', hover: null,
+  ui.st = { ...T, ride, pos: null, follow: !!ride, depart: true, arrivee: true, france, layer: 'plan', hover: null,
     mPerPx0: 2 * Math.PI * R * Math.cos(lat0 * rad) / 256, loop: hav(P[0], P[P.length - 1]) < 200, onGo: opts.onGo, sights: (opts.sights || []).map(q => ({ n: q.n, x: mx(q.lo), y: my(q.la) })), z: 5, cx: 0, cy: 0, eau: eauPx(opts.eau), font: (opts.fontaines || []).map(q => ({ k: q.k, x: mx(q.lo), y: my(q.la) })) };
   const s = ui.st; s.src = () => !s.france ? SRC.osm : SRC[s.layer];
   const km = opts.km || d / 1000; s.kmShown = km;

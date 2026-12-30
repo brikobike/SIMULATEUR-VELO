@@ -1,17 +1,13 @@
 // Briko-ride café (11.13, demande Patrick) : suivre un copain sur la carte, en direct.
-// Carte maison sur <canvas> (comme routemap.js, sans bibliothèque) : Plan IGN / photo IGN en France, OpenStreetMap ailleurs.
+// Carte maison sur <canvas> (comme routemap.js, sans bibliothèque) : Plan IGN / photo IGN en France, OpenStreetMap ailleurs (tuile par tuile, fonds.js).
 // Tracé du parcours, partie déjà roulée en couleur, point du cycliste avancé entre deux nouvelles (vitesse connue).
 // 11.55 : plusieurs cyclistes sur la même carte (suivre plusieurs copains à la fois), chacun sa couleur.
 //   const m = new CafeMap(div); m.setTrace([[lat, lon, km]…], qui); m.update({ km, km_total, kmh, lat, lon, age, label, couleur }, qui); m.retirer(qui); m.detruire();
+import { FONDS, dessinerTuile } from './fonds.js';
 const R = Math.PI / 180;
 const mx = (lon) => (lon + 180) / 360 * 256;
 const my = (lat) => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * R); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256; };
-const IGN = (layer, f) => (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${f}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
-const SRC = {
-  plan: { url: IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), max: 18, att: '© IGN' },
-  photo: { url: IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), max: 19, att: '© IGN photos' },
-  osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, max: 19, att: '© OpenStreetMap' },
-};
+const ATT = { plan: '© IGN', photo: '© IGN photos', osm: '© OpenStreetMap' };
 const enFrance = (lat, lon) => lat > 41.2 && lat < 51.2 && lon > -5.3 && lon < 9.7;
 const CSS = `.cmap{position:relative;height:min(52vh,420px);border-radius:14px;overflow:hidden;background:#2a3a33;touch-action:none;margin-top:6px}
 .cmap canvas{position:absolute;inset:0;width:100%;height:100%}.cmap .ctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
@@ -117,6 +113,17 @@ export class CafeMap {
     if (p.lat != null) return { x: mx(p.lon), y: my(p.lat), km: p.km };
     return null;
   }
+  deja = (k, z, x, y) => this.tiles.get(k + '/' + z + '/' + x + '/' + y);
+  charger = (k, z, x, y) => {
+    const cle = k + '/' + z + '/' + x + '/' + y; let im = this.tiles.get(cle);
+    if (im?.bad && Date.now() - im.bad > 20000) im = null;   // réseau revenu : la tuile est redemandée
+    if (!im) {
+      im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { im.ok = true; this.dessiner(); }; im.onerror = () => { im.bad = Date.now(); this.dessiner(); };
+      im.src = FONDS[k].url(z, x, y); this.tiles.delete(cle); this.tiles.set(cle, im);
+      if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value);
+    }
+    return im;
+  };
   dessiner() {
     if (!this.W) return;
     const c = this.ctx, k = this.k, W = this.W, H = this.H, L = [...this.R.values()], O = L.map(r => this.ou(r));
@@ -127,19 +134,17 @@ export class CafeMap {
     }
     c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = '#2a3a33'; c.fillRect(0, 0, W, H);
     let ref = null; for (const r of L) { ref = (!r.horsTrace && r.trace?.[0]) || (r.pos?.lat != null && !r.douteux ? [r.pos.lat, r.pos.lon] : null); if (ref) break; }
-    const src = SRC[ref && enFrance(ref[0], ref[1]) ? this.layer : 'osm'];
-    this.el.querySelector('.att').textContent = src.att;
+    const couche = ref && enFrance(ref[0], ref[1]) ? this.layer : 'osm', src = FONDS[couche], vus = new Set();
     const zt = Math.max(0, Math.min(src.max, Math.round(this.z))), sc = 2 ** (this.z - zt), n = 2 ** zt, ts = 256 * sc;
     const px = (X) => (X - this.cx) * 2 ** this.z + W / 2, py = (Y) => (Y - this.cy) * 2 ** this.z + H / 2;
     const tx0 = Math.floor((this.cx * 2 ** zt - W / 2 / sc) / 256), ty0 = Math.floor((this.cy * 2 ** zt - H / 2 / sc) / 256);
     const tx1 = Math.floor((this.cx * 2 ** zt + W / 2 / sc) / 256), ty1 = Math.floor((this.cy * 2 ** zt + H / 2 / sc) / 256);
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (ty < 0 || ty >= n) continue;
-      const x = ((tx % n) + n) % n, key = src.url(zt, x, ty);
-      let im = this.tiles.get(key);
-      if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => this.dessiner(); im.src = key; this.tiles.set(key, im); if (this.tiles.size > 300) this.tiles.delete(this.tiles.keys().next().value); }
-      if (im.complete && im.naturalWidth) c.drawImage(im, px(tx * 256 / 2 ** zt), py(ty * 256 / 2 ** zt), ts + 0.5, ts + 0.5);
+      const f = dessinerTuile(c, couche, zt, ((tx % n) + n) % n, ty, px(tx * 256 / 2 ** zt), py(ty * 256 / 2 ** zt), ts + 0.5, this.charger, this.deja);
+      if (f) vus.add(f);
     }
+    this.el.querySelector('.att').textContent = [...(vus.size ? vus : [couche])].map(f => ATT[f]).join(' · ');
     const faits = new Set();
     L.forEach((r, j) => {
       const T = r.horsTrace ? null : r.trace, o = O[j], coul = r.pos?.couleur || '#ff6a1a'; if (!T) return;
