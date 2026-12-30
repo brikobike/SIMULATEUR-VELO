@@ -30,7 +30,9 @@ echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT
 echo "== Mes parcours sur toutes les tailles d'écran"; P=(); for l in pc grand tel; do LOT=$l node tests/regression/liste-parcours.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== départ au tronçon 2 : seuls les km roulés comptent"; P=(); for l in depart milieu reprise suite; do LOT=$l node tests/regression/km-roules.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== graphique du bas : D+ cumulé d'un tronçon à l'autre"; node tests/regression/dplus-troncons.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== arrivée au sommet : demi-tour et descente"; node tests/regression/redescente.mjs || ok=1; P=(); for l in pc tel; do ECRAN=$l node tests/regression/redescente.cjs & P+=($!); done; node tests/regression/redescente-copains.cjs & P+=($!); node tests/regression/redescente-troncons.cjs & P+=($!); for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== visite sans appareil : rien enregistré, deux sorties du même compte"; node tests/regression/visite.cjs || ok=1
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
 echo "== circuits Premium : page de Patrick, photos, droits d'accès, rouler un circuit"; node tests/regression/circuits.cjs || ok=1
@@ -103,6 +105,7 @@ echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || o
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
+echo "== pas de vaches dans la neige (renards, écureuils, belettes)"; node tests/regression/animaux-neige.cjs || ok=1
 echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== animaux jamais sur la chaussée"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-chaussee.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== bateaux (jamais sur la terre)"; node tests/regression/bateaux.cjs || ok=1
