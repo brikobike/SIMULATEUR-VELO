@@ -99,6 +99,7 @@ echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
+echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1

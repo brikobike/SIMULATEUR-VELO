@@ -35,6 +35,7 @@ import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
 import { Trottoirs } from './trottoirs.js';
+import { Palmiers } from './palmiers.js';
 import { Passants } from './passants.js';
 import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
 import { Boats, Birds, lakesFor, lakeMeshes, waterNear } from './wildlife.js';
@@ -545,7 +546,7 @@ let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
 const sights = new Sights(scene), rue = new Rue(scene);
-const trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
+const trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), palmiers = new Palmiers(scene), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
 const calanques = new Calanques(scene, SPL);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
@@ -823,7 +824,7 @@ function trottoirsReperes() {
   trottoirs.obstacles = [...(towns.list || []).map(b => b.s), ...(kmPosts.list || []).map(b => b.s), ...rue.pass.map(p => p.at), ...sights.pass.map(p => sights.signAt(p)), ...(sideRoads.signs || []).filter(p => p.t === 'prio').map(p => p.i * route.step)].filter(s => s != null);
   trottoirs.carrefours = (sideRoads.mouths || []).map(m => ({ s: (m.f.i + m.f.t) * route.step, d: Math.min(20, m.hw / m.sin + m.r) }));   // pas de passage clouté dans une ouverture
   trottoirs.gene = (x, z, type) => type !== 'potelet' && (rue.shops.some(o => Math.hypot(o.x - x, o.z - z) < (o.t ? 9 : 4.5)) || rue.eaux.some(o => Math.hypot(o.x - x, o.z - z) < 3));
-  trottoirs.clear(); passants.vider();
+  trottoirs.clear(); passants.vider(); palmiers.clear();
 }
 function placeRue() { rue.setRoute(NO_RUE || !realOn ? null : real === defaultReal ? CORSE_RUE : vie, route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
 // 2026-12-29 : balises blanches seulement sur les routes nationales, cherchées et gardées de la même façon. Une réponse tardive
@@ -921,7 +922,7 @@ function loadRoute(gpx) {
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   trottoirs.setRoute(route, terrain, realOn && !NO_TROTTOIR, road);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1649,7 +1650,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); trottoirs.update(bike.s, q.bldDist);
+    if (!dash) { sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); trottoirs.update(bike.s, q.bldDist); palmiers.update(st1.x, st1.z, q.bldDist, q.shadows);
       passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: Math.max(W.rain || 0, W.snow || 0), winter: SEASON_U.uSea.value.z, velos: velosProches() }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night);
       const wd = liveWx && $('wx').value === 'live' ? liveWx.dir * Math.PI / 180 : 0, wv = wd ? Math.min(6, liveWx.wind * 0.6) : 0.5;   // vent réel, sinon un souffle
       snow.update(paused ? 0 : dt, camera, W.snow || 0, canvas.height, HORIZON, night, -Math.sin(wd) * wv, Math.cos(wd) * wv); }
@@ -1723,7 +1724,7 @@ async function prepareAndStart(resume = null) {
   // cyclistes virtuels fabriqués pendant le chargement (0,2 à 0,4 s chacun) : en roulant, chacun arrêtait l'image une fois
   sansDessin = true;
   try { for (let ms = 0, t = performance.now(); ms < 6000 && bots.prepare(); t = performance.now()) { ms += performance.now() - t; updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); } } finally { sansDessin = false; }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
-  passants.enabled = $('passOn').checked; passants.reset(bike.s); { const t0 = performance.now(); while (trottoirs.update(bike.s, q.bldDist, 30) && performance.now() - t0 < 2500) await new Promise(requestAnimationFrame); } if (!passants.chauffe) passants.prepare(); boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  passants.enabled = $('passOn').checked; passants.reset(bike.s); { const t0 = performance.now(); while (trottoirs.update(bike.s, q.bldDist, 30) && performance.now() - t0 < 2500) await new Promise(requestAnimationFrame); } { const t0 = performance.now(); while (palmiers.update(st.x, st.z, q.bldDist, q.shadows, 30) && performance.now() - t0 < 1500) await new Promise(requestAnimationFrame); } if (!passants.chauffe) passants.prepare(); boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; if (!GPU_SOFT) { bots.essai = rider.position; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); bots.essai = null; } await new Promise(requestAnimationFrame); passants.pret(); await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }   // essai : cyclistes virtuels dessinés une fois sous l'écran de chargement, sinon la carte graphique s'arrêtait au premier croisé
   passants.pret();
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
@@ -4934,7 +4935,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
