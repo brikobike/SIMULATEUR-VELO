@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 const P = __dirname + '/packs/', E = __dirname + '/../../../parcours-entrainement/', H = '/mnt/project-files/simulateur/';
 const LOTS = { corse: null, hilo: P + 'hilo-ancien.simvelo', siblas: P + 'siblas.simvelo', calanques: P + 'calanques.simvelo', ventoux: P + 'ventoux-ar.simvelo', patrick: P + 'ventoux-patrick.simvelo', alpe: E + 'montee-alpe-huez.simvelo', camargue1: E + 'plat-camargue-1.simvelo', camargue2: E + 'plat-camargue-2.simvelo',
-  maroc: H + 'essais-maroc/atlas-amizmiz-maisons.simvelo', serie1: H + 'tests-troncons/test-serie-1.simvelo', serie2: H + 'tests-troncons/test-serie-2.simvelo', gravel: H + 'convertisseur/tests/test-gravel-corse-v2.simvelo', bastia: H + 'convertisseur/tests/test-routes-bastia-v1.simvelo', rails: H + 'convertisseur/tests/test-rails-bastia - troncon 01 sur 2.simvelo' };
+  maroc: H + 'essais-maroc/atlas-amizmiz-maisons.simvelo' };
 const noms = (process.env.LOT || 'corse,hilo,siblas,calanques,ventoux,alpe,camargue1').split(',');
 (async () => {
   let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : process.env.AVANT ? 'RELEVÉ ' : 'ÉCHEC  ') + n, d); };
