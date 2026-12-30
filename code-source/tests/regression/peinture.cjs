@@ -15,7 +15,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
       const J = (x, s = 200) => r.fulfill({ status: s, headers: H, contentType: 'application/json', body: JSON.stringify(x) });
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: H });
       if (p === '/api/cafe/direct') return J({ pseudo: 'Patrick', copains: S.copains, demandes: [], envoyees: [], bloques: [], mes_sorties: [], comptoir: 0, ma_seance: null });
-      if (p === '/api/cafe/statut') { const d = JSON.parse(q.postData()).depuis; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
+      if (p === '/api/cafe/statut') { const d = S.depuis = JSON.parse(q.postData()).depuis; return J({ messages: S.messages.filter(m => m.id > d), trace_ok: true }); }
       if (p.startsWith('/api/cafe/fil/')) { if (q.method() !== 'GET') { S.posts.push([p.slice(14), JSON.parse(q.postData()).texte]); return J({ ok: true }); } return J({ seance, messages: [] }); }
       return J({ erreur: 'introuvable' }, 404);
     });
@@ -43,6 +43,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     const { c, p, S } = await nouveau({ viewport: { width: 1280, height: 720 } });
     S.messages.push({ id: 1, de: 'Thierry', texte: '🖌️ Vieux message', moi: false });
     await partir(p, '3');
+    for (let k = 0; k < 120 && !S.depuis; k++) await p.waitForTimeout(500);   // machine lente : premier échange avec le serveur terminé
     let e = await etat(p); ok('message d\'avant le départ : pas repeint', !e.L.length && !e.bulles.length, e);
     S.messages.push({ id: 2, de: 'Thierry', texte: '🖌️ Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Marie', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '🖌️ Quelle forme !', moi: false }, { id: 5, de: 'Marie', texte: '📣 Bravo', moi: false });
     await peints(p, 2); e = await etat(p); const [x, y] = e.L;

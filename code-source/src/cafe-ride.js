@@ -25,6 +25,7 @@ export class CafeRide {
       if (cle !== this.cle) { this.cle = cle; this.traceOk = false; }
       if (!this.traceOk && this.trace) { const tr = this.trace(); if (tr) e.trace = tr; }
       const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...(paysChoisi() ? { pays: monPays() } : {}), ...e } });
+      if (!Array.isArray(r.messages)) throw new Error('réponse incomplète');   // coupée en route : sinon les messages d'avant le départ passaient ensuite pour nouveaux
       if (this.panne) { this.panne = null; this.onEtat('ok'); }
       this.traceOk = r.trace_ok !== false;
       const m = (r.messages || []).filter((x) => !(x.id <= this.depuis));   // réseau lent : deux réponses qui se croisent ne donnent pas deux fois le même message
