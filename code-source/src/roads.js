@@ -43,6 +43,8 @@ const rise = (d, k) => { const u = Math.max(0, d - 2); return (0.1 * u + 0.0015 
 
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
+// petites routes de montagne : même gris délavé que la chaussée du parcours (gravel.js)
+export function grisMontagne(col) { for (let i = 0; i < col.length; i += 4) { col[i] *= 1.75; col[i + 1] *= 1.68; col[i + 2] *= 1.55; } }
 // neige sur les routes voisines : elles restaient brunes au milieu d'un sol tout blanc. Même limite que le sol, bords blancs,
 // traces de roues à demi dégagées. Sans neige, image inchangée.
 export function snowy(mat, kind) {
@@ -68,7 +70,7 @@ export class SideRoads {
     const po = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3 };
     this.mats = {
       big: new THREE.MeshStandardMaterial({ map: marks, roughness: 0.9, ...po }),
-      small: new THREE.MeshStandardMaterial({ map: plain, roughness: 0.9, ...po }),
+      small: new THREE.MeshStandardMaterial({ map: plain, roughness: 0.9, vertexColors: true, ...po }),
       gravel: new THREE.MeshStandardMaterial({ map: trackTex(1), roughness: 1, vertexColors: true, transparent: true, depthWrite: false, ...po }),
       dirt: new THREE.MeshStandardMaterial({ map: trackTex(2), roughness: 1, vertexColors: true, transparent: true, depthWrite: false, ...po }),
       grass: new THREE.MeshStandardMaterial({ color: 0x5d7a3a, roughness: 1, ...po }),
@@ -271,6 +273,12 @@ export class SideRoads {
       this.events.push({ s: i0 * step, dh, type: 'ring', exitN });
     }
     this.events.sort((a, b) => a.s - b.s);
+  }
+  // route voisine d'une petite route de montagne (montagne.js) : sans marquage non plus
+  gris(col) { grisMontagne(col); }
+  petite(l, pts) {
+    const M = this.route.mont; if (!M || l.w >= 8) return false;
+    return l.mt ??= pts.some(p => this.terrain.fine.near(p[0], p[1], 1).some(i => M[i] > 0));
   }
   // demi-largeur de la chaussée (ou de la piste) du parcours au point i
   half(i) {
@@ -498,7 +506,8 @@ export class SideRoads {
       const A = base + 1, B = A + K + 1;
       for (let k = 0; k < K; k++) idx.push(base, A + k + 1, A + k, A + k, A + k + 1, B + k, B + k, A + k + 1, B + k + 1);
     }
-    const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : !this.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5) ? 'big' : 'small';
+    const key = l.k === 5 ? 'dirt' : l.k === 4 ? 'gravel' : !this.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5) && !this.petite(l, pts) ? 'big' : 'small';
+    if (key === 'small' && this.petite(l, pts)) grisMontagne(col);
     buf[key].push({ pos, uv, idx, col });
   }
   island(r, buf, y) {
