@@ -89,6 +89,7 @@ echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iph
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
+echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1

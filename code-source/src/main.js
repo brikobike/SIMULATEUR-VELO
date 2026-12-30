@@ -64,7 +64,7 @@ import { fetchLiveWeather, CODE_FR } from './liveweather.js';
 import { fuseauAppareil, fuseauValide, fuseauConnu, fuseauEstime, retenirFuseau, heureLa, decalage } from './fuseau.js';
 import { groundShift } from './relief-route.js';
 import { SEASON_U, SEA_GLSL, seasonize, seasonFromDate, SEASONS, seasonKey, setSeason, SNOW_MIN } from './season.js';
-import { WEATHER, Rain } from './weather.js';
+import { meteoA, Rain, Snow } from './weather.js';
 import { setOrigin, regionAt } from './regions.js';
 import { Recorder } from './recorder.js';
 import * as FAN from './fantome.js';
@@ -397,7 +397,7 @@ const fumee = new URLSearchParams(location.search).has('nofumee') ? null : new F
 const peinture = new Peinture(scene); peinture.sansPlace = (m) => banners.encourage(m.txt, m.de);   // 13.05 : pas de bout de goudron assez droit devant → banderole
 const towns = new TownSigns(scene); let curTown = null;
 const kmPosts = new KmPosts(scene);
-const rain = new Rain(scene, IS_MOB ? 2500 : 7000);
+const rain = new Rain(scene, IS_MOB ? 2500 : 7000), snow = new Snow(scene, IS_MOB ? 7000 : 16000);
 const sideRoads = new SideRoads(scene, 250);   // au-delà, le relief affiché est trop grossier : les routes y flotteraient
 let corseRoads = null, packRoads = null, corseRails = null, packRails = null;
 const rails = new Rails(scene); setRailClear(railClear);
@@ -405,7 +405,7 @@ const riverMat = new THREE.MeshStandardMaterial({ color: 0x1b4442, roughness: 0.
 riverMat.onBeforeCompile = waterMat.onBeforeCompile; riverMat.customProgramCacheKey = waterMat.customProgramCacheKey;
 const rivers = new Rivers(scene, riverMat, (r, s, cam) => waterWaves(cam), 250), bridges = new Bridges(scene);
 let bikeLightFn = null, rideClock0 = null, dayT = 0, wxKey = 'sun', thunderT = 20, flash = 0;
-let remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone
+let remoteLigne = null, remoteClock = null, remoteWx = null;   // écran TV : heure et météo envoyées par le téléphone
 function routeLatLon(x, z) { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return [route.lat0 - z / 110540, route.lon0 + x / kx]; }
 // fuseau horaire du lieu du parcours : retenu d'une fois sur l'autre, estimé en attendant la réponse du réseau
 let fuseau = fuseauAppareil();
@@ -474,11 +474,18 @@ function liveHeadwind(head) {
 }
 // ---------- saisons : selon la date (et l'hémisphère du parcours) ou au choix ----------
 const SEA_NAME = { spring: 'printemps', summer: 'été', autumn: 'automne', winter: 'hiver' };
-const LIVE_SNOW = (c) => c >= 71 && c <= 77 || c === 85 || c === 86;
+const meteoCle = () => (tvMode && remoteWx) || wxKey;
+// altitude à partir de laquelle il neige au lieu de pleuvoir : celle du sol enneigé ; météo du jour : pas s'il fait trop doux là-haut (−6,5 °C par 1 000 m)
+function ligneNeige() {
+  if (tvMode && remoteLigne != null) return remoteLigne;
+  const l = SEASON_U.uSea.value.w, w = $('wx').value === 'live' ? liveWx : null;
+  return w && w.key !== 'snow' && w.elev != null && w.temp != null ? Math.max(l, w.elev + (w.temp - 1) / 0.0065) : l;
+}
+const meteoIci = (st) => meteoA(meteoCle(), st.e, ligneNeige());
 function applySeason() {
   const v = $('sea').value, lat = route ? route.lat0 : 45;
   let s = v === 'auto' ? seasonFromDate(simDate(), lat) : SEASONS[v] || SEASONS.summer;
-  if (v === 'auto' && liveWx && $('wx').value === 'live' && LIVE_SNOW(liveWx.code)) s = { ...s, winter: Math.max(s.winter, 0.8), line: Math.min(s.line, SNOW_MIN) };   // il neige dehors : neige plus bas, mais seulement sur les hauteurs
+  if (meteoCle() === 'snow') s = { ...s, winter: v === 'auto' ? Math.max(s.winter, 0.8) : s.winter, line: SNOW_MIN };   // il neige dehors : neige plus bas, mais seulement sur les hauteurs
   const ql = new URLSearchParams(location.search).get('sealine'); if (ql) s = { ...s, line: +ql };   // essais : limite de la neige imposée
   setSeason(s); SEASON_U.uDry.value = route?.dry || 0;
   const k = seasonKey(s), note = $('seaNote');
@@ -495,7 +502,7 @@ function todNote() {
     + (decalage(fuseau, now) !== decalage(fuseauAppareil(), now) ? ' ' + t('Heures du lieu du parcours : il y est {h} en ce moment.', { h: f(now) }) : '');
 }
 function applyDayWeather(st, dt) {
-  const W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
+  const W = meteoIci(st);
   const [lat, lon] = routeLatLon(st.x, st.z);
   sky.material.uniforms.turbidity.value = envSky.material.uniforms.turbidity.value = 1.2 + 9 * W.grey;
   sky.material.uniforms.rayleigh.value = envSky.material.uniforms.rayleigh.value = 3.2 * (1 - 0.55 * W.grey);
@@ -1600,12 +1607,14 @@ function frame(now) {
   }
   { const st1 = sampleAt(route, bike.s);
     if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
-    const night = NIGHT.value, W = WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun;
+    const night = NIGHT.value, W = meteoIci(st1);
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
     if (!dash) { sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); trottoirs.update(bike.s, q.bldDist);
-      passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: W.rain || 0, winter: SEASON_U.uSea.value.z, velos: velosProches() }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night); }
+      passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: Math.max(W.rain || 0, W.snow || 0), winter: SEASON_U.uSea.value.z, velos: velosProches() }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night);
+      const wd = liveWx && $('wx').value === 'live' ? liveWx.dir * Math.PI / 180 : 0, wv = wd ? Math.min(6, liveWx.wind * 0.6) : 0.5;   // vent réel, sinon un souffle
+      snow.update(paused ? 0 : dt, camera, W.snow || 0, canvas.height, HORIZON, night, -Math.sin(wd) * wv, Math.cos(wd) * wv); }
     if (!dash && fumee) {
       const w = $('wx').value === 'live' && liveWx, v = w ? w.wind * 0.35 : 0.8, d = (w ? w.dir : 290) * Math.PI / 180;   // vent réel (ralenti près des toits), sinon brise d'ouest
       fumee.update(paused ? 0 : dt, { tiles, x: st1.x, z: st1.z, hiver: SEASON_U.uSea.value.z, portee: Math.min(q.bldDist, 700), vent: [-Math.sin(d) * v, Math.cos(d) * v], ciel: scene.fog.color, soleil: sun.color, force: sun.intensity, pluie: W.rain, nuit: night });
@@ -1615,7 +1624,7 @@ function frame(now) {
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
-  if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((WEATHER[(tvMode && remoteWx) || wxKey] || WEATHER.sun).rain || 0) > 0 });
+  if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((w) => w.rain > 0.05 || w.snow > 0.05)(meteoIci(st)) });
   fanUpdate(dt, dash);
   if (race) raceHud();
   updateWorkoutHud(dt);
@@ -2349,7 +2358,7 @@ $('sndClear').addEventListener('click', () => amb.clearTracks());
 amb.loadTracks().then(sndUi); sndUi();
 { let s0 = {}; try { s0 = JSON.parse(localStorage.getItem('simvelo:tod') || '{}'); } catch (e) {}
   const qs = new URLSearchParams(location.search);
-  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; if ($('sea').selectedIndex < 0) $('sea').value = 'winter'; applySeason(); wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; if ($('wx').value === 'live') liveWeather();
+  $('tod').value = qs.get('tod') || s0.tod || 'real'; $('todTime').value = qs.get('todTime') || s0.time || '21:00'; $('wx').value = qs.get('wx') || s0.wx || 'sun'; $('sea').value = qs.get('sea') || s0.sea || 'auto'; if ($('sea').selectedIndex < 0) $('sea').value = 'winter'; wxKey = $('wx').value === 'live' ? 'sun' : $('wx').value; applySeason(); if ($('wx').value === 'live') liveWeather();
   const saveTod = () => { try { localStorage.setItem('simvelo:tod', JSON.stringify({ tod: $('tod').value, time: $('todTime').value, wx: $('wx').value, sea: $('sea').value })); } catch (e) {} $('todTimeRow').hidden = $('tod').value !== 'custom'; rideClock0 = null; daylight.lastEnv = null; dayT = 0; todNote(); ctrlImages(); };
   for (const id of ['tod', 'todTime']) $(id).addEventListener('change', saveTod);
   $('sea').addEventListener('change', () => { applySeason(); saveTod(); });
@@ -3596,6 +3605,7 @@ function kitHints(night, W) {
   const noir = !feuxPris() || (!feuxAuto() && !feuxOn), n = night > 0.6 ? 2 : night > 0.12 ? 1 : 0;   // au crépuscule, puis une 2e fois quand il fait nuit
   if (noir && n > kitHint.night && !tvMode) { kitHint.night = n; feuxMessage(); }
   else if (W.rain > 0.3 && !kitHint.rain && kit.coat !== 'rain') { kitHint.rain = true; toast(t('Il pleut : 🎒 enfilez l\'imperméable.'), 6); }
+  else if (W.snow > 0.3 && !kitHint.cold && kit.coat === 'none') { kitHint.cold = true; toast(t('Il neige : 🎒 enfilez la doudoune.'), 6); }
   else if (night > 0.6 && !kitHint.cold && kit.coat === 'none') { kitHint.cold = true; toast(t('Il fait frais la nuit : 🎒 une doudoune ?'), 6); }
 }
 // poids : cycliste + vélo, plus les sacoches de bikepacking (plus lourd = bosses plus dures, y compris sur le home-trainer)
@@ -3669,7 +3679,7 @@ function tvSend() {
   const w = wk && !wk.done && running ? [$('wkLabel').textContent, $('wkTarget').textContent, $('wkLeft').textContent, $('wkZone').textContent, $('wkNext').textContent, ergEtat()] : 0;
   tvTx.tick({ k: routeKey(), r: running ? 1 : 0, s: Math.round(bike.s * 10) / 10, v: Math.round((running && !paused ? bike.v : 0) * 100) / 100,
     p: Math.round(src.power), c: Math.round(src.cadence), h: hrm.value || (src === trainer ? trainer.hr : 0), e: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), ud: Math.round(upSaute), z: paused ? 1 : 0, f: finished ? 1 : 0,
-    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, bn: banOrdre || 0 });
+    m: camMode, x: $('sex').value === 'f' ? 'f' : 'm', j: parseInt($('mpJersey').value, 10) || 0, g: Math.round(sampleAt(route, bike.s).grade * 1000) / 1000, w, tm: simDate().getTime(), wx: wxKey, wl: Math.round(ligneNeige()), bn: banOrdre || 0 });
   const now = performance.now();
   if (now - tvUiT > 500) {
     tvUiT = now;
@@ -3716,7 +3726,7 @@ function tvFrame(dt) {
   }
   if (!m.r) { tvStop(t('Le téléphone est revenu au menu. En attente…')); return; }
   if (stale) { tvStop(t('Plus de nouvelles du téléphone. En attente…')); return; }
-  remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteWx = m.wx || null;
+  remote.power = m.p || 0; remote.cadence = m.c || 0; remote.hr = m.h || 0; remoteClock = m.tm || null; remoteLigne = m.wl ?? null; if (remoteWx !== (m.wx || null)) { remoteWx = m.wx || null; applySeason(); }
   paused = !!m.z; $('pause').hidden = !paused; elapsed = m.e || 0; moy.d = m.md || 0; moy.t = m.mt || 0; upSaute = m.ud || 0;
   if (m.bn && m.bn[0] !== banVu) { banVu = m.bn[0]; const de = String(m.bn[2] || '').slice(0, 20); if (m.bn[3]) peinture.ecrit(pourRoute(m.bn[1]), de); else banners.encourage(pourBanderole(m.bn[1]), de); }
   const target = m.s + (paused ? 0 : (m.v || 0) * Math.min(1, (now - m.at) / 1000));
@@ -4855,7 +4865,7 @@ for (const id of KEEP) $(id).addEventListener('change', saveUI);
 // ---------- démarrage ----------
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

@@ -616,6 +616,8 @@ const D = {
   'Couvert': ['Overcast', 'Bedeckt', 'Coperto', 'Cubierto'],
   'Pluie': ['Rain', 'Regen', 'Pioggia', 'Lluvia'],
   'Orage': ['Thunderstorm', 'Gewitter', 'Temporale', 'Tormenta'],
+  'Neige (en montagne)': ['Snow (in the mountains)', 'Schnee (in den Bergen)', 'Neve (in montagna)', 'Nieve (en la montaña)'],
+  "Il neige : 🎒 enfilez la doudoune.": ["It's snowing: 🎒 put on the down jacket.", "Es schneit: 🎒 ziehen Sie die Daunenjacke an.", "Nevica: 🎒 indossate il piumino.", "Nieva: 🎒 ponte la chaqueta de plumas."],
   'Brouillard': ['Fog', 'Nebel', 'Nebbia', 'Niebla'],
   'Aujourd\'hui sur ce parcours : lever {r}, coucher {s}. Départ à {d}.': ['Today on this route: sunrise {r}, sunset {s}. Start at {d}.', 'Heute auf dieser Strecke: Sonnenaufgang {r}, Sonnenuntergang {s}. Start um {d}.', 'Oggi su questo percorso: alba {r}, tramonto {s}. Partenza alle {d}.', 'Hoy en esta ruta: amanecer {r}, puesta de sol {s}. Salida a las {d}.'],
   'Le soleil suit l\'heure et le lieu du parcours ; la nuit, le vélo a ses feux et les villages sont éclairés.': ['The sun follows the time and the route\'s location; at night the bike has its lights and villages are lit.', 'Die Sonne folgt Uhrzeit und Ort der Strecke; nachts hat das Rad Licht und die Dörfer sind beleuchtet.', 'Il sole segue l\'ora e il luogo del percorso; di notte la bici ha le luci e i paesi sono illuminati.', 'El sol sigue la hora y el lugar de la ruta; de noche la bici lleva luces y los pueblos están iluminados.'],

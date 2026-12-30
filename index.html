@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.20">
+<link rel="icon" href="icon-192.png?v=13.21">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -447,7 +447,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.20</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.21</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -557,7 +557,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="ambiance" data-titre="Décor et son" data-parent="rouler" hidden>
       <div class="devs"><b class="mptitle">Heure et météo</b>
         <div class="row"><label>Heure de la sortie<select id="tod"><option value="real">Heure réelle (celle du lieu du parcours)</option><option value="dawn">Lever du soleil</option><option value="morning">Matin</option><option value="noon">Midi</option><option value="evening">Fin d'après-midi</option><option value="sunset">Coucher du soleil</option><option value="night">Nuit</option><option value="custom">Heure choisie…</option></select></label>
-        <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="fog">Brouillard</option><option value="live">Météo du jour (à l'endroit du parcours)</option></select></label></div>
+        <label>Météo<select id="wx"><option value="sun">Beau temps</option><option value="cloudy">Nuageux</option><option value="overcast">Couvert</option><option value="rain">Pluie</option><option value="storm">Orage</option><option value="snow">Neige (en montagne)</option><option value="fog">Brouillard</option><option value="live">Météo du jour (à l'endroit du parcours)</option></select></label></div>
         <div class="row"><label>Saison<select id="sea"><option value="auto">Saison du jour (selon la date)</option><option value="spring">Printemps (arbres en fleurs)</option><option value="summer">Été</option><option value="autumn">Automne (feuillages colorés)</option><option value="winter">Hiver (sommets enneigés)</option></select></label></div>
         <span id="seaNote" class="st" hidden></span>
         <span id="wxNote" class="st" hidden></span>
@@ -991,7 +991,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '13.20';
+  var V = '13.21';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1051,6 +1051,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 13.20 (Patrick : « des passages cloutés dans les centres-villes ») : passages cloutés entre deux trottoirs, jamais dans un carrefour ; des passants traversent quand aucun cycliste n'approche (trottoirs.js passage/zebre, passants.js traverse)
 // 13.20 (Patrick : « de véritables croisements », « des panneaux stop avec des bandes blanches au sol pour les autres usagers et que le cycliste soit prioritaire ») : chaussée ouverte entre deux angles arrondis, STOP et priorité annoncée (carrefours.js) ; ?oldcross = avant
 // 13.20 (Patrick) : mode ERG affiché pendant une séance (actif, en pause, sans ERG) d'après l'état réel du home-trainer (main.js ergEtat, ergPastille)
+// 13.21 (Patrick : « il pourrait neiger aussi en montagne ») : flocons au-dessus de la limite de la neige (600 m au moins, jamais au bord de mer), météo « Neige (en montagne) », pluie changée en neige en altitude, météo du jour (weather.js meteoA, Snow)
 // 13.19 (Patrick : « le glisser déposé ne fonctionne pas dans mes parcours ») : un parcours de Mes parcours se glisse sur un dossier des Circuits Premium (ou bouton ⛰️), administrateur seulement ; un fichier déposé dans la page est ajouté à Mes parcours, pour tous ; « Circuits Premium » rangé en bas, dans Autres parcours (circuits.js)
 // 13.19 (Patrick : « Les bornes de jalonnement en bordure de route ne sont présentes que sur les routes Nationales ») : balises blanches seulement sur les nationales (nationales.js, classement IGN ; OpenStreetMap hors de France), cherchées à l'ouverture du parcours ; commerces gardés au passage au tronçon suivant. Essai : ?nonat
 // 13.17 (Patrick : « Rejoindre dans le café ne devrait-elle pas m'envoyer à côté de mon ami ? ») : départ juste derrière lui, au bon tronçon, replacé une fois le décor chargé ; « Rouler » ne repart plus du début (main.js, cafeCopPartir)
@@ -1163,8 +1164,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.20"></script>
-<script src="data-ortho.js?v=13.20"></script>
-<script src="app.js?v=13.20"></script>
+<script src="data.js?v=13.21"></script>
+<script src="data-ortho.js?v=13.21"></script>
+<script src="app.js?v=13.21"></script>
 </body>
 </html>
