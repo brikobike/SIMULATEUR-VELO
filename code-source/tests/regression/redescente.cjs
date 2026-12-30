@@ -28,6 +28,10 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   ok('sans pédaler, pas de demi-tour tout seul', await vis('somPanel') && !(await etat()).ar);
   await p.keyboard.press('Space'); ok('Espace ne lance pas la pause par-dessus', !(await vis('pause')));
   const boite = await p.evaluate(() => ['somOui', 'somNon'].every(i => { const r = document.getElementById(i).getBoundingClientRect(); return r.width > 100 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })); ok('les deux boutons entiers à l\'écran', boite);
+  // rien par-dessus les deux boutons (barre du bas, SOS), quelle que soit la taille de l'écran
+  const caches = []; for (const [w, h] of E === 'pc' ? [[900, 520], [1024, 560], [800, 599], [844, 390]] : [[360, 640], [375, 667]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(900);
+    if (!await p.evaluate(() => ['somOui', 'somNon'].every(i => { const r = document.getElementById(i).getBoundingClientRect(); return [.05, .5, .95].every(f => [.1, .5, .9].every(g => document.elementFromPoint(r.left + r.width * f, r.top + r.height * g)?.closest('#' + i))); }))) caches.push(w + 'x' + h); }
+  ok('boutons jamais cachés, toutes tailles', !caches.length, caches); await p.setViewportSize(E === 'pc' ? { width: 1280, height: 720 } : { width: 390, height: 780 }); await p.waitForTimeout(500);
   await p.click('#somNon'); await p.waitForTimeout(500); ok('« Terminer la sortie » : récapitulatif habituel', await vis('finish') && !(await vis('somPanel')) && /Bravo/.test(await p.textContent('#finBig')));
   await p.click('#again'); await p.waitForTimeout(800);
   // 2) on continue à pédaler : le demi-tour part tout seul
