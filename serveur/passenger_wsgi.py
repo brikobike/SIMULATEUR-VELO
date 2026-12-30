@@ -30,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.20.0'
+VERSION = '1.20.1'
+# 1.20.1 : 1.20.0 + page de confidentialité complétée pour Strava (la 1.20.0 avait repris l'ancienne)
 # 1.20.0 : courses longue distance (raid.py) : parcours ouvert plusieurs mois, balises, traces du jour
 # 1.19.1 : listes des circuits, prêts et amis écrites sans jamais passer par un fichier vide (partage._Index)
 # 1.19.0 : fichiers .simvelo déposés dans l'appli (administrateur) sur la page Circuits Premium (circuits.ajouter)
