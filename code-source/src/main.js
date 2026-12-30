@@ -73,6 +73,7 @@ import { analyse, renderSummary, enRoulant, V_ARRET } from './summary.js';
 import { Coast } from './coast.js';
 import { CORSE_COAST } from './coastCorse.js';
 import { Churches } from './churches.js';
+import { OLD_CADRE, retenir, recadre } from './cadrage.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { Sights } from './sights.js';
@@ -1349,16 +1350,21 @@ function placeCamera(dt, snap) {
   const k = snap ? 1 : 1 - Math.exp(-dt * (camMode === 1 ? 14 : camMode === 4 ? 9 : 4));
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   if (snap) { camPos.copy(tp); camLook.copy(tl); }
+  if (!OLD_CADRE && (camMode === 0 || camMode === 4)) retenir(camPos, tp, camMode ? 0.4 : 0.9);   // épingles : ne coupe plus par l'intérieur du lacet
   camera.position.copy(camPos).add(ref); 
   if (snap) regard.reset();
   const yaw = regard.update(dt);
   tmpLook.copy(camLook);
+  if (!OLD_CADRE && camMode !== 1 && !c.side) {   // épingles : le cycliste reste à l'image, quelle que soit la largeur de l'écran
+    const t = recadre(camPos, tmpLook, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 0.5);
+    if (t) tmpLook.sub(camPos).applyAxisAngle(UP_Y, t).add(camPos);
+  }
   if (yaw && camMode === 1) { tmpLook.sub(camPos); tourne(tmpLook, yaw).add(camPos); }
   else if (yaw) {   // 12.29 : dans les autres vues, la caméra tourne autour du cycliste, qui reste à l'image
     orbite(tmpPos.copy(camPos), tmpLook, yaw, c.up, c.lookUp * (c.lookK || 1), !c.side);
     camera.position.copy(tmpPos).add(ref);
     camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 0.6);
-  }
+  } else if (!OLD_CADRE && camMode !== 1) camera.position.y = Math.max(camera.position.y, terrain.sample(camera.position.x, camera.position.z).h + 1.1);   // ni sous la route, ni dans le talus
   camera.lookAt(tmpLook.add(ref));
   if (warmYaw) camera.rotateOnWorldAxis(UP_Y, -warmYaw);
   hideRider(camMode === 1);

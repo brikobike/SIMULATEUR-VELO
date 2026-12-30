@@ -4,6 +4,7 @@
 import { wildness, wander, TEST_SURF, WORN_W, OLD_TRACK } from './trackshape.js';
 import { aridite, goudronUse } from './climat.js';
 import { flattenBumps, OLD_BUMPS } from './relief-route.js';
+import { roundHairpins, OLD_HAIRPINS } from './epingles.js';
 
 const orig2ll = (pts) => pts[pts.length >> 1];   // milieu du parcours : sert à connaître le climat
 export const STEP = 5; // m entre deux échantillons
@@ -92,6 +93,7 @@ export function buildRoute(gpx) {
   }
   if (TEST_SURF) surf.fill(TEST_SURF);   // essais : ?surf=
   const fix = OLD_BUMPS ? null : flattenBumps(es, STEP, (i) => surf[i] > 0 || br[i] > 0);   // fausses bosses du modèle de terrain
+  if (!OLD_HAIRPINS) roundHairpins(xs, zs, es, n, STEP, (i) => surf[i] > 0 || br[i] > 0);   // épingles trop pointues : rayon d'une vraie route
   const dup = snapRepeats(xs, zs, es, n);
   const turns = uTurns(xs, zs, es, dup, n);
   const clip = splitClips(xs, zs, turns, n);
