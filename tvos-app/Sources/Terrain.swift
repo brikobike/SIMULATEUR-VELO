@@ -273,20 +273,24 @@ final class TerrainData {
     /// et sans couleurs, avec coordonnées de texture (photo chargée).
     func orthoParts(ox: Int, oz: Int, OT: Int) -> (colored: SCNGeometry, textured: SCNGeometry)? {
         let FS = Int(H.FS), n = OT / FS + 1, gx0 = ox * OT / FS, gz0 = oz * OT / FS
+        // points absents (bord des tuiles fines) : altitude de la grille grossière, et carrés qui les touchent non dessinés
         var ids = [Int](); ids.reserveCapacity(n * n)
-        for j in 0..<n { for i in 0..<n { guard let q = fineIndex(gx0 + i, gz0 + j) else { return nil }; ids.append(q) } }
-        let p = meshParts(nx: n, nz: n, pos: { i, j in
+        var any = false
+        for j in 0..<n { for i in 0..<n { let q = fineIndex(gx0 + i, gz0 + j) ?? -1; if q >= 0 { any = true }; ids.append(q) } }
+        guard any else { return nil }
+        let p0 = meshParts(nx: n, nz: n, pos: { i, j in
             let (x, z) = self.fromD(Double((gx0 + i) * FS), Double((gz0 + j) * FS))
-            let h = Double(self.fh[ids[j * n + i]]) / 10 - 20
+            let q = ids[j * n + i]
+            let h = q >= 0 ? Double(self.fh[q]) / 10 - 20 : (self.heightAt(x, z) ?? 0)
             return (Float(x), Float(h), Float(z))
         }, col: { i, j in
-            let q = ids[j * n + i] * 3
-            return (self.fc[q], self.fc[q + 1], self.fc[q + 2])
-        }, uv: true)
-        guard let e = p.e, let uv = p.uv else { return nil }
-        let a = SCNGeometry(sources: [p.v, p.n, p.c], elements: [e])
+            let q = ids[j * n + i]
+            return q >= 0 ? (self.fc[q * 3], self.fc[q * 3 + 1], self.fc[q * 3 + 2]) : (120, 130, 90)
+        }, skip: { i, j in ids[j * n + i] < 0 || ids[j * n + i + 1] < 0 || ids[(j + 1) * n + i] < 0 || ids[(j + 1) * n + i + 1] < 0 }, uv: true)
+        guard let e = p0.e, let uv = p0.uv else { return nil }
+        let a = SCNGeometry(sources: [p0.v, p0.n, p0.c], elements: [e])
         let ma = SCNMaterial(); ma.lightingModel = .lambert; ma.diffuse.contents = UIColor.white; a.materials = [ma]
-        let b = SCNGeometry(sources: [p.v, p.n, uv], elements: [e])
+        let b = SCNGeometry(sources: [p0.v, p0.n, uv], elements: [e])
         return (a, b)
     }
 }

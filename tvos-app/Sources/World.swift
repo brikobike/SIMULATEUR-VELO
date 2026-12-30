@@ -51,10 +51,30 @@ final class World {
                 scene.rootNode.addChildNode(o.build(t))
             }
             scene.rootNode.addChildNode(t.fineNode(ortho: ortho))
+            scene.rootNode.addChildNode(World.sea(t))
         }
         scene.rootNode.addChildNode(World.road(route))
         buildRider()
         scene.rootNode.addChildNode(rider)
+    }
+
+    /// Mer : plan au niveau 0 (le relief met la mer à -12 m), bleu avec reflets du soleil ; cache la mer sombre de la photo.
+    static func sea(_ t: TerrainData) -> SCNNode {
+        let c = t.H.coarse
+        let w = Double(c.nx) * c.step + 20000, h = Double(c.nz) * c.step + 20000
+        let (cx, cz) = t.fromD(c.x0 + Double(c.nx) * c.step / 2, c.z0 + Double(c.nz) * c.step / 2)
+        let p = SCNPlane(width: w, height: h)
+        let m = SCNMaterial()
+        m.lightingModel = .blinn
+        m.diffuse.contents = UIColor(red: 0.10, green: 0.33, blue: 0.50, alpha: 1)
+        m.specular.contents = UIColor(white: 0.9, alpha: 1)
+        m.shininess = 0.6
+        m.isDoubleSided = false
+        p.materials = [m]
+        let n = SCNNode(geometry: p)
+        n.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
+        n.position = SCNVector3(Float(cx), 0.05, Float(cz))
+        return n
     }
 
     static func skyImage() -> UIImage {
