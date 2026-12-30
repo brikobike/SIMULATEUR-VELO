@@ -1027,7 +1027,7 @@ function drawProfile(rebuild) {
   pctx.fillStyle = 'rgba(8,14,20,.45)'; pctx.fillRect(0, 0, x, H);
   pctx.fillStyle = '#fff'; pctx.fillRect(x - devicePixelRatio, 0, 2 * devicePixelRatio, H);
   // étiquette « km actuel » + D+ fait au-dessus du curseur (Patrick : voir le dénivelé positif au fur et à mesure), point sur le relief
-  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, bike.s).up))} m`;
+  const dpr = devicePixelRatio, txt = `km ${fmt(K0() + bike.s / 1000, 1)} · ${dplusProf(bike.s)}`;
   {
     const pad = 6 * dpr, e = route.e[Math.min(route.n - 1, Math.round(bike.s / route.step))];
     const py = H - pad - (e - route.minE) / (route.maxE - route.minE || 1) * (H - 2 * pad), px = Math.min(W - 5 * dpr, Math.max(5 * dpr, x));
@@ -1070,7 +1070,7 @@ function drawProfile(rebuild) {
   }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
-    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · D+ ${fmt(Math.max(0, sampleAt(route, profDrag).up))} m` + (near ? ' · ' + placeLabel(near) : '');
+    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · ${dplusProf(profDrag)}` + (near ? ' · ' + placeLabel(near) : '');
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
@@ -1318,7 +1318,8 @@ function updateHUD(st) {
     $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   // Patrick : D+ total fait sur le parcours (reprises comprises, départ plus loin non compté) / D+ du parcours
-  $('dplus').textContent = fmt(upFait(st)); $('dplusT').textContent = ' / ' + fmt(route.totalUp ??= sampleAt(route, route.length).up);
+  $('dplus').textContent = fmt(upFait(st)); route.totalUp ??= sampleAt(route, route.length).up;
+  { const tot = UT(); $('dplusT').textContent = tot == null ? '' : ' / ' + fmt(tot); }
   $('time').textContent = hms(elapsed);
   const a = sampleAt(route, bike.s), b = sampleAt(route, Math.min(route.length, bike.s + 1000));
   const g = (b.e - a.e) / Math.max(1, Math.min(1000, route.length - bike.s));
@@ -3865,6 +3866,36 @@ function tvFrame(dt) {
 }
 let defaultReal = null, defaultOrtho = null;
 const K0 = () => (route && route.serie && route.serie.km0) || 0;   // km du début du tronçon dans le parcours entier
+// Patrick (2026-12-30) : l'étiquette du graphique donnait les km du parcours entier, mais un D+ qui repartait de 0 à chaque tronçon.
+// D+ des tronçons situés avant S.n, sans compter deux fois le km commun à deux tronçons qui se suivent ; null s'il en manque un
+function dplusAvant(S, list) {
+  const par = new Map(); let up = 0;
+  for (const e of list) if (e.kind === 'pack' && e.serie?.id === S.id && (!par.has(e.serie.n) || e.dfin?.length)) par.set(e.serie.n, e);
+  for (let n = 1; n < S.n; n++) {
+    const e = par.get(n), fin = n + 1 === S.n ? S.km0 : par.get(n + 1)?.serie.km0;
+    if (!e?.dfin?.length || fin == null) return null;
+    const x = Math.max(0, Math.min(e.dfin.length - 1, ((e.serie.km0 || 0) + e.km - fin) * 10)), i = Math.min(e.dfin.length - 2, Math.floor(x));
+    up += e.dplus - (e.dfin[i] + (e.dfin[i + 1] - e.dfin[i]) * (x - i));
+  }
+  return up;
+}
+// relu quand le parcours chargé ou « Mes parcours » change (libCache est alors un nouveau tableau)
+function U0() {
+  if (!route.serie) return 0;
+  if (route.up0L !== libCache) { route.up0L = libCache; route.up0 = dplusAvant(route.serie, libCache); }
+  return route.up0;
+}
+// D+ du parcours entier (tous ses tronçons), null si l'un d'eux n'est pas sur l'appareil ; en course : le parcours chargé
+function UT() {
+  const S = route.serie; if (!S || race) return route.totalUp;
+  if (S.n === S.total) { const u = U0(); return u == null ? null : u + route.totalUp; }   // dernier tronçon : tracé chargé, même prolongé
+  if (route.upTL !== libCache) { route.upTL = libCache; const f = libCache.find(e => e.kind === 'pack' && e.serie?.id === S.id && e.serie.n === S.total && e.dfin?.length), u = f ? dplusAvant(f.serie, libCache) : null; route.upT = u == null ? null : u + f.dplus; }
+  return route.upT;
+}
+function dplusProf(s) {
+  const up = Math.max(0, sampleAt(route, s).up), u0 = U0();
+  return u0 == null ? `D+ ${fmt(up)} m (${t('tronçon {n}', { n: route.serie.n })})` : `D+ ${fmt(u0 + up)} m`;   // un tronçon d'avant manque : on dit que c'est celui du tronçon
+}
 // ---------- parcours découpé en tronçons : le suivant est préparé pendant les derniers km, puis on bascule en roulant ----------
 const PRELOAD_M = 8000;
 let chain = null;
@@ -3930,14 +3961,14 @@ function chainCheck() {
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
   const { p, r, o, g, w, v, n, id } = c.ready;
-  const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, clock = rideClock0;
+  const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, fait = upFait(old), clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
   fanFin();
   if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
   installPack(p, r, o, g, w, v, n);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
-  bike.s = ns; upSaute = sampleAt(route, ns).up; startUp = upSaute - climbed;
+  bike.s = ns; { const up = sampleAt(route, ns).up; upSaute = up - fait; startUp = up - climbed; }   // D+ fait : continue d'un tronçon à l'autre, comme les km roulés (Patrick, 2026-12-30)
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
   setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
@@ -3978,7 +4009,7 @@ function installPack(p, r, o, g, w, v, n) {
   route.serie = p.header.serie && p.header.serie.id ? p.header.serie : null;
   $('packSt').textContent = t('Pack chargé : {n}', { n: p.header.name || p.route.name }); $('packRow').hidden = false;
 }
-const packMeta = (p) => ({ dplus: packDplus(p), serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
+const packMeta = (p) => ({ ...packDplus(p), serie: p.header.serie && p.header.serie.id ? p.header.serie : null, p0: p.route.pts[0].slice(0, 2) });
 // ---------- « Mes parcours » ----------
 let pretCache = [];
 let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
@@ -4035,9 +4066,12 @@ async function drawLib() {
     g.ids = ids;
   }
   if (corseDplus == null) try { const r = buildRoute(DEFAULT_GPX); corseDplus = Math.round(sampleAt(r, r.length).up); } catch (e) { corseDplus = 0; }
-  for (const g of groups.values()) g.dplus = g.members.every(m => m.dplus != null) ? g.members.reduce((a, m) => a + (m.dplus || 0), 0) : null;
+  for (const g of groups.values()) {
+    const f = g.members.find(m => m.serie.n === m.serie.total), u = f && f.dplus != null ? dplusAvant(f.serie, g.members) : null;   // même total que la fin du graphique
+    g.dplus = u != null ? Math.round(u + f.dplus) : g.members.every(m => m.dplus != null) ? g.members.reduce((a, m) => a + (m.dplus || 0), 0) : null;
+  }
   const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack', dplus: corseDplus }, ...flat];
-  if (list.some(e => e.dplus == null && e.kind === 'pack')) setTimeout(libFillDplus, 1500);
+  if (list.some(dplusManque)) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
   if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
   if (gen !== drawGen) return;
@@ -4513,15 +4547,26 @@ function convShow(e, km) {
     e.etat === 'telechargement' ? t('Téléchargement du pack…') : e.etat === 'fini' ? t('Prêt !') : (e.texte || '');
 }
 // D+ d'un pack (Patrick, 10.80 : affiché à côté du nom dans Mes parcours), même calcul que le compteur D+ de la sortie
-function packDplus(p) { try { const r = buildRoute({ name: '', pts: p.route.pts }); return Math.round(sampleAt(r, r.length).up); } catch (e) { return undefined; } }
+// dfin (tronçons) : D+ des 0, 100, 200 m… 3 km de la fin, pour retirer la partie commune avec le tronçon suivant (dplusAvant)
+function packDplus(p) {
+  try {
+    const r = buildRoute({ name: '', pts: p.route.pts }), up = sampleAt(r, r.length).up, o = { dplus: Math.round(up) };
+    if (p.header.serie?.id) o.dfin = Array.from({ length: 31 }, (_, i) => Math.round((up - sampleAt(r, Math.max(0, r.length - i * 100)).up) * 10) / 10);
+    return o;
+  } catch (e) { return {}; }
+}
+const dplusManque = (e) => e.kind === 'pack' && (e.dplus == null || (e.serie && !e.dfin));
 let corseDplus = null, dplusFill = false;
 async function libFillDplus() {   // parcours ajoutés avant la 10.80 : D+ calculé une fois, en tâche de fond
   if (dplusFill) return; dplusFill = true; let n = 0;
   for (const e of await libList()) {
-    if (e.dplus != null || e.kind !== 'pack') continue;
-    try { const d = await libGet(e.id); const v = d && packDplus(parsePack(await unwrapPack(d))); await libPatch(e.id, { dplus: v ?? 0 }); n++; } catch (err) { await libPatch(e.id, { dplus: 0 }); }
+    if (!dplusManque(e)) continue;
+    if (running) break;   // lire un tronçon déchiffre tout son décor : jamais en pleine sortie, la suite au retour au menu
+    let v = {}; try { const d = await libGet(e.id); if (d) v = packDplus(parsePack(await unwrapPack(d))); } catch (err) {}
+    await libPatch(e.id, { dplus: v.dplus ?? e.dplus ?? 0, ...(e.serie ? { dfin: v.dfin || [] } : {}) }); n++;
     await new Promise(r => setTimeout(r, 50));
   }
+  dplusFill = false;
   if (n) await drawLib();
 }
 const packKm = (p) => { let d = 0; const P = p.route.pts; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], la = (a[0] + b[0]) / 2 * Math.PI / 180; d += Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos(la)); } return d / 1000; };

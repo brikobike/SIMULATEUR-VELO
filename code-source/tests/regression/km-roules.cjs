@@ -52,8 +52,12 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   if (!process.env.LOT) { await menu(); await p.keyboard.press('Escape'); }
   } if (lot('suite')) {
   await troncon(1); await p.evaluate(() => { document.getElementById('startkm').value = (__dbg.route().length - 1150) / 1000; }); await partir('#go'); await p.keyboard.press('Digit7');
+  // D+ fait : ne repart pas de 0 au changement de tronçon. Comme si 400 m avaient déjà été grimpés (endroit gardé avec son D+)
+  await menu(); await p.evaluate(() => { localStorage.setItem('simvelo:sess', 'null'); const r = __dbg.route(), s = Math.round(__dbg.bike.s), k = Object.keys(localStorage).find(k => k.startsWith('simvelo:pos:') && k.endsWith(':' + Math.round(r.length))) || Object.keys(localStorage).find(k => k.startsWith('simvelo:pos:')); localStorage.setItem(k, s + ';' + Math.round(r.upCum[Math.round(s / 5)] - 400)); });
+  await ouvrir(); await partir('#go'); const d0 = await lire(); await p.keyboard.press('Digit7');
   await p.waitForFunction(() => __dbg.route()?.serie?.n === 2, null, { timeout: 240000 }).catch(() => {}); await p.waitForTimeout(9000); a = await lire();
   ok('enchaînement du tronçon 1 au 2 : seule la distance roulée, sans saut', a.n === 2 && a.km > 0.1 && a.km < 3 && Math.abs(a.rec / 1000 - a.km) < 0.15, a);
+  ok('D+ fait : continue au tronçon suivant', d0.n === 1 && d0.up >= 390 && a.up >= d0.up && a.up < d0.up + 80, [d0.up, a.up]);
   // choix remis à la main : respecté ensuite
   await p.evaluate(() => { const e = document.getElementById('bdoCases'); e.value = 't,v,p,fc,cad,g,km,up'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(800); await menu(); await ouvrir();
   ok('position remise à la main : gardée', await p.inputValue('#bdoCases') === 't,v,p,fc,cad,g,km,up', await p.inputValue('#bdoCases'));

@@ -30,6 +30,7 @@ echo "== grande carte pendant la sortie"; P=(); for l in tel pc troncons; do LOT
 echo "== Mes parcours sur toutes les tailles d'écran"; P=(); for l in pc grand tel; do LOT=$l node tests/regression/liste-parcours.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== choisir le tronçon à rouler"; node tests/regression/choix-troncon.cjs || ok=1
 echo "== départ au tronçon 2 : seuls les km roulés comptent"; P=(); for l in depart milieu reprise suite; do LOT=$l node tests/regression/km-roules.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== graphique du bas : D+ cumulé d'un tronçon à l'autre"; node tests/regression/dplus-troncons.cjs || ok=1
 echo "== reprise après un changement de tronçon (sortie entière gardée)"; P=(); for v in "" 1; do VIEUX=$v node tests/regression/reprise-troncon.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== arrivée au sommet : demi-tour et descente"; node tests/regression/redescente.mjs || ok=1; P=(); for l in pc tel; do ECRAN=$l node tests/regression/redescente.cjs & P+=($!); done; node tests/regression/redescente-copains.cjs & P+=($!); for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== visite sans appareil : rien enregistré, deux sorties du même compte"; node tests/regression/visite.cjs || ok=1
