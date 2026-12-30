@@ -4,10 +4,12 @@
 import { wildness, wander, TEST_SURF, WORN_W, OLD_TRACK } from './trackshape.js';
 import { aridite, goudronUse } from './climat.js';
 import { flattenBumps, liftLow, OLD_BUMPS } from './relief-route.js';
+import { recaler } from './passages.js';
 import { roundHairpins, OLD_HAIRPINS } from './epingles.js';
 
 const orig2ll = (pts) => pts[pts.length >> 1];   // milieu du parcours : sert à connaître le climat
 export const STEP = 5; // m entre deux échantillons
+const OLD_REPEATS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldpassages');   // essais : recalage des passages répétés d'avant
 const OLD_TURNS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldturns');   // essais : détection des demi-tours d'avant la 11.30
 
 export function parseGPX(text) {
@@ -95,7 +97,7 @@ export function buildRoute(gpx) {
   const fix = OLD_BUMPS ? null : flattenBumps(es, STEP, (i) => surf[i] > 0 || br[i] > 0);   // fausses bosses du modèle de terrain
   const low = liftLow(es);   // jamais sous le niveau de la mer
   if (!OLD_HAIRPINS) roundHairpins(xs, zs, es, n, STEP, (i) => surf[i] > 0 || br[i] > 0);   // épingles trop pointues : rayon d'une vraie route
-  const dup = snapRepeats(xs, zs, es, n);
+  const dup = OLD_REPEATS ? snapRepeats(xs, zs, es, n) : recaler(xs, zs, es, n, (i, j) => { surf[i] = surf[j]; surfW[i] = surfW[j]; });   // même route : même revêtement
   const turns = uTurns(xs, zs, es, dup, n);
   const clip = splitClips(xs, zs, turns, n);
   const mi = orig2ll(pts), dry = OLD_TRACK ? 0 : aridite(mi[0], mi[1]), worn = !OLD_TRACK && goudronUse(mi[0], mi[1]);

@@ -14,6 +14,8 @@ echo "== pas de message au passage des lieux connus"; node tests/regression/anno
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== même route parcourue plusieurs fois : une seule chaussée"; node tests/regression/passages.mjs || ok=1
+echo "== routes saines sur des parcours entiers et variés"; P=(); for l in corse,siblas alpe,alpeAR ventoux,ventouxGPS,patrick; do LOT=$l node tests/regression/routes-fiables.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== rien de planté sur une chaussée ni dans un mur (panneaux, bornes, balises, lampadaires, mobilier)"; P=(); for l in corse alpe,siblas,hilo,calanques camargue1,ventoux; do LOT=$l node tests/regression/panneaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
