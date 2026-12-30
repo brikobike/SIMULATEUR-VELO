@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
   await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('vidbtn').click());
   await p.waitForFunction(() => document.getElementById('vidbtn').hidden, null, { timeout: 20000 }).catch(() => {});
   ok('film arrêté : bouton masqué', await vus() === 'false,false,true', await vus());
-  await p.reload(); await p.waitForTimeout(5000); ok('choix retenu après rechargement', !(await p.isChecked('#capBtns')) && !(await p.isChecked('#capHud')));
+  await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 90000 }); await p.waitForTimeout(5000); ok('choix retenu après rechargement', !(await p.isChecked('#capBtns')) && !(await p.isChecked('#capHud')));
   await p.evaluate(() => document.querySelector('[data-aller=affichage]').click()); await p.waitForTimeout(500);
   await p.evaluate(() => document.getElementById('capBtns').scrollIntoView({ block: 'center' })); await photo('reglages');
   await rouler(); ok('nouvelle sortie : toujours masqués', await vus() === 'false,false,true', await vus());

@@ -26,7 +26,7 @@ const { chromium } = require('playwright');
   const repris = await p.evaluate(() => [__dbg.amb.roadVol, __dbg.amb.natureVol, +document.getElementById('sndRoad').value]);
   const r = { sansRoute: await mesure(0, 0.8, true), sansNature: await mesure(0.8, 0, true), lesDeux: await mesure(0.8, 0.8, true),
     essaiRoute: await mesure(0.7, null, false), essaiNature: await mesure(null, 0.7, false), repos: await mesure(null, null, false) };
-  await p.reload(); await p.waitForTimeout(3000);
+  await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 90000 }); await p.waitForTimeout(3000);
   const garde = await p.evaluate(() => [__dbg.amb.roadVol, __dbg.amb.natureVol]);
   const nul = 0.002, chk = [
     ['ancien réglage repris pour la route', repris.every(v => v === 0.3)],

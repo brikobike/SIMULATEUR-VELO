@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
     await regle(false); await p.waitForFunction(() => document.getElementById('zbar').hidden, null, { timeout: 15000 }).catch(() => {}); ok(`${nom} : masquée par le menu`, !(await etat()).vu);
     ok(`${nom} : choix retenu`, await p.evaluate(() => JSON.parse(localStorage.getItem('simvelo:ui')).zoneBar === false));
     if (nom === 'pc') {
-      await p.reload(); await p.waitForTimeout(5000); ok('pc : toujours masquée après rechargement', !(await p.isChecked('#zoneBar')));
+      await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 90000 }); await p.waitForTimeout(5000); ok('pc : toujours masquée après rechargement', !(await p.isChecked('#zoneBar')));
       if (D) { await regle(true); await p.evaluate(() => document.querySelector('[data-aller=affichage]').click()); await p.waitForTimeout(500); await p.screenshot({ path: `${D}/reglage.png` }); }
     }
     await c.close();
