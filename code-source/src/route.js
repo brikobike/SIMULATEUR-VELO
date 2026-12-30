@@ -100,7 +100,7 @@ export function buildRoute(gpx) {
   const dup = OLD_REPEATS ? snapRepeats(xs, zs, es, n) : recaler(xs, zs, es, n, (i, j) => { surf[i] = surf[j]; surfW[i] = surfW[j]; });   // même route : même revêtement
   const turns = uTurns(xs, zs, es, dup, n);
   const clip = splitClips(xs, zs, turns, n);
-  const mi = orig2ll(pts), dry = OLD_TRACK ? 0 : aridite(mi[0], mi[1]), worn = !OLD_TRACK && goudronUse(mi[0], mi[1]);
+  const mi = gpx.climat || orig2ll(pts), dry = OLD_TRACK ? 0 : aridite(mi[0], mi[1]), worn = !OLD_TRACK && goudronUse(mi[0], mi[1]);
   if (worn) for (let i = 0; i < n; i++) if (!surf[i] && !(surfW[i] > 2)) surfW[i] = WORN_W;   // largeur inconnue : petite route
   const wild = wildness(surf, br, clip, n, STEP); wander(xs, zs, surf, wild, n);   // pistes : l'axe serpente un peu (gravel.js)
   const grade = new Float32Array(n), head = new Float32Array(n);
