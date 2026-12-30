@@ -52,5 +52,8 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
   // Strava non connecté
   await p.click('#again'); await p.evaluate(() => __strava.disconnect()); await partir(); await p.waitForFunction(() => __rec.pts.length > 1, null, { timeout: 60000 }); await remplir();
   ok('Strava non connecté : « Terminer »', await barre() === '■ Terminer', await barre()); await act('stop'); ok('Strava non connecté : fenêtre habituelle', !(await vis('stopStv')) && await p.textContent('#stopYes') === 'Terminer');
+  await p.click('#stopYes'); await p.waitForTimeout(1500);
+  const bo = await p.evaluate(() => { const e = document.getElementById('stv2'), r = e.querySelector('svg')?.getBoundingClientRect(); e.scrollIntoView({ block: 'center' }); return [e.getAttribute('aria-label'), e.textContent.trim(), r && Math.round(r.width), r && Math.round(r.height), getComputedStyle(e).backgroundColor]; });
+  ok('Strava non connecté : bouton officiel « Connect with Strava » entier (237 × 48)', await vis('stv2') && bo[0] === 'Connect with Strava' && bo[1] === '' && bo[2] === 237 && bo[3] === 48, bo); await p.waitForTimeout(400); await cap('4-connecter');
   await b.close(); process.exit(ko ? 1 : 0);
 })();
