@@ -1315,7 +1315,7 @@ function updateHUD(st) {
   { const S = route.serie, k0 = S ? S.km0 || 0 : 0;   // parcours en tronçons : km du parcours entier
     kmAff = k0 + bike.s / 1000; $('dist').textContent = fmt(moy.d / 1000, 2);   // 13.17 : distance roulée ; la position est sur le graphique
     if (running && src.power > 0) savePos();
-    $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
+    $('rem').textContent = fmt(remAff = Math.max(0, race ? (race.c.d1 - bike.s) / 1000 : S && S.km_total && !route.ar ? S.km_total - k0 - bike.s / 1000 : (route.length - bike.s) / 1000), 1); }
   $('alt').textContent = fmt(st.e);
   // Patrick : D+ total fait sur le parcours (reprises comprises, départ plus loin non compté) / D+ du parcours
   $('dplus').textContent = fmt(upFait(st)); route.totalUp ??= sampleAt(route, route.length).up;
