@@ -7,13 +7,15 @@ D=$(mktemp -d); (cd .. && tar cf - --exclude=.git --exclude=code-source --exclud
 cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/piste.js dist/calanques.bin "$D"/
 python3 -m http.server 8765 --directory "$D" >/tmp/regr-http.log 2>&1 & SRV=$!; sleep 2
 ok=0
-echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/regr-ep.txt; grep -q "R=4 écart=8 pente=10% : demi-tours aux s = \[\]" /tmp/regr-ep.txt && echo "OK     épingle non prise pour un demi-tour" || { echo "ÉCHEC  épingles"; ok=1; }
+echo "== épingles / demi-tours"; node tests/regression/epingles.mjs || ok=1
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== même route parcourue plusieurs fois : une seule chaussée"; node tests/regression/passages.mjs || ok=1
+echo "== routes saines sur des parcours entiers et variés"; P=(); for l in corse,siblas alpe,alpeAR ventoux,ventouxGPS,patrick; do LOT=$l node tests/regression/routes-fiables.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== rien de planté sur une chaussée ni dans un mur (panneaux, bornes, balises, lampadaires, mobilier)"; P=(); for l in corse alpe,siblas,hilo,calanques camargue1,ventoux; do LOT=$l node tests/regression/panneaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
@@ -58,6 +60,7 @@ echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== commerces, terrasses, cimetières, points d'eau"; node tests/regression/rue-donnees.mjs || ok=1; node tests/regression/rue.cjs || ok=1
 echo "== passants, trottoirs et mobilier"; P=(); for l in pc tel; do LOT=$l node tests/regression/passants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
+echo "== forts militaires"; node tests/regression/forts.mjs || ok=1; node tests/regression/forts.cjs || ok=1
 echo "== lampadaires seulement en agglomération"; node tests/regression/lampadaires.cjs || ok=1
 echo "== fumée des cheminées en hiver"; node tests/regression/fumee.cjs || ok=1
 echo "== églises (portes, vitraux, croix)"; node tests/regression/eglises.cjs || ok=1
@@ -102,6 +105,7 @@ echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
+echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1

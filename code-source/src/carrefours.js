@@ -104,11 +104,22 @@ export function drawMouth(S, m, buf, y) {
   const { rows, near, H, hw, l } = m, bias = 0.012, pos = [], uv = [], idx = [], col = [], W = 9, mt = !!S.route.mont && S.route.mont[m.f.i] > 0, big = !mt && !S.route.worn && (l.k === 0 || l.k === 6 || l.w >= 5.5);
   const Y = (x, z, p) => S.lift(x, z, p, l.k, bias, y, near(x, z));
   const edges = [[], []];
+  // à l'intérieur d'un virage serré, les segments droits de l'ouverture passent à côté du bord arrondi de la chaussée :
+  // sa ligne de rive pleine restait visible. Le recouvrement grandit de la flèche de l'arc (pas du parcours + pas de l'ouverture).
+  const pas0 = Math.max(rows[0].L - hw, rows[0].R - hw, hw) / 2, way = m.way;
+  const over = (i) => {
+    let k = 0;
+    for (let j = Math.max(1, i - 1); j <= Math.min(way.length - 2, i + 2); j++) {
+      const a = way[j - 1], b = way[j], c = way[j + 1], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+      k = Math.max(k, Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) / (Math.hypot(ux, uz) || 1));
+    }
+    return Math.min(1.2, IN + k * (S.route.step ** 2 + pas0 * pas0) / 8);
+  };
   rows.forEach((q, i) => {
     const c = q.p, lat = [q.L, (q.L + hw) / 2, hw, hw / 2, 0, -hw / 2, -hw, -(q.R + hw) / 2, -q.R];
     lat.forEach((w, j) => {
-      let x = c[0] + q.ux * w, z = c[1] + q.uz * w; const n = near(x, z);
-      if (i === 0 || n.d < H - IN) { const nx = (x - n.px) / (n.d || 1), nz = (z - n.pz) / (n.d || 1); x = n.px + nx * (H - IN); z = n.pz + nz * (H - IN); }
+      let x = c[0] + q.ux * w, z = c[1] + q.uz * w; const n = near(x, z), bord = H - over(n.i - m.i0);
+      if (i === 0 || n.d < bord) { const nx = (x - n.px) / (n.d || 1), nz = (z - n.pz) / (n.d || 1); x = n.px + nx * bord; z = n.pz + nz * bord; }
       const h = Y(x, z, c); pos.push(x, h, z); uv.push((1 - w / (w > 0 ? q.L : q.R)) / 2, q.s / 12); col.push(1, 1, 1, 1);
       if (j === 0 && n.d > H - 0.05) edges[0].push([x, h, z]); if (j === W - 1 && n.d > H - 0.05) edges[1].push([x, h, z]);
     });
