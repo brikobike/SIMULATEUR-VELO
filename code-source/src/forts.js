@@ -121,8 +121,12 @@ export class Forts {
   sansDouble(L) { if (!L || !this.list.length) return L; const kx = Math.cos(this.route.lat0 * Math.PI / 180) * 111320; return L.map(s => s.k === 'fort' && s.ring && this.list.some(f => Math.hypot((s.la - f.la) * KZ, (s.lo - f.lo) * kx) < Math.max(140, f.R)) ? { ...s, ring: undefined } : s); }
   setShadows(on) { this.shadows = on; }
 
-  batir(f) {
-    const M = new Maille(), T = this.terrain, col = pierre(f.la, f.lo), P = f.P, sol = (x, z) => T.sample(x, z).h, ox = f.x, oz = f.z, loin = f.dr > 1200, FOND = loin ? 14 : 4;
+  // loin : le relief lointain est dessiné par grands carreaux de 40 m, qui coupent les crêtes. Le fort est posé sur ces carreaux-là,
+  // sinon il flotte au-dessus de la montagne ; il est refait sur le relief fin quand on s'en approche.
+  batir(f, loin = false) {
+    const M = new Maille(), T = this.terrain, col = pierre(f.la, f.lo), P = f.P, ox = f.x, oz = f.z, FOND = loin ? 14 : 5, G = new Map(), C = 40;
+    const nd = (i, j) => { const k = i + ',' + j; let h = G.get(k); if (h === undefined) G.set(k, h = T.sample(i * C, j * C).h); return h; };
+    const sol = loin ? (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C), u = x / C - i, v = z / C - j, a = nd(i, j), b = nd(i + 1, j), c = nd(i, j + 1), d = nd(i + 1, j + 1); return Math.min(u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v), u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u); } : (x, z) => T.sample(x, z).h;
     const E = P.map(p => sol(p[0], p[1])), bas = Math.min(...E), haut = Math.max(...E);
     const libre = (x, z, m) => { const d = T.sample(x, z).d; return (d > ROAD_HALF + 6 || T.axisDist(x, z) > ROAD_HALF + m) && sideRoadClear(x, z) > m - 1.5; };
     if (f.t !== 'tour') {
@@ -150,7 +154,7 @@ export class Forts {
           for (const [p, q] of g ? [[A, mi(0.5 - g)], [mi(0.5 + g), B]] : [[A, B]]) { M.quad('s', col, at(p, 0, w), at(q, 0, w), at(q, 0, t), at(p, 0, t), nx, 0, nz); M.quad('s', cl, at(p, 0, t), at(q, 0, t), at(q, 1.1, t), at(p, 1.1, t), 0, 1, 0); M.quad('s', col, at(p, 1.1, w), at(q, 1.1, w), at(q, 1.1, t), at(p, 1.1, t), -nx, 0, -nz); if (q !== B) M.quad('s', col, at(q, 0, w), at(q, 1.1, w), at(q, 1.1, t), at(q, 0, t), B.x - A.x, 0, B.z - A.z); if (p !== A) M.quad('s', col, at(p, 0, w), at(p, 1.1, w), at(p, 1.1, t), at(p, 0, t), A.x - B.x, 0, A.z - B.z); }
           Q(0, w, EP, w, DALLE, 's', 0, 1);
           const pied = Math.min(6.5, Math.sqrt(f.S) * 0.16), hA = sol(...at(A, EP + pied, 0).filter((_, k) => k !== 1)), hB = sol(...at(B, EP + pied, 0).filter((_, k) => k !== 1));
-          if (f.t !== 'citadelle' && f.t !== 'batterie' && !(f.main && f.mask) && w - Math.min(hA, hB) < 7.5 && [A, B].every(q => { const e = at(q, EP + pied, 0); return T.sample(e[0], e[2]).d > ROAD_HALF + 3; })) M.quad('f', HERBE, at(A, EP, w), at(B, EP, w), at(B, EP + pied, Math.min(w, hB) - 0.3), at(A, EP + pied, Math.min(w, hA) - 0.3), -nx, 1, -nz); else Q(EP, y0, EP, w, col, 's', -1);
+          if (plat && f.t !== 'citadelle' && f.t !== 'batterie' && !(f.main && f.mask) && w - Math.min(hA, hB) < 7.5 && [A, B].every(q => { const e = at(q, EP + pied, 0); return T.sample(e[0], e[2]).d > ROAD_HALF + 3; })) M.quad('f', HERBE, at(A, EP, w), at(B, EP, w), at(B, EP + pied, Math.min(w, hB) - 0.3), at(A, EP + pied, Math.min(w, hA) - 0.3), -nx, 1, -nz); else Q(EP, y0, EP, w, col, 's', -1);
         }
         // bouts : à chaque gradin et de part et d'autre d'une route qui traverse
         for (const [p, v, sg] of [[A, S[(i + S.length - 1) % S.length], -1], [B, S[(i + 1) % S.length], 1]]) if (!v.ok || v.t < t - 0.1) { const y = v.ok ? v.t - 1.6 : y0, e = f.aile ? EP : v.ok ? 1.1 : EP; M.quad('s', col, at(p, v.ok ? 0 : -bt, y), at(p, e, y), at(p, e, v.ok || f.aile ? t : w), at(p, 0, t), (B.x - A.x) * sg, 0, (B.z - A.z) * sg); }
@@ -184,13 +188,17 @@ export class Forts {
     if (best) { const y = Math.max(sol(best.x, best.z), sol(best.x + Math.cos(best.g) * best.L / 2, best.z + Math.sin(best.g) * best.L / 2), sol(best.x - Math.cos(best.g) * best.L / 2, best.z - Math.sin(best.g) * best.L / 2)); corps(M, col, best.x, best.z, best.L, W, best.g, y, y + 4.6, 'earth'); }
   }
   // un seul fort fabriqué par image, le plus proche d'abord ; oublié quand il est loin derrière
-  update(x, z, portee, visible = true) {
+  update(x, z, portee, pres = 900, sol = null, visible = true) {
     this.group.visible = visible; if (!visible || !this.list.length) return 0;
     this.mats ||= [new THREE.MeshStandardMaterial({ map: stoneTex(), vertexColors: true, roughness: 0.95 }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })];
     const V = Math.min(7000, portee); let but = null, reste = 0;
-    for (const f of this.list) { f.d = Math.hypot(f.x - x, f.z - z) - f.R; if (f.obj) { for (const m of f.obj) { m.visible = f.d < V; m.castShadow = this.shadows && f.d < 500; } if (f.d > V + 2500) this.defaire(f); } else if (f.d < V + 600) { reste++; if (!but || f.d < but.d) but = f; } }
+    for (const f of this.list) {
+      f.d = Math.hypot(f.x - x, f.z - z) - f.R; const loin = f.d > pres - 220 - 2 * f.R + (f.loin === false ? 60 : 0);
+      if (f.obj) { for (const m of f.obj) { m.visible = f.d < V && (!sol || sol(f.x, f.z, f.d)); m.castShadow = this.shadows && f.d < 500; } if (f.d > V + 2500) this.defaire(f); }
+      if (f.d < V + 600 && (!f.obj || f.loin !== loin)) { reste++; if (!but || f.d < but.d) { but = f; but.va = loin; } }
+    }
     if (!but) return 0;
-    const M = this.batir(but); but.obj = [];
+    const M = this.batir(but, but.va); this.defaire(but); but.loin = but.va; but.obj = [];
     ['s', 'f'].forEach((m, i) => { const g = M.geo(m); if (!g) return; const o = new THREE.Mesh(g, this.mats[i]); o.position.set(but.x, 0, but.z); o.receiveShadow = true; o.castShadow = this.shadows && but.d < 500; this.group.add(o); but.obj.push(o); });
     return reste - 1;
   }
