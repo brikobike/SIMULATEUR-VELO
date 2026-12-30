@@ -49,3 +49,15 @@ export function pickAnimal(region, r) {
   const L = FAUNA[region] || FAUNA.med; let t = 0; for (const [, w] of L) t += w;
   let x = r() * t; for (const [k, w] of L) { x -= w; if (x < 0) return k; } return L[0][0];
 }
+
+// Sol enneigé (Patrick, 2026-12-30 : « des vaches dans la neige à plus de 2000 mètres ») : les troupeaux sont redescendus, on croise
+// le renard, l'écureuil et la belette ; élans et rennes restent dans leur pays. Pas d'écureuil très au-dessus des derniers arbres.
+const NEIGE = [['fox', 3], ['squirrel', 3], ['weasel', 2]];
+export const FAUNE_NEIGE = { scandi: [['reindeer', 3], ['elk', 2], ['fox', 3], ['squirrel', 2], ['weasel', 1]], afrique: [['fox', 1]], maghreb: [['fox', 3], ['weasel', 1]], inde: [['fox', 3], ['weasel', 2]] };
+export const ECUREUIL_MAX = 2400;
+export function pickNeige(region, alt, r) {
+  const L = (FAUNE_NEIGE[region] || NEIGE).filter(([k]) => k !== 'squirrel' || alt < ECUREUIL_MAX); let t = 0; for (const [, w] of L) t += w;
+  let x = r() * t; for (const [k, w] of L) { x -= w; if (x < 0) return k; } return L[0][0];
+}
+// espèces qui ne vont jamais dans la neige
+export const TROUPEAU = new Set(['cow', 'zebu', 'buffalo', 'goat', 'sheep', 'donkey', 'horse', 'zebra', 'elephant']);
