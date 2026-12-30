@@ -149,7 +149,7 @@ export class Road {
     this.matLine = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     this.matSh = new THREE.MeshStandardMaterial({ map: gv, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     this.trackMats = [];
-    if (route.mont) { texturesMontagne(); this.trackMat(MONT); }
+    if (route.mont) { texturesMontagne(); this.trackMat(MONT); } else if (route.worn) texturesMontagne();
   }
   trackMat(k) {
     if (natural(k) || k >= WORN) { const nw = !this.trackMats[k], m = this.trackMats[k] ||= trackMaterial(k); if (nw && k >= WORN) this.mats.push(m); return m; }   // goudron usé : foncé par la pluie comme l'autre (mats)

@@ -57,5 +57,11 @@ const { chromium } = require('playwright');
     const D2 = []; P.clear(); for (let s = 0; s < Math.min(R.length, 9000); s += 2.2) { const i = Math.round(s / R.step), t = performance.now(); P.update(R.x[i], R.z[i], 1200, true); D2.push(performance.now() - t); } D2.shift(); D2.sort((a, b) => a - b); o.moy = +(D2.reduce((a, b) => a + b, 0) / D2.length).toFixed(3); o.p99 = +D2[D2.length * 0.99 | 0].toFixed(1); return o;
   });
   dit('palmiers dattiers à l\'intérieur, jamais sur une route ni dans un mur', q.n > 5 && !q.route && !q.mur && !q.haut && q.moy < 0.6 && q.p99 < 6, JSON.stringify(q));
+  // panneaux : en bois dans les villages du Maroc, nom arabe seulement s'il est dans la carte ; ordinaires dans les villes et ailleurs
+  const s = await sans.evaluate((vrai) => {
+    const D = __dbg, R = D.route(), T = D.terrain(), W = D.towns, o = {}; W.setRoute(R, T); const V = W.list; o.bois = V.filter(x => x.bois).length; o.sortieBois = V.filter(x => x.bois && x.exit).length; o.ville = V.filter(x => !x.bois).every(x => W.towns.find(t => t.name === x.name).imp < 3); o.pose = V.filter(x => x.bois).every(x => { const g = W.sign(x); return g.children.length >= 4 && g.children.every(m => isFinite(m.position.x + m.scale.x)); });
+    if (!vrai) { R.lat0 = 42.7; R.lon0 = 9.45; W.setRoute(R, T); o.corse = W.list.filter(x => x.bois).length; } return o;
+  }, !!process.env.PACK);
+  dit('vieux panneaux en bois : villages du Maroc seulement', s.bois > 2 && !s.sortieBois && s.ville && s.pose && !s.corse, JSON.stringify(s));
   await b.close(); process.exit(ko ? 1 : 0);
 })();
