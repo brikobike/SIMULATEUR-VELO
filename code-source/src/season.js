@@ -2,6 +2,7 @@
 // automne (feuillages roux/jaunes, prés jaunis), hiver (arbres toujours feuillus, vert plus sombre, sommets enneigés).
 // Tout se fait dans les shaders existants (quelques lignes de calcul, aucune géométrie ni texture en plus).
 import * as THREE from 'three';
+const VOLUME = typeof location === 'undefined' || new URLSearchParams(location.search).get('vol') !== '0';
 
 // x = printemps, y = automne, z = hiver (0..1), w = limite de la neige (m ; > 8000 = pas de neige)
 export const SEASON_U = { uSea: { value: new THREE.Vector4(0, 0, 0, 9000) }, uDry: { value: 0 } };   // uDry = sécheresse de la région (climat.js), 0 en France
@@ -104,7 +105,8 @@ float seaEdge(vec2 p, float d) {
 export const SEA_GLSL = COMMON;
 
 // Ajoute les saisons à un matériau : kind = 'pine' | 'broad' | 'bush' | 'grass' | 'flower' | 'rock'
-export function seasonize(mat, kind) {
+// vol = hauteur (m) d'un arbre en volume (arbres.js) : la place dans l'arbre se lit alors dans l'espace, pas dans l'image
+export function seasonize(mat, kind, vol = 0) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.call(mat, sh, r);
@@ -115,15 +117,15 @@ export function seasonize(mat, kind) {
       vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.55, 0.15));
       float leaf = clamp((c.g - c.r) * 14.0 + 0.35, 0.0, 1.0);
       float h = seaH(floor(vSeaI.xz * 0.5) + 0.37), h2 = seaH(floor(vSeaI.xz * 0.5) + 5.1);
-      ${uvBlock(kind)}
+      ${vol ? uvBlock(kind).replace(/#ifdef USE_MAP[^]*?#endif/, `vec2 suv = vec2((vSeaW.x + 0.7 * vSeaW.z) / 7.0, (vSeaW.y - vSeaI.y) / ${vol.toFixed(1)});`) : uvBlock(kind)}
       float sn = seaSnow(vSeaI, 0.0);
       ${dryBlock(kind)}
-      ${snowBlock(kind)}
+      ${snowBlock(kind, vol)}
       diffuseColor.rgb = c;
     }`);
   };
   const pk = mat.customProgramCacheKey?.bind(mat);
-  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'sea_' + kind;
+  mat.customProgramCacheKey = () => (pk ? pk() : '') + 'sea_' + kind + (vol || '');
   return mat;
 }
 function uvBlock(kind) {
@@ -153,6 +155,11 @@ function uvBlock(kind) {
       float n = seaN(suv * 9.0 + h * 13.0);
       c = mix(c, c * vec3(0.95, 1.06, 0.9), uSea.x * leaf);
       c = mix(c, c * vec3(0.85, 0.9, 0.95), uSea.z * leaf * 0.6);`;
+  if (kind === 'larch') return uv + `
+      float n = seaN(suv * 9.0 + h * 13.0);
+      c = mix(c, c * vec3(1.05, 1.25, 0.8), uSea.x * leaf);
+      c = mix(c, vec3(1.45, 0.95, 0.22) * l * 1.7, uSea.y * leaf);          // automne : aiguilles dorées
+      c = mix(c, vec3(1.32, 1.0, 0.58) * l * 0.85, uSea.z * leaf * 0.8);    // hiver : brun paille, jamais nu (Patrick, 25/12)`;
   return uv + 'float n = seaN(suv * 9.0);';
 }
 // régions sèches : herbe paille, feuillage gris-vert (chêne vert, genévrier, arganier) au lieu du vert tendre
@@ -161,9 +168,14 @@ function dryBlock(kind) {
   if (kind === 'rock') return 'c = mix(c, c * vec3(1.15, 0.95, 0.76), uDry * 0.8);';
   return 'if (uDry > 0.0) { float dl = dot(c, vec3(0.3, 0.55, 0.15)); c = mix(c, vec3(1.1, 1.04, 0.62) * dl * 1.5, uDry * 0.9); }';
 }
-function snowBlock(kind) {
+function snowBlock(kind, vol) {
+  // arbre en volume : la neige tient sur le dessus de chaque touffe ou de chaque branche, le dessous reste vert
+  if (vol) return `float up = (vec4(normalize(vNormal), 0.0) * viewMatrix).y, m2 = seaN(vMapUv * vec2(66.0, 44.0) + h * 17.0) * 0.6 + seaN(vMapUv * vec2(190.0, 130.0) + h * 31.0) * 0.4;
+      if (gl_FrontFacing) c = mix(c, SEA_SNOW * (0.84 + 0.16 * m2 + l), sn * leaf * smoothstep(0.5, 0.64, 0.3 * vHa + 0.3 * up + 0.62 * m2 + l * 1.5 + 0.06) * 0.95);`;
   if (kind === 'rock') return 'c = mix(c, SEA_SNOW, sn * 0.75);';
-  if (kind === 'grass' || kind === 'flower') return 'c = mix(c, SEA_SNOW * (0.75 + 0.25 * l * 3.0), sn * 0.9);';
+  if (kind === 'grass' || kind === 'flower') return 'if (sn > 0.35) discard;';   // l’herbe est sous la neige : plus de touffes grises (« fantômes », 2026-12-30)
+  if (VOLUME && kind !== 'bush') return `float m2 = seaN(suv * vec2(14.0, 34.0) + h * 17.0) * 0.6 + seaN(suv * vec2(33.0, 80.0) + h * 31.0) * 0.4;   // au loin : même neige en paquets sur les branches
+      c = mix(c, SEA_SNOW * (0.8 + 0.16 * m2 + l), sn * leaf * smoothstep(0.5, 0.64, 0.12 + 0.62 * m2 + l * 3.0) * 0.95);`;
   // neige posée sur le dessus du feuillage (le haut de l'image), en plaques
   return `float top = smoothstep(0.15, 0.9, suv.y) * 0.6 + 0.4;
       c = mix(c, SEA_SNOW * (0.75 + 0.25 * n), sn * leaf * smoothstep(0.45, 0.8, 0.45 * n + l * 5.0 + 0.25 * top) * 0.9);`;

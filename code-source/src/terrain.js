@@ -9,6 +9,7 @@ import { inRock } from './calanques.js';
 import * as THREE from 'three';
 import { sideRoadClear } from './roads.js';
 import { dUnBloc } from './etale.js';
+import { massif, essence, regroupe } from './massifs.js';
 
 // ---------- bruit ----------
 function hash2(ix, iz) {
@@ -376,7 +377,7 @@ function crossQuads(w, h, planes = 3) {
   g.computeBoundingSphere();
   return g;
 }
-export const TREE_KINDS = [crossQuads(7, 14), crossQuads(5.5, 11), crossQuads(3, 3, 2)];
+export const TREE_KINDS = [crossQuads(7, 14), crossQuads(5.5, 11), crossQuads(3, 3, 2), crossQuads(5.4, 15), crossQuads(5, 14)];   // pin, feuillu, buisson, épicéa, mélèze
 export const TREE_KINDS_LOWPOLY = [pineGeometry(), broadGeometry(), bushGeometry()];
 
 // densité (arbres pour 100 m²) et répartition [pin, feuillu, buisson] selon la végétation BD TOPO
@@ -424,12 +425,23 @@ export function buildingDist(terrain, ox, oz, size) {
   };
 }
 // demi-largeur du feuillage à l'échelle 1 (TREE_KINDS) ; près d'un mur, un grand arbre devient un buisson, et rien ne pousse dans la maison
-const CROWN = [3.5, 2.75, 1.5], EAVE = 0.6;
+const CROWN = [3.5, 2.75, 1.5, 2.7, 2.5], PIED = [0.34, 0.38, 0.55, 0.34, 0.32], EAVE = 0.6;
 const besideHouse = (dist, x, z, kind, sc) => { const d = dist(x, z); if (d >= CROWN[kind] * sc + EAVE) return kind; return d >= CROWN[2] * sc + EAVE ? 2 : -1; };
 
+// pied d'un arbre : le point le plus bas du sol tout autour du tronc, sinon il flotte côté aval (photos des 7 Majeurs, 2026-12-30)
+const PLANTE = !QS.has('oldpied');
+function pied(tile, u, w, r) {
+  let h = Infinity; for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]]) h = Math.min(h, heightOnMesh(tile, u + a, w + b));
+  return h;
+}
+// massif montagneux de cette tuile (massifs.js), ou null
+function massifIci(terrain, ox, oz, size) {
+  const r = terrain.r; if (QS.has('nomassif') || r?.lat0 == null || r.dry > 0.2) return null;
+  return massif(r.lat0 - (oz + size / 2) / 110540, r.lon0 + (ox + size / 2) / (Math.cos(r.lat0 * Math.PI / 180) * 111320));
+}
 export function scatterTrees(...a) { return dUnBloc(scatterTreesG(...a)); }
 export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
-  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []], dist = buildingDist(terrain, ox, oz, size);
+  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], [], [], []], dist = buildingDist(terrain, ox, oz, size), M = massifIci(terrain, ox, oz, size);
   const tries = Math.floor(size * size / 100 * density * (V ? 1.2 : 1));
   const dry = terrain.r?.dry || 0;
   let seed = Math.floor(ox * 7.13 + oz * 3.71) | 0;
@@ -468,11 +480,12 @@ export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
       kind = rnd() < 0.6 ? 0 : 1; if (dry) kind = rnd() < 0.2 ? 1 : 2;
     }
     if (kind !== 2 && inView(x, z)) kind = 2;
-    const sc = (0.7 + rnd() * 0.7) * (dry ? 1 - dry * [0.45, 0.62, 0.4][kind] : 1), rot = rnd() * 6.28;   // arbres bas, buissons ras
+    let sc = (0.7 + rnd() * 0.7) * (dry ? 1 - dry * [0.45, 0.62, 0.4][kind] : 1); const rot = rnd() * 6.28;   // arbres bas, buissons ras
+    if (M) { const k0 = kind; if ((kind = essence(M, kind, h, V ? V[q] : 0, hash2(Math.round(x * 8), Math.round(z * 8)), hash2(Math.round(z * 8), Math.round(x * 8)), fbm(x / 130, z / 130, 2))) < 0) continue; if (k0 === 2 && kind > 2) sc *= 0.3; }
     if ((kind = besideHouse(dist, x, z, kind, sc)) < 0) continue;
-    out[kind].push(x, heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, sc, rot);
+    out[kind].push(x, PLANTE ? pied(tile, u, w, PIED[kind] * sc) - (kind === 2 ? 0.05 : 0.15) : heightOnMesh(tile, u, w) - 0.25 - slope * 0.5, z, sc, rot);
   }
-  return out;
+  return M ? regroupe(out) : out;
 }
 
 // photo claire et grise (éboulis, roche nue, ex. sommet du Ventoux) : pas d'arbre
@@ -484,7 +497,7 @@ export function bareRock(r, g, b) {
 // bosquets lointains (au-delà de la distance des arbres détaillés) : moins nombreux, plus gros
 export function scatterClumps(...a) { return dUnBloc(scatterClumpsG(...a)); }
 export function* scatterClumpsG(tile, ox, oz, size, step, terrain) {
-  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], []];
+  const { H, D, B, st, RC, V, SH } = tile, out = [[], [], [], [], []], M = massifIci(terrain, ox, oz, size);
   if (!RC) return out;
   const dist = buildingDist(terrain, ox, oz, size);
   const dry = terrain.r?.dry || 0;
@@ -494,15 +507,16 @@ export function* scatterClumpsG(tile, ox, oz, size, step, terrain) {
     if (b === 0) yield;
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
-    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
+    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inCamp(ox + u, oz + w) || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (dry) p *= (vg && vg <= 4) || g > r * 1.15 ? 1 - 0.8 * dry : Math.max(0.06, 1 - 1.2 * dry);
     if (rnd() > p) continue;
     let kind = vg === 5 || (vg === 0 && l > 0.1) ? 2 : rnd() < 0.35 ? 0 : 1; if (dry && kind !== 2) kind = rnd() < 0.3 ? 1 : 2; if (kind !== 2 && inView(ox + u, oz + w)) kind = 2;
-    const sc = ((kind === 2 ? 1.8 : 1.1) + rnd() * 0.6) * (dry ? 1 - dry * 0.5 : 1), rot = rnd() * 6.28;
+    let sc = ((kind === 2 ? 1.8 : 1.1) + rnd() * 0.6) * (dry ? 1 - dry * 0.5 : 1); const rot = rnd() * 6.28;
+    if (M) { const x = ox + u, z = oz + w, k0 = kind; if ((kind = essence(M, kind, H[q], vg, hash2(Math.round(x * 8), Math.round(z * 8)), hash2(Math.round(z * 8), Math.round(x * 8)), fbm(x / 130, z / 130, 2))) < 0) continue; if (k0 === 2 && kind > 2) sc *= 0.25; }
     if ((kind = besideHouse(dist, ox + u, oz + w, kind, sc)) < 0) continue;
-    out[kind].push(ox + u, heightOnMesh(tile, u, w) - 0.4, oz + w, sc, rot);
+    out[kind].push(ox + u, PLANTE ? pied(tile, u, w, PIED[kind] * sc) - 0.15 : heightOnMesh(tile, u, w) - 0.4, oz + w, sc, rot);
   }
-  return out;
+  return M ? regroupe(out) : out;
 }

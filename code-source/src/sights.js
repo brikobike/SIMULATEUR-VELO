@@ -8,6 +8,7 @@ import { ROAD_HALF } from './road.js';
 import { placeAuBord, reserve } from './bord.js';
 import { SIGHT_MIN } from './region.js';
 import { stoneTex } from './landmarks.js';
+import { inFort } from './forts.js';
 
 const TAU = Math.PI * 2;
 const COL = { white: 0xf1ebdd, tile: 0xcf7b58, slate: 0x4a4f57, wood: 0x6b4a30, dark: 0x1d1a17, stone: 0xffffff, thatch: 0x6d5b41, brick: 0x8d4f3a, sand: 0xe6dcc3 };
@@ -83,7 +84,7 @@ const roundDist = (d) => d < 1000 ? Math.max(50, Math.round(d / 50) * 50) + ' m'
 
 // moulins, forts et mégalithes : pas d'arbre dessus, et le moulin dégagé pour qu'on le voie de la route
 let CLEAR = [];
-export function inSight(x, z) { for (const c of CLEAR) if (Math.abs(x - c[0]) < c[2] && Math.abs(z - c[1]) < c[2] && Math.hypot(x - c[0], z - c[1]) < c[2]) return true; return false; }
+export function inSight(x, z) { for (const c of CLEAR) if (Math.abs(x - c[0]) < c[2] && Math.abs(z - c[1]) < c[2] && Math.hypot(x - c[0], z - c[1]) < c[2]) return true; return inFort(x, z); }
 
 // couloir de vue entre la route et un lieu connu proche : des buissons au lieu de grands arbres, sinon on passerait devant sans le voir
 let VIEW = [];

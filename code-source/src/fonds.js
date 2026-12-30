@@ -6,6 +6,8 @@ const IGN = (layer, f) => (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&
 export const FONDS = {
   plan: { url: IGN('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), max: 18 },
   photo: { url: IGN('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), max: 19 },
+  // photo aérienne des États-Unis (USGS, domaine public), pour la carte des balises (couche « sat »)
+  usgs: { url: (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`, max: 16 },
   osm: { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, max: 19 },
 };
 const MONDE = { plan: 13, photo: 12 };   // dernier niveau dessiné par l'IGN chez les voisins
@@ -35,6 +37,11 @@ export function tuileEnFrance(z, x, y) {
 }
 // fonds à essayer, dans l'ordre, pour une tuile
 export function fondsPour(couche, z, x, y) {
+  if (couche === 'sat') {   // vue du ciel partout : IGN en France, USGS aux États-Unis, ailleurs photo du monde agrandie, puis la carte
+    if (z > MONDE.photo && !tuileEnFrance(z, x, y)) { const n = 2 ** z, lon = (x + .5) / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + .5) / n))) * 180 / Math.PI;
+      if ((lat > 24.4 && lat < 49.4 && lon > -125 && lon < -66.5) || (lat > 51 && lat < 71.5 && lon > -170 && lon < -129.9) || (lat > 18.8 && lat < 22.3 && lon > -160.4 && lon < -154.7)) { const u = Math.max(0, z - 16); return [{ k: 'usgs', z: z - u, x: x >> u, y: y >> u }, ...fondsPour('photo', z, x, y)]; } }
+    return fondsPour('photo', z, x, y);
+  }
   const osm = { k: 'osm', z, x, y }; if (couche === 'osm') return [osm];
   const ign = (m) => { const u = Math.max(0, z - m); return { k: couche, z: z - u, x: x >> u, y: y >> u }; }, loin = MONDE[couche];
   if (couche === 'plan' && z <= 9) return [osm, ign(z)];   // vue large : le Plan IGN est blanc hors de France

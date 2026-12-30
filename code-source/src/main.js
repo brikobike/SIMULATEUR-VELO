@@ -5,6 +5,7 @@ import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
+import { Raids } from './raid.js';
 import { arriveeAuSommet, allerRetour } from './redescente.js';
 import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
@@ -31,6 +32,7 @@ import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
+import { VOLUME, RAYON, images, matiereVolume, enVolume, horsVolume, ombre, ArbresProches, LARGE, HAUT } from './arbres.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
@@ -83,6 +85,9 @@ import { OLD_CADRE, retenir, recadre } from './cadrage.js';
 import { CORSE_CHURCHES } from './churchesCorse.js';
 import { Landmarks } from './landmarks.js';
 import { Sights } from './sights.js';
+import { Forts } from './forts.js';
+import { fetchForts, FORT_V } from './fortsdata.js';
+import { CORSE_FORTS } from './fortsCorse.js';
 import { CORSE_SIGHTS } from './sightsCorse.js';
 import { fetchRegion, regionV } from './region.js';
 import { fetchWater, WATER_V } from './waterdata.js';
@@ -131,12 +136,12 @@ $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}
 $('lang').addEventListener('change', (e) => { setLang(e.target.value); location.reload(); });
 const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const QUALITY = {
-  basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
-  moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
-  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
-  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
-  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
-  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
+  basse:   { vol: 30, radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
+  moyenne: { vol: 45, radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
+  haute:   { vol: 60, radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
+  ultra:   { vol: 85, radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
+  extreme: { vol: 110, radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
+  cinema:  { vol: 130, radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
 };
 const FTILE = 800, FSEG = 20;
 const TILE = 160, LANE = 1.6;
@@ -317,7 +322,7 @@ terrainFarMat.onBeforeCompile = (sh) => {
 };
 terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
-const FOL = foliage();
+const FOL = VOLUME ? images() : foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMat = makeBuildingMaterial();   // un seul matériau pour tout le bâti (batitex.js), fenêtres de nuit comprises
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
@@ -335,12 +340,12 @@ function addFade(mt, key) {
   mt.customProgramCacheKey = () => (pk ? pk() : '') + 'fade' + key;
   return mt;
 }
-const SEA_KIND = ['pine', 'broad', 'bush'];
+const SEA_KIND = ['pine', 'broad', 'bush', 'pine', 'larch'];
 treeMats.forEach((m, i) => addFade(leafLight(seasonize(m, SEA_KIND[i])), 't' + i));
 // 11.84 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
 // L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
-if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
-  const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = [3.5, 2.75, 1.5][i], H = [14, 11, 3][i];
+const horsOmbre = (mt, i) => {
+  const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = LARGE[i] / 2, H = HAUT[i];
   mt.onBeforeCompile = (sh, r) => {
     prev.call(mt, sh, r);
     sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -349,8 +354,17 @@ if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, 
     #endif
     #include <shadowmap_vertex>`);
   };
-  mt.customProgramCacheKey = () => pk() + 'soi';
-});
+  mt.customProgramCacheKey = () => pk() + 'soi' + i;
+  return mt;
+};
+if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach(horsOmbre);
+// arbres en volume autour de la caméra (arbres.js) ; les plans croisés s'y effacent
+let proches = null, profHors = null;
+if (VOLUME) {
+  treeMats.forEach(horsVolume); profHors = horsVolume(ombre());
+  proches = new ArbresProches(scene, SEA_KIND.map((k, i) => enVolume(horsOmbre(leafLight(seasonize(matiereVolume(), k, HAUT[i])), i), true)));
+}
+const rayonVolume = () => enHelico() ? 0 : RAYON || q.vol * (PETIT ? 0.75 : 1), PETIT = /Android|iPhone|iPad/i.test(navigator.userAgent);
 addFade(bldMat, 'b');
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
@@ -552,7 +566,7 @@ renderer.debug.onShaderError = (gl, prog, vs, fs) => {
 let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
-const sights = new Sights(scene), rue = new Rue(scene);
+const sights = new Sights(scene), rue = new Rue(scene), forts = new Forts(scene);
 const trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), palmiers = new Palmiers(scene), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
 const calanques = new Calanques(scene, SPL);
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
@@ -573,6 +587,7 @@ const fallbackSrc = () => pm.connected || pm.retrying ? pm : kbd;
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 Object.defineProperty(window, '__riding', { get: () => running || !$('loading').hidden });   // lu par le contrôle de version d'index.html : pas de rechargement en pleine sortie
+let raids = null;   // courses longue distance (raid.js) ; raids.en = sortie de course en cours
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
@@ -614,12 +629,12 @@ const dynRes = {
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); rue.setShadows(q.shadows);
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); forts.setShadows(q.shadows); rue.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
   { const c = TILE / (q.nearSeg || 40); if (c !== sideRoads.cell) { sideRoads.setCell(c); road?.refresh(); } }
   const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
+  for (const m of proches ? [...treeMats, ...proches.mats] : treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
   cover.setAA(q.aa); cover.clear();
   scene.fog.far = q.far * 1.6; scene.fog.near = 300;
   { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
@@ -630,6 +645,7 @@ function setQuality(name) {
 }
 
 function disposeTile(t) {
+  if (proches && t.trees && t.pres) proches.sale = true;
   scene.remove(t.mesh); t.mesh.geometry.dispose();
   if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); if (m.geometry.attributes.aBorn) m.geometry.dispose(); }
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
@@ -700,7 +716,7 @@ function* makeTile(w, otex) {
         const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500;
         im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
       }
-      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
+      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.kind = kind; if (profHors) im.customDepthMaterial = profHors;
       pret.push(im); trees.push(im);
     }
   }
@@ -709,8 +725,8 @@ function* makeTile(w, otex) {
     const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
     if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
-  scene.add(...pret);
-  return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
+  scene.add(...pret); if (proches && trees && w.d < 200) proches.sale = true;   // seulement autour de la caméra : rien à renvoyer à la carte graphique pour une tuile lointaine
+  return { mesh, trees, blds, pres: w.d < 200, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
 }
 
 // au départ (ou après un saut sur le profil) on n'attend que le décor proche ; le reste se construit en roulant
@@ -896,9 +912,31 @@ function regionLate(pts, r) {
 }
 // roches des calanques autour de la caméra 
 function calanquesNear(budget) { return calanques.update(camera.position.x, camera.position.z, { far: Math.min(3200, q.far * 0.5), shadows: q.shadows, budget }) || 0; }
+// forts militaires (Patrick, 2026-12-30), cherchés et gardés de la même façon, à part ; une réponse tardive s'ajoute aussi en roulant
+const NO_FORT = new URLSearchParams(location.search).has('noforts');
+let fortsD = null; const fortJobs = new Map();
+async function fortsFor(pts, ms, essai = 0) {
+  if (NO_FORT || NO_REGION || !pts || pts.length < 2) return null;
+  const k = 'forts|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === FORT_V ? old : null;
+  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
+  if (navigator.onLine === false) return keep;
+  let job = fortJobs.get(k);
+  if (!job) {
+    job = fetchForts(pts, { log: (m) => jlog('FORTS', m) }).then(async (r) => {
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('FORTS', `${r.F.length} forts autour${r.ok ? '' : ' (incomplet)'}`); return r; }
+      return keep;
+    }).catch(e => { jlog('FORTS', 'échec : ' + (e?.message || e)); return keep; }).finally(() => fortJobs.delete(k));
+    fortJobs.set(k, job);
+    job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) fortsFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
+    job.then(r => { if (r && regPts === pts && r !== fortsD && real !== defaultReal) { fortsD = r; if (!recharger()) { placeForts(); placeSights(); drawProfile(true); } } });
+  }
+  return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
+}
+function placeForts() { forts.setRoute(NO_FORT || !realOn ? null : real === defaultReal ? CORSE_FORTS : fortsD, route, terrain, real); }
 function placeSights() {
   let L = !realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights;
   if (calanques.on) L = (L || []).filter(s => !/calan\S* .*piana/i.test(s.n || '')).concat(PIANA_SIGHT);
+  if (forts.list.length) L = forts.sansDouble(L || []).concat(forts.lieux(L || []));
   sights.setRoute(L, route, terrain, q.shadows); if (trottoirs.route === route) trottoirsReperes();
   const base = route.places.filter(p => p.typ !== 4), nn = (x) => x.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
   route.places = base.concat(sights.pass.filter(p => !base.some(b => Math.abs(b.s - p.s) < 1500 && nn(b.name) === nn(p.name))).map(p => ({ s: p.s, name: p.name, imp: p.sc >= 80 ? 1 : p.sc >= 58 ? 1.5 : 4, typ: 4, x: p.x, z: p.z }))).sort((a, b) => a.s - b.s);
@@ -923,7 +961,8 @@ function loadRoute(gpx) {
   sideRoads.colAt = bankColor; sideRoads.groundMat = terrainMat;
   road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat }); placeNat();
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
-    setBuildingMask([...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights, route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
+    placeForts();
+    setBuildingMask([...forts.masque(), ...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(forts.sansDouble(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights), route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
@@ -1142,7 +1181,7 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
 // du chargement pour celle du cycliste : la sortie restait figée, sans rien afficher (Patrick : « le curseur du graph est bloqué »)
 let jump = null;
 async function jumpTo(s, friend) {
-  if (race) { toast(t('Pas de saut pendant une course'), 3); return; }
+  if (race || raids?.en) { toast(t('Pas de saut pendant une course'), 3); return; }
   if (!running || Math.abs(s - bike.s) < 20) return;
   sommetFerme();
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
@@ -1483,11 +1522,14 @@ function placeRider(st) {
 // ---------- boucle ----------
 let last = performance.now(), fpsN = 0, fpsT = 0, frameNo = 0;
 const NOCULL = new URLSearchParams(location.search).has('nocull');   // ?nocull = ancien comportement (mesures)
-let menuDraw = 0;
+let menuDraw = 0, raidSans = -1e9;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
     if (race && raceWait()) { src.setGrade(0); climb.follow(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
     if (visite && mesuree()) visiteReelle();
+    if (raids?.en && !realPower() && !REEL) {   // course longue distance : seuls les kilomètres faits avec le home-trainer comptent
+      src.setGrade(0); src.update(dt); bike.v = 0; if (performance.now() - raidSans > 15000) { raidSans = performance.now(); toast(t('Home-trainer déconnecté : votre balise attend ici.'), 8); } return;
+    }
     const st0 = sampleAt(route, bike.s), r0 = route, s0 = bike.s;
     let target = null;
     if (wk && !wk.done) {
@@ -1514,7 +1556,7 @@ function simStep(dt, at = Date.now()) {
     if (race && !race.fin && bike.s >= race.c.d1) { const over = (bike.s - race.c.d1) / Math.max(1, bike.v); race.fin = race.live.fin = Math.max(1, elapsed - over); bike.s = race.c.d1; finished = true; showRaceFinish(); return; }
     if (bike.s >= route.length) {
       bike.s = route.length; if (!visite) try { localStorage.removeItem(posKey()); } catch (e) {}
-      if (!race && !tvMode && !route.ar && arriveeAuSommet(route)) { sommetOuvre(); return; }   // le demi-tour est proposé avant de finir
+      if (!race && !raids?.en && !tvMode && !route.ar && arriveeAuSommet(route)) { sommetOuvre(); return; }   // le demi-tour est proposé avant de finir
       finished = true; showFinish();
     }
 }
@@ -1547,7 +1589,8 @@ function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: longBase(), ...(route.ar ? { ar: Math.round(route.length) } : {}), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}) }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}), ...(raids?.en ? { raid: raids.en.id, raidn: raids.en.n } : {}) }));
+    raids?.garder();
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1644,6 +1687,7 @@ function frame(now) {
   window.__tp = updateTiles(st.x, st.z, Math.max(1, finDecor - performance.now() - 1.4));
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 0, Math.max(finDecor, performance.now() + 0.7));
   }
+  proches?.maj(camera.position, tiles, TILE, rayonVolume(), q.shadows);
   boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   nomades.drawn = boars.drawn; if (running) nomades.update(paused ? 0 : dt, bike.s, camera);
@@ -1652,7 +1696,7 @@ function frame(now) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
     boats.enabled = birds.enabled = $('lifeOn').checked;
     churches.update(camera.position.x, camera.position.z); calanquesNear(4);
-    sights.update(bike.s, camera.position.x, camera.position.z);   // Patrick (12.60) : plus de message à l'écran au passage d'un lieu, les panneaux du bord de route suffisent
+    forts.update(camera.position.x, camera.position.z, q.far, rayonProche(), (x, z, d) => d < rayonProche() - 300 || farTiles.has(Math.floor(x / FTILE) + ',' + Math.floor(z / FTILE))); sights.update(bike.s, camera.position.x, camera.position.z);   // Patrick (12.60) : plus de message à l'écran au passage d'un lieu, les panneaux du bord de route suffisent
     boats.update(going ? dt : 0, route, terrain, bike.s, camera.position, /Android|iPhone|iPad/i.test(navigator.userAgent) ? 4 : q.shadows ? 10 : 6);
     birds.update(going ? dt : 0, route, terrain, bike.s, seaNear);
     for (const c of birds.cries.splice(0)) if (amb.ctx && amb.natureOn && going && NIGHT.value <= 0.4) c === 'gull' ? amb.gull() : amb.hawk();
@@ -1701,12 +1745,12 @@ async function prepareAndStart(resume = null) {
   visite = rec.visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
   if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
-  if (chain && chain.state !== 'missing') chainInit();
+  if (raids?.en || (chain && chain.state !== 'missing')) chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (!resume) { banners.videMots(); peinture.vide(); } motsRecus = resume && Array.isArray(resume.mots) ? resume.mots.slice(-MOTS_MAX) : []; banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]);
-  if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
+  if (!race && !raids?.en && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
@@ -1896,6 +1940,25 @@ function fenetre(nom, liste) {
 }
 const sumF = fenetre('sum', 'sumMenu');
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
+// course longue distance : la trace du jour part au serveur, la balise attend ici jusqu'à la prochaine sortie
+async function raidFin(e, arrivee) {
+  const b = $('raidFin'); b.hidden = !e; if (!e) return;
+  const S = route.serie, k = (S ? (S.km0 || 0) : 0) + bike.s / 1000, txt = $('raidFinTxt'), tot = $('raidFinStv');
+  tot.hidden = $('raidFinNote').hidden = true; $('raidFinMap').onclick = () => raids.voir(e.id);
+  const dire = (m) => { txt.textContent = (arrivee ? t('Vous avez terminé {n} !', { n: e.titre }) : t('Votre balise vous attend au km {k} : la prochaine sortie repartira exactement d\'ici.', { k: fmt(k, 1) })) + ' ' + m; };
+  dire(t('Envoi de votre trace du jour…'));
+  const f = await raids.finir(arrivee); if (!f) return;
+  dire(f.etat === 'ok' ? t('Trace du jour enregistrée.') : t('Trace du jour gardée sur cet appareil : elle partira dès que le serveur répondra.'));
+  if (arrivee && f.etat === 'ok') {
+    tot.hidden = $('raidFinNote').hidden = false; tot.textContent = strava.available ? t('Envoyer la trace totale sur Strava') : t('Enregistrer la trace totale (.fit)');
+    tot.onclick = async () => {
+      tot.disabled = true; txt.textContent = t('Assemblage de toutes vos sorties…');
+      try { const url = strava.available ? await raids.totalStrava(e.id) : await raids.totalFichier(e.id); txt.textContent = raids.msg + ' '; if (url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); txt.append(a); } }
+      catch (err) { txt.textContent = /duplicate/i.test(err.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: err.message }); }
+      raids.occupe = ''; tot.disabled = false;
+    };
+  }
+}
 function showFinish(manual = false) {
   if (rideMapOpen()) closeRouteMap();
   climb.level();   // Wahoo CLIMB : vélo remis à plat
@@ -1904,6 +1967,7 @@ function showFinish(manual = false) {
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'} · cadence max ${rec.pts.length ? rec.cadences.reduce((m, c) => Math.max(m, c), 0) : 0}${ecartees.max ? ` (relevé isolé à ${Math.round(ecartees.max)})` : ''}`); ecartees.max = 0;
   if (captures.filming) captures.stopVideo();
   if (!visite) { clearSession(); rec.save(); }
+  const enRaid = raids?.en && !visite ? raids.en : null; raidFin(enRaid, !manual);
   sommetFerme(); showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) }) + (visite ? ' · ' + t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.') : '');
   fanBilan(fanFin() || chronoMontee); motsBilan();
@@ -1911,7 +1975,8 @@ function showFinish(manual = false) {
   { const sNow = bike.s, show = manual && !route.ar && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
     if (show) { savePos(true); $('memTxt').textContent = t('Mémoriser l\'endroit (km {km}) pour reprendre la suite la prochaine fois ?', { km: fmt(sNow / 1000, 1) }); }
-    else if (!manual && !visite) { try { localStorage.removeItem(posKey()); } catch (e) {} } }
+    else if (!manual && !visite) { try { localStorage.removeItem(posKey()); } catch (e) {} }
+    if (enRaid) $('memBox').hidden = true; }   // la place dans la course est tenue par le serveur
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
 }
 
@@ -2168,7 +2233,7 @@ function showTab(name) {
   document.querySelector('#menu .mbody').scrollTop = 0;
   try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
   menuEtats();
-  if (name === 'courses') coursesUI?.charger();
+  if (name === 'courses') { coursesUI?.charger(); raids?.charger(); }
   if (name === 'parcours') circuits.verifier();
   if (name === 'parcours' && avant !== name) drawLib();   // endroit où l'on s'est arrêté dans chaque tronçon
 }
@@ -2340,7 +2405,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { sommetFerme(); if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running && visite) { restorePos(); $('startkm').value = Math.floor(bike.s / 100) / 10; visiteFinie(); } else if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; redescenteFin(); showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
+  menu() { sommetFerme(); if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running && visite) { restorePos(); $('startkm').value = Math.floor(bike.s / 100) / 10; visiteFinie(); } else if (running) { saveSession(); restorePos(); rec.save(); if (raids?.en && !finished) raids.finir(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; redescenteFin(); showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -2423,6 +2488,7 @@ function memeSortie() {
   return Math.abs((parseFloat($('startkm').value) || 0) * 1000 - o.s) < 300 ? o : null;
 }
 $('go').addEventListener('click', () => {
+  { const p = isPret(curLib) && pretCache.find(x => x.id === curLib); if (p?.src === 'raid') { amb.unlock(); if (memeSortie()?.raid) { $('sessGo').click(); return; } showTab('courses'); raids.partir(p.ref.split(':')[0]); return; } }   // tronçon d'une course longue distance : on repart de sa place
   if (cafeCop.etape === 'charge') { cafeCop.veut = true; amb.unlock(); toast(t('On rejoint {n}…', { n: cafeCop.pseudo }), 6); return; }
   if (cafeCop.etape === 'pret' && cafeCop.route === route && !$('grpStart').hidden) { cafeCopPartir(); return; }
   const list = $('grpStart').hidden ? groupStartChoices() : [];
@@ -2434,6 +2500,7 @@ $('go').addEventListener('click', () => {
 $('sessGo').addEventListener('click', async () => {
   let o = getSession(true); if (!o) { showSessBox(); return; }
   amb.unlock();
+  if (o.raid) { if (!await raids.reprendre(o)) toast(t('Course terminée ou injoignable pour le moment.'), 5); return; }
   if (!sessSameRoute(o)) {   // le parcours de la sortie n'est plus celui chargé : on le recharge d'abord
     try { await openLib(sessLib(o)); } catch (e) { jlog('REPRISE', 'parcours introuvable : ' + e.message); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); }
     o = getSession(); if (!o) { jlog('REPRISE', 'échec : ' + sessWhyNot(sessRaw())); showSessBox(); return; }
@@ -3272,6 +3339,36 @@ coursesUI = new CoursesUI({
     await prepareAndStart();
   },
 });
+raids = new Raids({
+  serveur: () => convSrv(), box: $('raidBox'), compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), toast,
+  pseudo: () => coursesUI.h.pseudo(), maillot: () => coursesUI.h.maillot(), sexe: () => coursesUI.h.sexe(), pays: monPays,
+  appareil: () => REEL || trainer.connected || pm.connected, materiel: () => showTab('appareils'), enregistreur: rec,
+  etat: () => ({ roule: running && !finished && !tvMode && !visite, s: bike.s, v: paused ? 0 : bike.v }),
+  relire: async (id) => { const r = new Recorder(); return (rec.id === id && rec.pts.length ? rec.pts : (await r.load() && r.id === id) || await r.load('a' + id) ? r.pts : null); },
+  preparer: async (buf) => { const p = parsePack(await unwrapPack(buf)), S = p.header.serie; return { nom: S?.nom ? S.nom + ' · ' + t('tronçon {n}', { n: S.n }) : p.header.name || p.route.name, km: packKm(p), extra: packMeta(p) }; },
+  // organisateur : tous ses parcours, d'un seul morceau ou en tronçons (parcours prêtés exclus)
+  parcours: async () => {
+    const G = new Map(), L = [{ cle: 'corse', nom: t('Cap Corse (parcours de départ)'), km: 190.1, manque: 0, tr: [{ id: 'corse' }] }];
+    for (const e of await libList()) {
+      if (e.kind !== 'pack' || e.pretFin) continue;
+      if (!e.serie) { L.push({ cle: e.id, nom: e.name, km: e.km, manque: 0, tr: [{ id: e.id }] }); continue; }
+      let g = G.get(e.serie.id); if (!g) { g = { cle: e.serie.id, nom: e.serie.nom || e.name, km: e.serie.km_total || 0, total: e.serie.total, tr: [] }; G.set(e.serie.id, g); L.push(g); }
+      if (!g.tr.some(x => x.n === e.serie.n)) g.tr.push({ id: e.id, n: e.serie.n, km0: e.serie.km0 });
+    }
+    for (const g of G.values()) { g.tr.sort((a, b) => a.n - b.n); g.manque = g.total - g.tr.length; g.km ||= 0; }
+    return L;
+  },
+  lire: async (e, donnees) => {
+    const buf = e.id === 'corse' ? null : await libGet(e.id), g = buf ? parsePack(await unwrapPack(buf)).route : DEFAULT_GPX, r = buildRoute(g), kx = Math.cos(r.lat0 * Math.PI / 180) * 111320, pts = [];
+    if (donnees) for (let i = 0; i < r.n; i++) pts.push([r.lat0 - r.z[i] / 110540, r.lon0 + r.x[i] / kx, Math.min(r.length, i * 5)]);
+    return { m: r.length, dplus: Math.round(sampleAt(r, r.length).up), pts, data: donnees ? buf : null };
+  },
+  rouler: async (lib, s, reprise) => {
+    if (curLib !== lib) await openLib(lib);
+    $('prog').value = reprise ? $('prog').value : ''; $('startkm').value = (s / 1000).toFixed(4); if (reprise) reprise = { ...reprise, s };
+    await prepareAndStart(reprise);
+  },
+});
 // alertes pendant une sortie libre : course où l'on est inscrit qui part bientôt (30, 10 et 5 min avant, puis au départ)
 let crsPoll = 0, crsAt = 0, crsSeen = {}, crsShown = null;
 const mesCourses = () => { const ids = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('simvelo:course:')) ids.push(k.slice(15)); } } catch (e) {} return ids; };
@@ -3926,7 +4023,7 @@ function nearestS(r, lat, lon, s0, s1) {
 async function chainInit() {
   chain = null; chainBan(null);
   const S = route?.serie; if (!S || S.n >= S.total) return;
-  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  const nx = raids?.en ? await raids.suivant(raids.en.n + 1) : (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
   // jonction = début du tronçon suivant retrouvé sur notre tracé ; à défaut, 1 km avant la fin (recouvrement)
   chain = { next: nx || null, state: nx ? 'idle' : 'missing', sj: nx?.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000), told: false };
 }
@@ -3934,7 +4031,7 @@ async function chainPreload() {
   const c = chain; c.state = 'loading';
   chainBan(t('Carte suivante en préparation… (tronçon {n}/{tot})', { n: route.serie.n + 1, tot: route.serie.total }));
   try {
-    const data = await libGet(c.next.id); if (!data) throw new Error('absent');
+    const data = await (isPret(c.next.id) ? pretGet : libGet)(c.next.id); if (!data) throw new Error('absent');
     const pk = await readPack(data);
     if (chain !== c) { pk.o?.release?.(new Set()); return; }
     if (!c.next.p0) c.sj = nearestS(route, pk.p.route.pts[0][0], pk.p.route.pts[0][1], Math.max(0, route.length - 6000), route.length);
@@ -3945,7 +4042,7 @@ async function chainPreload() {
 // tronçon suivant pas encore importé (conversion encore en cours sur le PC) : on le cherche à nouveau dans Mes parcours
 async function chainRefresh() {
   const c = chain, S = route?.serie; if (!c || !S || c.next) return;
-  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  const nx = raids?.en ? await raids.suivant(raids.en.n + 1) : (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
   if (!nx || chain !== c) return;
   c.next = nx; c.state = 'idle'; c.told = false;
   c.sj = nx.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000);
@@ -3958,6 +4055,7 @@ function chainCheck() {
       const now = performance.now();
       if (now - (c.look || 0) > 5000) { c.look = now; chainRefresh(); }
       // compte connecté : le convertisseur PC envoie chaque tronçon sur le compte dès qu'il est fini → on le récupère tout seul
+      if (raids?.en) { if (bike.s > route.length - 30) { bike.s = route.length - 30; bike.v = Math.min(bike.v, 0.5); chainBan(t('Tronçon suivant en téléchargement… un instant'), 0); } return; }
       if (jeton() && bike.s > c.sj - PRELOAD_M && now - (c.sync || 0) > 45000) { c.sync = now; acctSync(); }
       if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; chainBan(t('Tronçon {n}/{tot} pas encore dans Mes parcours : ajoutez-le (Menu > Parcours > Ajouter) avant la fin de ce tronçon pour continuer sans arrêt.', { n: route.serie.n + 1, tot: route.serie.total }), 12); }
       // au bout du tracé : on attend sur place au lieu de terminer la sortie
@@ -3972,17 +4070,17 @@ function chainCheck() {
 }
 async function chainSwap() {
   const c = chain; c.state = 'swapping';
-  const { p, r, o, g, w, v, n, id } = c.ready;
+  const { p, r, o, g, w, v, n, f, id } = c.ready;
   const old = sampleAt(route, bike.s), oldS = bike.s, climbed = old.up - startUp, fait = upFait(old), clock = rideClock0;
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, lat = route.lat0 - old.z / 110540, lon = route.lon0 + old.x / kx;
   fanFin();
   if (!visite) oublierPos();   // tronçon fini : la prochaine fois, il repart de son début
-  installPack(p, r, o, g, w, v, n);
+  installPack(p, r, o, g, w, v, n, f);
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; { const up = sampleAt(route, ns).up; upSaute = up - fait; startUp = up - climbed; }   // D+ fait : continue d'un tronçon à l'autre, comme les km roulés (Patrick, 2026-12-30)
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
-  setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); nomades.reset(bike.s); boats.clear(); birds.clear();
+  setCur(id); libTouch(id); if (raids?.en) raids.change(raids.en.n + 1); else garderRepere(ns); savePos(true); boars.reset(bike.s); nomades.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   chainBan(t('Tronçon {n}/{tot} : chargement du décor…', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }));
@@ -3998,18 +4096,18 @@ async function chainSwap() {
   drawLib(); await chainInit(); saveSession();
 }
 async function readPack(buf, wait = 6000) {
-  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait), rn = natFor(p.route.pts, wait);
+  const p = parsePack(await unwrapPack(buf)), rg = regionFor(p.route.pts, wait), rw = eauFor(p.route.pts, wait), rv = vieFor(p.route.pts, wait), rn = natFor(p.route.pts, wait), rf = fortsFor(p.route.pts, wait);
   const [r] = await Promise.all([loadRealData(p.terrain), Promise.race([loadCalanques(p.route.pts), new Promise(res => setTimeout(res, 15000))])]);
   const o = p.ortho ? new Ortho(new Uint8Array(p.ortho), renderer.capabilities.getMaxAnisotropy()) : null;
-  return { p, r, o, g: await rg, w: await rw, v: await rv, n: await rn };
+  return { p, r, o, g: await rg, w: await rw, v: await rv, n: await rn, f: await rf };
 }
 async function applyPack(buf, remember) {
-  const { p, r, o, g, w, v, n } = await readPack(buf);
-  installPack(p, r, o, g, w, v, n);
+  const { p, r, o, g, w, v, n, f } = await readPack(buf);
+  installPack(p, r, o, g, w, v, n, f);
   if (remember) await savePack(buf);
 }
-function installPack(p, r, o, g, w, v, n) {
-  region = g || null; eau = w || null; vie = v || null; nat = n || null; regPts = p.route.pts;
+function installPack(p, r, o, g, w, v, n, f) {
+  region = g || null; eau = w || null; vie = v || null; nat = n || null; fortsD = f || null; regPts = p.route.pts;
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
@@ -4028,7 +4126,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = fortsD = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
@@ -4058,7 +4156,7 @@ const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
-  const list = await libList(); libCache = list; trainDraw(); if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
+  const list = await libList(); libCache = list; trainDraw(); if (coursesUI?.data?.admin && !running) coursesUI.dessiner(); if (raids) { raids.parc = null; if (raids.data?.admin && !running) raids.dessiner(); }
   if (await libPurgeAmi(curLib)) return drawLib();   // parcours prêtés par un ami arrivés à échéance
   await pretPurge(curLib); pretCache = await pretList();
   // tronçons d'un même parcours : une seule ligne
@@ -4085,7 +4183,7 @@ async function drawLib() {
   const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack', dplus: corseDplus }, ...flat];
   if (list.some(dplusManque)) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
-  if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
+  if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src !== 'groupe' ? 'prêté pour la course' : 'prêté pour le groupe') });
   if (gen !== drawGen) return;
   box.textContent = '';
   { const c = flat.find(e => e.id === curLib || (e.ids || []).includes(curLib));   // nom choisi dans Mes parcours (renommage) affiché en tête
@@ -4718,7 +4816,7 @@ async function acctValider(mail, code, btn, msg, suite) {
   try {
     await connexion(convSrv(), m, c);
     try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
-    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger();
+    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger(); raids.charger();
   } catch (e) { $(msg).textContent = t('Code refusé : {m}', { m: e.message }); }
   finally { $(btn).disabled = false; }
 }
@@ -4777,7 +4875,7 @@ async function adminPage(cle, titre, version) {
 }
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
-  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
+  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger(); raids.charger();
 });
 // ---------- Briko-ride café (11.13, demande Patrick) : le compagnon téléphone ----------
 // Pendant une sortie avec un compte : l'état part au serveur (15 s) et les messages des copains s'affichent ici.
@@ -5076,7 +5174,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
@@ -5094,7 +5192,8 @@ if (!new URLSearchParams(location.search).has('test')) {
   }
   const bvSuite = bienvenueUtile() ? () => bienvenue.demarrer() : null;
   if (secuUtile()) bienvenue.secu(bvSuite); else bvSuite?.();
-  circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger();
+  circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger(); raids.charger();
+  { const b = new URLSearchParams(location.search).get('balises'); if (/^[0-9a-f]{12}$/.test(b || '')) raids.voir(b); }   // lien direct vers la carte d'une course
   cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
