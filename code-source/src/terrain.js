@@ -1,6 +1,7 @@
 // Décor généré : relief autour de la route + arbres.
 // Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
+import { inCamp } from './camps.js';
 import { inChurch } from './churches.js';
 import { inSight, inView } from './sights.js';
 import { inRue } from './rue.js';
@@ -439,7 +440,7 @@ export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
     const q = j * B + i, d = D[q], h = H[q];
-    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inChurch(x, z) || inSight(x, z) || inRue(x, z, 1.5) || inRock(x, z)) continue;
+    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inCamp(x, z) || inChurch(x, z) || inSight(x, z) || inRue(x, z, 1.5) || inRock(x, z)) continue;
     const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
     if (slope > 1.1) continue;
     let kind;

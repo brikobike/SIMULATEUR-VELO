@@ -187,6 +187,8 @@ export class Ambience {
     if (/cow|zebu|buffalo|bison/.test(kind)) voice('sawtooth', 120, 95, 1.6, 0.12, 0, 500);                 // meuh
     else if (kind === 'goat' || kind === 'sheep') voice('sawtooth', kind === 'goat' ? 520 : 380, kind === 'goat' ? 480 : 350, 0.7, 0.06, 7, 1400);   // bêlement
     else if (kind === 'donkey') { voice('sawtooth', 600, 250, 0.5, 0.08, 0, 1200); setTimeout(() => voice('sawtooth', 200, 520, 0.6, 0.08, 0, 900), 550); }    // hi-han
+    else if (kind === 'dromedary') { voice('sawtooth', 95, 150, 1.1, 0.10, 9, 420); setTimeout(() => voice('sawtooth', 140, 80, 0.9, 0.08, 12, 380), 1000); }   // blatèrement
+    else if (kind === 'fox' || kind === 'fennec') voice('triangle', 900, 620, 0.22, 0.04, 0, 1500);        // jappement
     else if (kind === 'horse' || kind === 'zebra') voice('sawtooth', 900, 400, 1.0, 0.05, 11, 1800);       // hennissement
     else if (kind === 'elephant') voice('sawtooth', 380, 720, 1.2, 0.1, 5, 900);                          // barrissement
   }

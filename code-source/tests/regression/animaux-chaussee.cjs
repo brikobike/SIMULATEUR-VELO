@@ -15,7 +15,7 @@ const { chromium } = require('playwright'); const path = require('path'), PORT =
         window.requestAnimationFrame = () => 1;
         const B = __dbg.boars, R = __dbg.route(), T = __dbg.terrain();
         let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; B.r = rnd; Math.random = rnd; B.towns = []; B.portrait = portrait;
-        const LG = { cow: 2.1, zebu: 2, buffalo: 2.2, bison: 2.4, goat: 1, sheep: 1.1, donkey: 1.35, horse: 1.8, zebra: 1.5, deer: 1.3, elk: 2.2, reindeer: 1.5, elephant: 3, dog: .9, boar: 1.3, fox: .95, squirrel: .45, weasel: .45 }, K = Object.keys(LG);
+        const LG = { cow: 2.1, zebu: 2, buffalo: 2.2, bison: 2.4, goat: 1, sheep: 1.1, donkey: 1.35, horse: 1.8, zebra: 1.5, deer: 1.3, elk: 2.2, reindeer: 1.5, elephant: 3, dog: .9, boar: 1.3, fox: .95, squirrel: .45, weasel: .45, dromedary: 2.3, fennec: .6 }, K = Object.keys(LG);
         const o = { hardes: 0, releves: 0, surLaRoute: 0, plusPresDuMilieu: 99, bouge: 0, cris: 0 }, cri = B.onCross ? 'onCross' : 'onNear', av = B[cri]; B[cri] = () => o.cris++;
         const milieu = (x, z, i0) => { let m = 1e9; for (let i = Math.max(0, i0 - 60); i < Math.min(R.n, i0 + 60); i++) { const d = Math.hypot(R.x[i] - x, R.z[i] - z); if (d < m) m = d; } return m; };
         const pas = Math.max(700, Math.min(R.length, 60000) / 45);

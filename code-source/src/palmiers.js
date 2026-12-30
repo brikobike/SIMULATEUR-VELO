@@ -1,6 +1,8 @@
 // Palmiers au bord de la route en bord de mer (Patrick, 2026-12-30, en pensant au Mourillon, à Toulon : « et mettre des palmiers au bord
 // de la route en bord de mer »). Seulement là où ils poussent vraiment (Méditerranée, Canaries, tropiques…), près du vrai rivage
 // (coast.js) et en bas : alignés dans les villes et le long des plages, en petits groupes isolés sur le reste de la côte.
+// Au Maroc (« et quelques palmiers si il y en a vers là-bas »), aussi à l'intérieur, là où pousse le palmier dattier : oasis et vallées
+// irriguées au sud de l'Atlas, plaine de Marrakech, Souss, et quelques-uns dans les villages du pied de l'Atlas (oasis()).
 // Emplacements vraisemblables, toujours les mêmes, pas relevés sur le terrain. Chaque pied passe par bord.js : jamais sur une chaussée,
 // une voie ferrée, dans l'eau ni dans un mur. Un dessin par espèce et par niveau de détail. Essais : ?nopalmiers.
 import * as THREE from 'three';
@@ -13,6 +15,9 @@ import { inRue } from './rue.js';
 import { inRock } from './calanques.js';
 import { leafLight } from './leaflight.js';
 import { avance, dUnBloc } from './etale.js';
+import { auMaroc } from './region.js';
+import { sudAtlas } from './climat.js';
+import { inCamp } from './camps.js';
 
 const OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nopalmiers');
 const N = 48, PAS = 16;                 // points par morceau (240 m) ; m entre deux palmiers d'un alignement
@@ -30,6 +35,12 @@ export function douceur(lat, lon) {
   if (Math.abs(lat) < 23.6) return 2;
   if (Math.abs(lat) < 28.5) return lat > 0 && lon > -20 && lon < 60 ? 1 : 2;
   return DOUX.some(b => lat > b[0] && lat < b[1] && lon > b[2] && lon < b[3]) ? 1 : 0;
+}
+
+// Maroc : 0 : pas de dattiers ; 1 : oasis du sud de l'Atlas ; 2 : plaines de Marrakech et du Souss ; 3 : villages bas seulement
+export function oasis(lat, lon, e) {
+  if (!auMaroc(lat, lon)) return 0; if (sudAtlas(lat, lon)) return e < 1400 ? 1 : 0;
+  if ((lat > 31.35 && lat < 32 && lon > -8.7 && lon < -7.2 && e < 620) || (lat > 30.1 && lat < 30.75 && lon > -9.8 && lon < -8.2 && e < 500)) return 2; return e < 1100 ? 3 : 0;
 }
 
 // ---------- image : palme, écorce, éventail (fabriquée ici, avec ses réductions : de loin, les folioles ne disparaissent pas) ----------
@@ -110,7 +121,15 @@ function cocotier(fin) {
   if (fin) for (let k = 0; k < 7; k++) { let g = new THREE.IcosahedronGeometry(0.13, 1); g.scale(1, 1.2, 1); g.translate(X(8) + Math.cos(k * 0.9) * 0.24, 7.78 - (k % 2) * 0.14, Math.sin(k * 0.9) * 0.24); const m = g.attributes.position.count, u = new Float32Array(m * 2).fill(0.25), q = new Float32Array(m * 3); for (let i = 0; i < m; i++) { u[i * 2] = 0.75; q.set(k % 3 ? [0.75, 0.85, 0.4] : [1, 0.75, 0.45], i * 3); } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('color', new THREE.BufferAttribute(q, 3)); g.setIndex([...Array(m).keys()]); L.push(g); }
   return L;
 }
-const fondre = (L) => { const g = mergeGeometries(L); L.forEach(q => q.dispose()); return g; };
+// palmier dattier (oasis) : tronc droit et mince, couronne aérée gris-vert, régimes de dattes, rejets au pied
+function dattierOasis(fin) {
+  const L = [tronc([[-0.9, 0.36], [0.1, 0.33], [0.7, 0.225], [3, 0.2, 0.05], [6, 0.195, 0.14], [7.6, 0.22, 0.2], [8.1, 0.17, 0.2]], fin ? 9 : 5, 0.95)], n = fin ? 38 : 20;
+  for (let k = 0; k < n; k++) { const t = k / (n - 1), r = hash(k, 31); L.push(palme({ x: 0.2, y: 8.05 - t * 0.35, az: k * 2.39996 + r * 0.35, a0: 1.38 - 1.75 * Math.pow(t, 0.9) + (r - 0.5) * 0.15, chute: 0.8 + 0.35 * r, L: 3.1 + 0.5 * r, w: fin ? 0.4 : 0.56, seg: fin ? 6 : 3, pli: 0.6, col: t > 0.93 ? SEC : [0.95 + 0.12 * r, 0.98 + 0.1 * r, 1.25], r0: 0.12 })); }
+  for (const [j, d] of [[0, 0.55], [1, 0.62]]) for (let k = 0, m = fin ? 9 : 5; k < m; k++) { const r = hash(k + 20 * j, 33); L.push(palme({ x: (j ? -1 : 1) * d, y: 0.05, az: k * 2.39996 + r + j, a0: 1.35 - 0.6 * k / m, chute: 0.9, L: 1.5 + 0.5 * r, w: 0.3, seg: fin ? 4 : 2, pli: 0.5, col: [0.95, 1, 1.15], r0: 0.05 })); }
+  if (fin) for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.4, g = new THREE.IcosahedronGeometry(0.2, 1); g.scale(0.85, 1.7, 0.85); g.translate(0.2 + Math.cos(a) * 0.52, 7.25 - (k % 2) * 0.15, Math.sin(a) * 0.52); const m = g.attributes.position.count, u = new Float32Array(m * 2).fill(0.25), q = new Float32Array(m * 3); for (let i = 0; i < m; i++) { u[i * 2] = 0.75; q.set([1.5, 0.82, 0.32], i * 3); } g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setAttribute('color', new THREE.BufferAttribute(q, 3)); g.setIndex([...Array(m).keys()]); L.push(g); }
+  return L;
+}
+const MODELES = [dattier, washingtonia, cocotier, dattierOasis], fondre = (L) => { const g = mergeGeometries(L); L.forEach(q => q.dispose()); return g; };
 
 export class Palmiers {
   constructor(scene) { this.scene = scene; this.route = null; this.groupe = new THREE.Group(); this.groupe.name = 'palmiers'; scene.add(this.groupe); this.morceaux = []; this.clear(); }
@@ -119,15 +138,16 @@ export class Palmiers {
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };   // même lumière sur les deux faces d'une palme
     return this.mat = leafLight(m);
   }
-  modeles() { return this.G ||= [dattier, washingtonia, cocotier].map(f => [fondre(f(true)), fondre(f(false))]); }
+  modele(k) { return (this.G ||= [])[k] ||= fondre(MODELES[k >> 1](!(k & 1))); }
   // à appeler quand ce qui borde la route a changé (panneaux, commerces, trottoirs…)
   clear() { this.faits = new Map(); this.encours = null; this.vu = null; this.cases = new Map(); for (const m of this.M || []) { this.groupe.remove(m); m.dispose(); } this.M = []; this.n = 0; }
   setRoute(route, terrain, trottoirs, lamps) {
     this.clear(); this.route = route; this.T = terrain; this.trottoirs = trottoirs; this.lamps = lamps; this.on = false; this.morceaux = [];
-    const S = terrain.coast?.S; if (OFF || !S?.length) return;
+    if (OFF) return; const S = terrain.coast?.S || [], kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; this.oasis = (i) => oasis(route.lat0 - route.z[i] / 110540, route.lon0 + route.x[i] / kx, route.e[i]);
+    this.terre = false; for (let i = 0; i < route.n && !this.terre; i += 100) this.terre = this.oasis(i) > 0; if (!S.length && !this.terre) return;
     // rivage rangé par cases de 100 m, et morceaux du parcours assez bas et près de la mer (long parcours : le climat est relu en route)
     const G = this.rives = new Map(), k = (a, b) => a * 100003 + b; for (const s of S) { const n = Math.max(1, Math.ceil(Math.hypot(s[2] - s[0], s[3] - s[1]) / 50)); let av = null; for (let j = 0; j <= n; j++) { const q = k(Math.floor((s[0] + (s[2] - s[0]) * j / n) / 100), Math.floor((s[1] + (s[3] - s[1]) * j / n) / 100)); if (q === av) continue; av = q; const L = G.get(q); L ? L.push(s) : G.set(q, [s]); } }
-    this.morceaux = []; for (let c = 0; c * N < route.n - 1; c++) { let ok = false; for (let j = 0; j < N && !ok; j += 6) { const i = Math.min(route.n - 1, c * N + j); ok = route.e[i] < HAUTE && !!this.mer(route.x[i], route.z[i]); } if (ok) { const m = Math.min(route.n - 1, c * N + N / 2); this.morceaux.push({ c, x: route.x[m], z: route.z[m] }); } }
+    this.morceaux = []; for (let c = 0; c * N < route.n - 1; c++) { let ok = false; for (let j = 0; j < N && !ok; j += 6) { const i = Math.min(route.n - 1, c * N + j); ok = (this.terre && this.oasis(i) > 0) || (route.e[i] < HAUTE && !!this.mer(route.x[i], route.z[i])); } if (ok) { const m = Math.min(route.n - 1, c * N + N / 2); this.morceaux.push({ c, x: route.x[m], z: route.z[m] }); } }
     this.villes = lampTowns(route, terrain); this.on = this.morceaux.length > 0;
   }
   // point du rivage le plus proche, à RIVE m au plus : { d, x, z } ou null
@@ -143,9 +163,9 @@ export class Palmiers {
   // le pied est-il possible ? rend la hauteur du sol, ou null
   pied(x, z, e, s) {
     const r = this.route, T = this.T, tr = this.trottoirs;
-    if (!libre(r, T, x, z, 1.3) || inSight(x, z) || inRue(x, z, 1) || inRock(x, z) || tr.gene?.(x, z, 'palmier')) return null;
+    if (!libre(r, T, x, z, 1.3) || inSight(x, z) || inRue(x, z, 1) || inRock(x, z) || inCamp(x, z) || tr.gene?.(x, z, 'palmier')) return null;
     for (const [a, b] of [[2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]]) if (dansMur(T, x + a, z + b)) return null;   // la couronne ne traverse pas une façade
-    const d = T.coast.dist(x, z); if (d !== null && d < 2.5) return null;
+    const d = T.coast?.dist(x, z) ?? null; if (d !== null && d < 2.5) return null;
     const h = T.sample(x, z).h; if (h < 0.45 || Math.abs(h - e) > 2.2) return null;
     if (tr.sol?.(x, z, 0.3) != null) return null;   // derrière le trottoir, pas au milieu des passants
     if ((tr.obstacles || []).some(q => Math.abs(q - s) < 4)) return null;
@@ -162,7 +182,7 @@ export class Palmiers {
       out.push({ x, y: Math.min(h, v(r.e)) - 0.08, z, ry: g * 6.283, k: 0.84 + 0.3 * hash(Math.round(z * 4), 3), esp, s, sd }); return true;
     };
     for (let s = Math.ceil((s0 - PAS / 2) / PAS) * PAS + PAS / 2; s < s1; s += PAS) {   // 8, 24, 40… : entre les lampadaires (0, 32, 64…)
-      if (s < s0 || s < 12) continue; yield; const i = Math.floor(s / p); if (r.e[i] > HAUTE) continue; const cl = this.climat(i); if (!cl) continue;
+      if (s < s0 || s < 12) continue; yield; const i = Math.floor(s / p); if (this.terre && !(r.e[i] <= HAUTE && this.mer(r.x[i], r.z[i]))) { yield* this.semerOasis(s, i, gr, planter); continue; } if (r.e[i] > HAUTE) continue; const cl = this.climat(i); if (!cl) continue;
       const m = this.mer(r.x[i], r.z[i]); if (!m) continue;
       const hd = r.head[i], mer = (m.x - r.x[i]) * -Math.cos(hd) + (m.z - r.z[i]) * Math.sin(hd) >= 0 ? 1 : -1, q = Math.floor(s / 480), u = hash(gr + q, 1);
       const esp = cl === 2 ? (u < 0.75 ? 2 : 1) : u < 0.62 ? 0 : 1;   // une seule espèce par alignement
@@ -176,6 +196,15 @@ export class Palmiers {
       }
     }
     return out;
+  }
+  // à l'intérieur du Maroc : bosquets dans la verdure irriguée des vallées et près des maisons ; un arbre isolé de loin en loin en plaine
+  *semerOasis(s, i, gr, planter) {
+    const o = this.oasis(i); if (!o) return; const r = this.route, T = this.T, u = hash(gr + Math.round(s), 41), b = T.real?.builtAround?.(r.x[i], r.z[i], 110), bati = b ? b.n >= 4 : false; yield;
+    for (const sd of [1, -1]) {
+      const hd = r.head[i], x = r.x[i] - Math.cos(hd) * sd * 14, z = r.z[i] + Math.sin(hd) * sd * 14, col = this.col ||= new THREE.Color(); T.wantCol = T.real ? col.setRGB(0, 0, 0) : null; T.sample(x, z); T.wantCol = null; const vert = T.real && col.g > col.r * 1.12 && col.g > col.b * 1.05; yield;
+      const k = o === 1 ? (vert ? 0.75 : bati ? 0.4 : 0.02) : o === 2 ? (vert ? 0.3 : bati ? 0.25 : 0.03) : bati ? 0.09 : 0; if (hash(gr + Math.round(s), 42 + sd) > k) continue;
+      const nb = o === 3 ? 1 : 1 + Math.floor(u * (o === 1 && vert ? 3.4 : 2.2)); for (let j = 0; j < nb; j++) { yield; planter(s + (hash(gr + Math.round(s), 50 + j * 3 + sd) - 0.5) * 11, sd, 2.6 + j * 4.6 + 2.4 * hash(gr + Math.round(s), 51 + j * 3 + sd), 3); }
+    }
   }
   lampe(s, sd) {   // lampadaire glissé jusqu'ici ? (nightlights.js)
     const L = this.lamps; if (!L?.inVillage) return false; const at = Math.round(s / 32) * 32; for (const a of [at, at - 32, at + 32]) { if (Math.abs(a - s) > 28 || !L.inVillage(a)) continue; for (const c of [1, -1]) { if (c !== sd) continue; const P = placeAuBord(this.route, this.T, a, { off: ROAD_HALF + 1.3, cote: c, loin: 12, marge: 0.4 }); if (P && Math.abs(P.s - s) < 3) return true; } } return false;
@@ -195,10 +224,10 @@ export class Palmiers {
   }
   poser(x, z, ombres) {
     const B = {}; this.n = 0; for (const m of this.vu) for (const p of this.faits.get(m.c) || []) { const d = Math.hypot(p.x - x, p.z - z), k = p.esp * 2 + (d < PRES ? 0 : 1); (B[k] ||= []).push(p); this.n++; }
-    for (const m of this.M) m.visible = false; if (!this.n) return; const G = this.modeles(), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    for (const m of this.M) m.visible = false; if (!this.n) return; const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     for (const k in B) {
       const L = B[k]; let m = this.M.find(o => o.userData.k === k); if (m && m.instanceMatrix.count < L.length) { this.groupe.remove(m); m.dispose(); this.M.splice(this.M.indexOf(m), 1); m = null; }
-      if (!m) { m = new THREE.InstancedMesh(G[k >> 1][k & 1], this.matiere(), Math.ceil(L.length * 1.4) + 8); m.userData.k = k; m.name = 'palmiers'; this.M.push(m); this.groupe.add(m); }
+      if (!m) { m = new THREE.InstancedMesh(this.modele(+k), this.matiere(), Math.ceil(L.length * 1.4) + 8); m.userData.k = k; m.name = 'palmiers'; this.M.push(m); this.groupe.add(m); }
       L.forEach((p, i) => m.setMatrixAt(i, mt.compose(pos.set(p.x, p.y, p.z), q.setFromAxisAngle(Y, p.ry), sc.set(p.k, p.k, p.k)))); m.count = L.length; m.visible = true; m.castShadow = ombres && !(k & 1); m.receiveShadow = false; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
     }
   }

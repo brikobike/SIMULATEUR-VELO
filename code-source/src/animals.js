@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import BIN from './assets/animaux.bin';
 import MONTAGNE from './assets/montagne.bin';   // renard, écureuil, belette (tools/animaux/montagne.py)
+import MAROC from './assets/maroc.bin';   // dromadaire, fennec (tools/animaux/maroc.py)
 import CHIEN from './assets/chien.bin';   // chien en laisse des passants (tools/passants/chien.py)
 
 const NB = 24;
@@ -31,6 +32,9 @@ const SP = {
   fox:      { L: 0.95, speed: 3.4, herd: [1, 1], petit: true, pas: 1.0, coats: [['#b8622c'], ['#a9562a'], ['#bd7038']] },
   squirrel: { L: 0.45, speed: 2.4, herd: [1, 2], petit: true, bond: true, pas: 1.1, coats: [['#8a4322'], ['#6f3a22'], ['#4a2c1e']] },
   weasel:   { L: 0.45, speed: 2.6, herd: [1, 1], petit: true, bond: true, pas: 1.2, coats: [['#8a5a34'], ['#7a4c2b']] },
+  // Maroc (Patrick, 2026-12-30) : dromadaire et fennec
+  dromedary: { L: 2.3, speed: 1.6, herd: [2, 5], coats: [['#c3a27c'], ['#a98660'], ['#d8c6a8'], ['#7d5f45']] },
+  fennec:   { L: 0.6, speed: 3.0, herd: [1, 2], petit: true, pas: 0.9, coats: [['#dcc198'], ['#d3b487'], ['#e2cba6']] },
   boar:     { L: 1.3, speed: 4.2, herd: [1, 3], coats: [['#54453a'], ['#625144']] },
 };
 export const SPECIES = SP;
@@ -43,7 +47,7 @@ export const animalsLoading = (async () => {
     const b = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true);
     const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in meta) Object.assign(meta[k], { b, o: 4 + n, r: SP[k]?.L * .9 }); return meta;
   };
-  DATA = { meta: { ...await lire(BIN), ...await lire(CHIEN), ...await lire(MONTAGNE) } };
+  DATA = { meta: { ...await lire(BIN), ...await lire(CHIEN), ...await lire(MONTAGNE), ...await lire(MAROC) } };
 })().catch(e => console.warn('animaux indisponibles', e));
 
 // demi-corps + pièces centrales → géométrie complète ; les bois des mâles sont en fin d'index
@@ -170,8 +174,8 @@ const GRAZE = new Map();    // angles d'encolure pour poser le museau au sol, pa
 function grazePose(kind, J) {
   let g = GRAZE.get(kind); if (g) return g;
   // l'encolure s'abaisse en deux fois, la tête garde environ 65° vers le bas ; on cherche l'angle qui amène le museau à 4 cm du sol
-  const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78, fox: .22, squirrel: .42, weasel: .20 }[kind] || .93;
-  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, dog: .19, deer: .38, reindeer: .4, goat: .275, sheep: .275, fox: .24, squirrel: .085, weasel: .07 }[kind] || .5;
+  const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78, fox: .22, squirrel: .42, weasel: .20, dromedary: .16, fennec: .24 }[kind] || .93;
+  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, dog: .19, deer: .38, reindeer: .4, goat: .275, sheep: .275, fox: .24, squirrel: .085, weasel: .07, dromedary: .45, fennec: .13 }[kind] || .5;
   const rot = (p, c, a) => { const y = p[1] - c[1], z = p[2] - c[2], cs = Math.cos(a), sn = Math.sin(a); return [0, c[1] + y * cs - z * sn, c[2] + y * sn + z * cs]; };
   const want = kind === 'boar' || SP[kind].petit ? .75 : 1.15;
   let best = 1e9;
@@ -201,7 +205,7 @@ export function makeAnimal(kind, young = false, male = false, seed = 1) {
   else s = (male && kind !== 'horse' ? 1.06 : 1) * (.95 + (seed * .618 % 1) * .1);
   root.scale.setScalar(s);
   const legs = [6, 9, 12, 15], leg = J[6][1], [g1, g2, g3] = grazePose(kind, J);
-  const el = kind === 'elephant', boar = kind === 'boar', bond = !!SP[kind].bond, guet = kind === 'fox';
+  const el = kind === 'elephant', boar = kind === 'boar', bond = !!SP[kind].bond, guet = kind === 'fox' || kind === 'fennec';
   let phase = Math.random(), t = Math.random() * 60, down = 0, look = 0, nextLook = 2 + Math.random() * 6, lookT = 0, v = 0, lod = 0;
   root.userData.setLod = (d) => { const l = d > LODFAR * (lod ? .9 : 1) ? 1 : 0; if (l !== lod) { lod = l; mesh.geometry = pick(l); } };
   root.userData.dispose = () => sk.dispose();

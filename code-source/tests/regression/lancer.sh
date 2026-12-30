@@ -105,6 +105,7 @@ echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
+echo "== nomades et dromadaires du Maroc, jamais sur la chaussée"; node tests/regression/maroc-nomades.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
 echo "== pas de vaches dans la neige (renards, écureuils, belettes)"; node tests/regression/animaux-neige.cjs || ok=1
 echo "== animaux dans la pente (jamais à travers la colline)"; P=(); for l in corse ventoux; do LOT=$l node tests/regression/animaux-pente.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
