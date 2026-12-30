@@ -1,5 +1,6 @@
 // Région du monde d'après la position (et l'altitude) : choisit le style des maisons et les animaux.
-import { maghreb } from './climat.js';
+import { maghreb, aridite, sudAtlas } from './climat.js';
+import { auMaroc } from './region.js';
 // Repère commun : origine du parcours (lat0, lon0), x vers l'est, z vers le sud, en mètres.
 let O = { lat0: 42.7, lon0: 9.4 };
 export function setOrigin(lat0, lon0) { O = { lat0, lon0 }; }
@@ -29,7 +30,7 @@ export function regionAt(lat, lon, alt = 0) {
 export function regionXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z); return regionAt(lat, lon, alt); }
 
 // région pour les animaux : ni éléphant ni zèbre au nord du Sahara
-export function fauneXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z), r = regionAt(lat, lon, alt); return maghreb(lat, lon) && !FORCE ? 'maghreb' : r; }
+export function fauneXZ(x, z, alt) { const [lat, lon] = toLatLon(x, z), r = regionAt(lat, lon, alt); if (!FORCE && auMaroc(lat, lon)) return alt > 1900 ? 'marochaut' : sudAtlas(lat, lon) ? 'marocsud' : aridite(lat, lon) > 0.35 ? 'maroc' : 'marocnord'; return maghreb(lat, lon) && !FORCE ? 'maghreb' : r; }
 
 // animaux typiques (poids relatifs)
 export const FAUNA = {
@@ -39,6 +40,11 @@ export const FAUNA = {
   nord: [['cow', 5], ['sheep', 3], ['horse', 2], ['deer', 1]],
   scandi: [['elk', 3], ['reindeer', 3], ['sheep', 2], ['cow', 1]],
   maghreb: [['goat', 5], ['sheep', 4], ['donkey', 3], ['cow', 1]],
+  // Maroc (Patrick, 2026-12-30 : « des animaux locaux, chameau, dromadaires, renard, fennec, etc. ») : le fennec vit surtout au sud de l'Atlas
+  maroc: [['dromedary', 5], ['goat', 4], ['donkey', 3], ['sheep', 2], ['fox', 2], ['fennec', 1]],
+  marocsud: [['dromedary', 6], ['goat', 3], ['fennec', 3], ['donkey', 2], ['sheep', 1], ['fox', 1]],
+  marocnord: [['sheep', 4], ['goat', 3], ['donkey', 3], ['cow', 2], ['dromedary', 1], ['fox', 1]],
+  marochaut: [['goat', 4], ['sheep', 4], ['donkey', 3], ['fox', 2]],
   afrique: [['elephant', 3], ['zebra', 3], ['zebu', 2], ['goat', 2]],
   inde: [['zebu', 4], ['elephant', 2], ['buffalo', 2], ['goat', 2]],
   chine: [['buffalo', 4], ['goat', 2], ['sheep', 2], ['cow', 1]],
@@ -53,11 +59,11 @@ export function pickAnimal(region, r) {
 // Sol enneigé (Patrick, 2026-12-30 : « des vaches dans la neige à plus de 2000 mètres ») : les troupeaux sont redescendus, on croise
 // le renard, l'écureuil et la belette ; élans et rennes restent dans leur pays. Pas d'écureuil très au-dessus des derniers arbres.
 const NEIGE = [['fox', 3], ['squirrel', 3], ['weasel', 2]];
-export const FAUNE_NEIGE = { scandi: [['reindeer', 3], ['elk', 2], ['fox', 3], ['squirrel', 2], ['weasel', 1]], afrique: [['fox', 1]], maghreb: [['fox', 3], ['weasel', 1]], inde: [['fox', 3], ['weasel', 2]] };
+export const FAUNE_NEIGE = { scandi: [['reindeer', 3], ['elk', 2], ['fox', 3], ['squirrel', 2], ['weasel', 1]], afrique: [['fox', 1]], maghreb: [['fox', 3], ['weasel', 1]], maroc: [['fox', 3], ['weasel', 1]], marocsud: [['fox', 1]], marocnord: [['fox', 3], ['weasel', 1]], marochaut: [['fox', 3], ['weasel', 1]], inde: [['fox', 3], ['weasel', 2]] };
 export const ECUREUIL_MAX = 2400;
 export function pickNeige(region, alt, r) {
   const L = (FAUNE_NEIGE[region] || NEIGE).filter(([k]) => k !== 'squirrel' || alt < ECUREUIL_MAX); let t = 0; for (const [, w] of L) t += w;
   let x = r() * t; for (const [k, w] of L) { x -= w; if (x < 0) return k; } return L[0][0];
 }
 // espèces qui ne vont jamais dans la neige
-export const TROUPEAU = new Set(['cow', 'zebu', 'buffalo', 'goat', 'sheep', 'donkey', 'horse', 'zebra', 'elephant']);
+export const TROUPEAU = new Set(['cow', 'zebu', 'buffalo', 'goat', 'sheep', 'donkey', 'horse', 'zebra', 'elephant', 'dromedary']);

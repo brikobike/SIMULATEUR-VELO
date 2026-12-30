@@ -182,36 +182,50 @@ ${READS}      vec4 tF = texture2D(uPeb, vec2(0.6 * tP.x - 0.8 * tP.y, 0.8 * tP.x
 function wornMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, SEASON_U, { uPeb: { value: pebbles() } });
+    Object.assign(sh.uniforms, SEASON_U, { uPeb: { value: pebbles() }, uCra: { value: fissures() } });
     sh.vertexShader = 'attribute vec4 aT; attribute vec4 aG; attribute float aS; varying float vS; varying vec4 vT; varying vec4 vG; varying vec3 vWp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vG = aG; vS = aS; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying float vS; varying vec4 vT; varying vec4 vG; varying vec3 vWp; uniform sampler2D uPeb;\n' + SEA_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'varying float vS; varying vec4 vT; varying vec4 vG; varying vec3 vWp; uniform sampler2D uPeb; uniform sampler2D uCra;\n' + SEA_GLSL + sh.fragmentShader
       .replace('#include <color_fragment>', `
       ${READS}
       vec4 tF = texture2D(uPeb, vec2(0.6 * tP.x - 0.8 * tP.y, 0.8 * tP.x + 0.6 * tP.y) / 0.83);   // grain fin de l'enrobé
       vec3 tCol = mix(${lin(0x6b6863)}, ${lin(0x8b867d)}, smoothstep(0.34, 0.64, tL1 * 0.7 + tL3 * 0.3)) * (0.72 + 0.55 * tF.b);
+      // usure (Patrick, 2026-12-30 : « l'état des routes, qui ne soit pas trop parfait ») : forte sur les petites routes, moindre sur les larges
+      vec4 tX = texture2D(uCra, vec2(0.94 * tP.x + 0.34 * tP.y, -0.34 * tP.x + 0.94 * tP.y) / 4.7);
+      vec4 tY = texture2D(uCra, vec2(0.77 * tP.x - 0.64 * tP.y, 0.64 * tP.x + 0.77 * tP.y) / 10.3 + 0.23);
+      float tUs = mix(1.0, 0.55, smoothstep(2.7, 3.2, vT.y));
+      float tBad = tUs * smoothstep(0.42, 0.57, tL2 * 0.5 + tY.b * 0.3 + tL1 * 0.2 + 0.08 * smoothstep(0.45, 1.0, tA / vT.y));
+      tCol = mix(tCol, mix(${lin(0x9a8f7e)}, ${lin(0x7a7060)}, tL2) * (0.3 + 1.2 * tTone), 0.62 * tBad * smoothstep(0.42, 0.58, tL3));   // enrobé arraché : gravillons à nu
       // traces de roues un peu polies
       float tR = (tA - 1.15 - (tL2 - 0.5) * 0.3) / 0.42; tCol *= 1.0 - 0.1 * exp(-tR * tR);
       // reprises de bitume : plaques nettes, plus sombres
       float tCe = floor(vS / 11.0), tH1 = seaH(vec2(tCe, 3.7)), tH2 = seaH(vec2(tCe, 9.1)), tH3 = seaH(vec2(tCe, 5.3));
       vec2 tRe = abs(vec2(mod(vS, 11.0) - 3.5 - 4.0 * tH2, vT.x - (tH3 - 0.5) * 3.4)) - vec2(0.5 + 2.6 * tH3, 0.35 + 0.75 * tH2) + (tTone - 0.5) * 0.12 + (tL3 - 0.5) * 0.25;
-      float tPa = step(tH1, 0.34) * (1.0 - smoothstep(-0.03, 0.03, max(tRe.x, tRe.y))); tCol = mix(tCol, ${lin(0x5a5856)} * (0.72 + 0.55 * tF.b), 0.75 * tPa);
+      float tPa = step(tH1, 0.3 + 0.4 * tUs) * (1.0 - smoothstep(-0.03, 0.03, max(tRe.x, tRe.y))); tCol = mix(tCol, mix(${lin(0x47443f)}, ${lin(0x625e58)}, tH2) * (0.65 + 0.7 * tF.b), 0.8 * tPa);
+      tCol *= 1.0 - 0.4 * step(tH1, 0.3 + 0.4 * tUs) * (1.0 - smoothstep(0.015, 0.06, abs(max(tRe.x, tRe.y))));   // joint de la rustine
+      // fissures : réseau dans les plages dégradées, longues fissures ailleurs, remplies de poussière plus claire par endroits
+      float tCr = max((1.0 - smoothstep(0.02, 0.14, tX.r)) * smoothstep(0.3, 0.9, tBad) * 0.5, (1.0 - smoothstep(0.004, 0.032, tY.g)) * smoothstep(0.36, 0.5, tY.b) * 0.6 * tUs) * (1.0 - 0.85 * tPa);
+      tCol *= 1.0 - tCr;
       // axe presque effacé, seulement si la route est assez large pour deux voies
       float tMk = step(3.0, vT.y) * (1.0 - smoothstep(0.05, 0.065, tA)) * step(mod(vS, 13.0), 3.0) * smoothstep(0.42, 0.62, tF.b * 0.4 + tL3 * 0.6);
-      tCol = mix(tCol, vec3(0.55, 0.54, 0.5), 0.6 * tMk);
-      vec3 tG = seaGround(vG.rgb, vWp), tDu = mix(tG, ${lin(0xa58d6c)}, 0.35);   // terre du pays, poussière
-      float tO = tA - vT.y, tE = -tO + tW * ((tL3 - 0.5) * 2.2 + (tL2 - 0.5) * 1.1 + (tTone - 0.5) * 0.25) - 0.12 * tW;
-      float tIn = mix(1.0, smoothstep(-0.03, 0.05, tE), step(0.01, tW));
-      // nids-de-poule rares, près du bord
-      float tHo = smoothstep(0.735, 0.75, tL3 * 0.8 + tL1 * 0.2) * (1.0 - smoothstep(0.5, 1.3, tE)) * tW; tIn *= 1.0 - tHo;
+      tCol = mix(tCol, vec3(0.55, 0.54, 0.5), 0.45 * tMk * (1.0 - tBad) * (1.0 - tPa));
+      // bord fondu dans le sol, comme les pistes (Patrick, 2026-12-30 : « les routes, on dirait qu'elles sont plus épaisses que le terrain ») :
+      // terre du pays seule sur le talus, ni bande de sable claire ni liseré sombre, et la poussière gagne peu à peu le goudron
+      vec3 tG = seaGround(vG.rgb, vWp), tDu = mix(tG, ${lin(0xa58d6c)}, 0.12);
+      float tO = tA - vT.y, tE = -tO + tW * ((tL3 - 0.5) * (1.5 + 1.2 * tUs) + (tL2 - 0.5) * (0.6 + tUs) + (tTone - 0.5) * 0.4) - (0.06 + 0.14 * tUs) * tW;
+      float tIn = mix(1.0, smoothstep(-0.14, 0.22, tE + (tTone - 0.5) * 0.3), step(0.01, tW));
+      // nids-de-poule : bord rongé, et quelques trous peu profonds remplis de terre au milieu des plages abîmées
+      float tHo = smoothstep(0.7, 0.715, tL3 * 0.8 + tL1 * 0.2 + 0.03 * tUs) * (1.0 - smoothstep(0.5, 1.4, tE)) * tW; tIn *= 1.0 - tHo;
+      float tNq = tL3 * 0.62 + tC1.a * 0.1 + tBad * 0.16 + tL2 * 0.12, tNi = smoothstep(0.655, 0.675, tNq) * tUs * tW;
+      tCol *= 1.0 - 0.45 * smoothstep(0.635, 0.655, tNq) * (1.0 - tNi) * tUs; tCol = mix(tCol, tDu * (0.35 + 0.9 * tTone), 0.8 * tNi);
       // sable et terre qui avancent sur le goudron
-      tCol = mix(tCol, tDu * (0.6 + 0.8 * tF.b), (0.08 + 0.6 * (1.0 - smoothstep(0.0, 0.55, tE)) * smoothstep(0.35, 0.65, tL2 * 0.5 + tL3 * 0.5) + 0.12 * smoothstep(0.5, 0.7, tL2)) * mix(0.4, 1.1, tTone));
-      tCol *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.12, tE)) * tW;   // cassure de l'enrobé
-      vec3 tSo = tDu * (0.5 + 0.95 * tTone) * mix(0.85, 1.1, tL3);
-      float tOut = 1.0 - smoothstep(0.7, 1.6, tO + (tL3 - 0.5) * 1.0 + (tTone - 0.5) * 0.4);
+      tCol = mix(tCol, tDu * (0.6 + 0.8 * tF.b), (0.10 + 0.72 * (1.0 - smoothstep(0.0, 0.5 + 0.5 * tUs, tE)) * smoothstep(0.33, 0.6, tL2 * 0.5 + tL3 * 0.5) + (0.12 + 0.22 * tUs) * smoothstep(0.46, 0.66, tL2)) * mix(0.4, 1.1, tTone));
+      tCol = mix(tCol, tG * (0.55 + 0.85 * tTone), (1.0 - smoothstep(0.0, 0.95, tE + (tL3 - 0.5) * 0.7)) * mix(0.55, 1.0, tTone) * tW);
+      vec3 tSo = tG * (0.55 + 0.85 * tTone);
+      float tOut = 1.0 - smoothstep(0.25, 1.35, tO + (tL3 - 0.5) * 1.1 + (tTone - 0.5) * 0.5);
       float tSt = 1.0 - tIn;
       diffuseColor.rgb = mix(mix(tSo, tCol, tIn), SEA_SNOW, seaSnow(vWp, 0.0) * (1.0 - 0.85 * tIn)) * diffuse;
       diffuseColor.a = max(tIn, max(tOut, vG.a)); if (tO < 0.0) diffuseColor.a = 1.0;
-      tN = mix(tN, tF.rg - 0.5, tIn);`)
+      tN = mix(tN, mix(tF.rg - 0.5, tN, 0.6 * tBad), tIn);`)
       .replace('#include <normal_fragment_maps>', `
       normal = normalize(normal + (viewMatrix * vec4(tN.x, 0.0, tN.y, 0.0)).xyz * mix(1.4, 0.55, tIn));`);
   };

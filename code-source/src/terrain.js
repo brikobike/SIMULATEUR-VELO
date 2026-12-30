@@ -1,6 +1,7 @@
 // Décor généré : relief autour de la route + arbres.
 // Version 0 : le relief loin de la route est inventé (bruit), mais la route elle-même
 // suit exactement l'altitude du GPX. Version 1 : remplacer heightFar() par le MNT IGN.
+import { inCamp } from './camps.js';
 import { inChurch } from './churches.js';
 import { inSight, inView } from './sights.js';
 import { inRue } from './rue.js';
@@ -451,7 +452,7 @@ export function* scatterTreesG(tile, ox, oz, size, density, terrain) {
     const x = ox + u, z = oz + w;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1);
     const q = j * B + i, d = D[q], h = H[q];
-    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inChurch(x, z) || inSight(x, z) || inRue(x, z, 1.5) || inRock(x, z)) continue;
+    if (d < 9 || h < 2 || onBeach(SH, q) || sideRoadClear(x, z) < 1.5 || inCamp(x, z) || inChurch(x, z) || inSight(x, z) || inRue(x, z, 1.5) || inRock(x, z)) continue;
     const slope = Math.abs(H[q + 1] - H[q - 1]) / (2 * st);
     if (slope > 1.1) continue;
     let kind;
@@ -506,7 +507,7 @@ export function* scatterClumpsG(tile, ox, oz, size, step, terrain) {
     if (b === 0) yield;
     const u = a + rnd() * step, w = b + rnd() * step;
     const i = Math.min(B - 2, Math.floor(u / st) + 1), j = Math.min(B - 2, Math.floor(w / st) + 1), q = j * B + i;
-    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
+    if (D[q] < 12 || H[q] < 2 || onBeach(SH, q) || sideRoadClear(ox + u, oz + w) < 3 || inCamp(ox + u, oz + w) || inChurch(ox + u, oz + w) || inSight(ox + u, oz + w) || inRue(ox + u, oz + w, 2.5) || inRock(ox + u, oz + w)) continue;
     const r = RC[q * 3], g = RC[q * 3 + 1], bl = RC[q * 3 + 2], l = r + g + bl, vg = V[q];
     let p = vg >= 1 && vg <= 3 ? 0.9 : vg === 4 || vg === 5 ? 0.6 : (g > r * 0.95 && g > bl * 1.03) ? (l < 0.12 ? 0.7 : l < 0.2 ? 0.35 : 0.08) : bareRock(r, g, bl) ? 0 : 0.03;
     if (dry) p *= (vg && vg <= 4) || g > r * 1.15 ? 1 - 0.8 * dry : Math.max(0.06, 1 - 1.2 * dry);

@@ -37,6 +37,8 @@ import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuf
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
 import { Boars } from './boars.js';
+import { Nomades } from './nomades.js';
+import { pietonsLoading } from './pietons.js';
 import { Trottoirs } from './trottoirs.js';
 import { Palmiers } from './palmiers.js';
 import { Passants } from './passants.js';
@@ -402,10 +404,11 @@ function instTrees(lists, mats, shadow) {
 let real = null, realOn = false, ortho = null, orthoOn = false, releaseN = 0;
 let rider = makeRider(); scene.add(rider);
 const cover = new GroundCover(scene, FOL[2]);
-const boars = new Boars(scene);
+const boars = new Boars(scene), nomades = new Nomades(scene);
 // matière des animaux compilée au départ, pas à la première rencontre (sinon petit à-coup en roulant)
 let animalsWarm = false;
 function warmAnimals() { if (animalsWarm) return; animalsWarm = true; animalsLoading.then(() => { if (!animalsReady()) return; const o = makeAnimal('cow'); const fin = () => o.userData.dispose(); renderer.compileAsync(o, camera, scene).then(fin, fin); }); }
+function warmNomades() { if (!nomades.on) return; Promise.all([animalsLoading, pietonsLoading]).then(() => { const o = nomades.preparer(); if (!o) return; o.castShadow = o.receiveShadow = true; const rien = () => {}; renderer.compileAsync(o, camera, scene).then(rien, rien); renderer.compileAsync(nomades.foule.group, camera, scene).then(rien, rien); }); }
 const boats = new Boats(scene), birds = new Birds(scene), amb = new Ambience();
 // ---------- heure, jour / nuit, météo ----------
 let ctrlImages = () => {};
@@ -551,7 +554,9 @@ function applyDayWeather(st, dt) {
   return { night: d.night, W };
 }
 const drawnGround = (x, z) => sideRoads.ground(x, z);   // sol tel qu'il est dessiné autour du cycliste
-boars.onNear = (k) => amb.call(k);
+boars.onNear = nomades.onNear = (k) => amb.call(k);
+boars.autres = (s) => nomades.G.some(g => Math.abs(g.s - s) < 60) || nomades.camps.some(c => Math.abs(c.s - s) < 60);
+nomades.autres = (s) => boars.herds.some(h => Math.abs(h.at - s) < 110);
 // journal : première harde de chaque sortie, et programme graphique refusé par la puce (animaux invisibles sur un appareil précis)
 boars.onSpawn = (k, n, at) => { if (!boars.noted) { boars.noted = true; jlog('ANIMAUX', `première harde : ${n} × ${k} au km ${fmt(at / 1000, 1)}`); } };
 renderer.debug.onShaderError = (gl, prog, vs, fs) => {
@@ -964,7 +969,7 @@ function loadRoute(gpx) {
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   trottoirs.setRoute(route, terrain, realOn && !NO_TROTTOIR, road);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); nomades.setRoute(route, terrain, towns.towns); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1197,7 +1202,7 @@ async function jumpTo(s, friend) {
     await new Promise(requestAnimationFrame);
     if (jump !== j) return;
   }
-  boars.reset(bike.s); savePos(true);
+  boars.reset(bike.s); nomades.reset(bike.s); savePos(true);
   } finally { if (jump === j) { $('loading').hidden = true; paused = j.was; jump = null; } }
   const p = nearestPlace(s, 1500);
   toast(friend ? t('Vous êtes avec {n}', { n: friend.name }) : t('Vous êtes au km {k}', { k: fmt(K0() + s / 1000, 1) }) + (p ? ' · ' + placeLabel(p) : ''), 3);
@@ -1686,6 +1691,7 @@ function frame(now) {
   proches?.maj(camera.position, tiles, TILE, rayonVolume(), q.shadows);
   boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
+  nomades.drawn = passants.drawn = boars.drawn; if (running) nomades.update(paused ? 0 : dt, bike.s, camera);
   const going = running && !paused;
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
@@ -1779,7 +1785,7 @@ async function prepareAndStart(resume = null) {
   // cyclistes virtuels fabriqués pendant le chargement (0,2 à 0,4 s chacun) : en roulant, chacun arrêtait l'image une fois
   sansDessin = true;
   try { for (let ms = 0, t = performance.now(); ms < 6000 && bots.prepare(); t = performance.now()) { ms += performance.now() - t; updateTiles(st.x, st.z, 60); await new Promise(requestAnimationFrame); } } finally { sansDessin = false; }   // le décor lointain avance en même temps ; appareil lent : 6 s au plus, le reste en roulant
-  passants.enabled = $('passOn').checked; passants.reset(bike.s); { const t0 = performance.now(); while (trottoirs.update(bike.s, q.bldDist, 30) && performance.now() - t0 < 2500) await new Promise(requestAnimationFrame); } { const t0 = performance.now(); while (palmiers.update(st.x, st.z, q.bldDist, q.shadows, 30) && performance.now() - t0 < 1500) await new Promise(requestAnimationFrame); } if (!passants.chauffe) passants.prepare(); boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
+  passants.enabled = $('passOn').checked; passants.reset(bike.s); { const t0 = performance.now(); while (trottoirs.update(bike.s, q.bldDist, 30) && performance.now() - t0 < 2500) await new Promise(requestAnimationFrame); } { const t0 = performance.now(); while (palmiers.update(st.x, st.z, q.bldDist, q.shadows, 30) && performance.now() - t0 < 1500) await new Promise(requestAnimationFrame); } if (!passants.chauffe) passants.prepare(); boars.enabled = $('boarsOn').checked; boars.noted = false; boars.reset(bike.s); nomades.enabled = boars.enabled; nomades.reset(bike.s); warmNomades(); if (!boars.enabled) jlog('ANIMAUX', 'case décochée'); warmAnimals(); boats.clear(); birds.clear(); birds.next = 8 + Math.random() * 10; if (new URLSearchParams(location.search).has('boar')) boars.nextAt = bike.s; boars.force = new URLSearchParams(location.search).get('animal') || null;
   if (!tvMode) try { canvas.style.visibility = 'hidden'; for (warmYaw of [Math.PI / 2, -Math.PI / 2]) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); } finally { warmYaw = 0; if (!GPU_SOFT) { bots.essai = rider.position; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); bots.essai = null; } await new Promise(requestAnimationFrame); passants.pret(); await new Promise(requestAnimationFrame); canvas.style.visibility = ''; }   // essai : cyclistes virtuels dessinés une fois sous l'écran de chargement, sinon la carte graphique s'arrêtait au premier croisé
   passants.pret();
   $('loading').hidden = true; $('hud').hidden = false; feelApply(false); if ($('nohud').checked) toast(t('Compteurs cachés : roulez au feeling. 👁 (ou H) pour les revoir.'), 5); $('sos').hidden = false; $('ctrls').hidden = false; if (!tvMode) { presence.serveur = convSrv(); presence.version = (document.querySelector('script[src*="app.js"]')?.src.match(/v=([\d.]+)/) || [])[1] || ''; presence.debut(); if (!visite) cafeRide.debut(); $('voixbtn').hidden = false; jlog('CAFÉ', 'bouton 🎤 : ' + (visite ? 'visite, non suivie' : cafeRide.actif ? 'sortie suivie par le café' : jeton() ? 'café injoignable' : 'pas de compte connecté'));   /* 12.10 : toujours visible, il explique s'il ne peut pas servir */ if (cafeRide.actif && !estTelephone() && !window.__cafeAstuce && (window.__cafeAstuce = 1)) setTimeout(() => { if (running) toast(t('☕ Briko-ride café : sur votre téléphone, vos copains et vous suivez la sortie (carte, messages)'), 5); }, 7000); }
@@ -2031,7 +2037,7 @@ async function redescendre() {
     const s = Math.max(0, redescenteTrace() - 20); rideClock0 = clock;   // juste avant le rond-point
     const d = sampleAt(route, s).up - up0; startUp += d; upSaute += d;   // D+ : celui de la montée, ni plus ni moins
     bike.s = s; bike.v = 4; rec.setRoute(route); rec.jump(s - s0);
-    boars.reset(s); boats.clear(); birds.clear(); bots.reset(); passants.reset(s);
+    boars.reset(s); nomades.reset(s); boats.clear(); birds.clear(); bots.reset(); passants.reset(s);
     const st = sampleAt(route, s); lane = laneFor(); placeRider(st); placeCamera(0, true); road.update(s, q.radius + 300, 600);
     const t0 = performance.now();
     for (let k = 0; k < 600; k++) {
@@ -4075,7 +4081,7 @@ async function chainSwap() {
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; { const up = sampleAt(route, ns).up; upSaute = up - fait; startUp = up - climbed; }   // D+ fait : continue d'un tronçon à l'autre, comme les km roulés (Patrick, 2026-12-30)
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
-  setCur(id); libTouch(id); if (raids?.en) raids.change(raids.en.n + 1); else garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
+  setCur(id); libTouch(id); if (raids?.en) raids.change(raids.en.n + 1); else garderRepere(ns); savePos(true); boars.reset(bike.s); nomades.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   chainBan(t('Tronçon {n}/{tot} : chargement du décor…', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }));
@@ -5169,7 +5175,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

@@ -7,10 +7,13 @@ import { ROAD_HALF, TRACK_W } from './road.js';
 import { sideRoadClear, roadClear } from './roads.js';
 import { sampleAt, offBridge } from './route.js';
 import { inChurch } from './churches.js';
+import { BANK } from './trackshape.js';
 
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbordure');   // essais : comme avant, sans vérifier
 const inPoly = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 
+// hauteur à l'écart l du bord de la chaussée (e : altitude de la route, y : sol) : sur le talus de la route (gravel.js), pas dedans
+export function surTalus(e, y, l) { if (l >= BANK) return y; const h = e + 0.05, g = y - 0.1, k = l / BANK; return h > g ? Math.max(y, h - (h - g) * (k < 0.4 ? 0.85 * k : 0.34 + 1.1 * (k - 0.4))) : y; }
 // demi-largeur de la chaussée ou de la piste au point i
 export function demiChaussee(r, i) {
   const c = r.surf ? r.surf[i] : 0, w = r.surfW ? r.surfW[i] : 0;

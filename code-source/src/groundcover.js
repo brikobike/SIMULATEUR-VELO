@@ -5,6 +5,7 @@ import { dUnBloc, avance } from './etale.js';
 import { inRock } from './calanques.js';
 import { inRue } from './rue.js';
 import { ROAD_HALF } from './road.js';
+import { inCamp } from './camps.js';
 import { edgeCover } from './gravel.js';
 import { sideRoadClear } from './roads.js';
 import { bareRock, buildingDist } from './terrain.js';
@@ -64,7 +65,7 @@ export class GroundCover {
       if (k % 32 === 0) yield;
       const x = (ci + rnd()) * CELL, z = (cj + rnd()) * CELL;
       terrain.wantCol = terrain.real ? col : null;
-      const s = terrain.sample(x, z); terrain.wantCol = null; if (inRock(x, z) || inRue(x, z)) continue;
+      const s = terrain.sample(x, z); terrain.wantCol = null; if (inRock(x, z) || inRue(x, z) || inCamp(x, z)) continue;
       if (s.d < ROAD_HALF + 1.0 || (s.d < ROAD_HALF + 4 && R?.trottoirs?.sol(x, z, 0.3) != null) || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6 || (s.d < ROAD_HALF + 3 && surPont(x, z))) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }

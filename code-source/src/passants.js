@@ -7,6 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Foule, pietonsPrets, MODELES, CLIP } from './pietons.js';
 import { makeAnimal, animalsReady } from './animals.js';
 import { HAUT } from './trottoirs.js';
+import { surTalus } from './bord.js';
+import { auMaroc } from './region.js';
 
 const MOBILE = /Android|iPhone|iPad/i.test(navigator.userAgent), NON = new URLSearchParams(location.search).has('nopassants');
 const NB = MOBILE ? 7 : 14, VUE = MOBILE ? 120 : 170, PRES = MOBILE ? 16 : 26, DERRIERE = 60, CHIENS = MOBILE ? 2 : 3;
@@ -15,8 +17,14 @@ const HAUTS = ['#24324a', '#8c2f2f', '#d8d3c6', '#3f5a45', '#6d7f94', '#b98a3e',
 const BAS = ['#26334a', '#1d2026', '#4d5560', '#8b7a5f', '#384a63', '#5e5347', '#2b2b2e', '#a3967d'].map(C);
 const ROBES = ['#7a2d3c', '#2f4a63', '#c08a4a', '#406050', '#8d6c88', '#c9c1b0', '#b4553d'].map(C);
 const PEAUX = ['#d9a886', '#c98f6b', '#e2b698', '#b97d58', '#8a5a3c', '#5c3a28'].map(C), CHEVEUX = ['#1b1410', '#2e1f15', '#4a3020', '#6d4a2c', '#a37b45', '#12100f'].map(C), GRIS = ['#b9b6b0', '#8e8b86', '#d6d3cd'].map(C);
-const VIT = { homme: 1.35, femme: 1.28, robe: 1.22, papi: 0.85, mamie: 0.78, garcon: 1.1, fille: 1.1 };
+const VIT = { homme: 1.35, femme: 1.28, robe: 1.22, papi: 0.85, mamie: 0.78, garcon: 1.1, fille: 1.1, mhomme: 1.25, mpapi: 0.85, berger: 1.05, nomade: 1.1, mfille: 1.05 };
 
+// Maroc (Patrick, 2026-12-30 : « Oui vêtements locaux ») : djellabas, calottes, chèches et foulards, quelques jeunes en jean ; ni poussette ni chien en laisse.
+// Couleurs : le vêtement (djellaba), puis le tissu de la tête (foulard, chèche, calotte)
+const LOCAUX = ['mhomme', 'mpapi', 'berger', 'nomade', 'mfille', 'garcon', 'homme'];
+const DJEL = ['#c9b796', '#8a6f52', '#6b7280', '#e0d8c6', '#4b4038', '#7a705f', '#3d4a5c', '#a48a66', '#5b5648'].map(C), ROBEF = ['#7a2d3c', '#1f3f6a', '#a8763c', '#44604a', '#6a3a5c', '#5c4a3e', '#b08a7a', '#2f6a6a'].map(C), FOUL = ['#e0d4c0', '#1f2f55', '#b0702c', '#5a2440', '#a83a30', '#d8c9c4', '#8c6a4a', '#7f8f6a'].map(C), CALOT = ['#ece6d8', '#e4dcc8', '#7c2a26', '#2b2b2e', '#d8cfb8'].map(C), PEAUM = ['#a9785a', '#b98662', '#8f6144', '#c0906c'].map(C);
+const adulteM = () => un(['mhomme', 'mhomme', 'mpapi', 'berger', 'nomade', 'nomade', 'nomade', 'homme']);
+function habitM(nom) { const f = nom === 'nomade' || nom === 'mfille', d = f || nom === 'mhomme' || nom === 'mpapi' || nom === 'berger'; return { nom, seed: 0.03 + Math.random() * 0.035, top: un(f ? ROBEF : d ? DJEL : HAUTS), bot: f ? un(FOUL) : d ? un(CALOT) : un(BAS), skin: un(PEAUM), hair: CHEVEUX[Math.random() < 0.7 ? 0 : 5], frame: Math.random() * 24, vf: rnd(0.93, 1.07), taille: rnd(0.96, 1.04) }; }   // seed : tissu uni (jamais de marinière)
 function habit(nom) { const vieux = nom === 'papi' || nom === 'mamie'; return { nom, seed: Math.random(), top: un(HAUTS), bot: nom === 'robe' ? un(ROBES) : un(BAS), skin: Math.random() < 0.75 ? un(PEAUX.slice(0, 3)) : un(PEAUX), hair: vieux ? un(GRIS) : un(CHEVEUX), frame: Math.random() * 24, vf: rnd(0.93, 1.07), taille: rnd(0.96, 1.04) }; }
 const adulte = () => un(['homme', 'homme', 'femme', 'femme', 'robe', 'robe', 'papi', 'mamie']), jeune = () => un(['homme', 'femme', 'robe']);
 
@@ -44,12 +52,15 @@ const sampleE = (r, s) => { const f = Math.max(0, Math.min(r.n - 1.001, s / r.st
 const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), VA = new THREE.Vector3(), VB = new THREE.Vector3(), SC = new THREE.Vector3(), FR = new THREE.Frustum(), SP = new THREE.Sphere(new THREE.Vector3(), 1.6);
 export class Passants {
   constructor(scene, trottoirs) { this.scene = scene; this.T = trottoirs; this.G = []; this.enabled = true; this.foule = null; this.chiens = []; this.t = 0; this.plein = false; this.vus = 0; }
-  setRoute(route) { this.route = route; this.vider(); }
-  vider() { for (const g of this.G) this.rendre(g); this.G = []; this.plein = false; }
+  setRoute(route) {
+    this.route = route; this.vider(); const m = !!route && auMaroc(route.lat0, route.lon0); if (m === !!this.maroc) return; this.maroc = m;
+    if (this.foule) { this.chauffe = null; if (this.essai) this.scene.remove(this.essai); this.foule.libere(); for (const o of [this.pous, this.lais, this.tel]) { o.geometry.dispose(); o.dispose(); } this.pous.material.dispose(); this.foule = null; }   // autres habitants
+  }
+  vider() { for (const g of this.G) this.rendre(g); this.G = []; this.plein = false; this.t = 0; }   // t = 0 : nombre recompté tout de suite (sinon celui d'avant les trottoirs, zéro, restait au départ)
   reset() { this.vider(); }
   init() {
-    this.foule = new Foule(this.scene, 40); const F = this.foule.M, inst = (g, m, n, ombre) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = ombre; this.foule.group.add(o); return o; };
-    const m = F.femme.main[1]; this.pous = inst(poussette(m.y, m.z), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 8, true); this.pous.name = 'poussette';
+    this.foule = new Foule(this.scene, 40, this.maroc ? LOCAUX : MODELES); const F = this.foule.M, inst = (g, m, n, ombre) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = ombre; this.foule.group.add(o); return o; };
+    const m = this.ref = (F.femme || F.nomade).main[1]; this.pous = inst(poussette(m.y, m.z), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 8, true); this.pous.name = 'poussette';
     this.lais = inst(laisse(), this.pous.material, 4, false); this.lais.name = 'laisse';
     const tg = new THREE.BoxGeometry(0.075, 0.15, 0.011).toNonIndexed(); tg.rotateX(-0.75); tg.translate(0.01, 0.05, 0.035); tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tg.attributes.position.count * 3).fill(0.02), 3)); this.tel = inst(tg, this.pous.material, 8, false); this.tel.name = 'téléphone';
   }
@@ -58,7 +69,7 @@ export class Passants {
     if (NON || !this.enabled || !this.route?.trottoirs || !pietonsPrets()) return; if (!this.foule) this.init();
     const m = this.T.mats(); if (!this.essai) { const g = new THREE.BoxGeometry(0.2, 0.2, 0.2); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); this.essai = new THREE.Group(); for (const k in m) { const o = new THREE.Mesh(g, m[k]); o.frustumCulled = false; o.castShadow = k === 'meuble'; o.receiveShadow = k !== 'vitre'; this.essai.add(o); } }
     while (this.chiens.length < CHIENS && animalsReady()) { if (!this.chien()) break; } for (const c of this.chiens) c.libre = true;
-    this.scene.add(this.essai); this.chauffe = { P: MODELES.map(n => { const p = habit(n); p.clip = 'walk'; return p; }) }; this.vider();
+    this.scene.add(this.essai); this.chauffe = { P: (this.maroc ? LOCAUX : MODELES).map(n => { const p = this.maroc ? habitM(n) : habit(n); p.clip = 'walk'; return p; }) }; this.vider();
   }
   aCompiler() { return this.chauffe ? [this.foule.group, this.essai, ...this.chiens.slice(0, 1).map(c => c.obj)] : []; }
   pret() { if (!this.chauffe) return; this.chauffe = null; this.scene.remove(this.essai); for (const c of this.chiens) c.obj.visible = false; }
@@ -73,30 +84,37 @@ export class Passants {
   bord(i, sd) { const T = this.T; return !T.largeur(i, sd) ? 0.06 : T.largeur(i - 1, sd) && T.largeur(i + 1, sd) ? HAUT : 0.075; }
   lieu(s, sd, l, out) {   // l : écart au bord de la chaussée ; rend x, y, z et le cap de la route
     const r = this.route, f = Math.max(0, Math.min(r.n - 1.001, s / r.step)), i = Math.floor(f), t = f - i; let d = r.head[i + 1] - r.head[i]; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
-    const h = r.head[i] + d * t, L = this.T.demi(i) + l, m = (A) => A[i] + (A[i + 1] - A[i]) * t; out.set(m(r.x) - Math.cos(h) * sd * L, m(r.e) + this.bord(i, sd) * (1 - t) + this.bord(i + 1, sd) * t - this.T.creux(s, l, 2.4), m(r.z) + Math.sin(h) * sd * L); return h;
+    const h = r.head[i] + d * t, L = this.T.demi(i) + l, nu = this.T.nu(s), m = (A) => A[i] + (A[i + 1] - A[i]) * t; out.set(m(r.x) - Math.cos(h) * sd * L, m(r.e) + this.bord(i, sd) * (1 - t) + this.bord(i + 1, sd) * t - this.T.creux(s, l, 2.4), m(r.z) + Math.sin(h) * sd * L);
+    if (nu) { const T = this.T.terrain, y = this.drawn ? this.drawn(out.x, out.z) : T.sample(out.x, out.z).h; out.y = r.br?.[i] ? m(r.e) + 0.06 : surTalus(m(r.e), y - 0.02, l); }   // Maroc : bas-côté en terre
+    return h;
   }
   part(s0, s1) { let n = 0, k = 0, p = this.route.step; for (let i = Math.max(0, Math.floor(s0 / p)); i * p < s1; i += 2) { k += 2; for (const d of [1, -1]) if (this.T.fin.get(i * 2 + (d > 0))) n++; } return k ? n / k : 0; }
 
   // ---------- qui, où ----------
   naitre(r0, r1) {   // r0, r1 : m devant le cycliste
     const a0 = this.s + this.sens * r0, a1 = this.s + this.sens * r1, s0 = Math.min(a0, a1), s1 = Math.max(a0, a1);
-    const T = this.T, sd = Math.random() < 0.5 ? 1 : -1, s = rnd(s0, s1); if (!T.meubles.has(Math.floor(s / (30 * this.route.step)))) return null;   // trottoir pas encore construit
+    const T = this.T, M = this.maroc, habit1 = M ? habitM : habit, adulte1 = M ? adulteM : adulte, sd = Math.random() < 0.5 ? 1 : -1, s = rnd(s0, s1); if (!T.meubles.has(Math.floor(s / (30 * this.route.step)))) return null;   // trottoir pas encore construit
     const w = T.large(s, sd); if (!w || s < 5 || s > this.route.length - 20) return null;
     const u = Math.random(), c = Math.floor(s / (30 * this.route.step)), pris = (o) => this.G.some(g => g.meuble === o), libre = (d) => !this.G.some(g => g.sd === sd && Math.abs(g.s - s) < d);
     if (u < 0.2) {   // assis sur un banc, ou à l'arrêt de bus
       const L = T.faits(c).filter(o => (o.type === 'banc' || o.type === 'abri') && o.s > s0 && o.s < s1 && !pris(o)); if (!L.length) return null; const o = un(L), G = { type: 'fixe', s: o.s, sd: o.sd, meuble: o, P: [] };
-      const mettre = (x, z, clip, tourne = 0, nom = adulte()) => { const p = habit(nom); p.clip = clip; V.set(x, 0, z).applyAxisAngle(UP, o.ry); p.pos = new THREE.Vector3(o.x + V.x, o.y, o.z + V.z); p.dir = o.ry + tourne; G.P.push(p); };
+      const mettre = (x, z, clip, tourne = 0, nom = adulte1()) => { const p = habit1(nom); p.clip = clip; V.set(x, 0, z).applyAxisAngle(UP, o.ry); p.pos = new THREE.Vector3(o.x + V.x, o.y, o.z + V.z); p.dir = o.ry + tourne; G.P.push(p); };
       if (o.type === 'banc') { const k = Math.random(); mettre(k < 0.5 ? -0.42 : 0.4, -0.02, 'sit', 0.08); if (Math.random() < 0.45) mettre(k < 0.5 ? 0.42 : -0.4, -0.02, 'sit', -0.1); }
-      else { if (Math.random() < 0.7) mettre(-0.9, -0.33, 'sit'); mettre(rnd(0.5, 1.1), 0.02, un(['stand', 'phone']), rnd(-0.5, 0.5)); if (Math.random() < 0.4) mettre(-2.0, -0.3, 'phone', rnd(-0.4, 0.4), jeune()); }
+      else { if (Math.random() < 0.7) mettre(-0.9, -0.33, 'sit'); mettre(rnd(0.5, 1.1), 0.02, un(['stand', 'phone']), rnd(-0.5, 0.5)); if (Math.random() < 0.4) mettre(-2.0, -0.3, 'phone', rnd(-0.4, 0.4), M ? 'homme' : jeune()); }
       return G;
     }
     if (u < 0.32) {   // deux personnes qui bavardent, contre le mur
       if (w < 2.3 || !libre(6) || T.faits(c).some(o => o.sd === sd && Math.abs(o.s - s) < 2.5 + o.long) || Math.abs(s / 32 - Math.round(s / 32)) * 32 < 1.5) return null;
-      const G = { type: 'fixe', s, sd, P: [] }; for (const k of [-1, 1]) { const p = habit(adulte()); p.clip = k < 0 ? 'talk' : un(['talk', 'stand']); p.pos = new THREE.Vector3(); const h = this.lieu(s + k * 0.5, sd, w - 0.38, p.pos); p.dir = h + (k < 0 ? 0 : Math.PI) + rnd(-0.2, 0.2); G.P.push(p); } return G;
+      const G = { type: 'fixe', s, sd, P: [] }; for (const k of [-1, 1]) { const p = habit1(adulte1()); p.clip = k < 0 ? 'talk' : un(['talk', 'stand']); p.pos = new THREE.Vector3(); const h = this.lieu(s + k * 0.5, sd, w - 0.38, p.pos); p.dir = h + (k < 0 ? 0 : Math.PI) + rnd(-0.2, 0.2); G.P.push(p); } return G;
     }
     if (!libre(5)) return null; const G = { type: 'marche', s, sd, dir: Math.random() < 0.5 ? 1 : -1, P: [], glisse: 0 }, k = Math.random();
-    const add = (nom, a, b, clip = 'walk') => { const p = habit(nom); p.clip = clip; p.a = a; p.b = b; p.l = null; G.P.push(p); return p; };   // a : devant (m), b : rang (0 côté chaussée, 1 côté mur)
-    if (k < 0.17) { add(un(['femme', 'robe', 'femme', 'homme']), 0, 0.5, 'push'); G.pous = un(POUSS); if (Math.random() < 0.3 && w > 2) { G.P[0].b = 0; add('homme', 0, 1); } }
+    const add = (nom, a, b, clip = 'walk') => { const p = habit1(nom); p.clip = clip; p.a = a; p.b = b; p.l = null; G.P.push(p); return p; };   // a : devant (m), b : rang (0 côté chaussée, 1 côté mur)
+    if (M) {
+      if (k < 0.3) { const f = Math.random() < 0.7; add(f ? 'nomade' : 'mhomme', 0, w > 1.6 ? 0 : 0.5); add(un(['garcon', 'mfille']), w > 1.6 ? 0.05 : -0.8, w > 1.6 ? 1 : 0.5); if (Math.random() < 0.35) add(un(['garcon', 'mfille']), -0.9, 0.7); }
+      else if (k < 0.55 && w > 1.7) { const f = Math.random() < 0.5; add(f ? 'nomade' : un(['mhomme', 'berger']), 0, 0); add(f ? 'nomade' : un(['mpapi', 'mhomme', 'homme']), 0.06, 1); }
+      else add(adulte1(), 0, 0.5);
+    }
+    else if (k < 0.17) { add(un(['femme', 'robe', 'femme', 'homme']), 0, 0.5, 'push'); G.pous = un(POUSS); if (Math.random() < 0.3 && w > 2) { G.P[0].b = 0; add('homme', 0, 1); } }
     else if (k < 0.36 && (G.chien = this.chien())) { add(un(['homme', 'femme', 'papi', 'robe']), 0, 0.5, 'leash'); }
     else if (k < 0.52) { const p = Math.random() < 0.5; add(p ? 'homme' : un(['femme', 'robe']), 0, w > 1.6 ? 0 : 0.5); add(un(['garcon', 'fille']), w > 1.6 ? 0.05 : -0.8, w > 1.6 ? 1 : 0.5); if (p && Math.random() < 0.3) add(un(['garcon', 'fille']), -0.9, 0.7); }
     else if (k < 0.74 && w > 1.7) { const vieux = Math.random() < 0.35; add(vieux ? 'papi' : 'homme', 0, 0); add(vieux ? 'mamie' : jeune(), 0.06, 1); }
@@ -148,9 +166,9 @@ export class Passants {
     // bout du trottoir : on traverse la rue s'il continue juste après, sinon demi-tour
     const av = g.s + g.dir * 1.6; if (!T.large(av, g.sd) && T.large(g.s, g.sd)) { let ok = 0; for (let k = 2; k <= 17 && !ok; k++) if (T.large(g.s + g.dir * k, g.sd)) ok = k; if (!ok || !T.rueSeule(g.s, g.s + g.dir * ok, g.sd)) { g.dir = -g.dir; for (const p of g.P) p.av = -p.av; } }
     let file = 0, rang = null; for (const o of this.G) if (o !== g && o.sd === g.sd && o.type === 'marche' && !o.trav) { const d = (o.s - g.s) * g.dir; if (o.dir === g.dir) { if (d > 0 && d < 3 && o.v < v) v = o.v; if (Math.abs(d) < 1.8 && (d > 0 || (d === 0 && g.v < o.v))) v *= 0.55; } else if (d > -2.2 && d < 6) { file = 1; rang = g.dir > 0 ? 0 : 1; } }
-    const c = Math.floor(g.s / (30 * this.route.step)); let serre = 0; for (const o of T.faits(c)) if (o.type === 'abri' && o.sd === g.sd && Math.abs(o.s - g.s) < 4) serre = 1; for (const q of T.obstacles || []) if (Math.abs(q - g.s) < 2.5) serre = 1; if (Math.abs(g.s / 32 - Math.round(g.s / 32)) * 32 < 2) serre = 1;   // lampadaires tous les 32 m
+    const c = Math.floor(g.s / (30 * this.route.step)); let serre = 0; for (const o of T.faits(c)) if (o.type === 'abri' && o.sd === g.sd && Math.abs(o.s - g.s) < 4) serre = 1; for (const q of T.obstacles || []) if (Math.abs(q - g.s) < 2.5) serre = 1; if (Math.abs(g.s / 32 - Math.round(g.s / 32)) * 32 < 2) serre = 1; const nu = T.nu(g.s); if (nu) serre = 0;   // lampadaires tous les 32 m
    
-    g.s += v * g.dir * dt; const w = T.large(g.s, g.sd) || g.w || 2; g.w = w; const l0 = 0.42, l1 = Math.max(l0, Math.min(w - 0.32, serre ? 0.74 : 1.02)), et = serre || w < 1.6;
+    g.s += v * g.dir * dt; const w = T.large(g.s, g.sd) || g.w || 2; g.w = w; const l0 = nu ? 0.75 : 0.42, l1 = Math.max(l0, Math.min(w - 0.32, nu ? 1.6 : serre ? 0.74 : 1.02)), et = serre || w < 1.6;
     g.P.forEach((p, i) => {
       const seul = file || (et && g.P.length > 1), b = file ? rang : seul ? 0.4 : p.b, l = l0 + (l1 - l0) * b, a = seul ? -i * 0.85 : p.a; const k = 1 - Math.exp(-dt * 1.8);
       if (p.l === null) { p.l = l; p.av = a; p.cap = g.dir > 0 ? 0 : Math.PI; } else { p.l += (l - p.l) * k; p.av += (a - p.av) * k; const c0 = g.dir > 0 ? 0 : Math.PI, d = Math.atan2(Math.sin(c0 - p.cap), Math.cos(c0 - p.cap)); p.cap += Math.max(-3 * dt, Math.min(3 * dt, d)); }
@@ -168,7 +186,7 @@ export class Passants {
         Q.setFromAxisAngle(UP, p.dir); M.compose(p.pos, Q, SC.setScalar(p.taille)); F.pose(p, M, d > PRES);
         if (p.clip === 'phone' && d < 40 && nt < 8) { V.copy(F.M[p.nom].hd[CLIP.phone]); M2.makeTranslation(V.x, V.y, V.z).premultiply(M); this.tel.setMatrixAt(nt++, M2); }
         if (p.clip === 'push' && np < 8) {   // la poignée de la poussette suit la hauteur des mains de chacun
-          const a = F.M.femme.main[1], b = F.M[p.nom].main[1]; V.set(0, 0, b.z * p.taille - a.z).applyQuaternion(Q); M2.compose(V.add(p.pos), Q, SC.set(1, b.y * p.taille / a.y, 1)); this.pous.setMatrixAt(np, M2); this.pous.setColorAt(np++, g.pous);
+          const a = this.ref, b = F.M[p.nom].main[1]; V.set(0, 0, b.z * p.taille - a.z).applyQuaternion(Q); M2.compose(V.add(p.pos), Q, SC.set(1, b.y * p.taille / a.y, 1)); this.pous.setMatrixAt(np, M2); this.pous.setColorAt(np++, g.pous);
         }
         if (p.clip === 'leash' && g.chien && d < 110) {
           const o = g.chien.obj, h = this.lieu(g.s + g.dir * 1.0, g.sd, p.l + (p.l > 0.7 ? -0.35 : 0.35), VB); o.visible = true; o.position.copy(VB); o.rotation.y = h + p.cap; o.userData.setLod(d); o.userData.animate(dt, dt ? g.va : 0, false);

@@ -60,6 +60,7 @@ export class Boars {
   spawn(route, terrain, s) {
     const r = this.r, at = s + 110 + r() * 80;
     if (at > route.length - 50 || !animalsReady()) return false;
+    if (this.autres?.(at)) return false;   // nomades (nomades.js) : pas l'un dans l'autre
     if (route.br && route.br.subarray(Math.max(0, Math.floor(at / route.step) - 5), Math.floor(at / route.step) + 6).some(b => b)) return false;   // pas de traversée sur un pont
     const st = sampleAt(route, at), neige = solEnneige(st.e) && !OLD_FAUNE;   // sol enneigé : petite faune sauvage, tout près du bord, sinon on ne la voit pas
     const first = r() < 0.5 ? -1 : 1;
@@ -74,6 +75,9 @@ export class Boars {
     const kind = this.force || (neige ? pickNeige(fauneXZ(cx, cz, st.e), st.e, r) : pickAnimal(fauneXZ(cx, cz, st.e), r)), SPc = SPECIES[kind], keep = keepOff(kind);
     if (off < keep) { cx += rx * side * (keep - off); cz += rz * side * (keep - off); off = keep; }   // éléphant, bison… : un peu plus loin du bord
     if (terrain.sample(cx, cz).d < keep - 0.2) return false;   // creux d'un lacet : trop près d'un autre bout de la route
+    if (SPc.petit && !neige && off > ROAD_HALF + 2.5) {   // renard, fennec : tout près du bord, sinon on ne les voit pas
+      const o = ROAD_HALF + 1 + r() * 1.5, x = st.x + rx * side * o, z = st.z + rz * side * o; if (terrain.sample(x, z).d >= keep && this.slope(terrain, x, z) < STEEP) { cx = x; cz = z; off = o; }
+    }
     const animals = [], spread = SPc.petit ? 2 : Math.max(6, SPc.L * 3);
     const add = (young, male) => {
       const obj = makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);

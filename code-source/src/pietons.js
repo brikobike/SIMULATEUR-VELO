@@ -4,14 +4,18 @@
 // c'est la carte graphique qui plie les jambes : presque rien à calculer à chaque image.
 import * as THREE from 'three';
 import BIN from './assets/passants.bin';
+import NOMADES from './assets/nomades.bin';   // nomades du Maroc (nomades.js)
 
 const NB = 19, NF = 24, PAR = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 13, 0, 15, 16, 17];
 export const CLIPS = ['walk', 'push', 'leash', 'stand', 'talk', 'sit', 'phone'], CLIP = Object.fromEntries(CLIPS.map((c, i) => [c, i]));
 const D = Math.PI / 180;
 let DATA = null;
 export const pietonsLoading = (async () => {
-  const b = await new Response(new Blob([BIN]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true);
-  DATA = { b, o: 4 + n, meta: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) };
+  const lire = async (bin) => {
+    const b = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in meta) Object.assign(meta[k], { b, o: 4 + n }); return meta;
+  };
+  DATA = { meta: { ...await lire(BIN), ...await lire(NOMADES) } };
 })().catch(e => console.warn('passants indisponibles', e));
 export const pietonsPrets = () => !!DATA;
 export const MODELES = ['homme', 'femme', 'robe', 'papi', 'mamie', 'garcon', 'fille'];
@@ -30,8 +34,8 @@ const cyc = (K, p) => {   // courbe fermée passant par [phase, valeur], raccord
 const APPUI = 0.62;   // part du pas où le pied touche le sol
 const PIED = [[0, 17], [0.05, 8], [0.1, 0], [0.33, 0], [0.45, -13], [0.54, -34], [0.62, -60], [0.69, -55], [0.8, -14], [0.89, 10], [0.95, 17]];   // inclinaison du pied (degrés, > 0 : pointe levée)
 // foulée (en longueurs de jambe), écart entre les chevilles (m), balancement des bras (degrés), pointe des pieds vers l'extérieur (degrés)
-const ALLURE = { homme: [1.50, 0.18, 23, 7], femme: [1.46, 0.155, 22, 5], robe: [1.38, 0.145, 19, 4], papi: [1.14, 0.19, 13, 10], mamie: [1.06, 0.17, 11, 8], garcon: [1.52, 0.135, 27, 5], fille: [1.46, 0.125, 25, 4] };
-const VOUTE = { papi: 9, mamie: 11 };
+const ALLURE = { homme: [1.50, 0.18, 23, 7], femme: [1.46, 0.155, 22, 5], robe: [1.38, 0.145, 19, 4], papi: [1.14, 0.19, 13, 10], mamie: [1.06, 0.17, 11, 8], garcon: [1.52, 0.135, 27, 5], fille: [1.46, 0.125, 25, 4], berger: [1.22, 0.17, 15, 8], nomade: [1.14, 0.15, 12, 5], mhomme: [1.26, 0.17, 19, 7], mpapi: [1.0, 0.18, 11, 10], mfille: [1.22, 0.12, 20, 4] };
+const VOUTE = { papi: 9, mamie: 11, mpapi: 9 };
 function pose(clip, p, nom) {
   const R = Array.from({ length: NB }, () => [0, 0, 0]), s = Math.sin(p * 2 * Math.PI), c = Math.cos(p * 2 * Math.PI), v = VOUTE[nom] || 0;
   const arm = (cote, flex, coude, ecart = -0.14, tourne = 0) => { const b = cote > 0 ? 5 : 8; R[b] = [-flex * D, tourne * cote * D, cote * ecart]; R[b + 1] = [-coude * D, 0, 0]; R[b + 2] = [0, 0, 0]; }, paume = (b, q) => {   // tourne la paume vers la cuisse, autour de l'avant-bras
@@ -142,16 +146,16 @@ function matiere(tex) {
 
 // ---------- foule : un InstancedMesh par modèle et par niveau de détail ----------
 export class Foule {
-  constructor(scene, max) {
+  constructor(scene, max, modeles = MODELES) {
     this.max = max; this.group = new THREE.Group(); this.group.name = 'passants'; scene.add(this.group); this.M = {};
-    const { b, o, meta } = DATA;
-    for (const nom of MODELES) {
-      const m = meta[nom], J = m.J, img = new Float32Array(NB * 3 * 4 * NF * CLIPS.length), I = { h: m.h, J, img, main: [], hd: [], lods: [] };
+    const { meta } = DATA;
+    for (const nom of modeles) {
+      const m = meta[nom], { b, o } = m, J = m.J, img = new Float32Array(NB * 3 * 4 * NF * CLIPS.length), I = { h: m.h, J, img, main: [], hd: [], lods: [] };
       CLIPS.forEach((cl, ci) => { for (let f = 0; f < NF; f++) {
         const po = pose(cl, f / NF, nom); if (ci < 3) I.pas = marcher(J, po, f / NF, nom).S; const r = matrices(J, po, true), y = ci * NF + f; r.M.forEach((mm, i) => { const e = mm.elements, q = (y * NB * 3 + i * 3) * 4; img.set([e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]], q); });
         if (f === 0) { I.main[ci] = r.main; I.hd[ci] = r.hd; }
       } });
-      const tex = new THREE.DataTexture(img, NB * 3, NF * CLIPS.length, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
+      const tex = new THREE.DataTexture(img, NB * 3, NF * CLIPS.length, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true; I.tex = tex;
       const [mat, dep] = matiere(tex), inst = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
       m.l.forEach(([nv, nt, p, n, z, ao, bi, bw, t], l) => {
         const g = new THREE.BufferGeometry(), pp = new Int16Array(b, o + p, nv * 3), P = new Float32Array(nv * 3), N = new Int8Array(b, o + n, nv * 3), N4 = new Int8Array(nv * 4); for (let i = 0; i < nv * 3; i++) P[i] = pp[i] / 10000; for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) N4[i * 4 + k] = N[i * 3 + k];
@@ -170,6 +174,7 @@ export class Foule {
       this.M[nom] = I;
     }
   }
+  libere() { this.group.parent?.remove(this.group); this.group.traverse(o => { if (o.isInstancedMesh) { o.geometry.dispose(); o.material.dispose(); o.customDepthMaterial?.dispose(); o.dispose(); } }); for (const k in this.M) this.M[k].tex.dispose(); }
   debut() { for (const k in this.M) for (const l of this.M[k].lods) l.n = 0; }
   // p : { nom, mat (Matrix4), clip, frame, seed, top, bot, skin, hair } ; loin : version légère
   pose(p, mat, loin) {

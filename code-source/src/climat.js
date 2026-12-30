@@ -22,6 +22,11 @@ export function aridite(lat, lon) {
 // Afrique du Nord : Maroc, Algérie, Tunisie, Libye (hors Canaries, Espagne, Sicile et Malte)
 export const maghreb = (lat, lon) => lat > 20 && lon > -17.2 && lon < 25 && !(lat < 29.6 && lon < -13.2)
   && (lat < 33 || (lon < 11.6 && lat < (lon < -5 ? 35.93 : lon < -1 ? 35.5 : lon < 7 ? 37.1 : 37.4)));
+// Maroc au sud de la ligne de crête du Haut Atlas (Drâa, Dadès, Tafilalet, Anti-Atlas, Sahara) : oasis, dromadaires, fennecs
+const CRETE = [[-9.9, 30.6], [-9, 30.75], [-8, 31.05], [-7.3, 31.2], [-6.4, 31.6], [-5.2, 32.15], [-3.5, 32.7], [-1, 33.3]];
+export function sudAtlas(lat, lon) {
+  if (lon <= CRETE[0][0]) return lat < 30.2; for (let i = 1; i < CRETE.length; i++) { const [a, la] = CRETE[i - 1], [b, lb] = CRETE[i]; if (lon <= b) return lat < la + (lb - la) * (lon - a) / (b - a); } return false;
+}
 // routes secondaires goudronnées usées et étroites (« les routes goudronnées ne doivent pas être aussi belles, là-bas ») :
 // Afrique du Nord et Afrique, hors Afrique du Sud et Namibie
 export const goudronUse = (lat, lon) => maghreb(lat, lon) || (lat <= 20 && lat > -17 && lon > -18 && lon < 43);

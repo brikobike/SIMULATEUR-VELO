@@ -143,7 +143,8 @@ export class Rue {
   setRoute(D, route, terrain, eviter = []) {
     this.clear(); VIDE = new Map(); this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.approches = []; this.murs = new Map(); this.gab = new Map(); this.route = route; this.terrain = terrain; this.grid = new Map();
     this.on = !!(D && terrain.real?.bcell); if (!this.on) return; this.init();
-    this.maroc = auMaroc(route.lat0, route.lon0);
+    this.maroc = auMaroc(route.lat0, route.lon0);   // villages du Maroc : ni tables ni parasols (Patrick, 2026-12-30), sauf dans une grande ville
+    this.villes = (route.places || []).filter(p => p.typ === 0 && p.imp === 1).map(p => { const i = Math.max(0, Math.min(route.n - 1, Math.round(p.s / route.step))); return { x: route.x[i], z: route.z[i] }; });
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, f = kx / (Math.cos(D.la0 * Math.PI / 180) * 111320), ox = (D.lo0 - route.lon0) * kx, oz = -(D.la0 - route.lat0) * 110540;
     const P = (x, z) => [x * f + ox, z + oz], put = (x, z, q, o) => { const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); let c = this.grid.get(k); if (!c) this.grid.set(k, c = { S: [], C: [], W: [] }); c[q].push(o); };
     D.S.forEach((s, i) => { const [x, z] = P(s[0] / 10, s[1] / 10), o = { x, z, k: KIND[s[2]] ? s[2] : 'boutique', n: s[3], t: s[4], i }; this.shops.push(o); put(x, z, 'S', o); const r = s[4] ? 9 : 5; vide({ x, z, r }, x - r, x + r, z - r, z + r); });
@@ -256,7 +257,7 @@ export class Rue {
       else { G.push(box('#a37a48', -s, h + 0.5, 0.52, 0.54, 0.16, 0.4), box('#6d5335', -s, h + 0.21, 0.5, 0.46, 0.42, 0.3)); const f = pick(['#d9581f', '#b81f28', '#5f8f2f', '#e0b52a', '#6b2f58'], k + 30); G.push(box(f, -s, h + 0.585, 0.52, 0.48, 0.05, 0.34)); }
       G.forEach(piece);
     }
-    if (o.t) this.terrasse(o, p, K, r, pick, store, piece);
+    if (o.t && !(this.maroc && !this.villes.some(v => Math.hypot(v.x - o.x, v.z - o.z) < 2500))) this.terrasse(o, p, K, r, pick, store, piece);
   }
   terrasse(o, p, K, r, pick, store, piece) {
     const col = pick(['#b5483a', '#3f6f56', '#c9a45a', '#4a6d8c', '#e2dccd', '#8a5a3a'], 11), toile = pick(['#f2ead8', '#b23a34', '#2f6b52', '#e6c98a', '#36567c'], 12), deb = Math.min(1.6, Math.max(0, (p.L - p.w) / 2)); let n = 0;
