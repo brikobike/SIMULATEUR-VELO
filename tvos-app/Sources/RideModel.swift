@@ -48,22 +48,33 @@ final class RideModel: NSObject, ObservableObject, SCNSceneRendererDelegate {
     }
     private var pendingCamera = 0
 
+    @Published var loading = false
+
+    /// Le décor (relief + photos) se construit en tâche de fond : l'accueil reste réactif et affiche « Chargement… ».
     func start(atKm km: Double = 0) {
-        guard let r = route else { return }
-        if terrain == nil, let u = Bundle.main.url(forResource: "terrain", withExtension: "gz"), let d = try? Data(contentsOf: u) {
+        guard let r = route, !loading else { return }
+        if world != nil { go(km); return }
+        loading = true
+        DispatchQueue.global(qos: .userInitiated).async {
             let t0 = Date()
-            terrain = TerrainData(gz: d)
-            if let first = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "route", withExtension: "json")!))) as? [String: Any],
-               let pts = first["pts"] as? [[Double]], let p0 = pts.first {
-                terrain?.bind(lat0: p0[0], lon0: p0[1])
+            var t: TerrainData? = nil
+            if let u = Bundle.main.url(forResource: "terrain", withExtension: "gz"), let d = try? Data(contentsOf: u) {
+                t = TerrainData(gz: d)
+                if let first = (try? JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "route", withExtension: "json")!))) as? [String: Any],
+                   let pts = first["pts"] as? [[Double]], let p0 = pts.first {
+                    t?.bind(lat0: p0[0], lon0: p0[1])
+                }
             }
-            print("décor lu en", Date().timeIntervalSince(t0), "s")
+            NSLog("BRIKO décor lu en %.1f s", Date().timeIntervalSince(t0))
+            let w = World(route: r, terrain: t)
+            NSLog("BRIKO scène construite en %.1f s", Date().timeIntervalSince(t0))
+            DispatchQueue.main.async {
+                self.terrain = t; self.world = w; self.loading = false
+                self.go(km)
+            }
         }
-        if world == nil {
-            let t0 = Date()
-            world = World(route: r, terrain: terrain)
-            print("scène construite en", Date().timeIntervalSince(t0), "s")
-        }
+    }
+    private func go(_ km: Double) {
         world?.cameraMode = pendingCamera
         core.setMass(83)
         core.setPos(km * 1000)

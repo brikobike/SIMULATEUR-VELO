@@ -35,7 +35,7 @@ struct HomeView: View {
                 Text("Apple TV — version d'essai \(Bundle.main.version)").font(.title3).foregroundColor(.white.opacity(0.7))
                 Spacer().frame(height: 20)
                 Button { model.start() } label: {
-                    Label("Rouler : \(model.routeName) (\(model.routeKm) km)", systemImage: "bicycle")
+                    Label(model.loading ? "Chargement du décor…" : "Rouler : \(model.routeName) (\(model.routeKm) km)", systemImage: "bicycle")
                         .frame(width: 900)
                 }
                 Button { bt.connectTrainer() } label: {

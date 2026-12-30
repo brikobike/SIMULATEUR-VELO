@@ -65,10 +65,10 @@ jobs:
           ID=com.brikobike.brikoride
           lance() { xcrun simctl terminate "$UDID" $ID 2>/dev/null || true; xcrun simctl launch --stdout="$PWD/shots/$1.log" --stderr="$PWD/shots/$1.log" "$UDID" $ID "${@:3}"; sleep $2; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
           lance 0-accueil 8
-          lance 1-route-km1 45 -autoride -startkm 1 -power 220
-          lance 2-route-km11 45 -autoride -startkm 11 -power 220
-          lance 3-vue-cote 45 -autoride -startkm 30 -power 220 -camera 1
-          lance 4-drone 45 -autoride -startkm 60 -power 220 -camera 2
+          lance 1-route-km1 110 -autoride -startkm 1 -power 220
+          lance 2-route-km11 100 -autoride -startkm 11 -power 220
+          lance 3-vue-cote 100 -autoride -startkm 30 -power 220 -camera 1
+          lance 4-drone 100 -autoride -startkm 60 -power 220 -camera 2
           xcrun simctl terminate "$UDID" $ID || true
           for f in shots/*.log; do echo "== $f"; cat "$f"; done
           ls -la shots
