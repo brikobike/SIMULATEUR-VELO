@@ -30,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.19.1'
+VERSION = '1.19.2'
+# 1.19.2 : page de confidentialité, données d'usage collectées par Strava (exigé par ses règles)
 # 1.19.1 : listes des circuits, prêts et amis écrites sans jamais passer par un fichier vide (partage._Index)
 # 1.19.0 : fichiers .simvelo déposés dans l'appli (administrateur) sur la page Circuits Premium (circuits.ajouter)
 # 1.18.0 : dossiers pour classer les circuits Premium (circuits.py) ; contient la 1.17.0
