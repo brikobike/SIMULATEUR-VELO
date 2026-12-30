@@ -57,8 +57,8 @@ export function placeAuBord(r, T, s, { off, demi = 0, cote = 1, marge = 0.5, loi
   }
   return null;
 }
-// objets déjà posés sur ce parcours : deux panneaux ne se cachent pas l'un l'autre
+// objets déjà posés sur ce parcours : 14 m au moins entre deux panneaux, sinon le premier cache le second
 export function reserve(r, qui) {
   const Q = r.poses ||= new Map(), L = []; Q.set(qui, L);
-  return { occupe: (x, z) => { for (const [q, A] of Q) for (const p of A) if ((x - p[0]) ** 2 + (z - p[1]) ** 2 < (q === qui ? 9 : 36)) return true; return false; }, prend: (p) => { L.push([p.x, p.z]); return p; } };
+  return { occupe: (x, z) => { for (const [q, A] of Q) for (const p of A) if ((x - p[0]) ** 2 + (z - p[1]) ** 2 < 196) return true; return false; }, prend: (p) => { L.push([p.x, p.z]); return p; } };
 }
