@@ -74,7 +74,7 @@ export class Trottoirs {
     for (let q = 0.1; q <= LARGE + 0.01; q += 0.25) {
       const x = x0 + px * (H + q), z = z0 + pz * (H + q);
       if (M.some(P => inPoly(P, x, z)) || autre(x, z) || inChurch(x, z) || inSight(x, z)) break;
-      if (sideRoadClear(x, z) < 0.25) { rue = true; break; }
+      if (sideRoadClear(x, z, H + q) < 0.25) { rue = true; break; }
       w = q;
     }
     // angle de maison entre deux points du parcours

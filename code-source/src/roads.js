@@ -30,8 +30,8 @@ const OLD_ANGLES = typeof location !== 'undefined' && new URLSearchParams(locati
 const OLD_CROSS = OLD_SIDE || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldcross'));   // essais : carrefours d'avant (sans angles, marquages ni panneaux)
 let RAILS = null; export function setRailClear(f) { RAILS = f; }
 let RIVERS = null; export function setRiverClear(f) { RIVERS = f; }   // rivières : ni arbre ni herbe dans l'eau
-export function roadClear(x, z) { return ACTIVE ? ACTIVE.clearance(x, z) : Infinity; }
-export function sideRoadClear(x, z) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z) : Infinity, RAILS ? RAILS(x, z) : Infinity, RIVERS ? RIVERS(x, z) : Infinity); }
+export function roadClear(x, z, axe) { return ACTIVE ? ACTIVE.clearance(x, z, axe) : Infinity; }
+export function sideRoadClear(x, z, axe) { return Math.min(ACTIVE ? ACTIVE.clearance(x, z, axe) : Infinity, RAILS ? RAILS(x, z) : Infinity, RIVERS ? RIVERS(x, z) : Infinity); }
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // 11.97 (Patrick, Alpe d'Huez km 13,47 : route transversale « comme un mur ») : raccord des routes voisines au parcours.
@@ -368,14 +368,17 @@ export class SideRoads {
     if (l < 0.01) return [inf.px, inf.pz, 0, e];
     return [inf.px + nx / l * H, inf.pz + nz / l * H, H, e];
   }
-  clearance(x, z) {
+  // axe : distance du point à l'axe du parcours, donnée si l'on veut aussi compter l'évasement des raccords simples (sans
+  // ouverture de carrefour) et les bords fondus des pistes, tels que ribbon les dessine
+  clearance(x, z, axe) {
+    const tout = axe !== undefined && !OLD_SIDE, ev = tout && axe < 14 ? 2.2 * (1 - Math.min(1, Math.max(0, axe - ROAD_HALF) / 5)) ** 2 : 0;
     const ci = Math.floor(x / 40), cj = Math.floor(z / 40); let best = Infinity;
     for (let a = ci - 1; a <= ci + 1; a++) for (let c = cj - 1; c <= cj + 1; c++) {
       const L = this.grid.get(a * 100003 + c); if (!L) continue;
       for (let q = 0; q < L.length; q += 2) {
         const l = this.lines[L[q]], i = L[q + 1], [ax, az] = l.pts[i], [bx, bz] = l.pts[i + 1];
         const vx = bx - ax, vz = bz - az, ll = vx * vx + vz * vz, t = ll ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / ll)) : 0;
-        const d = Math.hypot(x - ax - vx * t, z - az - vz * t) - l.w / 2;
+        const d = Math.hypot(x - ax - vx * t, z - az - vz * t) - l.w / 2 - (!tout ? 0 : l.k === 4 || l.k === 5 ? l.w * 0.125 : l.m && (l.m[0] || l.m[1]) ? 0 : ev);
         if (d < best) best = d;
       }
     }
