@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
   const p = await c.newPage(); let ko = 0;
   const dit = (n, v, d = '') => { console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, d); if (!v) ko++; };
   p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
-  await p.goto('http://localhost:' + (process.env.PORT || 8765) + '/?reel&tod=noon'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:' + (process.env.PORT || 8765) + '/?reel&tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   await p.click('#go'); await p.waitForFunction(() => document.getElementById('loading').hidden && !document.getElementById('hud').hidden, null, { timeout: 60000 });
   await p.evaluate(() => {
     const q = document.getElementById('profile'); q.setPointerCapture = () => {};

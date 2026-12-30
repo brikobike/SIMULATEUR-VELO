@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' });
   await p.addInitScript(() => { const o = window.createImageBitmap; let n = 0; window.createImageBitmap = function (...a) { if (a[0] instanceof Blob && a[0].type === 'image/webp' && (n++ % 3 === 1)) return new Promise(() => {}); return o.apply(this, a); }; });
-  await p.goto(`http://localhost:${port}/?tod=noon&sea=summer`); await p.waitForTimeout(4000);
+  await p.goto(`http://localhost:${port}/?tod=noon&sea=summer`); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   await p.evaluate(v => { const e = document.getElementById('quality'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, 'ultra');
   await p.setInputFiles('#gpxfile', __dirname + '/packs/ventoux-patrick.simvelo');
   await p.waitForFunction(() => __dbg.route().length < 100000, null, { timeout: 90000 }); await p.waitForTimeout(3000);

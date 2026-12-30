@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport, deviceScaleFactor: D ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (!localStorage.getItem('simvelo:noacct')) localStorage.setItem('simvelo:noacct', '1'); });
     const p = await c.newPage(); p.setDefaultTimeout(120000); p.on('pageerror', e => ok(nom + ' : erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForTimeout(5000);
+    await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(5000);
     await p.evaluate(() => { for (const [id, v] of [['ftp', 200], ['fcMax', 185]]) { const f = document.getElementById(id); f.value = v; f.dispatchEvent(new Event('change')); } });
     ok(`${nom} : fréquence max retenue`, await p.evaluate(() => JSON.parse(localStorage.getItem('simvelo:ui')).fcMax === '185'));
     await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden); await p.waitForTimeout(3000);

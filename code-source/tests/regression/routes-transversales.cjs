@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 400, height: 300 }, locale: 'fr-FR' });
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
-  await p.goto('http://localhost:8765/?noregion=1'); await p.waitForTimeout(3000);
+  await p.goto('http://localhost:8765/?noregion=1'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(3000);
   await p.setInputFiles('#gpxfile', __dirname + '/../../../parcours-entrainement/montee-alpe-huez.simvelo');
   await p.waitForFunction(() => __dbg.route().length < 100000, null, { timeout: 90000 }); await p.waitForTimeout(2000);
   const r = await p.evaluate(() => {

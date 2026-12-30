@@ -18,7 +18,7 @@ const setJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 export const versionOk = (v) => { const [a, b] = String(v || '0').split('.').map(Number); return a > 1 || (a === 1 && b >= 4); };
 
 // réglages : envoie ce qui a changé ici depuis la dernière fois, applique ce qui est plus récent ailleurs
-async function syncData(s) {
+async function syncData(s, abandon) {
   // premier passage sur cet appareil : ce qui est sur le compte l'emporte (sinon un téléphone neuf écraserait les réglages du PC)
   let first = true; try { first = !localStorage.getItem(SNAP); } catch (e) {}
   const snap = getJ(SNAP, {}), now = first ? 1 : Date.now(), sent = {};
@@ -27,6 +27,7 @@ async function syncData(s) {
     if (v != null && (!snap[k] || snap[k].v !== v)) sent[k] = { v, t: now };
   }
   const r = await s.envoyerDonnees(sent);
+  if (abandon?.()) return { changed: false, donnees: null };   // réponse trop tardive au démarrage : la synchro du menu reprendra tout
   const d = r.donnees || {};
   let changed = false;
   for (const k of SYNC_KEYS) {
@@ -137,7 +138,8 @@ async function syncLib(s, st, { add, current, onProgress }) {
 }
 
 // réglages seuls, sans les parcours (première connexion, 11.86) ; true si des réglages du compte ont été reçus
-export const syncReglages = async (serveur) => (await syncData(new Synchro(serveur, jeton()))).changed;
+// abandon() vrai quand la réponse arrive : rien n'est écrit (13.37, démarrage déjà lancé)
+export const syncReglages = async (serveur, abandon) => (await syncData(new Synchro(serveur, jeton()), abandon)).changed;
 
 let busy = null, busyAt = 0;
 export function syncNow(serveur, hooks) {

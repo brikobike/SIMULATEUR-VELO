@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport, deviceScaleFactor: dsf, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (!localStorage.getItem('simvelo:ui')) localStorage.setItem('simvelo:ui', '{"hudStyle":"classique","bandeauOffice":1}'); });
     const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(5000);
+    await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(5000);
     await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(3000);
     const etat = () => p.evaluate(() => {
       const z = document.getElementById('zbar'), r = z.getBoundingClientRect(), W = innerWidth, cur = z.querySelector('b');
@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
     await regle(false); await p.waitForFunction(() => document.getElementById('zbar').hidden, null, { timeout: 15000 }).catch(() => {}); ok(`${nom} : masquée par le menu`, !(await etat()).vu);
     ok(`${nom} : choix retenu`, await p.evaluate(() => JSON.parse(localStorage.getItem('simvelo:ui')).zoneBar === false));
     if (nom === 'pc') {
-      await p.reload(); await p.waitForTimeout(5000); ok('pc : toujours masquée après rechargement', !(await p.isChecked('#zoneBar')));
+      await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 90000 }); await p.waitForTimeout(5000); ok('pc : toujours masquée après rechargement', !(await p.isChecked('#zoneBar')));
       if (D) { await regle(true); await p.evaluate(() => document.querySelector('[data-aller=affichage]').click()); await p.waitForTimeout(500); await p.screenshot({ path: `${D}/reglage.png` }); }
     }
     await c.close();

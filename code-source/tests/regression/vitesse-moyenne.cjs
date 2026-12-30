@@ -32,7 +32,7 @@ const { chromium } = require('playwright');
   await p.waitForFunction((s) => (JSON.parse(localStorage.getItem('simvelo:sess') || '{}').el || 0) >= s, q1.s, { timeout: 60000 }).catch(() => {});
   const S = await seance(); ok('sortie en cours : moyenne sauvegardée', S && S.mt > 0 && Math.abs(S.md / S.mt * 3.6 - q2.moy) < 0.6, S && `${S.md} m en ${S.mt} s`);
   // reprise après fermeture de la page
-  await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForTimeout(6000);
+  await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(6000);
   await p.evaluate(() => document.getElementById('sessGo').click());
   await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 180000 }); await p.waitForTimeout(1500);
   const r = await lire(); ok('reprise : moyenne retrouvée', r.s >= S.el && Math.abs(r.moy - q2.moy) < 1.5, `${q2.moy} → ${r.moy}`);

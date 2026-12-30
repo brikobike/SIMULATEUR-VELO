@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); });
     const p = await c.newPage();
     p.on('pageerror', e => { console.log('ERR', String(e)); ko++; });
-    await p.goto('http://localhost:' + (process.env.PORT || 8765) + '/?tod=noon'); await p.waitForTimeout(4000);
+    await p.goto('http://localhost:' + (process.env.PORT || 8765) + '/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
     await p.evaluate((k) => { document.getElementById('startkm').value = Math.min(k, document.getElementById('startkm').max); }, km);
     await p.evaluate(() => document.getElementById('go').click());
     // graphique dessiné au moins une fois (12.14 : le départ dessine aussi les côtés, plus long sans carte graphique), puis même délai qu'avant

@@ -1,6 +1,6 @@
 set -e
 cd "$(dirname "$0")"
-npx esbuild src/main.js --bundle --minify --loader:.webp=dataurl --loader:.bin=binary --format=iife --target=es2020 --platform=browser --outfile=dist/app.js --log-level=warning
+npx esbuild src/entree.js --bundle --minify --loader:.webp=dataurl --loader:.bin=binary --format=iife --target=es2020 --platform=browser --outfile=dist/app.js --log-level=warning
 npx esbuild src/cafe.js --bundle --minify --loader:.webp=dataurl --format=iife --target=es2020 --platform=browser --outfile=dist/cafe.js --log-level=warning
 npx esbuild src/piste.js --bundle --minify --loader:.webp=dataurl --loader:.bin=binary --format=iife --target=es2020 --platform=browser --outfile=dist/piste.js --log-level=warning
 cp src/alertes-sw.js src/piste.html src/cafe.html src/index.html src/manifest.webmanifest src/icon-192.png src/icon-512.png dist/

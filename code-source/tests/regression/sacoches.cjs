@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   const ouvrir = () => p.evaluate(() => document.querySelector('#ctrls [data-act=kit]').click());
   const ferme = () => p.evaluate(() => document.getElementById('kitPanel').hidden && !document.getElementById('hud').hidden && document.getElementById('menu').hidden);
   const attendre = () => p.waitForTimeout(300);
-  await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForFunction(() => window.__vg && !document.getElementById('menu').hidden, null, { timeout: 60000 });
+  await p.goto('http://localhost:8765/?reel&tod=noon'); await p.waitForFunction(() => window.__vg && document.getElementById('boot').hidden, null, { timeout: 60000 });
   await p.evaluate(() => document.getElementById('go').click());
   await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(1000);
   for (const [nom, width, height] of [['portrait', 390, 730], ['petit', 320, 568], ['paysage', 780, 360], ['pc', 1366, 768]]) {

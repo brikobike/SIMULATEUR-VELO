@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   // ancien réglage (un seul volume, 0,3) : la route doit le reprendre
   await p.addInitScript(() => { if (!localStorage.getItem('essai')) { localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:snd', JSON.stringify({ mode: 'nature', nv: 0.3, mv: 0.6 })); } });
-  await p.goto('http://localhost:8765/?tod=noon&sea=summer'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:8765/?tod=noon&sea=summer'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   const mesure = (road, nat, going) => p.evaluate(async ([road, nat, going]) => {
     const a = __dbg.amb, up = Object.getPrototypeOf(a).update; a.unlock();
     if (!window.__an) { window.__an = [a.road, a.nat].map(g => { const n = a.ctx.createAnalyser(); n.fftSize = 8192; g.connect(n); return n; }); }
@@ -26,7 +26,7 @@ const { chromium } = require('playwright');
   const repris = await p.evaluate(() => [__dbg.amb.roadVol, __dbg.amb.natureVol, +document.getElementById('sndRoad').value]);
   const r = { sansRoute: await mesure(0, 0.8, true), sansNature: await mesure(0.8, 0, true), lesDeux: await mesure(0.8, 0.8, true),
     essaiRoute: await mesure(0.7, null, false), essaiNature: await mesure(null, 0.7, false), repos: await mesure(null, null, false) };
-  await p.reload(); await p.waitForTimeout(3000);
+  await p.reload(); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden, null, { timeout: 90000 }); await p.waitForTimeout(3000);
   const garde = await p.evaluate(() => [__dbg.amb.roadVol, __dbg.amb.natureVol]);
   const nul = 0.002, chk = [
     ['ancien réglage repris pour la route', repris.every(v => v === 0.3)],
