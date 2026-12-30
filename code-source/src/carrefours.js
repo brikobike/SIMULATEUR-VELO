@@ -8,6 +8,7 @@
 // Tout est calculé d'après la forme des routes : convient aux parcours déjà convertis.
 // Sens de circulation : à droite, comme partout dans l'appli.
 import * as THREE from 'three';
+import { dansMur, reserve } from './bord.js';
 
 const RADIUS = (k, w) => k === 0 || k === 6 ? 8 : w >= 5 ? 6 : w >= 3.8 ? 4.5 : 3;   // rayon des angles (m)
 const IN = 0.4;          // m : recouvrement de la chaussée du parcours (cache sa ligne de rive)
@@ -172,7 +173,7 @@ function signAssets() {
 // emplacements des panneaux de tout le parcours (une fois, au chargement)
 export function placeSigns(S) {
   const out = [], R = S.route; if (R.worn) return out;
-  const libre = (x, z, d) => { const n = S.near(x, z); return (n.d === Infinity || n.d > S.half(n.i) + d) && S.clearance(x, z) > 0.35; };
+  const libre = (x, z, d) => { const n = S.near(x, z); return (n.d === Infinity || n.d > S.half(n.i) + d) && S.clearance(x, z, n.d) > 0.35 && !dansMur(S.terrain, x, z); }, P = reserve(R, 'carrefours');
   let last = -1e9; const big = [];
   for (const m of S.mouths) {
     if (m.ring || m.mute) continue;
@@ -190,6 +191,7 @@ export function placeSigns(S) {
     const h = R.head[i], o = S.half(i) + 1.5, x = R.x[i] - Math.cos(h) * o, z = R.z[i] + Math.sin(h) * o; if (!libre(x, z, 1)) continue;
     out.push({ t: 'prio', i, x, z, a: h + Math.PI }); last = s; break;
   }
+  out.forEach(P.prend);
   return out;
 }
 export function drawSigns(S, x, z, group, y) {

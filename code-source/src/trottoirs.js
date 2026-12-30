@@ -40,6 +40,9 @@ export class Trottoirs {
     this.clear(); this.route = route; this.terrain = terrain; this.brut = new Map(); this.fin = new Map(); this.bat = new Map(); this.nb = new Map(); route.trottoirs = null;
     this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain) : []; if (!this.zones.length) return;
     const L = this.zones; this.imp = new Map(); for (const p of route.places || []) if (p.typ === 0) this.imp.set(p.s, p.imp); for (const z of L) z.imp = this.imp.get(z.s) || 3;
+    // abribus : grandes villes seulement (Patrick, 2026-12-30). La note de la carte ne suffit pas (Saint-Florent, 1 600 habitants, a la même que Bastia) :
+    // on compte les bâtiments à 1 200 m à la ronde (Bastia 1 000 à 1 700 ; Bourg-d'Oisans, Saint-Florent, l'Alpe d'Huez 300 à 850)
+    for (const z of L) { const i = Math.max(0, Math.min(route.n - 1, Math.round(z.s / route.step))); z.grande = terrain.real.builtAround(route.x[i], route.z[i], 1200).big >= 1000; }
     route.trottoirs = this;
   }
   // aller-retour : le retour, posé sur l'aller, n'est pas dessiné (Road.overlap) ; ses trottoirs sont ceux de l'aller
@@ -74,7 +77,7 @@ export class Trottoirs {
     for (let q = 0.1; q <= LARGE + 0.01; q += 0.25) {
       const x = x0 + px * (H + q), z = z0 + pz * (H + q);
       if (M.some(P => inPoly(P, x, z)) || autre(x, z) || inChurch(x, z) || inSight(x, z)) break;
-      if (sideRoadClear(x, z) < 0.25) { rue = true; break; }
+      if (sideRoadClear(x, z, H + q) < 0.25) { rue = true; break; }
       w = q;
     }
     // angle de maison entre deux points du parcours

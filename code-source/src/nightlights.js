@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { placeAuBord } from './bord.js';
 import { NIGHT } from './daylight.js';
 import { townRadius } from './townsigns.js';
 import { auMaroc } from './region.js';
@@ -84,12 +85,11 @@ export class StreetLamps {
     this.clear(); this.built = s;
     const R = this.route, T = this.terrain, pts = [];
     const s0 = Math.max(0, s - 400), s1 = Math.min(R.length, s + 2200);
-    let side = 1;
     for (let at = Math.ceil(s0 / 32) * 32; at < s1; at += 32) {
       if (!this.inVillage(at) || offBridge(R, at) !== at) continue;
-      const st = sampleAt(R, at); side = -side;
-      const rx = -Math.cos(st.head), rz = Math.sin(st.head), off = ROAD_HALF + 1.3;
-      const x = st.x + rx * side * off, z = st.z + rz * side * off;
+      const side = (at / 32) % 2 ? -1 : 1;   // toujours le même côté au même endroit
+      const pl = placeAuBord(R, T, at, { off: ROAD_HALF + 1.3, cote: side, loin: 12, marge: 0.4 }); if (!pl) continue;   // jamais sur une route voisine ni dans un mur
+      const { st, x, z } = pl;
       const h = T.sample(x, z).h;
       if (h < 0.5 || Math.abs(h - st.e) > 2.5) continue;
       pts.push({ x, y: Math.min(h, st.e) - 0.05, z, ry: st.head + (side > 0 ? Math.PI / 2 : -Math.PI / 2), s: at });   // bras tourné vers la chaussée

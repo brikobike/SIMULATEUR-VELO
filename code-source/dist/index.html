@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.41">
+<link rel="icon" href="icon-192.png?v=13.44">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -130,6 +130,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #menu .mapps .mrow.mapp{min-height:72px;padding:10px;gap:11px}#menu .mapps .mapp>i{display:grid;place-items:center;width:44px;height:44px;line-height:1;font-size:23px;color:#fff;background:var(--c);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}#menu .mapps .mapp .mt b{font-size:16px;line-height:1.2}@media(max-width:380px){#menu .mapps .mrow.mapp{padding:8px;gap:8px}#menu .mapps .mapp>i{width:38px;height:38px}#menu .mapps .mapp .mt b{font-size:15px}}
 .mapp[data-app=spotify]{--c:linear-gradient(160deg,#24c763,#128a40)}.mapp[data-app=deezer]{--c:linear-gradient(160deg,#b45cff,#7a1fd0)}.mapp[data-app=ytm]{--c:linear-gradient(160deg,#ff3b3b,#c00020)}.mapp[data-app=apple]{--c:linear-gradient(160deg,#ff5f8a,#e0204a)}
 .musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
+.dev.strava.stvoff,.dev.strava.stvoff:disabled{background:none;border:0;padding:0;min-height:48px;line-height:0;box-shadow:none}.dev.strava{vertical-align:middle}.stvoff svg{display:block;width:237px;height:48px;max-width:100%}
 .dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(640px,calc(100vw - 24px))}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
@@ -448,7 +449,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.41</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.44</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -998,7 +999,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.41', K = 'simvelo:majvue';
+  var V = '13.44', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1059,6 +1060,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 13.31 (Patrick : « les animaux devaient rester sur le bord de route ») : plus aucun animal ne traverse ; un cycliste virtuel passait à travers une vache (boars.js, keepOff)
 // 13.27 (Patrick : vue hélicoptère, pour profiter du paysage) : 6e vue du bouton Caméra, 300 m au-dessus du cycliste, parcours tracé par-dessus le décor
 // 13.25 (Patrick, départ de Hilo à Hawaï dans l'eau) : la route ne descend plus sous le niveau de la mer quand le relief du parcours est faux (liftLow, relief-route.js)
+// 13.43 (Patrick, Hilo : « un panneau au milieu de la route, vérifier qu'il n'y en ait plus d'autres ») : panneaux, bornes, balises, lampadaires, points d'eau, bancs et banderoles jamais sur une route voisine, un carrefour ou dans un mur ; ils glissent à la première place libre (bord.js). Essai : ?oldbordure = comme avant.
+// 13.42 (Patrick, vidéo : « dans les villages ne pas mettre d’abris de bus, c’est réservé aux grandes villes seulement, et revoir la démarche des piétons ») : abribus à partir de 1 000 bâtiments à 1 200 m à la ronde ; marche refaite (pied posé fixe au sol, talon puis pointe, jambes écartées, bras souples), bas du pull qui ne s’accroche plus aux mains.
 // 13.36 (Patrick, remarque d’utilisateurs : « il se dandine tellement que les jambes passent de l’autre côté du tube horizontal », puis « les bras plus souples ») : danseuse au juste milieu, vélo penché du bon côté, coudes fléchis, homme et femme (rider.js, contrôle danseuse.cjs)
 // 13.40 (Patrick) : D+ du graphique et du bandeau cumulé d'un tronçon à l'autre (U0, UT, dplusProf).
 // 13.40 (Patrick : « il n'y a que la montée et arrivée au sommet ça se termine brutalement ») : arrivée au sommet d'une montée seule, demi-tour et descente par la même route proposés, même sortie (src/redescente.js).
@@ -1195,8 +1198,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.41"></script>
-<script src="data-ortho.js?v=13.41"></script>
-<script src="app.js?v=13.41"></script>
+<script src="data.js?v=13.44"></script>
+<script src="data-ortho.js?v=13.44"></script>
+<script src="app.js?v=13.44"></script>
 </body>
 </html>
