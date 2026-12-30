@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 800 }, locale: 'fr-FR' });
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
-  await p.goto('http://localhost:8765/?tab=parcours'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:8765/?tab=parcours'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   await p.evaluate(() => { document.getElementById('prog').value = 'ftp'; document.getElementById('prog').dispatchEvent(new Event('change')); });
   await p.click('.mnav [data-tab=rouler]'); await p.click('[data-aller="entrainement"]'); await p.waitForTimeout(800);
   const r = await p.evaluate(() => {

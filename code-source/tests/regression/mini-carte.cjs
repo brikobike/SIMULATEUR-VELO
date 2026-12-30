@@ -9,7 +9,7 @@ const PACK = process.env.PACK || __dirname + '/packs/ventoux-ar.simvelo';
   for (const dpr of [3, 2.8125, 1.25]) {
     const cx = await b.newContext({ viewport: { width: 384, height: 700 }, deviceScaleFactor: dpr, locale: 'fr-FR' });
     const p = await cx.newPage(); p.on('pageerror', e => errs.push(String(e)));
-    await p.goto(`http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`); await p.waitForTimeout(3000);
+    await p.goto(`http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(3000);
     if (PACK !== 'non') {
       const L = await p.evaluate(() => __dbg.route().length);
       await p.setInputFiles('#gpxfile', PACK);

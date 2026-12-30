@@ -4671,9 +4671,15 @@ async function acctSync(manual = false) {   // rend le résultat de la synchro (
         showSessBox(); if (!r.changed) return r;
       }
     }
-    // 11.86 : recharger la page couperait le Bluetooth : si un appareil est connecté ou en cours de connexion, on applique sans recharger
-    if (r.changed && !running && !$('menu').hidden && (trainer.connected || hrm.connected || pm.connected || cadS.connected || climb.connected || zr.count || bienvenue.occupe || cafeOuvert())) { restoreUI(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger (Bluetooth utilisé)'); return r; }
-    if (r.changed && !running && !$('menu').hidden) { if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => { if (cafeOuvert()) restoreUI(); else location.reload(); }, 900); }
+    // 13.37 (Patrick : « l'appli démarre en 2 ou 3 fois ») : plus de rechargement tout seul, les réglages sont lus avant l'ouverture
+    // (entree.js). Reçus plus tard : appliqués sans recharger. Seul le bouton « Synchroniser » recharge, et jamais avec le
+    // Bluetooth ou le café en cours (11.86).
+    if (r.changed && !running && !$('menu').hidden) {
+      const garder = () => !manual || running || trainer.connected || hrm.connected || pm.connected || cadS.connected || climb.connected || zr.count || bienvenue.occupe || cafeOuvert();
+      const appliquer = () => { restoreUI(); showSessBox(); jlog('SYNCHRO', 'réglages du compte appliqués sans recharger'); };
+      if (garder()) { appliquer(); return r; }
+      if (bienvenue.etape === 2) bienvenue.retenirEtape2(); $('acctSt').textContent = t('Réglages récupérés depuis votre compte : rechargement…'); setTimeout(() => { if (garder()) appliquer(); else location.reload(); }, 900);
+    }
   } catch (e) {
     if (!jeton()) { acctUi(); return null; }   // jeton refusé : déconnecté
     $('acctSt').textContent = e.status === 507 ? t('Plus de place sur votre compte ({m} Mo) : retirez des parcours de Mes parcours.', { m: fmtMo(lastSync()?.place?.maxi || 1e9) }) : t('Synchronisation impossible pour le moment, nouvel essai plus tard.') + ' (' + (e.etape ? e.etape + ' : ' : '') + (e.status || e.message || '?') + ')';
@@ -5040,6 +5046,22 @@ function restoreUI2() {
 for (const id of KEEP) $(id).addEventListener('change', saveUI);
 
 // ---------- démarrage ----------
+// 13.37 : l'écran de chargement (par-dessus tout) ne s'enlève qu'une fois la page prête à répondre : décor du fond dessiné,
+// plus de blocage, fenêtre à sa taille définitive (l'appli PC/Mac passe en plein écran juste après son ouverture).
+function devoiler() {
+  const fin = () => { $('boot').hidden = true; };
+  if (new URLSearchParams(location.search).has('test')) return fin();
+  const t0 = performance.now(), stable = window.SIMVELO_APP ? 900 : 500; let calme = t0, avant = t0, w = innerWidth, h = innerHeight, fait = false;
+  let n0 = 0, max = setTimeout(() => clore(), 15000);   // onglet caché : aucune image, on n'attend pas sans fin
+  const clore = () => { if (!fait) { fait = true; clearTimeout(max); fin(); } };
+  requestAnimationFrame(function pas() {
+    if (fait) return; const n = performance.now();
+    if (++n0 === 2) { clearTimeout(max); max = setTimeout(clore, 3000); }   // la première image du décor (la plus longue) est dessinée : 3 s de plus au maximum
+    if (n - avant > 150 || innerWidth !== w || innerHeight !== h) { calme = n; w = innerWidth; h = innerHeight; }
+    avant = n;
+    if (running || !$('loading').hidden || n - calme > stable) clore(); else requestAnimationFrame(pas);
+  });
+}
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
 window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
@@ -5070,7 +5092,7 @@ if (!new URLSearchParams(location.search).has('test')) {
 }
 resize();
 requestAnimationFrame(frame);
-$('boot').hidden = true; $('menu').hidden = false; menuEtats();
+$('menu').hidden = false; menuEtats(); devoiler();
 // téléphone / tablette : qualité basse par défaut
 if (/Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(pointer:coarse)').matches) $('quality').value = 'basse';
 if (!new URLSearchParams(location.search).has('test')) restoreUI();

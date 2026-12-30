@@ -32,7 +32,7 @@ const km = (P) => { let d = 0; for (let i = 1; i < P.length; i++) d += Math.hypo
     else rep = recu.length > LIMITE ? [413, { erreur: 'fichier trop gros' }] : [202, { id: 'x', nom: 'x' }];
     return r.fulfill({ status: rep[0], headers: cors, json: rep[1] });
   });
-  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   for (const [nom, txt, pareil] of cas) {
     recu = rep = null; fs.writeFileSync(fic, txt);
     await p.setInputFiles('#gpxfile', fic, { timeout: 60000 });
