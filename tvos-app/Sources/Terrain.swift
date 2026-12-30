@@ -275,9 +275,8 @@ final class TerrainData {
         let FS = Int(H.FS), n = OT / FS + 1, gx0 = ox * OT / FS, gz0 = oz * OT / FS
         // points absents (bord des tuiles fines) : altitude de la grille grossière, et carrés qui les touchent non dessinés
         var ids = [Int](); ids.reserveCapacity(n * n)
-        var any = false
-        for j in 0..<n { for i in 0..<n { let q = fineIndex(gx0 + i, gz0 + j) ?? -1; if q >= 0 { any = true }; ids.append(q) } }
-        guard any else { return nil }
+        // tuile entière seulement (les tuiles partielles faisaient apparaître des plaques au bord du relief fin)
+        for j in 0..<n { for i in 0..<n { guard let q = fineIndex(gx0 + i, gz0 + j) else { return nil }; ids.append(q) } }
         let p0 = meshParts(nx: n, nz: n, pos: { i, j in
             let (x, z) = self.fromD(Double((gx0 + i) * FS), Double((gz0 + j) * FS))
             let q = ids[j * n + i]
