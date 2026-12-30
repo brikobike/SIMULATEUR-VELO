@@ -83,6 +83,7 @@ echo "== vue hélicoptère"; node tests/regression/helico.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
+echo "== démarrage en une seule fois (PC, web)"; for G in "compte appli" "lent version" "tardive plein direct"; do P=(); for l in $G; do LOT=$l node tests/regression/demarrage.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; done
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
 echo "== café puis retour au menu (Bluetooth gardé)"; P=(); for l in pc tel autres; do LOT=$l node tests/regression/cafe-retour.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== café et grande carte : vrai fond hors de France"; node tests/regression/cafe-carte.cjs || ok=1
@@ -93,6 +94,7 @@ echo "== boutons des manettes Zwift Ride au choix"; P=(); for l in telephone pay
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
+echo "== danseuse : les jambes ne traversent jamais le tube horizontal"; P=(); for s in m f; do SEXE=$s node tests/regression/danseuse.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1

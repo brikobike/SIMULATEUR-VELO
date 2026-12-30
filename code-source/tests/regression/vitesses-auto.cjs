@@ -13,7 +13,8 @@ const fauxBt = () => {
 (async () => {
   let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : JSON.stringify(d)); };
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const cas = async (ui, f) => {
+  let file = Promise.resolve(); const cas = (...a) => (file = file.then(() => cas0(...a)));   // un cas à la fois : six pages ensemble bloquent une machine sans carte graphique
+  const cas0 = async (ui, f) => {
     const c = await b.newContext({ viewport: { width: 640, height: 400 }, locale: 'fr-FR' }); await c.addInitScript(fauxBt);
     await c.addInitScript((ui) => { Element.prototype.requestFullscreen = async () => {}; localStorage.setItem('simvelo:noacct', '1'); sessionStorage.setItem('simvelo:bvFait', '1'); if (!localStorage.getItem('simvelo:ui')) localStorage.setItem('simvelo:ui', JSON.stringify({ quality: 'basse', bandeauOffice: 1, ...ui })); }, ui);
     const p = await c.newPage(); p.setDefaultTimeout(90000); p.on('pageerror', e => ok('erreur JavaScript', false, String(e)));

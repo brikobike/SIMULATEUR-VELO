@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   }, JSON.stringify({ port: { meter: { x: .02, y: .014, w: 0 }, stats: { x: .645, y: .014, w: 0 }, map: { x: .715, y: .217, w: 0 }, btns: { x: .017, y: .675, w: 0 }, profile: { x: .043, y: .775, w: .957 } } }));
   const p = await c.newPage(); let ko = 0;
   p.on('pageerror', e => { console.log('ERR', String(e)); ko++; });
-  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(5000);
+  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(5000);
   await p.evaluate(() => document.getElementById('go').click());
   // 13.17 : les cyclistes virtuels se préparent pendant le chargement (quelques secondes sans carte graphique) : attendre le vrai départ, puis même délai qu'avant
   await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 60000 }); await p.waitForTimeout(2000);
