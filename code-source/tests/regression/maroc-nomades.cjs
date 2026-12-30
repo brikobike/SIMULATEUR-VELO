@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
     if (pack) { const L = await p.evaluate(() => __dbg.route().length); await p.setInputFiles('#gpxfile', pack); await p.waitForFunction(l => Math.abs(__dbg.route().length - l) > 5, L, { timeout: 120000 }); await p.waitForTimeout(1000); }
     return p;
   };
-  const [p, sans] = await Promise.all([ouvrir('', process.env.PACK), ouvrir('&nonomades')]);
+  const [p, sans] = await Promise.all([ouvrir('', process.env.PACK), ouvrir('&nonomades', process.env.PACK)]);
   if (!process.env.PACK) { const c = await p.evaluate(() => { const N = __dbg.nomades; return { on: N.on, camps: N.camps.length, g: N.G.length }; }); dit('rien en Corse', !c.on && !c.camps && !c.g, JSON.stringify(c)); }
   const ici = async (q) => q.evaluate((vrai) => { const R = __dbg.route(); if (!vrai) { R.lat0 = 30.6; R.lon0 = -6.2; } __dbg.nomades.setRoute(R, __dbg.terrain(), __dbg.towns.towns); return __dbg.nomades.on; }, !!process.env.PACK);
   dit('?nonomades : décor d\'avant', !await ici(sans)); dit('des nomades au Maroc', await ici(p));
@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
     const bord = (x, z) => { let d = 99; for (const i of T.fine.near(x, z, 1)) { if (i >= R.n - 1) continue; const ux = R.x[i + 1] - R.x[i], uz = R.z[i + 1] - R.z[i], q = Math.max(0, Math.min(1, ((x - R.x[i]) * ux + (z - R.z[i]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - R.x[i] - ux * q, z - R.z[i] - uz * q) - Math.min(demi(i), demi(i + 1))); } return d; };
     const v = new V(), voir = (x, y, z, m, nom) => { if (!isFinite(x + y + z)) { o.nan++; return; } const d = bord(x, z); if (d < o.pres) { o.pres = +d.toFixed(2); o.qui = nom; } if (d < m) { o.chaussee++; (o.ex ||= []).length < 6 && o.ex.push(nom + ' ' + d.toFixed(2)); } if (D.sideRoads.clearance(x, z) < 0) { o.voisine++; (o.ev ||= []).length < 6 && o.ev.push(nom + ' ' + D.sideRoads.clearance(x, z).toFixed(2)); } if (tr.maisons(x, z).some(Q => dans(Q, x, z))) o.mur++; };
     const controle = (g) => {
-      for (const a of g.A) { a.obj.updateMatrixWorld(true); for (const [x, z] of [[0, 1.1], [0, -1], [0.3, 0], [-0.3, 0]]) { v.set(x, 0, z).applyMatrix4(a.obj.matrixWorld); voir(v.x, v.y, v.z, 0.05, a.kind); } if (Math.abs(a.obj.position.y - N.sol(a.obj.position.x, a.obj.position.z)) > 0.35) o.vole++; }
+      for (const a of g.A) { a.obj.updateMatrixWorld(true); for (const [x, z] of [[0, 1.1], [0, -1], [0.3, 0], [-0.3, 0]]) { v.set(x, 0, z).applyMatrix4(a.obj.matrixWorld); voir(v.x, v.y, v.z, 0.05, a.kind); } { const q = a.obj.position, d = q.y - N.sol(q.x, q.z); if (d < -0.35 || d > 0.62 || (d > 0.35 && bord(q.x, q.z) > 1.7)) o.vole++; } }
       for (const q of g.P) voir(q.pos.x, q.pos.y ?? 0, q.pos.z, 0.05, q.nom); if (g.char) { g.char.updateMatrixWorld(); if (Math.abs(g.char.rotation.x) > 0.3) o.tropPenche++; for (const [x, z] of [[-0.75, 0], [0.75, 0], [-0.65, -0.8], [0.65, -0.8], [0.65, 1]]) { v.set(x, 0, z).applyMatrix4(g.char.matrixWorld); voir(v.x, v.y, v.z, 0.05, 'charrette'); } }
       if (g.type === 'camp') for (const [x, z] of [[-4.6, 2.9], [4.6, 2.9], [-3.4, -2.3], [3.4, -2.3], [2.6, 3.9], [-2.6, 3.9]]) { v.set(x, 0, z).applyMatrix4(g.O[0].matrixWorld); voir(v.x, v.y, v.z, 0.5, 'tente'); }
     };

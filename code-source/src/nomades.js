@@ -19,6 +19,7 @@ import { inRock } from './calanques.js';
 import { solEnneige } from './season.js';
 import { auMaroc } from './region.js';
 import { rng } from './textures.js';
+import { BANK } from './trackshape.js';
 import { setCamps } from './camps.js';
 
 const NON = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nonomades');
@@ -172,7 +173,9 @@ export class Nomades {
   }
   // point du bas-côté : l = écart au bord de la chaussée ; rend le cap de la route
   lieu(s, sd, l, out) {
-    const R = this.route, st = sampleAt(R, s), d = demiChaussee(R, Math.min(R.n - 1, Math.round(s / R.step))) + l; out.x = st.x - Math.cos(st.head) * sd * d; out.z = st.z + Math.sin(st.head) * sd * d; out.y = this.sol(out.x, out.z) - 0.02; return st.head;
+    const R = this.route, st = sampleAt(R, s), d = demiChaussee(R, Math.min(R.n - 1, Math.round(s / R.step))) + l; out.x = st.x - Math.cos(st.head) * sd * d; out.z = st.z + Math.sin(st.head) * sd * d; out.y = this.sol(out.x, out.z) - 0.02;
+    if (l < BANK && !this.route.br?.[Math.round(s / R.step)]) { const h = st.e + 0.05, g = out.y - 0.1, k = l / BANK; if (h > g) out.y = Math.max(out.y, h - (h - g) * (k < 0.4 ? 0.85 * k : 0.34 + 1.1 * (k - 0.4))); }   // sur le talus de la route (gravel.js), pas dedans
+    return st.head;
   }
   pose(o, s, sd, l, demi, dir) {   // objet posé sur ses appuis avant et arrière, penché comme le sol
     const A = V, B = W; this.lieu(s + demi * dir, sd, l, A); this.lieu(s - demi * dir, sd, l, B); const cap = Math.atan2(A.x - B.x, A.z - B.z), h = Math.hypot(A.x - B.x, A.z - B.z) || 1; o.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); o.rotation.set(-Math.max(-0.5, Math.min(0.5, Math.atan2(A.y - B.y, h))), cap, 0, 'YXZ'); return cap;
@@ -182,7 +185,7 @@ export class Nomades {
     const v = g.va, marche = v > 0.15, pas = (p) => { const m = this.foule.M[p.nom]; p.frame = (p.frame + (marche ? v / m.pas / p.taille * 24 : 2.4) * dt) % 24; };
     if (g.type === 'charrette') {   // s = essieu
       const cs = g.s; this.pose(g.char, cs, g.sd, g.l, 0.9, g.dir); g.tour += v * dt / RAYON; for (const o of g.roues) o.rotation.x = g.tour;
-      const a = g.A[0].obj; g.char.updateMatrixWorld(); V.set(0, 0, 2.05).applyMatrix4(g.char.matrixWorld); a.position.copy(V); a.position.y = this.sol(V.x, V.z) - 0.02; a.rotation.copy(g.char.rotation); a.userData.animate(dt, v, false);
+      const a = g.A[0].obj; g.char.updateMatrixWorld(); V.set(0, 0, 2.05).applyMatrix4(g.char.matrixWorld); a.position.copy(V); this.lieu(cs + 2.05 * g.dir, g.sd, g.l, W); a.position.y = W.y; a.rotation.copy(g.char.rotation); a.userData.animate(dt, v, false);
       const p = g.assis; V.set(0.12, 0.385, 0.62).applyMatrix4(g.char.matrixWorld); p.pos.copy(V); p.dir = g.char.rotation.y; p.pente = g.char.rotation.x; p.frame = (p.frame + dt * 2.4) % 24;
       if (g.pied) { const q = g.pied; q.dir = this.lieu(cs + 1.2 * g.dir, g.sd, g.l + 1.25, q.pos) + (g.dir < 0 ? Math.PI : 0); q.clip = marche ? 'walk' : 'stand'; pas(q); }
     } else {

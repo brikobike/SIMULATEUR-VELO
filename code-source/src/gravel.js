@@ -208,18 +208,20 @@ function wornMaterial() {
       // axe presque effacé, seulement si la route est assez large pour deux voies
       float tMk = step(3.0, vT.y) * (1.0 - smoothstep(0.05, 0.065, tA)) * step(mod(vS, 13.0), 3.0) * smoothstep(0.42, 0.62, tF.b * 0.4 + tL3 * 0.6);
       tCol = mix(tCol, vec3(0.55, 0.54, 0.5), 0.45 * tMk * (1.0 - tBad) * (1.0 - tPa));
-      vec3 tG = seaGround(vG.rgb, vWp), tDu = mix(tG, ${lin(0xa58d6c)}, 0.35);   // terre du pays, poussière
+      // bord fondu dans le sol, comme les pistes (Patrick, 2026-12-30 : « les routes, on dirait qu'elles sont plus épaisses que le terrain ») :
+      // terre du pays seule sur le talus, ni bande de sable claire ni liseré sombre, et la poussière gagne peu à peu le goudron
+      vec3 tG = seaGround(vG.rgb, vWp), tDu = mix(tG, ${lin(0xa58d6c)}, 0.12);
       float tO = tA - vT.y, tE = -tO + tW * ((tL3 - 0.5) * (1.5 + 1.2 * tUs) + (tL2 - 0.5) * (0.6 + tUs) + (tTone - 0.5) * 0.4) - (0.06 + 0.14 * tUs) * tW;
-      float tIn = mix(1.0, smoothstep(-0.03, 0.05, tE), step(0.01, tW));
+      float tIn = mix(1.0, smoothstep(-0.14, 0.22, tE + (tTone - 0.5) * 0.3), step(0.01, tW));
       // nids-de-poule : bord rongé, et quelques trous peu profonds remplis de terre au milieu des plages abîmées
       float tHo = smoothstep(0.7, 0.715, tL3 * 0.8 + tL1 * 0.2 + 0.03 * tUs) * (1.0 - smoothstep(0.5, 1.4, tE)) * tW; tIn *= 1.0 - tHo;
       float tNq = tL3 * 0.62 + tC1.a * 0.1 + tBad * 0.16 + tL2 * 0.12, tNi = smoothstep(0.655, 0.675, tNq) * tUs * tW;
       tCol *= 1.0 - 0.45 * smoothstep(0.635, 0.655, tNq) * (1.0 - tNi) * tUs; tCol = mix(tCol, tDu * (0.35 + 0.9 * tTone), 0.8 * tNi);
       // sable et terre qui avancent sur le goudron
       tCol = mix(tCol, tDu * (0.6 + 0.8 * tF.b), (0.10 + 0.72 * (1.0 - smoothstep(0.0, 0.5 + 0.5 * tUs, tE)) * smoothstep(0.33, 0.6, tL2 * 0.5 + tL3 * 0.5) + (0.12 + 0.22 * tUs) * smoothstep(0.46, 0.66, tL2)) * mix(0.4, 1.1, tTone));
-      tCol *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.12, tE)) * tW;   // cassure de l'enrobé
-      vec3 tSo = tDu * (0.5 + 0.95 * tTone) * mix(0.85, 1.1, tL3);
-      float tOut = 1.0 - smoothstep(0.7, 1.6, tO + (tL3 - 0.5) * 1.0 + (tTone - 0.5) * 0.4);
+      tCol = mix(tCol, tG * (0.55 + 0.85 * tTone), (1.0 - smoothstep(0.0, 0.95, tE + (tL3 - 0.5) * 0.7)) * mix(0.55, 1.0, tTone) * tW);
+      vec3 tSo = tG * (0.55 + 0.85 * tTone);
+      float tOut = 1.0 - smoothstep(0.25, 1.35, tO + (tL3 - 0.5) * 1.1 + (tTone - 0.5) * 0.5);
       float tSt = 1.0 - tIn;
       diffuseColor.rgb = mix(mix(tSo, tCol, tIn), SEA_SNOW, seaSnow(vWp, 0.0) * (1.0 - 0.85 * tIn)) * diffuse;
       diffuseColor.a = max(tIn, max(tOut, vG.a)); if (tO < 0.0) diffuseColor.a = 1.0;
