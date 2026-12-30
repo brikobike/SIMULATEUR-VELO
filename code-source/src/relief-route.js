@@ -5,6 +5,7 @@
 // l'altitude est lissée plus largement ; ailleurs (Ventoux, plaine) elle ne change pas. Mesuré sur 8 cols : écart de pente
 // avec la vraie route presque divisé par deux.
 export const OLD_BUMPS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbumps');   // essais : bosses d'avant
+const OLD_LOW = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldlow');   // essais : route noyée comme avant
 const clamp = (x) => (x < 0 ? 0 : x > 1 ? 1 : x), S = (t) => t * t * (3 - 2 * t);
 
 function gauss(A, sg) {
@@ -60,4 +61,18 @@ export function groundShift(r) {
     const u = x / G, v = z / G, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b;
     return (node(a, b) * (1 - f) + node(a + 1, b) * f) * (1 - g) + (node(a, b + 1) * (1 - f) + node(a + 1, b + 1) * f) * g;
   };
+}
+
+// Route noyée en bord de mer (Patrick, 2026-12-30, départ de Hilo à Hawaï) : l'ancien convertisseur décalait le relief américain,
+// le parcours y lisait l'altitude du fond de la baie (-0,8 m) et le cycliste roulait dans l'eau (niveau 0,2 m, main.js).
+// La chaussée ne descend plus sous LOW, avec un raccord doux. Corrige e sur place et rend la part relevée (0 à 1) par point,
+// ou null si aucun point n'était sous l'eau : le parcours est alors strictement inchangé.
+export const LOW = 1;
+export function liftLow(e) {
+  const n = e.length; let wet = false;
+  for (let i = 0; i < n && !wet; i++) wet = e[i] < 0.65;   // le sol est 45 cm sous l'altitude du parcours (terrain.js)
+  if (!wet || OLD_LOW) return null;
+  const k = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const u = e[i] - LOW + 0.5; if (u >= 1) continue; k[i] = S(clamp(1 - u)); e[i] = LOW + (u > 0 ? u * u / 2 : 0); }
+  return k;
 }

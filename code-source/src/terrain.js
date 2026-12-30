@@ -121,6 +121,8 @@ export class Terrain {
       if (far > 1.5 && !(sh && sh.w > 0)) far += fbm(x / 45, z / 45, 2) * 0.7 * smooth(15, 60, dfar);
       if (sw === 0) return { h: far, d: dfar };
       const d = Math.sqrt(dmin2), nearE = se / sw - 0.45;
+      // route relevée au-dessus de la mer (liftLow) : une bande de terre de chaque côté, pas une digue étroite ; jamais au-delà du vrai rivage
+      if (r.low && r.low[jm] > 0 && far < nearE && !(sh && sh.d < 0)) far += (nearE - far) * r.low[jm] * (1 - smooth(18, 40, d));
       // route en bord de mer : le raccord finit au rivage, sinon la mer reculait sous un talus inventé
       const t = smooth(BENCH, sh ? Math.min(24, Math.max(9, d + sh.d)) : 24, d);
       let h = nearE + (far - nearE) * t;
