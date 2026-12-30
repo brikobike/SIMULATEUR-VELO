@@ -1,0 +1,43 @@
+// Demi-tour au sommet à la fin du DERNIER tronçon d'un parcours découpé : D+, km, km restants et étiquette du graphique continuent
+// sans saut (13.40 : demi-tour et D+ cumulé entre tronçons réunis). Alpe d'Huez coupée en deux, 1 km commun.
+const { chromium } = require('playwright'), troncons = require('./troncons-fabriques.cjs');
+let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, JSON.stringify(d)); };
+(async () => {
+  const T = await troncons({ pack: __dirname + '/../../../parcours-entrainement/montee-alpe-huez.simvelo', coupes: [[0, 9], [8, 99]] });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const c = await b.newContext({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' });
+  await c.addInitScript(() => { window.__gpuWarn = 1; Element.prototype.requestFullscreen = () => Promise.resolve();
+    const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (x, ...a) { if (/^km .*D\+/.test(x)) window.__etiq = x; return f.call(this, x, ...a); };
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => {}; });
+  await c.route(u => u.hostname !== 'localhost', r => r.abort());
+  const p = await c.newPage(); p.setDefaultTimeout(120000); p.on('dialog', d => d.accept()); p.on('pageerror', e => ok('erreur JavaScript', false, String(e.stack || e)));
+  const watts = (w) => p.evaluate((w) => { const T = __dbg.trainer; window.__w = w; if (T.__mis) return; T.__mis = 1; Object.defineProperty(T, 'connected', { get: () => true, configurable: true }); for (const [k, f] of [['power', () => window.__w], ['cadence', () => window.__w ? 84 : 0], ['hr', () => 150]]) Object.defineProperty(T, k, { get: f, set() {}, configurable: true }); __dbg.useTrainer(); }, w);
+  const etat = () => p.evaluate(() => { const x = (window.__etiq || '').replace(/[\u202f\u00a0]/g, ' '), m = /^km ([\d ,]+) · D\+ ([\d ]+) m(.*)$/.exec(x) || [], N = (v) => parseFloat(String(v || '').replace(/[^\d,.-]/g, '').replace(',', '.')), $ = (i) => document.getElementById(i).textContent, r = __dbg.route();
+    return { etiq: x, km: N(m[1]), up: N(m[2]), suite: m[3], fait: N($('dplus')), total: N($('dplusT')), rem: N($('rem')), s: __dbg.bike.s, L: r.length, ar: !!r.ar, n: r.serie?.n, km0: r.serie?.km0 }; });
+  await p.goto(`http://localhost:${process.env.PORT || 8765}/?tod=noon&sea=summer`); await p.waitForFunction(() => window.__rideMap && !document.getElementById('menu').hidden); await p.waitForTimeout(2500);
+  await p.setInputFiles('#gpxfile', T); await p.waitForFunction(() => [...document.querySelectorAll('#lib .libname')].some(e => e.textContent.includes('2/2'))); await p.waitForTimeout(2500);
+  await p.click('.mnav [data-tab=parcours]'); if (!await p.locator('.trliste').count()) await p.click('.trtete'); await p.waitForSelector('.trliste'); await p.waitForTimeout(500);
+  await p.click('.trong[data-n="1"]'); await p.waitForTimeout(600); if (await p.locator('.trchoix').count()) await p.click('.trchoix button >> nth=-1');
+  await p.waitForFunction(() => __dbg.route()?.serie?.n === 1 && !document.querySelector('section.tab[data-tab=rouler]').hidden); await p.waitForTimeout(800);
+  await watts(300); await p.evaluate(() => { document.getElementById('startkm').value = 8.0; document.getElementById('go').click(); });
+  await p.waitForFunction(() => !document.getElementById('hud').hidden && document.getElementById('loading').hidden);
+  await p.waitForFunction(() => __dbg.route().serie?.n === 2); await p.waitForTimeout(3000); const t2 = await etat();
+  ok('passage au dernier tronçon en roulant', t2.n === 2 && t2.up > 400 && t2.suite === '', t2);
+  await p.evaluate(() => { __dbg.bike.s = __dbg.route().length - 60; }); await p.waitForTimeout(500); await p.waitForFunction(() => __dbg.sommet); await p.waitForTimeout(700);
+  const a = await etat(); ok('au sommet du dernier tronçon : choix proposé, étiquette du parcours entier', !a.ar && a.up > 1000 && Math.abs(a.km - a.km0 - a.s / 1000) < 0.1 && a.rem < 0.2, a);
+  await p.evaluate(() => { window.__etiq = null; document.getElementById('somOui').click(); }); await p.waitForFunction(() => __dbg.route().ar && document.getElementById('loading').hidden && window.__etiq); await p.waitForTimeout(1500);
+  const d = await etat();
+  ok('demi-tour : le tronçon reste le n° 2', d.ar && d.n === 2 && d.km0 === a.km0, d);
+  ok('« Dénivelé fait » sans saut', Math.abs(d.fait - a.fait) <= 4, [a.fait, d.fait]);
+  ok('étiquette du graphique sans saut (km et D+)', Math.abs(d.up - a.up) <= 6 && Math.abs(d.km - a.km) < 0.15 && d.suite === '', [a.etiq, d.etiq]);
+  ok('total au-dessus du D+ fait et de l\'étiquette', d.total >= d.fait && d.total >= d.up, d);
+  ok('km restants = la descente', Math.abs(d.rem - (d.L - d.s) / 1000) < 0.15 && d.rem > 5, d);
+  await p.waitForFunction((L) => __dbg.bike.s > L + 250, a.L); await watts(60); await p.waitForTimeout(1500); const e = await etat();
+  ok('en descendant : tout continue', e.km > d.km && e.up >= d.up && e.fait >= d.fait && e.fait < d.fait + 25 && e.rem < d.rem, e);
+  await p.evaluate(() => document.querySelector('#ctrls [data-act=menu]').click()); await p.waitForTimeout(2500); const m = await p.evaluate(() => ({ ar: !!__dbg.route().ar, L: __dbg.route().length, n: __dbg.route().serie?.n }));
+  ok('au menu : dernier tronçon d\'origine', !m.ar && m.n === 2 && m.L === a.L, m);
+  await p.reload(); await p.waitForFunction(() => window.__rideMap && !document.getElementById('menu').hidden); await p.waitForTimeout(4000); await watts(60);
+  await p.waitForSelector('#sessGo', { state: 'visible' }); await p.evaluate(() => { window.__etiq = null; document.getElementById('sessGo').click(); }); await p.waitForFunction(() => !document.getElementById('hud').hidden && document.getElementById('loading').hidden && window.__etiq); await p.waitForTimeout(3000);
+  const r = await etat(); ok('reprise après avoir rouvert l\'appli : mêmes D+ et km', r.ar && r.n === 2 && Math.abs(r.fait - e.fait) <= 12 && r.up >= e.up - 2 && r.up < e.up + 25 && r.km >= e.km - 0.05 && r.total >= r.fait, [e, r]);
+  await b.close(); process.exit(ko ? 1 : 0);
+})();
