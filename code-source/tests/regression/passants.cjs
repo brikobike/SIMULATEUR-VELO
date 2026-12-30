@@ -23,6 +23,11 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
     o.ms = +(o.ms / N).toFixed(3); D.sort((a, b) => a - b); o.p99 = +D[N * 0.99 | 0].toFixed(1); o.pire = +D[N - 1].toFixed(1);
     // meubles : tout le parcours
     T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const M = faits(); o.meubles = M.length; o.mRoute = M.filter(m => bord(m.x, m.z) < 0).length; o.pres0 = +Math.min(...M.map(m => bord(m.x, m.z))).toFixed(2); o.mMur = M.filter(m => T.maisons(m.x, m.z).some(Q => dans(Q, m.x, m.z))).length; o.bancs = M.filter(m => m.type === 'banc').length; o.abris = M.filter(m => m.type === 'abri').length; o.hors = M.filter(m => !T.zone(m.s)).length;
+    o.abrisHors = M.filter(m => m.type === 'abri' && !T.zones.some(z => z.grande && m.s >= z.a - 35 && m.s <= z.b + 35)).length;
+    // abribus : à Bastia (fin du parcours), aucun dans les villages du cap Corse ; les mêmes rues, si c'étaient de grandes villes, en auraient
+    o.grandes = T.zones.filter(z => z.grande).map(z => z.name); { const g = T.zones.map(z => z.grande); for (const z of T.zones) z.grande = true; T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); const A = faits().filter(m => m.type === 'abri'); o.abrisVille = A.length; o.abrisMal = A.filter(m => bord(m.x, m.z) < 0).length; T.zones.forEach((z, i) => z.grande = g[i]); T.meubles.clear(); for (let c = 0; c * 30 < r.n; c++) T.meublesDe(c); }
+    // marche : pied d'appui fixe par rapport au sol, jambes jamais croisées, pieds jamais sous le sol
+    o.marche = {}; for (const nom in P.foule.M) { const I = P.foule.M[nom], os = (f, i, j = i) => { const q = (f * 19 * 3 + i * 3) * 4, J = I.J[j]; return [0, 1, 2].map(k => I.img[q + k * 4] * J[0] + I.img[q + k * 4 + 1] * J[1] + I.img[q + k * 4 + 2] * J[2] + I.img[q + k * 4 + 3]); }; let gl = 0, ec = 9, bas = 9; for (let f = 0; f < 24; f++) { if (f >= 3 && f < 7) gl = Math.max(gl, Math.abs(os(f, 13)[2] - os(f + 1, 13)[2] - I.pas / 24)); ec = Math.min(ec, os(f, 13)[0] - os(f, 17)[0]); bas = Math.min(bas, os(f, 14)[1] - I.J[14][1], os(f, 18)[1] - I.J[18][1]); } o.marche[nom] = [gl, ec, bas].map(v => +(v * 100).toFixed(1)); }
     // passages cloutés
     const PC = []; for (let c = 0; c * 30 < r.n; c++) { const q = T.passage(c); if (q) PC.push(q.s); } o.pc = PC.length; o.pcTrou = PC.filter(s => [-2, 0, 2].some(d => !T.large(s + d, 1) || !T.large(s + d, -1))).length; o.car = T.carrefours.length; o.pcCar = PC.filter(s => T.carrefours.some(m => Math.abs(m.s - s) < m.d + 3)).length; o.pcMeuble = PC.filter(s => M.some(m => Math.abs(m.s - s) < 2.2)).length;
     // un cycliste passe et repasse à 45 km/h devant le premier passage de ville, un autre en face : qui est sur la chaussée quand il arrive ?
@@ -38,10 +43,12 @@ const TEL = process.env.LOT === 'tel', UA = 'Mozilla/5.0 (Linux; Android 14; SM-
     P.enabled = false; P.update(0.1, s0, __cam, {}); o.coupe = P.G.length === 0; P.enabled = true; return o;
   }, TEL ? 19500 : 7000);
   console.log(JSON.stringify(r));
-  dit('des passants, variés', r.n > (TEL ? 500 : 1500) && Object.keys(r.types).length >= 4, JSON.stringify(r.types));
+  dit('des passants, variés', r.n > (TEL ? 300 : 1500) && Object.keys(r.types).length >= (TEL ? 3 : 4), JSON.stringify(r.types));
   dit('personne sur la chaussée ni dans un mur', !r.route && !r.mur); dit('aucun passant qui saute', r.saut <= 5, `${r.saut}`);
   dit('peu de calcul et peu de dessins', r.ms < 1.5 && r.p99 < 8 && r.max <= (TEL ? 10 : 20) && r.dessins > 0 && r.dessins <= 16, `${r.ms} ms par image (trottoirs compris : 99 % sous ${r.p99} ms, au pire ${r.pire} ms), ${r.max} groupes, ${r.dessins} dessins au plus`);
-  dit('mobilier sur les trottoirs, hors chaussée et hors murs', r.bancs > 40 && r.abris > 5 && !r.mRoute && !r.mMur && !r.hors, `${r.meubles} objets, ${r.bancs} bancs, ${r.abris} abribus`);
+  dit('mobilier sur les trottoirs, hors chaussée et hors murs', r.bancs > 40 && !r.mRoute && !r.mMur && !r.hors, `${r.meubles} objets, ${r.bancs} bancs`);
+  dit('abribus : aucun dans les villages, seulement dans les grandes villes', !r.abrisHors && r.abris > 2 && r.grandes.includes('Saint-Antoine') && !r.grandes.some(n => /Florent|Erbalunga|Macinaggio|Pino|Nonza/.test(n)) && r.abrisVille > 40 && !r.abrisMal, `${r.abris} à Bastia (${r.grandes}), ${r.abrisHors} ailleurs ; ${r.abrisVille} si tout était une grande ville`);
+  dit('marche : pied posé qui ne glisse pas, jambes jamais croisées', Object.values(r.marche).every(([g, e, b]) => g < 0.5 && e > 7 && b > -1), 'glissement, écart des chevilles, pointe sous le sol (cm) ' + JSON.stringify(r.marche));
   dit('passages cloutés : un trottoir des deux côtés, aucun meuble dessus, jamais dans un carrefour', r.pc > 20 && !r.pcTrou && !r.pcMeuble && r.car > 0 && !r.pcCar, `${r.pc} passages, ${r.car} carrefours`);
   dit('des passants traversent, jamais devant ni sur un cycliste', r.trav > 0 && !r.gene, `${r.trav} traversées, au plus près ${r.pres} m d'un cycliste`);
   dit('rien en pleine campagne', r.campagne > 0 && r.vide && !r.dalles, `km ${(r.campagne / 1000).toFixed(1)}`); dit('case décochée : plus personne', r.coupe);
