@@ -110,7 +110,7 @@ export class Raids {
   }
   // ---------------------------------------------------------------- liste
   async charger() {
-    try { this.data = await this.api(''); this.ok = true; } catch (e) { if (e.status === 404) this.ok = false; }   // 404 : serveur d'avant la 1.20
+    try { const d = await this.api(''); this.ok = Array.isArray(d.raids); if (this.ok) this.data = d; } catch (e) { if (e.status === 404) this.ok = false; }   // 404 : serveur d'avant la 1.20
     if (this.ok && !this.en) await this.rattraper();
     this.dessiner(); return this.data;
   }
