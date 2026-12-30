@@ -60,6 +60,16 @@ export class Terrain {
     this.meanE = (route.minE + route.maxE) / 2;
     this.rough = Math.min(1.6, 0.5 + (route.maxE - route.minE) / 800);
   }
+  // distance exacte à l'axe de la route (99 au-delà de 40 m) ; sample().d mesure jusqu'aux points espacés de 5 m : jusqu'à 0,8 m de trop
+  axisDist(x, z) {
+    const r = this.r; let m = 9801;
+    for (const i of this.fine.near(x, z, 1)) {
+      if (i + 1 >= r.n) continue;
+      const vx = r.x[i + 1] - r.x[i], vz = r.z[i + 1] - r.z[i], q = Math.max(0, Math.min(1, ((x - r.x[i]) * vx + (z - r.z[i]) * vz) / (vx * vx + vz * vz || 1)));
+      m = Math.min(m, (x - r.x[i] - vx * q) ** 2 + (z - r.z[i] - vz * q) ** 2);
+    }
+    return Math.sqrt(m);
+  }
   // renvoie {h, d} : hauteur du sol et distance à la route ; side : terrassement des routes voisines raccordées (roads.js)
   sample(x, z) {
     const s = this.relief(x, z);
