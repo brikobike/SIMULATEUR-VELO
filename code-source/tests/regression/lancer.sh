@@ -7,13 +7,15 @@ D=$(mktemp -d); (cd .. && tar cf - --exclude=.git --exclude=code-source --exclud
 cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/piste.js dist/calanques.bin "$D"/
 python3 -m http.server 8765 --directory "$D" >/tmp/regr-http.log 2>&1 & SRV=$!; sleep 2
 ok=0
-echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/regr-ep.txt; grep -q "R=4 écart=8 pente=10% : demi-tours aux s = \[\]" /tmp/regr-ep.txt && echo "OK     épingle non prise pour un demi-tour" || { echo "ÉCHEC  épingles"; ok=1; }
+echo "== épingles / demi-tours"; node tests/regression/epingles.mjs || ok=1
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== même route parcourue plusieurs fois : une seule chaussée"; node tests/regression/passages.mjs || ok=1
+echo "== routes saines sur des parcours entiers et variés"; P=(); for l in corse,siblas alpe,alpeAR ventoux,ventouxGPS,patrick; do LOT=$l node tests/regression/routes-fiables.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== rien de planté sur une chaussée ni dans un mur (panneaux, bornes, balises, lampadaires, mobilier)"; P=(); for l in corse alpe,siblas,hilo,calanques camargue1,ventoux; do LOT=$l node tests/regression/panneaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
@@ -38,6 +40,7 @@ echo "== visite sans appareil : rien enregistré, deux sorties du même compte";
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
 echo "== circuits Premium : page de Patrick, photos, droits d'accès, rouler un circuit"; node tests/regression/circuits.cjs || ok=1
 echo "== circuits Premium : fichiers déposés dans l'appli"; node tests/regression/depot-circuits.cjs || ok=1
+echo "== course longue distance : serveur, puis inscription, reprise au même endroit, trace totale, carte des balises"; python3 tests/regression/raid-serveur.py || ok=1; node tests/regression/raid.cjs || ok=1
 echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
@@ -57,6 +60,7 @@ echo "== calanques de Piana"; node tests/regression/calanques.cjs || ok=1
 echo "== commerces, terrasses, cimetières, points d'eau"; node tests/regression/rue-donnees.mjs || ok=1; node tests/regression/rue.cjs || ok=1
 echo "== passants, trottoirs et mobilier"; P=(); for l in pc tel; do LOT=$l node tests/regression/passants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== lieux connus de la région"; node tests/regression/region.mjs || ok=1
+echo "== forts militaires"; node tests/regression/forts.mjs || ok=1; node tests/regression/forts.cjs || ok=1
 echo "== lampadaires seulement en agglomération"; node tests/regression/lampadaires.cjs || ok=1
 echo "== fumée des cheminées en hiver"; node tests/regression/fumee.cjs || ok=1
 echo "== églises (portes, vitraux, croix)"; node tests/regression/eglises.cjs || ok=1

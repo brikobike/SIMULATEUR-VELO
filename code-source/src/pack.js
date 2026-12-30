@@ -199,16 +199,19 @@ async function _libTouch(id) { const list = await libList(); const e = list.find
 // effacés à l'expiration. index 'pretindex' = [{id:'p_…', name, km, src:'course'|'groupe', ref, expire}], contenu 'pret:<id>'
 export const isPret = (id) => typeof id === 'string' && id.startsWith('p_');
 export async function pretList() { try { return (await idbGet('pretindex')) || []; } catch (e) { return []; } }
+// un changement de la liste à la fois : un prêt ajouté pendant qu'un autre s'efface faisait revenir l'effacé
+let indexFile = Promise.resolve();
+const indexSeul = (f) => { const p = indexFile.then(f); indexFile = p.catch(() => {}); return p; };
 export async function pretAdd(name, data, km, src, ref, expire, extra = null) {
   const list = await pretList();
   const old = list.find(e => e.src === src && e.ref === ref);
   const id = old ? old.id : 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await idbPut('pret:' + id, data);
-  await idbPut('pretindex', [{ id, name, km, src, ref, expire, size: data.byteLength || 0, ...(extra || {}) }, ...list.filter(e => e.id !== id)]);
+  await indexSeul(async () => { const l = await pretList(); await idbPut('pretindex', [{ id, name, km, src, ref, expire, size: data.byteLength || 0, ...(extra || {}) }, ...l.filter(e => e.id !== id)]); });
   return id;
 }
 export async function pretGet(id) { try { return await idbGet('pret:' + id); } catch (e) { return null; } }
-export async function pretDel(id) { try { await idbDel('pret:' + id); await idbPut('pretindex', (await pretList()).filter(e => e.id !== id)); } catch (e) {} }
+export async function pretDel(id) { try { await idbDel('pret:' + id); await indexSeul(async () => idbPut('pretindex', (await pretList()).filter(e => e.id !== id))); } catch (e) {} }
 export async function pretPurge(keep = null) {   // efface les prêts expirés (sauf celui en cours d'utilisation)
   const now = Date.now() / 1000;
   for (const e of await pretList()) if (e.expire < now && e.id !== keep) await pretDel(e.id);

@@ -179,6 +179,11 @@ def main():
         courses.entretien()
     except Exception:
         log('courses', traceback.format_exc())
+    try:   # courses longue distance finies : tronçons prêtés effacés
+        import raid
+        raid.entretien()
+    except Exception:
+        log('raid', traceback.format_exc())
     try:   # invitations de groupe expirées (parcours prêtés 24 h)
         import partage
         partage.entretien()

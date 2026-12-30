@@ -41,6 +41,7 @@ const REACH = 90;       // m : longueur du raccord le long de la route voisine
 const BED = 0.3;        // m : sol sous la chaussée voisine
 const rise = (d, k) => { const u = Math.max(0, d - 2); return (0.1 * u + 0.0015 * u * u) * (k === 4 || k === 5 ? 2.2 : 1); };   // pistes et chemins : pentes plus fortes admises
 
+const OLD_NOEUDS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldnoeuds');   // essais : croisements entre routes voisines d'avant
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
 // petites routes de montagne : même gris délavé que la chaussée du parcours (gravel.js)
@@ -155,6 +156,7 @@ export class SideRoads {
       for (const p of [R[0], R[R.length - 1]]) { const c = nodeKey(p); nEnds.set(c, (nEnds.get(c) || 0) + 1); }
       parts.push({ k, w, R, info });
     }
+    this.nEnds = nEnds;   // bouts de tronçon par nœud de la carte (contrôle : tests/regression/routes-fiables.cjs)
     for (const { k, w, R, info } of parts) {
       // bout de tronçon à 12-24 m du parcours, à raccorder aussi : son carrefour a été effacé avec la route doublée,
       // ou il s'arrête seul en pointant vers le parcours
@@ -192,6 +194,7 @@ export class SideRoads {
         // dessinée une 2e fois quand la trace GPS coupe une épingle, dernier virage du Ventoux) : on l'efface
         const e0 = run.ends[0], e1 = run.ends[run.ends.length - 1];
         if (run.ends.length >= 2 && run.maxd < 30 && Math.abs(e1.ri - e0.ri) * route.step < 2 * L + 40) { run = null; return; }
+        if (!OLD_NOEUDS) run.pts = this.resserre(run.pts, near);
         if (run.pts.length >= 2 && L > 6) { this.lines.push(run); for (const e of run.ends) tmpEnds.push({ ...e, line: run }); }
         run = null;
       };
@@ -288,6 +291,17 @@ export class SideRoads {
   // bout de la route voisine : un peu sur la chaussée du parcours (ligne de rive coupée) ; au bord pour un chemin
   mouth(i, k) { return this.half(i) - (k === 4 || k === 5 ? 0.05 : 0.4); }
   routeE(inf) { const r = this.route; return r.e[inf.i] + (r.e[Math.min(r.n - 1, inf.i + 1)] - r.e[inf.i]) * inf.t; }
+  // entre le bord du parcours et le premier point gardé, il restait un seul trait de 12 à 24 m, qui passait au-dessus ou au-dessous du
+  // sol et des autres routes : un point tous les 4 m au plus, comme ailleurs
+  resserre(P, near) {
+    const out = [P[0]];
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4.5);
+      for (let q = 1; q < n; q++) { const p = [a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n], f = near(p[0], p[1]); if (f.d < 24) this.level(p, f); out.push(p); }
+      out.push(b);
+    }
+    return out;
+  }
   level(p, inf) { p[2] = inf.d; p[3] = this.routeE(inf); }   // distance au parcours et altitude de la chaussée en face
   // profil en long des routes voisines sur REACH m depuis chaque carrefour, en passant d'un tronçon au suivant :
   // point[4] = altitude de la chaussée, point[5] = poids (1 près du carrefour, 0 = posée sur le relief comme avant)
@@ -325,12 +339,17 @@ export class SideRoads {
         Y[i] = m.lo > m.hi ? (m.hy * m.ld + m.ly * m.hd) / (m.hd + m.ld || 1) : Math.min(m.hi, Math.max(m.lo, g));
       }
       for (let pass = 0; pass < 6; pass++) { const O = Y.slice(); for (let i = 1; i < n - 1; i++) if (O[i - 1] !== undefined && O[i] !== undefined && O[i + 1] !== undefined) Y[i] = (O[i - 1] + 2 * O[i] + O[i + 1]) / 4; }
+      l.Y = Y;
+    }
+    if (!OLD_NOEUDS) this.accorde();
+    for (const l of this.lines) {
+      const P = l.pts, n = P.length, Y = l.Y; if (!Y) continue; delete l.Y;
       for (let i = 0; i < n; i++) if (Y[i] !== undefined) { P[i][4] = Y[i]; P[i][5] = 1 - smooth(REACH * 0.6, REACH * 0.95, l.lim[i].d); }
       delete l.lim;
       // cases de 20 m pour le terrassement (Terrain.sample)
       for (let i = 0; i + 1 < n; i++) {
         const a = P[i], b = P[i + 1]; if (!(a[5] > 0 || b[5] > 0) || a[4] === undefined || b[4] === undefined) continue;
-        const M = l.w / 2 + 2.5 + 14, s = { a, b, hw: l.w / 2 };
+        const M = l.w / 2 + 2.5 + 14, s = { a, b, hw: l.w / 2, part: !OLD_NOEUDS && (l.k === 4 || l.k === 5) ? 0.04 : 1 };   // part : un chemin ne creuse pas le sol sous la route goudronnée d'à côté
         for (let u = Math.floor((Math.min(a[0], b[0]) - M) / 20); u <= Math.floor((Math.max(a[0], b[0]) + M) / 20); u++)
           for (let v = Math.floor((Math.min(a[1], b[1]) - M) / 20); v <= Math.floor((Math.max(a[1], b[1]) + M) / 20); v++) { const k = u * 100003 + v; let c = this.bed.get(k); if (!c) this.bed.set(k, c = []); c.push(s); }
       }
@@ -338,16 +357,46 @@ export class SideRoads {
     this.nodes.clear();
     terrain.side = (x, z, h, d) => this.earthwork(x, z, h, d);
   }
+  // deux routes voisines qui se croisent, se rejoignent ou se touchent avaient chacune leur hauteur : marches de 0,5 à 1,4 m entre deux
+  // chaussées collées. Là où leurs bords se touchent, elles prennent la même ; l'écart est rattrapé en douceur de part et d'autre.
+  // Plus de 2,5 m d'écart : pont ou route en contrebas, rien ne bouge. Un bout posé contre le parcours ne bouge pas non plus.
+  accorde() {
+    const C = 12, G = new Map(), key = (a, b) => a * 100003 + b, LL = this.lines.filter(l => l.Y && l.k <= 4);
+    LL.forEach((l, li) => { for (let i = 0; i + 1 < l.pts.length; i++) {
+      if (l.Y[i] === undefined || l.Y[i + 1] === undefined) continue;
+      const a = l.pts[i], b = l.pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / C)), vu = new Set();
+      for (let q = 0; q <= n; q++) { const k = key(Math.floor((a[0] + (b[0] - a[0]) * q / n) / C), Math.floor((a[1] + (b[1] - a[1]) * q / n) / C)); if (!vu.has(k)) { vu.add(k); const c = G.get(k); c ? c.push(li, i) : G.set(k, [li, i]); } }
+    } });
+    // voisins de chaque point : [ligne, segment, t] des autres chaussées qui le touchent
+    const V = LL.map((l, li) => l.pts.map((p, i) => {
+      if (l.Y[i] === undefined) return null; const best = new Map(), ci = Math.floor(p[0] / C), cj = Math.floor(p[1] / C);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = G.get(key(ci + a, cj + b)); if (c) for (let q = 0; q < c.length; q += 2) {
+        const lj = c[q], j = c[q + 1]; if (lj === li) continue; const o = LL[lj], A = o.pts[j], B = o.pts[j + 1], vx = B[0] - A[0], vz = B[1] - A[1], ll = vx * vx + vz * vz, t = ll ? Math.max(0, Math.min(1, ((p[0] - A[0]) * vx + (p[1] - A[1]) * vz) / ll)) : 0;
+        const d = Math.hypot(p[0] - A[0] - vx * t, p[1] - A[1] - vz * t); if (d > (l.w + o.w) / 2 + 1) continue; const e = best.get(lj); if (!e || d < e[3]) best.set(lj, [lj, j, t, d]);
+      } }
+      return best.size ? [...best.values()] : null;
+    }));
+    for (let tour = 0; tour < 8; tour++) {
+      const D = LL.map((l, li) => V[li].map((v, i) => {
+        if (!v || l.pts[i][2] < 5) return 0; let s = 0, n = 0;
+        for (const [lj, j, t] of v) { const Q = LL[lj].Y, y = Q[j] + (Q[j + 1] - Q[j]) * t; if (Math.abs(y - l.Y[i]) < 2.5) { s += y - l.Y[i]; n++; } }
+        return n ? s / (n + 1) : 0;
+      }));
+      LL.forEach((l, li) => { const d = D[li]; for (let i = 0; i < d.length; i++) if (d[i]) l.Y[i] += d[i]; });
+    }
+    // raccord en long, lissé de part et d'autre des endroits accordés
+    LL.forEach((l, li) => { const P = l.pts, fixe = V[li].map((v, i) => !!v || P[i][2] < 5); for (let p = 0; p < 12; p++) { const O = l.Y.slice(); for (let i = 1; i + 1 < P.length; i++) if (!fixe[i] && O[i - 1] !== undefined && O[i] !== undefined && O[i + 1] !== undefined) l.Y[i] = (O[i - 1] + 2 * O[i] + O[i + 1]) / 4; } });
+  }
   // sol creusé ou remblayé autour des routes voisines raccordées ; h : relief, d : distance au parcours (qui garde sa plate-forme)
   earthwork(x, z, h, d) {
     const L = this.bed.get(Math.floor(x / 20) * 100003 + Math.floor(z / 20)); if (!L) return h;
     let sw = 0, sy = 0, top = 0;
-    for (const { a, b, hw } of L) {
+    for (const { a, b, hw, part } of L) {
       const vx = b[0] - a[0], vz = b[1] - a[1], ll = vx * vx + vz * vz, t = ll ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / ll)) : 0;
       const q = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) - hw - 2.5; if (q > 14) continue;
       const y = a[4] + (b[4] - a[4]) * t - BED, w = (a[5] + (b[5] - a[5]) * t) * (1 - smooth(0, Math.min(14, Math.max(3, 2 * Math.abs(y - h))), q));
       if (w <= 0) continue;
-      const k = w / (1 + Math.max(0, q + hw + 2.5) ** 2); sw += k; sy += k * y; if (w > top) top = w;
+      const k = part * w / (1 + Math.max(0, q + hw + 2.5) ** 2); sw += k; sy += k * y; if (w > top) top = w;
     }
     return sw ? h + (sy / sw - h) * top * smooth(3.6, 7, d) : h;
   }

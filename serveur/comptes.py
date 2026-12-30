@@ -165,6 +165,11 @@ def supprimer(cid):
     except Exception:
         pass
     try:
+        import raid
+        raid.effacer_compte(cid)
+    except Exception:
+        pass
+    try:
         import partage
         partage.effacer_compte(cid)
     except Exception:
