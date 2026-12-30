@@ -59,7 +59,7 @@ const CAS = [   // fichier, contenu, part des points attendue, nom attendu
   };
   // dans l'appli : un fichier de compteur part en conversion, une sortie sans GPS est expliquée
   const appli = async () => {
-    const p = await page(); await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 60000 });
+    const p = await page(); await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 60000 });
     for (const [name, buffer, part, attendu] of [CAS[6], CAS[9]]) {
       p.recu.length = 0; await p.evaluate(() => { document.getElementById('err').textContent = ''; });
       await p.setInputFiles('#gpxfile', { name, mimeType: 'application/octet-stream', buffer });

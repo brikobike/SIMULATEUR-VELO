@@ -1179,7 +1179,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     if(pc){ if(!t||!/^(bvSuivant|bvPasser|go)$/.test(t.id)) return; }
     else if(t&&(/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)&&!/^(checkbox|radio|range|button)$/.test(t.type)||t.tagName==='A'&&t.target)) return;
     var fin=null, non=false;
-    d.requestFullscreen({navigationUI:'hide'}).catch(function(){non=true;if(fin)fin();});
+    var rate=function(){non=true;if(fin)fin();};   // refusé, ou accepté sans effet : pas de voile
+    d.requestFullscreen({navigationUI:'hide'}).then(function(){if(!document.fullscreenElement)rate();},rate);
     setTimeout(function(){if(!non)fin=voile();},0);   // après l'action du bouton
   },true);
   document.addEventListener('fullscreenchange',function(){ if(!document.fullscreenElement&&!document.hidden&&Date.now()-bt>60000) on=false; });
