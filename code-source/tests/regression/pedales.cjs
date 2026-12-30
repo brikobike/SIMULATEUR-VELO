@@ -36,7 +36,7 @@ const fauxBt = () => {
   // un instant pour muettes et l'affichage change entre l'attente et la lecture. On lit donc tout au moment même où la condition est vraie.
   const quand = async (f, timeout = 30000) => { try { return await (await p.waitForFunction(`(() => { const e = __lu(); return (${f})(e) ? e : null; })()`, null, { timeout, polling: 100 })).jsonValue(); } catch (x) { return lu(); } };
   let e;
-  await clic('btPm', 'trainer'); e = await lu(); ok('home-trainer choisi à la place des pédales : expliqué', /C'est le home-trainer/.test(e.pm), e.pm);
+  await clic('btPm', 'trainer'); e = await quand('(e) => /C.est le home-trainer/.test(e.pm)'); ok('home-trainer choisi à la place des pédales : expliqué', /C'est le home-trainer/.test(e.pm), e.pm);
   await clic('btCad', 'cadence'); await p.waitForFunction(() => /Wahoo RPM connecté/.test(document.getElementById('stCad').textContent), null, { timeout: 15000 }).catch(() => {}); e = await lu(); ok('capteur de cadence, son propre bouton', /Wahoo RPM connecté : la cadence/.test(e.cad), e.cad);
   await clic('btTrainer', 'trainer'); await p.waitForFunction(() => Math.abs(__dbg.srcNow.cadence - 90) <= 1, null, { timeout: 15000 }).catch(() => {}); e = await lu(); ok('sa cadence remplace celle du home-trainer, pas la puissance', e.w === 185 && Math.abs(e.c - 90) <= 1, JSON.stringify(e));
   await p.evaluate(() => { __cadVu.length = 0; __bt.cadence.gatt.disconnect(); }); await p.waitForFunction(() => __cadVu.some(x => /reconnexion/.test(x)), null, { timeout: 15000, polling: 100 }).catch(() => {}); const perdu = await p.evaluate(() => __cadVu.find(x => /reconnexion/.test(x)) || '(perte jamais affichée)');

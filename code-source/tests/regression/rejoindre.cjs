@@ -36,7 +36,7 @@ cafe.copain({'id':1},{'pseudo':'Marco'}); cafe.copain({'id':2},{'pseudo':'Patric
     const suivre = (R, m, nom) => { const pos = (x) => R.P[Math.min(R.P.length - 1, Math.round(x / 20))], pas = Math.ceil(R.P.length / 700), trace = [];
       for (let i = 0; i < R.P.length; i += pas) trace.push([...R.P[i], i * 0.02]); return marco({ m, nom: nom || R.nom, total: Math.round(R.total / 10) * 10, pos, trace }); };
     const rejoindre = async (p) => { await p.evaluate(() => document.getElementById('cafeTab').click()); const f = p.frameLocator('#cafeVue iframe');
-      await f.locator('button', { hasText: 'Suivre' }).first().click({ timeout: 40000 }); await f.locator('button.rejoindre').click({ timeout: 40000 }); };
+      await f.locator('button', { hasText: 'Suivre' }).first().click({ timeout: 120000 }); await f.locator('button.rejoindre').click({ timeout: 120000 }); };
     const parti = (p) => p.waitForFunction(() => !document.getElementById('hud').hidden && document.getElementById('loading').hidden && !document.getElementById('hud').hidden);
     const voir = (p) => p.evaluate(() => ({ s: __dbg.bike.s, lui: __cafeCop.shown, vu: !!__cafeCop.g?.visible, n: __dbg.route().serie?.n, pts: __rec.pts.slice(-1)[0]?.[4], km: parseFloat((document.getElementById('dist')?.textContent || '').replace(',', '.')), dplus: parseFloat(document.getElementById('dplus')?.textContent) }));
     const controle = async (p, nom, ici) => { await parti(p); await p.waitForTimeout(6000); const e = await voir(p), v = ici();

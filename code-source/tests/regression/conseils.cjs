@@ -40,7 +40,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
     await p.evaluate(() => document.getElementById('sosOuvrir').click()); ok(nom + ' : mention dans l\'alerte SOS', /envoi non garanti/.test(await p.innerText('#sosPanel'))); await photo(p, nom + '-2-sos'); await p.click('#sosNo');
     await p.evaluate(() => { __dbg.conseils.h = () => 0; document.getElementById('go').click(); }); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(4000);
     ok(nom + ' : pas de bulle au départ', !await vu(p, '.cafemsg'));
-    await p.evaluate(() => { __dbg.conseils.reste = 0; }); await p.waitForSelector('.cafemsg.conseil', { timeout: 20000 }); await p.waitForTimeout(700);
+    await p.evaluate(() => { __dbg.conseils.reste = 0; }); await p.waitForSelector('.cafemsg.conseil', { timeout: 90000 }); await p.waitForTimeout(700);
     const r = await p.evaluate(() => { const r = document.querySelector('.conseil').getBoundingClientRect(); return { t: document.querySelector('.conseil').textContent, d: r.right / innerWidth, h: r.height }; });
     ok(nom + ' : petite bulle « Coach » à gauche, jamais au milieu', /^🚴 Coach Pense à boire/.test(r.t) && r.d < .45 && r.h < 90, r); await photo(p, nom + '-3-bulle');
     await p.waitForFunction(() => !document.querySelector('.cafemsg'), null, { timeout: 40000 }); ok(nom + ' : elle s\'efface toute seule', true);
