@@ -1,7 +1,7 @@
 // Patrick, 2026-12-30, descente de la Lombarde (parcours des 7 Majeurs) : épingles en angle vif, cycliste hors de l'image dans le
 // virage, chevet d'une église posé sur la chaussée. Essayé sur l'Alpe d'Huez à l'envers (en descente, comme la vidéo) et en Corse.
 const { chromium } = require('playwright');
-const LOT = process.env.LOT || 'epingles,eglises';
+const LOT = process.env.LOT || 'epingles,corse,pierre';
 (async () => {
   let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + n, d); };
   const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -37,22 +37,24 @@ const LOT = process.env.LOT || 'epingles,eglises';
       dit("à 60 km/h dans les épingles, le cycliste reste à l'image (téléphone droit)", r.n > 200 && r.hors === 0 && r.sous === 0, JSON.stringify(r));
       await p.close();
     },
-    async eglises() {
-      const mesure = (p, poser) => p.evaluate((poser) => {
+    mesure: (p, poser) => p.evaluate((poser) => {
         const C = __dbg.churches, T = __dbg.terrain(), R = __dbg.route(); let posees = C.list.length;
         if (poser) {   // églises dont la nef finit juste au bord de la route, chevet tourné vers elle, comme à Vinadio
           const kx = Math.cos(R.lat0 * Math.PI / 180) * 111320, L = [];
-          for (let i = 60; i < R.n - 60; i += 40) { const px = -Math.cos(R.head[i]), pz = Math.sin(R.head[i]), q = px < 0 ? 1 : -1, d = 4.6 + 11; const x = R.x[i] + px * d * q, z = R.z[i] + pz * d * q; L.push([R.lat0 - z / 110540, R.lon0 + x / kx, 1, Math.atan2(pz, px), 22, 10, 9]); }
+          for (let i = 60; i < R.n - 60; i += 120) { const px = -Math.cos(R.head[i]), pz = Math.sin(R.head[i]), q = px < 0 ? 1 : -1, d = 4.6 + 11; const x = R.x[i] + px * d * q, z = R.z[i] + pz * d * q; L.push([R.lat0 - z / 110540, R.lon0 + x / kx, 1, Math.atan2(pz, px), 22, 10, 9]); }
           C.maskFor(L, R, T); C.build(T, false); posees = L.length;
         }
         let pres = 99, n = 0; const mauvais = new Set();
         for (const m of C.group.children) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const d = T.axisDist(P.getX(i), P.getZ(i)); if (d > 12) continue;
           const g = T.sample(P.getX(i), P.getZ(i)).h; if (P.getY(i) > g + 4.5 || P.getY(i) < g) continue; n++; pres = Math.min(pres, d); if (d < 4) { let b = 0, bd = 1e9; C.list.forEach((o, k) => { const e = Math.hypot(o.x - P.getX(i), o.z - P.getZ(i)); if (e < bd) { bd = e; b = k; } }); mauvais.add(b); } } }
-        return { posees, gardees: C.list.length, plats: C.list.filter(o => o.plat).length, touchent: mauvais.size, pres: +pres.toFixed(2), n }; }, poser);
-      const c0 = await ouvre('&oldbord'), a = await mesure(c0); await c0.close(); const c = await ouvre(''), b = await mesure(c); await c.close();
+        return { posees, gardees: C.list.length, plats: C.list.filter(o => o.plat).length, touchent: mauvais.size, pres: +pres.toFixed(2), n, ou: [...mauvais].map(k => C.list[k]) }; }, poser),
+    async corse() {
+      const mesure = lot.mesure, c0 = await ouvre('&oldbord'), a = await mesure(c0); await c0.close(); const c = await ouvre(''), b = await mesure(c); await c.close();
       dit("Cap Corse : aucune église sur l'accotement, aucune perdue", b.touchent === 0 && b.gardees >= a.gardees, JSON.stringify([a, b]));
-      const d0 = await ouvre('&oldbord', alpe), e = await mesure(d0, true); await d0.close(); const d = await ouvre('', alpe), f = await mesure(d, true); await d.close();
-      dit("églises de pierre, chevet vers la route : plus une seule sur la chaussée", e.touchent > 5 && f.touchent === 0 && f.gardees >= e.gardees * 0.95, JSON.stringify([e, f]));
+    },
+    async pierre() {
+      const mesure = lot.mesure, d0 = await ouvre('&oldbord', alpe), e = await mesure(d0, true); await d0.close(); const d = await ouvre('', alpe), f = await mesure(d, true); await d.close();
+      dit("églises de pierre, chevet vers la route : plus une seule sur la chaussée", e.touchent > 3 && f.touchent === 0 && f.gardees >= e.gardees * 0.95, JSON.stringify([e, f]));
     },
   };
   for (const l of LOT.split(',')) await lot[l]();

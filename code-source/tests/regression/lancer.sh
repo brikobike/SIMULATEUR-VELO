@@ -13,10 +13,12 @@ echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs |
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
 echo "== photos aériennes bloquées"; node tests/regression/photos-bloquees.cjs || ok=1
 echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
+echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
+echo "== route jamais noyée en bord de mer (Hilo)"; node tests/regression/route-noyee.cjs || ok=1
 echo "== balises blanches seulement sur les routes nationales"; node tests/regression/nationales.cjs || ok=1
 echo "== pistes, talus et régions sèches"; node tests/regression/pistes.cjs || ok=1
 echo "== cours d'eau et ponts"; P=(); for l in corse alpe; do LOT=$l node tests/regression/rivieres-ponts.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
@@ -75,6 +77,7 @@ echo "== bâtiments (fenêtres, angles, toits)"; node tests/regression/batiments
 echo "== maisons et mosquées du Maroc"; node tests/regression/maroc.cjs || ok=1
 echo "== passage en vue cycliste (gel)"; node tests/regression/vue-cycliste.cjs || ok=1
 echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || ok=1
+echo "== vue hélicoptère"; node tests/regression/helico.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1

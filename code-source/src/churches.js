@@ -163,9 +163,9 @@ export function contour(o, pierre) {
   let dx = Math.cos(o.a), dz = Math.sin(o.a); if (dx > 0) { dx = -dx; dz = -dz; }   // vers la façade (ouest), comme build
   const grande = o.k === 1 && o.L * o.W > 60, out = [], h = o.W / 2 + (grande && pierre ? 1 : 0.5), a = o.L / 2 + (o.k === 3 || o.k === 4 ? 0.5 : 1.6), b = o.L / 2 + (grande && pierre ? 0.5 : 0.4);
   const P = (u, v) => out.push([o.x + dx * u - dz * v, o.z + dz * u + dx * v]), nu = Math.ceil((a + b) / 1.5), nv = Math.ceil(2 * h / 1.5);
-  for (let i = 0; i <= nu; i++) for (const q of [-1, 1]) { const u = -b + (a + b) * i / nu; P(u, q * (u > o.L / 2 + 0.5 ? o.W / 4 : h)); }
+  for (let i = 0; i <= nu; i++) for (const q of [-1, 1]) { const u = -b + (a + b) * i / nu; P(u, q * (u > o.L / 2 + 1.1 ? o.W / 4 : h)); }
   for (let i = 0; i <= nv; i++) P(-b, -h + 2 * h * i / nv);
-  P(a, 0);
+  P(a, 0); P(o.L / 2 + 1, h); P(o.L / 2 + 1, -h);
   if (grande && !o.plat) { const r = o.W * 0.36 + 0.3; for (let i = 0; i <= 8; i++) { const t = (i / 8 - 0.5) * Math.PI; P(-o.L / 2 - r * Math.cos(t), r * Math.sin(t)); } }
   return out;
 }
@@ -189,10 +189,10 @@ export class Churches {
       if (terrain.sample(o.x, o.z).h <= 0.3) return false;
       if (free(o)) return true;
       // un angle touche la route (dessinée plus large que la vraie rue) : un peu plus loin, puis un peu plus petite
-      const d = (x, z) => terrain.sample(x, z).d, gx = d(o.x + 2, o.z) - d(o.x - 2, o.z), gz = d(o.x, o.z + 2) - d(o.x, o.z - 2), g = Math.hypot(gx, gz) || 1;
+      const d = (x, z) => OLD_BORD ? terrain.sample(x, z).d : terrain.axisDist(x, z), gx = d(o.x + 2, o.z) - d(o.x - 2, o.z), gz = d(o.x, o.z + 2) - d(o.x, o.z - 2), g = Math.hypot(gx, gz) || 1;
       const essai = (k, m, plat) => { const q = { ...o, x: o.x + gx / g * m, z: o.z + gz / g * m, L: o.L * k, W: o.W * k, plat }; if (!free(q)) return false; Object.assign(o, q); return true; };
       // le chevet arrondi, ajouté au bout de la nef, est la première chose qu'on enlève (Patrick, Lombarde : il était posé sur la route)
-      for (const k of [1, 0.85, 0.7]) for (const plat of OLD_BORD ? [false] : [false, true]) for (let m = 0; m <= 6; m += 1.5) if (essai(k, m, plat)) return true;
+      for (const k of [1, 0.85, 0.7]) for (const plat of OLD_BORD ? [false] : [false, true]) for (let m = 0; m <= (OLD_BORD ? 6 : 10.5); m += 1.5) if (essai(k, m, plat)) return true;
       return false;
     });
     CLEAR = new Map();   // pas d'arbre dans l'église ni devant sa porte

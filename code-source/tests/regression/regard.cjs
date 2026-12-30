@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
   const cam = () => p.evaluate(() => document.getElementById('cam').click());
 
   // 12.29 (Patrick : « sur toutes les vues, avec un retour automatique au centre »)
-  const NOMS = ['poursuite', 'cycliste', 'drone', 'côté', 'maillot'];
+  const NOMS = ['poursuite', 'cycliste', 'drone', 'côté', 'maillot', 'hélicoptère'];
   const autres = async (i) => {
     const z = await vue(); await glisse(-310); const la = await attend(() => __dbg.regard.yaw > 1.55), v = await vue();
     const q = await p.evaluate(() => { let c; __scene.traverse(o => { if (o.isSpotLight && !c) { c = o; while (c.parent !== __scene) c = c.parent; } }); const n = c.position.clone().setY(c.position.y + 1).project(__cam); return { x: +n.x.toFixed(2), y: +n.y.toFixed(2), z: n.z }; });
@@ -42,7 +42,7 @@ const { chromium } = require('playwright');
   await p.keyboard.up('ArrowRight'); dit('flèche lâchée : retour vers la route', await attend(() => __dbg.regard.yaw === 0));
   await p.keyboard.down('ArrowLeft'); dit('flèche ← : à gauche', await attend(() => __dbg.regard.yaw < -1));
   await cam(); await p.waitForTimeout(1000); dit('changer de vue remet le regard droit', (await vue()).yaw === 0); await p.keyboard.up('ArrowLeft');
-  await autres(2); await cam(); await p.waitForTimeout(1000); await autres(3); await cam(); await p.waitForTimeout(1000); await autres(4);
+  await autres(2); await cam(); await p.waitForTimeout(1000); await autres(3); await cam(); await p.waitForTimeout(1000); await autres(4); await cam(); await p.waitForTimeout(1000); await autres(5);
   await cam(); await cam(); await p.waitForTimeout(1500);
   const r = await p.evaluate(() => { const e = document.querySelector('#hud .meter'), q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
   await p.mouse.move(r.x, r.y); await p.mouse.down(); await p.mouse.move(r.x + 60, r.y + 40, { steps: 4 }); await p.waitForTimeout(800);
