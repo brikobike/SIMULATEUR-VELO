@@ -27,7 +27,7 @@ export class CafeRide {
       const r = await api('/statut', { methode: 'POST', corps: { appareil: appareil(), plateforme: plateforme(), depuis: this.depuis, ...(paysChoisi() ? { pays: monPays() } : {}), ...e } });
       if (this.panne) { this.panne = null; this.onEtat('ok'); }
       this.traceOk = r.trace_ok !== false;
-      const m = r.messages || [];
+      const m = (r.messages || []).filter((x) => !(x.id <= this.depuis));   // réseau lent : deux réponses qui se croisent ne donnent pas deux fois le même message
       if (m.length) {
         this.depuis = m[m.length - 1].id;
         // au premier envoi (reprise de sortie) : pas de rafale d'anciens messages, seulement le dernier

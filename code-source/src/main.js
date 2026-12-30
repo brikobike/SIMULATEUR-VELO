@@ -1518,11 +1518,12 @@ async function visiteFinie() {
   visite = rec.visite = false; rec.pts = []; rec.id = 0; await rec.load(); if (!running) { showRide(); showSessBox(); }
 }
 let sessT = 0, bgLast = 0;
+const MOTS_MAX = 60; let motsRecus = [];   // encouragements reçus pendant la sortie, pour le récapitulatif de fin
 function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}) }));
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1676,7 +1677,7 @@ async function prepareAndStart(resume = null) {
   if (chain && chain.state !== 'missing') chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
-  if (!resume) { banners.videMots(); peinture.vide(); } banOrdre = null;
+  if (!resume) { banners.videMots(); peinture.vide(); } motsRecus = resume && Array.isArray(resume.mots) ? resume.mots.slice(-MOTS_MAX) : []; banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]);
   if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
@@ -1874,7 +1875,7 @@ function showFinish(manual = false) {
   if (!visite) { clearSession(); rec.save(); }
   showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) }) + (visite ? ' · ' + t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.') : '');
-  fanBilan(fanFin());
+  fanBilan(fanFin()); motsBilan();
   // sortie arrêtée en route : mémoriser l'endroit pour la prochaine fois ?
   { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
@@ -4645,9 +4646,9 @@ const cafeRide = new CafeRide({
   cleTrace: () => route,   // l'objet parcours change à chaque chargement : le tracé envoyé suit
   onMessages: (list, anciens) => { for (const m of list) {
     const ban = lireBanderole(m.texte);   // encouragement à écrire sur une banderole de la route (pas de bulle)
-    if (ban) { if (!anciens) banderoleRecue(ban, m.moi ? cafeMoi || t('Vous') : m.de); continue; }
+    if (ban) { if (!anciens) { motRecu(ban, m); banderoleRecue(ban, m.moi ? cafeMoi || t('Vous') : m.de); } continue; }
     const sol = lireRoute(m.texte);   // 13.05 : à peindre sur la chaussée
-    if (sol) { if (!anciens) banderoleRecue(sol, m.moi ? cafeMoi || t('Vous') : m.de, true); continue; }
+    if (sol) { if (!anciens) { motRecu(sol, m); banderoleRecue(sol, m.moi ? cafeMoi || t('Vous') : m.de, true); } continue; }
     // 11.44 : URGENCE lancée depuis le café du téléphone (même compte) → pause et plus de résistance ici aussi
     if (m.moi && /^🚨 URGENCE/.test(m.texte || '') && running) { sosRelache(); toast(t('🚨 URGENCE lancée depuis votre téléphone : sortie en pause, résistance relâchée.'), 8); }
     cafeBulle(m); } },
@@ -4661,6 +4662,13 @@ function cafeResume() {
 }
 // ---------- 📣 encouragements écrits sur les banderoles (demande Patrick, 2026-12-26) ----------
 let banOrdre = null, banVu = null, banN = 0, cafeMoi = '';   // banOrdre : dernier mot, transmis à l'écran TV
+// Récapitulatif de fin de sortie (Patrick, 2026-12-30) : sur la route, le message seul ; qui l'a envoyé se lit à l'arrivée.
+// La liste [pseudo, message] est gardée avec la sortie en cours (reprise après une coupure, ou sur un autre appareil).
+function motRecu(txt, m) { if (m.moi) return; motsRecus.push([String(m.de || '').slice(0, 20), txt]); if (motsRecus.length > MOTS_MAX) motsRecus.shift(); }
+function motsBilan() {
+  $('finMots').hidden = !motsRecus.length;
+  $('finMotsL').replaceChildren(...motsRecus.map(([de, txt]) => { const l = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = String(de); s.textContent = `« ${txt} »`; l.append(b, s); return l; }));
+}
 function banderoleRecue(txt, de, sol = false) {
   jlog('CAFÉ', sol ? 'message reçu, peint sur la route' : 'encouragement reçu sur une banderole');
   banOrdre = [Date.now() % 1e9 * 10 + (banN++ % 10), txt, de, ...(sol ? [1] : [])];

@@ -34,7 +34,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK 
     S.messages.push({ id: 2, de: 'Thierry', texte: '📣 Allez Patrick, encore un effort !', moi: false }, { id: 3, de: 'Thierry', texte: 'On se retrouve en haut ?', moi: false }, { id: 4, de: 'Marie', texte: '📣 Quelle forme !', moi: false });
     await p.waitForFunction(() => __dbg.banners.list.filter(o => o.mot?.mat).length === 2, null, { timeout: 60000 }).catch(() => {});
     e = await mots(); const [x, y] = e.L;
-    ok('deux encouragements sur deux banderoles, dans l\'ordre, signés', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effort !' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.dessine && y.dessine, e);
+    ok('deux encouragements sur deux banderoles, dans l\'ordre', e.L.length === 2 && x.txt === 'Allez Patrick, encore un effort !' && x.de === 'Thierry' && y.txt === 'Quelle forme !' && y.de === 'Marie' && x.dessine && y.dessine, e);
     ok('devant le cycliste, à moins de 450 m', x && x.s > e.s + 30 && x.s < e.s + 450 && y.s >= x.s + 60, e);
     ok('la conversation reste en bulle, l\'encouragement non', e.bulles.length === 1 && /en haut/.test(e.bulles[0]), e);
     await p.evaluate(() => { window.__cible = __dbg.banners.list.find(o => o.mot).s; __dbg.bike.s = window.__cible - 26; });

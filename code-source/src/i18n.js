@@ -116,6 +116,7 @@ const D = {
   "Fréquence cardiaque max (facultatif)": ["Max heart rate (optional)", "Maximale Herzfrequenz (optional)", "Frequenza cardiaca max (facoltativa)", "Frecuencia cardíaca máx. (opcional)"],
   "Le coach s'en sert pour vous prévenir quand votre cœur monte trop. Laissez vide si vous ne la connaissez pas.": ["The coach uses it to warn you when your heart rate climbs too high. Leave empty if you don't know it.", "Der Coach nutzt sie, um Sie zu warnen, wenn Ihr Puls zu hoch steigt. Leer lassen, wenn Sie sie nicht kennen.", "Il coach la usa per avvisarvi quando il cuore sale troppo. Lasciate vuoto se non la conoscete.", "El coach la usa para avisarle cuando su pulso sube demasiado. Déjelo vacío si no la conoce."],
   "Encourager un copain sur sa route (banderole ou peinture)": ["Cheer on a friend on their road (banner or paint)", "Einen Freund auf seiner Strecke anfeuern (Banner oder Farbe)", "Incita un amico sulla sua strada (striscione o vernice)", "Animar a un amigo en su carretera (pancarta o pintura)"],
+  "📣 Vos encouragements": ["📣 Your cheers", "📣 Ihre Anfeuerungen", "📣 I tuoi incoraggiamenti", "📣 Sus ánimos"],
   "Un mot pour {n}": ["A message for {n}", "Ein Gruß für {n}", "Un messaggio per {n}", "Un mensaje para {n}"],
   "📣 Banderole": ["📣 Banner", "📣 Banner", "📣 Striscione", "📣 Pancarta"],
   "🖌️ Peint sur la route": ["🖌️ Painted on the road", "🖌️ Auf die Straße gemalt", "🖌️ Dipinto sulla strada", "🖌️ Pintado en la carretera"],

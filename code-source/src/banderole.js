@@ -18,19 +18,20 @@ export const encouragements = (qui) => [`Allez ${qui} !`, 'Courage, tu y es pres
 // une ligne, ou deux si le texte y gagne en taille
 function lignes(g, txt, larg, haut) {
   const police = (n) => `bold ${n}px Arial, Helvetica, sans-serif`;
-  const taille = (L) => { g.font = police(100); const w = Math.max(...L.map((l) => g.measureText(l).width), 1); return Math.floor(Math.min(130, 100 * larg / w, haut / (L.length * 1.08))); };
-  const mots = txt.split(' '); let best = [txt], n = taille(best);
+  const taille = (L) => { g.font = police(100); const w = Math.max(...L.map((l) => g.measureText(l).width), 1); return Math.floor(Math.min(170, 100 * larg / w, haut / (L.length * 1.08))); };
+  const mots = txt.replace(/ ([!?:;…]+)/g, '\u00a0$1').split(' '); let best = [mots.join(' ')], n = taille(best);
   for (let i = 1; i < mots.length; i++) { const L = [mots.slice(0, i).join(' '), mots.slice(i).join(' ')], k = taille(L); if (k > n) { best = L; n = k; } }
   g.font = police(n); return { L: best, n };
 }
-export function dessineBanderole(g, txt, de) {
-  const W = BAN_W, H = BAN_H, bande = 20, signe = de ? 60 : 0;
+// Le message seul, jamais de nom (Patrick, 2026-12-30 : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») :
+// celui qui l'a envoyé est nommé dans le récapitulatif de fin de sortie.
+export function dessineBanderole(g, txt) {
+  const W = BAN_W, H = BAN_H, bande = 20;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#d7262e'; g.fillRect(0, 0, W, bande); g.fillRect(0, H - bande, W, bande);
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const h = H - 2 * bande - 12 - signe, { L, n } = lignes(g, txt, W - 70, h), y0 = bande + 6 + h / 2;
+  const h = H - 2 * bande - 12, { L, n } = lignes(g, txt, W - 70, h), y0 = bande + 6 + h / 2;
   g.fillStyle = '#12233f'; L.forEach((l, i) => g.fillText(l, W / 2, y0 + (i - (L.length - 1) / 2) * n * 1.08 + n * 0.04));
-  if (de) { g.fillStyle = '#d7262e'; g.font = 'bold 52px Arial, Helvetica, sans-serif'; g.fillText('— ' + propre(de, 20) + ' —', W / 2, H - bande - 6 - signe / 2); }
 }
 
 // ---- 13.05 (Patrick, 2026-12-29 : « écrire un message à un ami à la peinture directement sur la route, comme au Tour de
@@ -51,11 +52,11 @@ export function lignesRoute(txt) {
   return best;
 }
 // mètres de route par ligne (n = 0 : la plus proche) : très étirées, sinon illisibles vues du vélo, et plus encore au loin
-const hautLigne = (n) => 4.6 + 1.1 * n, SIGNE = 3;
-export const longueurRoute = (txt, de) => lignesRoute(txt).reduce((a, _, n) => a + hautLigne(n), 0) + (de ? SIGNE : 0) + 0.4;
+const hautLigne = (n) => 4.6 + 1.1 * n;
+export const longueurRoute = (txt) => lignesRoute(txt).reduce((a, _, n) => a + hautLigne(n), 0) + 0.4;
 // lettres au rouleau : étirées dans le sens de la route, un peu irrégulières, peinture usée par endroits ; fond transparent
-export function dessineRoute(g, txt, de, W, H) {
-  const L = lignesRoute(txt), total = longueurRoute(txt, de), m = H / total;   // pixels par mètre de route
+export function dessineRoute(g, txt, W, H) {
+  const L = lignesRoute(txt), total = longueurRoute(txt), m = H / total;   // pixels par mètre de route
   let k = 7; for (const c of txt) k = (k * 31 + c.codePointAt(0)) >>> 0;
   const r = () => { k = (Math.imul(k, 1664525) + 1013904223) >>> 0; return k / 4294967296; };
   g.clearRect(0, 0, W, H); g.save();
@@ -70,16 +71,15 @@ export function dessineRoute(g, txt, de, W, H) {
     });
   };
   let y = 0; L.forEach((l, i) => { const h = hautLigne(L.length - 1 - i); y += h; ligne(l, (y - 0.4) * m, h * 0.8 * m, 0.96, 7); });
-  if (de) ligne(propre(de, 20), H - 0.6 * m, 1.9 * m, 0.6, 3);
   // usure : grains du bitume et passages de roues
   g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
   for (let i = 0, n = W * H / 150; i < n; i++) { g.globalAlpha = 0.25 + r() * 0.5; const a = 0.6 + r() * 1.7; g.fillRect(r() * W, r() * H, a, a * (1 + r() * 2)); }
   g.restore();
 }
 // aperçu vu du vélo : la route fuit vers l'horizon (une bande par ligne de pixels)
-export function apercuRoute(vue, txt, de) {
-  const g = vue.getContext('2d'), W = vue.width, H = vue.height, L = longueurRoute(txt, de), s = document.createElement('canvas');
-  s.width = 512; s.height = Math.round(L * 40); dessineRoute(s.getContext('2d'), txt, de, s.width, s.height);
+export function apercuRoute(vue, txt) {
+  const g = vue.getContext('2d'), W = vue.width, H = vue.height, L = longueurRoute(txt), s = document.createElement('canvas');
+  s.width = 512; s.height = Math.round(L * 40); dessineRoute(s.getContext('2d'), txt, s.width, s.height);
   const cam = 2.6, pres = 4.5, loin = pres + L + 9, ciel = H * 0.12, f = (H - ciel) / (cam / pres), route = 3.2, demi = 2.75;
   g.fillStyle = '#a9c4dc'; g.fillRect(0, 0, W, H); g.fillStyle = '#6f8a48'; g.fillRect(0, ciel, W, H - ciel);
   for (let y = Math.floor(ciel) + 1; y < H; y++) {
