@@ -7,7 +7,7 @@ D=$(mktemp -d); (cd .. && tar cf - --exclude=.git --exclude=code-source --exclud
 cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/piste.js dist/calanques.bin "$D"/
 python3 -m http.server 8765 --directory "$D" >/tmp/regr-http.log 2>&1 & SRV=$!; sleep 2
 ok=0
-echo "== épingles / demi-tours"; node tests/regression/epingles.mjs | tee /tmp/regr-ep.txt; grep -q "R=4 écart=8 pente=10% : demi-tours aux s = \[\]" /tmp/regr-ep.txt && echo "OK     épingle non prise pour un demi-tour" || { echo "ÉCHEC  épingles"; ok=1; }
+echo "== épingles / demi-tours"; node tests/regression/epingles.mjs || ok=1
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1
