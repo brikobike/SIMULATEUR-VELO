@@ -38,6 +38,9 @@ export function setSeason(s) {
   SEASON_U.uSea.value.set(s.spring, s.autumn, s.winter, Math.max(SNOW_MIN, s.line));
 }
 
+// y a-t-il de la neige au sol à cette altitude ? Le bord dessiné est découpé (seaSnow) : premières plaques 200 m sous la limite
+export const solEnneige = (alt, marge = 200) => { const w = SEASON_U.uSea.value.w; return w <= 8000 && alt > w - marge; };
+
 // ---------- GLSL commun ----------
 const COMMON = `
 uniform vec4 uSea; uniform float uDry;

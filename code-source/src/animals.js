@@ -4,6 +4,7 @@
 // Le pelage (taches, zébrures, laine, poil) est calculé dans le shader à partir de la pose de repos.
 import * as THREE from 'three';
 import BIN from './assets/animaux.bin';
+import MONTAGNE from './assets/montagne.bin';   // renard, écureuil, belette (tools/animaux/montagne.py)
 import CHIEN from './assets/chien.bin';   // chien en laisse des passants (tools/passants/chien.py)
 
 const NB = 24;
@@ -26,6 +27,10 @@ const SP = {
   reindeer: { L: 1.5, speed: 2.5, herd: [3, 7], coats: [['#7d6a58'], ['#8f7f6d']] },
   elephant: { L: 3.0, speed: 1.6, herd: [2, 5], coats: [['#85807a', 0, 5], ['#8d8175', 0, 5]] },
   dog:      { L: 0.9, speed: 1.4, herd: [1, 1], coats: [['#c9a878'], ['#2a2524'], ['#7a4a2c'], ['#e4ddd0', '#7a4a30', 1, .5], ['#8d8780']] },
+  // petite faune des hauteurs enneigées : petit = près du bord, craintif, saute au lieu de trotter (bond)
+  fox:      { L: 0.95, speed: 3.4, herd: [1, 1], petit: true, pas: 1.0, coats: [['#b8622c'], ['#a9562a'], ['#bd7038']] },
+  squirrel: { L: 0.45, speed: 2.4, herd: [1, 2], petit: true, bond: true, pas: 1.1, coats: [['#8a4322'], ['#6f3a22'], ['#4a2c1e']] },
+  weasel:   { L: 0.45, speed: 2.6, herd: [1, 1], petit: true, bond: true, pas: 1.2, coats: [['#8a5a34'], ['#7a4c2b']] },
   boar:     { L: 1.3, speed: 4.2, herd: [1, 3], coats: [['#54453a'], ['#625144']] },
 };
 export const SPECIES = SP;
@@ -36,9 +41,9 @@ export const animalsReady = () => !!DATA;
 export const animalsLoading = (async () => {
   const lire = async (bin) => {
     const b = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(b).getUint32(0, true);
-    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in meta) Object.assign(meta[k], { b, o: 4 + n }); return meta;
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); for (const k in meta) Object.assign(meta[k], { b, o: 4 + n, r: SP[k]?.L * .9 }); return meta;
   };
-  DATA = { meta: { ...await lire(BIN), ...await lire(CHIEN) } };
+  DATA = { meta: { ...await lire(BIN), ...await lire(CHIEN), ...await lire(MONTAGNE) } };
 })().catch(e => console.warn('animaux indisponibles', e));
 
 // demi-corps + pièces centrales → géométrie complète ; les bois des mâles sont en fin d'index
@@ -72,7 +77,7 @@ function buildGeo(m, lod) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', A.position); g.setAttribute('normal', A.normal); g.setAttribute('aCol', A.aCol); g.setAttribute('aEx', A.aEx); g.setAttribute('skinIndex', A.skinIndex); g.setAttribute('skinWeight', A.skinWeight);
     g.setIndex(n === idx.length ? A.index : new THREE.BufferAttribute(idx.slice(0, n), 1));
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, m.h * 0.5, 0), m.h * 1.6); return g;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, m.h * 0.5, 0), Math.max(m.h * 1.6, m.r || 0)); return g;
   };
   const A = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 4, true), aCol: new THREE.BufferAttribute(col, 4, true), aEx: new THREE.BufferAttribute(ex, 2), skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4, true), index: new THREE.BufferAttribute(idx, 1) };
   const female = mk(body); return { female, male: body < idx.length ? mk(idx.length) : female };
@@ -165,10 +170,10 @@ const GRAZE = new Map();    // angles d'encolure pour poser le museau au sol, pa
 function grazePose(kind, J) {
   let g = GRAZE.get(kind); if (g) return g;
   // l'encolure s'abaisse en deux fois, la tête garde environ 65° vers le bas ; on cherche l'angle qui amène le museau à 4 cm du sol
-  const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78 }[kind] || .93;
-  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, dog: .19, deer: .38, reindeer: .4, goat: .275, sheep: .275 }[kind] || .5;
+  const ang = { boar: .42, elephant: .95, elk: .72, deer: .75, reindeer: .70, cow: .92, zebu: .92, buffalo: .62, bison: 1.0, goat: .72, sheep: .78, fox: .22, squirrel: .42, weasel: .20 }[kind] || .93;
+  const len = { boar: .5, cow: .5, zebu: .56, buffalo: .5, bison: .57, horse: .6, donkey: .54, zebra: .58, elk: .74, dog: .19, deer: .38, reindeer: .4, goat: .275, sheep: .275, fox: .24, squirrel: .085, weasel: .07 }[kind] || .5;
   const rot = (p, c, a) => { const y = p[1] - c[1], z = p[2] - c[2], cs = Math.cos(a), sn = Math.sin(a); return [0, c[1] + y * cs - z * sn, c[2] + y * sn + z * cs]; };
-  const want = kind === 'boar' ? .75 : 1.15;
+  const want = kind === 'boar' || SP[kind].petit ? .75 : 1.15;
   let best = 1e9;
   for (let a = 0; a < 2.3; a += .01) {
     const a1 = a * .55, a2 = a * .45, j2 = rot(J[2], J[1], a1), j3 = rot(rot(J[3], J[2], a2), J[2], 0), q = rot([0, J[2][1] + (j3[1] - J[2][1]), J[2][2] + (j3[2] - J[2][2])], J[1], a1);
@@ -196,7 +201,7 @@ export function makeAnimal(kind, young = false, male = false, seed = 1) {
   else s = (male && kind !== 'horse' ? 1.06 : 1) * (.95 + (seed * .618 % 1) * .1);
   root.scale.setScalar(s);
   const legs = [6, 9, 12, 15], leg = J[6][1], [g1, g2, g3] = grazePose(kind, J);
-  const el = kind === 'elephant', boar = kind === 'boar';
+  const el = kind === 'elephant', boar = kind === 'boar', bond = !!SP[kind].bond, guet = kind === 'fox';
   let phase = Math.random(), t = Math.random() * 60, down = 0, look = 0, nextLook = 2 + Math.random() * 6, lookT = 0, v = 0, lod = 0;
   root.userData.setLod = (d) => { const l = d > LODFAR * (lod ? .9 : 1) ? 1 : 0; if (l !== lod) { lod = l; mesh.geometry = pick(l); } };
   root.userData.dispose = () => sk.dispose();
@@ -207,8 +212,8 @@ export function makeAnimal(kind, young = false, male = false, seed = 1) {
     const amp = move * Math.min(.52, .22 + v / leg * .13), stride = 2 * leg * Math.sin(Math.max(amp, .05)) / duty;
     phase = (phase + dt * v / stride) % 1;
     for (let k = 0; k < 4; k++) {
-      const hindL = k > 1, walk = [.25, .75, 0, .5][k], tr = [.5, 0, 0, .5][k];
-      let ph = phase + walk + (tr + (k === 1 ? 1 : 0) - walk) * trot; ph -= Math.floor(ph);
+      const hindL = k > 1, walk = bond ? [.5, .56, 0, .06][k] : [.25, .75, 0, .5][k], tr = bond ? walk : [.5, 0, 0, .5][k];
+      let ph = phase + walk + (tr + (k === 1 && !bond ? 1 : 0) - walk) * trot; ph -= Math.floor(ph);
       let a, lift = 0;
       if (ph < duty) a = 1 - 2 * ph / duty;                                     // appui : le sabot recule avec le sol
       else { const u = (ph - duty) / (1 - duty); a = -1 + 2 * (u * u * (3 - 2 * u)); lift = Math.sin(Math.PI * Math.min(1, u * 1.08)); }
@@ -220,8 +225,12 @@ export function makeAnimal(kind, young = false, male = false, seed = 1) {
     const bob = Math.sin(phase * Math.PI * 4) * move;
     bones[0].position.y = -leg * (1 - Math.cos(amp * .6)) * .6 + bob * leg * (.008 + trot * .02);
     bones[0].rotation.z = Math.sin(phase * Math.PI * 2) * move * .018 * (1 - trot);
+    if (bond) {      // écureuil, belette : petits bonds, le dos se cambre puis s'allonge
+      const u = Math.sin(phase * Math.PI * 2); bones[0].position.y += Math.max(0, u) * leg * .9 * move; bones[0].rotation.x = -Math.cos(phase * Math.PI * 2) * .20 * move;
+    }
     // tête : broute, relève la tête de temps en temps
-    nextLook -= dt; if (nextLook < 0) { look = look ? 0 : 1; nextLook = look ? 2 + Math.random() * 4 : 6 + Math.random() * 12; lookT = (Math.random() - .5) * 1.1; }
+    nextLook -= dt; if (nextLook < 0) { look = look ? 0 : 1; nextLook = look ? (guet ? 5 : 2) + Math.random() * 4 : guet || bond ? 2 + Math.random() * 3 : 6 + Math.random() * 12;   // le renard guette plus qu'il ne flaire
+      lookT = (Math.random() - .5) * 1.1; }
     const goal = el ? 0 : grazing && !look ? 1 : 0; down += (goal - down) * Math.min(1, dt * 1.6);
     const chew = down * Math.sin(t * 2.3) * .03, sway = Math.sin(phase * Math.PI * 4 + .6) * move * .035, d = down * down * (3 - 2 * down);
     bones[1].rotation.x = g1 * d + sway + (boar ? 0 : .03 * Math.sin(t * .7)); bones[2].rotation.x = g2 * d - sway * .5;

@@ -6,7 +6,8 @@ import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
 import { rng } from './textures.js';
 import { makeAnimal, animalsReady, SPECIES } from './animals.js';
-import { fauneXZ, pickAnimal } from './regions.js';
+import { fauneXZ, pickAnimal, pickNeige, TROUPEAU } from './regions.js';
+import { solEnneige } from './season.js';
 import { inRock } from './calanques.js';
 
 // (Patrick, 2026-12-22 : « des vaches au milieu des immeubles ») : jamais d'animal dans une agglomération.
@@ -31,6 +32,7 @@ const STEEP = 0.75, MAXTILT = 0.75;                       // pente la plus raide
 const TURNS = [0.45, 0.9, 1.35, 1.75, 2.2];               // détours essayés devant une pente trop raide (rad)
 
 // distance mini entre le centre de l'animal et le milieu de la route : une demi-longueur de corps, pour que ni la tête ni la croupe ne dépassent
+const OLD_FAUNE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldfaune');   // essais : vaches dans la neige, comme avant
 const keepOff = (kind) => ROAD_HALF + 0.3 + SPECIES[kind].L * 0.55;
 
 // Gestion des hardes le long du parcours
@@ -59,8 +61,9 @@ export class Boars {
     const r = this.r, at = s + 110 + r() * 80;
     if (at > route.length - 50 || !animalsReady()) return false;
     if (route.br && route.br.subarray(Math.max(0, Math.floor(at / route.step) - 5), Math.floor(at / route.step) + 6).some(b => b)) return false;   // pas de traversée sur un pont
-    const st = sampleAt(route, at), first = r() < 0.5 ? -1 : 1;
-    const rx = -Math.cos(st.head), rz = Math.sin(st.head), near = this.portrait; let off = ROAD_HALF + (near ? 1.7 : 3) + r() * (near ? 1.5 : 6);   // téléphone tenu droit : l'image est étroite, les animaux restent près du bord, sinon ils en sortent encore tout petits
+    const st = sampleAt(route, at), neige = solEnneige(st.e) && !OLD_FAUNE;   // sol enneigé : petite faune sauvage, tout près du bord, sinon on ne la voit pas
+    const first = r() < 0.5 ? -1 : 1;
+    const rx = -Math.cos(st.head), rz = Math.sin(st.head), near = this.portrait; let off = ROAD_HALF + (neige ? 1 : near ? 1.7 : 3) + r() * (neige || near ? 1.5 : 6);   // téléphone tenu droit : l'image est étroite, les animaux restent près du bord, sinon ils en sortent encore tout petits
     let side = 0, cx = 0, cz = 0;
     for (const sd of [first, -first]) {                 // côté terre, à peu près au niveau de la route (visible)
       const x = st.x + rx * sd * off, z = st.z + rz * sd * off, h = terrain.sample(x, z).h;
@@ -68,10 +71,10 @@ export class Boars {
     }
     if (!side) return false;
     // espèce typique de la région (sanglier, vaches, chèvres, éléphants…) ; ?animal=xxx pour tester
-    const kind = this.force || pickAnimal(fauneXZ(cx, cz, st.e), r), SPc = SPECIES[kind], keep = keepOff(kind);
+    const kind = this.force || (neige ? pickNeige(fauneXZ(cx, cz, st.e), st.e, r) : pickAnimal(fauneXZ(cx, cz, st.e), r)), SPc = SPECIES[kind], keep = keepOff(kind);
     if (off < keep) { cx += rx * side * (keep - off); cz += rz * side * (keep - off); off = keep; }   // éléphant, bison… : un peu plus loin du bord
     if (terrain.sample(cx, cz).d < keep - 0.2) return false;   // creux d'un lacet : trop près d'un autre bout de la route
-    const animals = [], spread = SPc ? Math.max(6, SPc.L * 3) : 6;
+    const animals = [], spread = SPc.petit ? 2 : Math.max(6, SPc.L * 3);
     const add = (young, male) => {
       const obj = makeAnimal(kind, young, male, 1 + Math.floor(r() * 97)); this.scene.add(obj);
       // téléphone tenu droit : harde étirée le long de la route, vers l'extérieur seulement
@@ -90,7 +93,7 @@ export class Boars {
       for (let k = 0; k < n; k++) add(k > 0 && r() < 0.25 && kind !== 'donkey', k === 0 || r() < 0.3);
     }
     this.onSpawn?.(kind, animals.length, at);
-    this.herds.push({ at, side, animals, kind, voice: r() < 0.75, rx, rz, ax: st.x, az: st.z });
+    this.herds.push({ at, side, e: st.e, animals, kind, voice: r() < 0.75, rx, rz, ax: st.x, az: st.z });
     return true;
   }
   // le cycliste s'écarte d'un animal tout au bord, près de sa trajectoire, sans quitter la chaussée (maxLat = demi-largeur utile)
@@ -130,7 +133,7 @@ export class Boars {
     if (!this.enabled || !route) return;
     if (s > this.nextAt) this.nextAt = s + (this.spawn(route, terrain, s) ? 450 + this.r() * 900 : 30);
     for (const h of this.herds) {
-      const keep = keepOff(h.kind);
+      const keep = keepOff(h.kind), petit = SPECIES[h.kind].petit;   // petite faune : reste près du bord, détale au dernier moment
       if (h.voice && h.at - s < 70) { h.voice = false; this.onNear?.(h.kind); }   // cri de l'animal à l'approche (avant la 13.29 : quand il traversait)
       h.animals.forEach((a) => {
         let tx, tz, want;
@@ -138,19 +141,20 @@ export class Boars {
         if (a.wander < 0) {
           a.wander = 2 + Math.random() * 4;
           const gx = a.x + (Math.random() - 0.5) * 5, gz = a.z + (Math.random() - 0.5) * 5;
-          a.goal = terrain.sample(gx, gz).d > Math.max(keep, ROAD_HALF + 2) && (OLD_SLOPE || this.slope(terrain, gx, gz) < STEEP) ? [gx, gz] : [a.x, a.z];   // jamais vers la chaussée ni dans une pente trop raide
+          const dg = terrain.sample(gx, gz).d;
+          a.goal = (petit ? dg > keep + 0.2 && dg < keep + 2.5 : dg > Math.max(keep, ROAD_HALF + 2)) && (OLD_SLOPE || this.slope(terrain, gx, gz) < STEEP) ? [gx, gz] : [a.x, a.z];   // jamais vers la chaussée ni dans une pente trop raide
         }
-        [tx, tz] = a.goal || [a.x, a.z]; want = 0.6;
+        [tx, tz] = a.goal || [a.x, a.z]; want = SPECIES[h.kind].pas || 0.6;
         // cycliste tout près sur sa trajectoire : l'animal file sur le côté, en courant
         if (rider) {
           const fx = Math.sin(rider.head), fz = Math.cos(rider.head), rrx = -Math.cos(rider.head), rrz = Math.sin(rider.head);
           const ex = a.x - rider.x, ez = a.z - rider.z, along = ex * fx + ez * fz, lat = ex * rrx + ez * rrz;
-          if (!(a.flee > 0) && along > -1 && along < 6 + rider.v * 1.5 && Math.abs(lat) < 2.2) {
+          if (!(a.flee > 0) && along > -1 && along < (petit ? 3 + rider.v * 0.7 : 6 + rider.v * 1.5) && Math.abs(lat) < (petit ? 6 : 2.2)) {
             // le côté est choisi UNE fois, vers son bord à lui, et gardé jusqu'au bout (avant : il changeait
             // de côté à chaque image quand il était pile devant le vélo, d'où le tremblement)
             const latRoad = (a.x - h.ax) * h.rx + (a.z - h.az) * h.rz;
             a.fleeSd = Math.abs(latRoad) > 0.5 ? Math.sign(latRoad) : h.side;
-            a.flee = 2.2;
+            a.flee = petit ? 1.2 : 2.2;
           }
         }
         if (a.flee > 0) {
@@ -192,9 +196,9 @@ export class Boars {
         a.obj.userData.animate(dt, a.speed, a.speed < 0.3);
       });
     }
-    // on retire les hardes dépassées
+    // on retire les hardes dépassées, et les troupeaux si la neige arrive (saison ou météo changée pendant la sortie)
     this.herds = this.herds.filter(h => {
-      if (h.at - s > -80) return true;
+      if (h.at - s > -80 && !(!OLD_FAUNE && !this.force && TROUPEAU.has(h.kind) && solEnneige(h.e, 100))) return true;
       for (const a of h.animals) this.drop(a);
       return false;
     });
