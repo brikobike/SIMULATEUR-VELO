@@ -16,6 +16,7 @@ echo "== épingle du sommet"; node tests/regression/epingle-sommet.cjs || ok=1
 echo "== épingles arrondies, cycliste à l'image, églises hors de la chaussée"; P=(); for l in epingles corse pierre; do LOT=$l node tests/regression/epingles-eglises.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes transversales"; node tests/regression/routes-transversales.cjs || ok=1
 echo "== vrais carrefours (angles, STOP, priorité)"; node tests/regression/carrefours.cjs || ok=1
+echo "== rien de planté sur une chaussée ni dans un mur (panneaux, bornes, balises, lampadaires, mobilier)"; P=(); for l in corse alpe,siblas,hilo,calanques camargue1,ventoux; do LOT=$l node tests/regression/panneaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== routes voisines arrondies"; node tests/regression/routes-arrondies.cjs || ok=1
 echo "== fausses bosses du relief et bord de route"; node tests/regression/bord-route.cjs || ok=1
 echo "== route jamais noyée en bord de mer (Hilo)"; node tests/regression/route-noyee.cjs || ok=1
@@ -99,6 +100,7 @@ echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1
 echo "== feuillage face au soleil"; node tests/regression/contre-jour.cjs || ok=1
+echo "== palmiers en bord de mer"; node tests/regression/palmiers.cjs || ok=1
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1

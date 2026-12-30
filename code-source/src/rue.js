@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { placeAuBord, reserve, libre } from './bord.js';
 import { roadClear } from './roads.js';
 import { gabarit } from './buildings.js';
 import { NIGHT } from './daylight.js';
@@ -164,6 +165,13 @@ export class Rue {
     const bord = o.d < m; if (bord) { const c = lat < 0 ? 1 : -1; o.x = R.x[bi] - Math.sin(h) * av + Math.cos(h) * m * c; o.z = R.z[bi] - Math.cos(h) * av - Math.sin(h) * m * c; dx = -Math.cos(h) * c; dz = Math.sin(h) * c; }
     else { dx /= d; dz /= d; }
     if (!bord) for (let k = 0; k < 24 && o.d - k * 0.5 > m && this.voisins(o.x, o.z).some(q => inPoly(q.pts, o.x, o.z) || polyDist(q.pts, o.x, o.z) < 0.7); k++) { o.x += dx * 0.5; o.z += dz * 0.5; }
+    // sur une route voisine ou dans un mur : la place libre la plus proche, à 12 m au plus, tournée vers la route (bord.js)
+    if (o.d < 40 && !libre(R, this.terrain, o.x, o.z, 0.6, false)) {
+      const x0 = o.x, z0 = o.z; let p = null;
+      for (let q = 1; q <= 12 && !p; q++) for (let k = 0; k < 16 && !p; k++) { const a = Math.atan2(dx, dz) + (k % 2 ? 1 : -1) * (k + 1 >> 1) * Math.PI / 8, x = x0 + Math.sin(a) * q, z = z0 + Math.cos(a) * q; if (libre(R, this.terrain, x, z, 0.6, false)) p = [x, z]; }
+      if (!p) { o.d = 1e9; return; }
+      [o.x, o.z] = p; const b = Math.hypot(R.x[bi] - o.x, R.z[bi] - o.z) || 1; dx = (R.x[bi] - o.x) / b; dz = (R.z[bi] - o.z) / b;
+    }
     o.ry = Math.atan2(dx, dz);
   }
   // un panneau à chaque passage du parcours près d'un point d'eau ; l'eau potable confirmée d'abord, jamais serrés
@@ -176,8 +184,8 @@ export class Rue {
     }
     out.sort((a, b) => b.k - a.k || a.d - b.d);
     for (const p of out) if (!this.pass.some(q => Math.abs(q.s - p.s) < 400)) this.pass.push(p);
-    this.pass.sort((a, b) => a.s - b.s);
-    for (const p of this.pass) { let a = Math.max(20, p.s - 100); for (let k = 0; k < 4 && eviter.some(e => Math.abs(e - a) < 13); k++) a = Math.max(20, a - 16); p.at = offBridge(R, a); }
+    this.pass.sort((a, b) => a.s - b.s); const L = reserve(R, 'eau');
+    for (const p of this.pass) { let a = Math.max(20, p.s - 100); for (let k = 0; k < 4 && eviter.some(e => Math.abs(e - a) < 13); k++) a = Math.max(20, a - 16); p.pl = placeAuBord(R, this.terrain, offBridge(R, a), { off: ROAD_HALF + 1.2, demi: 0.72, loin: Math.max(24, Math.min(100, p.s - a - 10)), eviter: L.occupe }); if (p.pl) L.prend(p.pl); p.at = p.pl ? p.pl.s : null; }
   }
   setShadows(on) { this.ombres = on; for (const c of this.cells.values()) c?.traverse(o => { if (o.userData.ombre) o.castShadow = on; }); }
   voisins(x, z, R = 160) { const r = this.terrain.real, L = []; for (let i = Math.floor((x - R / 2) / 160); i <= Math.floor((x + R / 2) / 160); i++) for (let j = Math.floor((z - R / 2) / 160); j <= Math.floor((z + R / 2) / 160); j++) { const k = i + ',' + j; let B = this.murs.get(k); if (!B) this.murs.set(k, B = r.buildingsIn((i + 0.5) * 160, (j + 0.5) * 160).map(b => { const X = b.pts.map(p => p[0]), Z = b.pts.map(p => p[1]); return { ...b, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; })); for (const b of B) if (x > b.x0 - 14 && x < b.x1 + 14 && z > b.z0 - 14 && z < b.z1 + 14) L.push(b); } return L; }
@@ -322,7 +330,7 @@ export class Rue {
     return new THREE.MeshStandardMaterial({ map: x, roughness: 0.6, emissive: 0xffffff, emissiveMap: x, emissiveIntensity: 0 });
   }
   signe(p, s, proche) {
-    const st = sampleAt(this.route, s), rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head), off = ROAD_HALF + 1.2, x = st.x + rx * off, z = st.z + rz * off, a = 0.35;
+    const { st, x, z } = p.pl, rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head), a = 0.35;
     const dist = Math.max(10, Math.round((p.s - s + (p.d > 15 ? p.d : 0)) / 10) * 10) + ' m', key = p.k + p.side + dist; let m = this.tex.get(key);
     if (!m) this.tex.set(key, m = new THREE.MeshStandardMaterial({ map: panneau(t(p.k === 2 ? 'Eau potable' : 'Fontaine'), dist, p.side), roughness: 0.5 }));
     const g = new THREE.Group(), W = 1.5, H = W * 300 / 768, y0 = 1.15; g.position.set(x, Math.max(Math.min(this.terrain.sample(x, z).h, st.e + 1), this.route.trottoirs?.sol(x, z) ?? -1e9), z); g.rotation.y = Math.atan2(-fx * Math.cos(a) - rx * Math.sin(a), -fz * Math.cos(a) - rz * Math.sin(a));
@@ -337,7 +345,7 @@ export class Rue {
     for (let i = Math.floor((x - R) / CELL); i <= Math.floor((x + R) / CELL); i++) for (let j = Math.floor((z - R) / CELL); j <= Math.floor((z + R) / CELL); j++) { const k = i + ',' + j; if (!this.grid.has(k) || this.cells.has(k)) continue; const d = Math.hypot((i + 0.5) * CELL - x, (j + 0.5) * CELL - z); if (d < R + 140) want.push([d, k]); }
     want.sort((a, b) => a[0] - b[0]); for (const [, k] of want.slice(0, budget)) this.cells.set(k, this.build(k));
     for (const [k, c] of this.cells) { const [i, j] = k.split(','), d = Math.hypot((+i + 0.5) * CELL - x, (+j + 0.5) * CELL - z); if (d > R + 340) { this.drop(c); this.cells.delete(k); } else for (const m of c.userData.mats) m.emissiveIntensity = NIGHT.value * 0.3; }
-    if (Math.abs(s - this.built) > 400) { this.built = s; this.signs.clear(); for (const p of this.pass) if (p.at > s - 200 && p.at < s + 1200) this.signs.add(this.signe(p, p.at)); }
+    if (Math.abs(s - this.built) > 400) { this.built = s; this.signs.clear(); for (const p of this.pass) if (p.at != null && p.at > s - 200 && p.at < s + 1200) this.signs.add(this.signe(p, p.at)); }
     return Math.max(0, want.length - budget);
   }
 }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { sampleAt } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { libre } from './bord.js';
 import { dessineBanderole, BAN_W, BAN_H } from './banderole.js';
 
 function bannerTex(txt, bg, fg, band) {
@@ -65,12 +66,22 @@ export class Banners {
       let x = Math.max(s + devant, fin + 200);
       for (const b of this.list) if (Math.abs(b.s - x) < 40) x = b.s + 40;   // jamais collée à une autre (arche de course)
       for (const b of this.route.bridges || []) if (x > b.s0 - 4 && x < b.s1 + 4) x = b.s1 + 6;   // jamais sur un pont
-      if (x > this.route.length - 30) {
+      x = this.libre(x);   // poteaux hors des routes voisines et des murs
+      if (x == null || x > this.route.length - 30) {
         if (pris.length) return;                               // encore des mots devant : on attend qu'ils soient passés
         this.sansPlace?.(this.mots.shift()); continue;
       }
       this.list.push({ s: x, mot: this.mots.shift() }); this.list.sort((a, b) => a.s - b.s); this.built = -1e9;
     }
+  }
+  // première place, à partir de s et au plus 200 m plus loin, où les deux poteaux ne tombent ni sur une route ni dans un mur (bord.js)
+  libre(s) {
+    const R = this.route, w = ROAD_HALF + 1.15;
+    for (let x = s; x < Math.min(R.length, s + 200); x += 4) {
+      if ((R.bridges || []).some(b => x > b.s0 - 4 && x < b.s1 + 4) || this.list.some(b => Math.abs(b.s - x) < 40)) continue;
+      const st = sampleAt(R, x); if ([-w, w].every(p => libre(R, this.terrain, st.x - Math.cos(st.head) * p, st.z + Math.sin(st.head) * p, 0.3))) return x;
+    }
+    return s + 200 < R.length ? s : null;
   }
   raceArch(s, label) {
     const mat = (this.lab ||= {})[label] ||= new THREE.MeshStandardMaterial({ map: bannerTex(label, '#d7262e', '#ffffff', '#12233f'), roughness: 0.75, side: THREE.DoubleSide });
