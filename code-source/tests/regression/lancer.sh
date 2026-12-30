@@ -68,7 +68,7 @@ echo "== vitesses du Zwift Ride sous le bandeau"; node tests/regression/bandeau-
 echo "== vraies vitesses ou virtuelles, choisies toutes seules"; node tests/regression/vitesses-auto.cjs || ok=1
 echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-agrandi.cjs || ok=1
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
-echo "== message peint sur la route"; P=(); for l in route gravier ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for k in 3,30,120 170,178,60 172,90; do LOT=decouvre KM=$k node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== message peint sur la route"; P=(); for l in route bilan gravier; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for l in ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for k in 3,30,120 170,178,60 172,90; do LOT=decouvre KM=$k node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
 echo "== conseils de santé (avant de rouler, bulles)"; node tests/regression/conseils.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
@@ -93,6 +93,7 @@ echo "== boutons des manettes Zwift Ride au choix"; P=(); for l in telephone pay
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
+echo "== danseuse : les jambes ne traversent jamais le tube horizontal"; P=(); for s in m f; do SEXE=$s node tests/regression/danseuse.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1

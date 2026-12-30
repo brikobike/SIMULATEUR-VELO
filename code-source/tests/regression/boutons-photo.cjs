@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
   const regle = (id, v) => p.evaluate(([id, v]) => { const e = document.getElementById(id); e.checked = v; e.dispatchEvent(new Event('change')); }, [id, v]);
   const rouler = async () => { await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(3000); };
   const photo = async (n) => { if (!D) return; await p.addStyleTag({ content: '#toast{display:none!important}' }); await p.screenshot({ path: `${D}/${n}.png` }); };
-  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(5000);
+  await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(5000);
   await rouler();
   ok('boutons visibles par défaut', await vus() === 'true,true,true', await vus()); await photo('sortie-avec');
   await regle('capHud', false); ok('« Écrire les compteurs » décochée : boutons toujours là', await vus() === 'true,true,true');

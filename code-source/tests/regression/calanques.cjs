@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 400, height: 300 }, locale: 'fr-FR' });
   const errs = [], lus = []; p.on('pageerror', e => errs.push(String(e))); p.on('request', r => { if (/calanques\.bin/.test(r.url())) lus.push(r.url()); });
-  await p.goto(`http://localhost:${process.env.PORT || 8765}/?noregion=1&norivers=1`); await p.waitForTimeout(3000);
+  await p.goto(`http://localhost:${process.env.PORT || 8765}/?noregion=1&norivers=1`); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(3000);
   const ouvrir = async (f, nom) => { await p.setInputFiles('#gpxfile', __dirname + '/packs/' + f); await p.waitForFunction((n) => __dbg.route().name === n || (!n && __dbg.route().length < 60000), nom, { timeout: 90000 }); await p.waitForTimeout(1000); };
   await ouvrir('siblas.simvelo'); const ailleurs = { on: await p.evaluate(() => __dbg.calanques.on), lus: lus.length };
   await ouvrir('calanques.simvelo', 'Calanques (essai)');

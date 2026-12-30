@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     const c = await b.newContext({ viewport, deviceScaleFactor: dsf, isMobile: mobile, hasTouch: mobile, locale: 'fr-FR' });
     await c.addInitScript(() => { Element.prototype.requestFullscreen = () => Promise.resolve(); if (!localStorage.getItem('simvelo:ui')) localStorage.setItem('simvelo:ui', '{"hudStyle":"classique","bandeauOffice":1}'); });
     const p = await c.newPage(); p.on('pageerror', e => ok('erreur', false, String(e)));
-    await p.goto('http://localhost:8765/?tod=noon'); await p.waitForTimeout(5000);
+    await p.goto('http://localhost:8765/?tod=noon'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(5000);
     await p.evaluate(() => document.getElementById('go').click()); await p.waitForFunction(() => !document.getElementById('hud').hidden, null, { timeout: 120000 }); await p.waitForTimeout(3000);
     const etat = () => p.evaluate(() => {
       const z = document.getElementById('zbar'), r = z.getBoundingClientRect(), W = innerWidth, cur = z.querySelector('b');

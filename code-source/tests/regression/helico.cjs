@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const p = await b.newPage({ viewport: { width: 480, height: 270 }, locale: 'fr-FR' }); let ko = 0;
   const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + n, d); };
   p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
-  await p.goto('http://localhost:8765/?tod=noon&sea=summer&wx=fog'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:8765/?tod=noon&sea=summer&wx=fog'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   await p.setInputFiles('#gpxfile', __dirname + '/packs/ventoux-ar.simvelo');
   await p.waitForFunction(() => __dbg.route().length < 30000, null, { timeout: 60000 }); await p.waitForTimeout(2000);
   await p.selectOption('#quality', 'basse', { force: true }).catch(() => {});

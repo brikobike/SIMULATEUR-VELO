@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   // ancien réglage (un seul volume, 0,3) : la route doit le reprendre
   await p.addInitScript(() => { if (!localStorage.getItem('essai')) { localStorage.setItem('essai', '1'); localStorage.setItem('simvelo:snd', JSON.stringify({ mode: 'nature', nv: 0.3, mv: 0.6 })); } });
-  await p.goto('http://localhost:8765/?tod=noon&sea=summer'); await p.waitForTimeout(4000);
+  await p.goto('http://localhost:8765/?tod=noon&sea=summer'); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   const mesure = (road, nat, going) => p.evaluate(async ([road, nat, going]) => {
     const a = __dbg.amb, up = Object.getPrototypeOf(a).update; a.unlock();
     if (!window.__an) { window.__an = [a.road, a.nat].map(g => { const n = a.ctx.createAnalyser(); n.fftSize = 8192; g.connect(n); return n; }); }
