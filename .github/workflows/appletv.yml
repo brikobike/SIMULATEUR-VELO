@@ -69,6 +69,8 @@ jobs:
           lance 2-route-km11 100 -autoride -startkm 11 -power 220
           lance 3-vue-cote 100 -autoride -startkm 30 -power 220 -camera 1
           lance 4-drone 100 -autoride -startkm 60 -power 220 -camera 2
+          lance 5-drone-sans-photo 60 -autoride -startkm 60 -power 220 -camera 2 -noortho
+          lance 6-route-km60 100 -autoride -startkm 60 -power 220
           xcrun simctl terminate "$UDID" $ID || true
           for f in shots/*.log; do echo "== $f"; cat "$f"; done
           ls -la shots

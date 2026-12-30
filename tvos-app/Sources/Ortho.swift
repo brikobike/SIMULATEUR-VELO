@@ -24,6 +24,7 @@ final class OrthoStore {
     private var usable = Set<Int>()
     private let queue = DispatchQueue(label: "ortho", qos: .userInitiated)
     private var lastUpdate = Date.distantPast
+    private weak var terrain: TerrainData?
     /// rayon (m) autour de la caméra où la photo est affichée ; au-delà de `dropR`, elle est libérée
     var showR = 2600.0, dropR = 3200.0
 
@@ -57,6 +58,7 @@ final class OrthoStore {
 
     /// Géométries de toutes les tuiles (avant fineNode, qui retire les carrés couverts).
     func build(_ t: TerrainData) -> SCNNode {
+        terrain = t
         let root = SCNNode()
         for tile in tiles.values {
             guard let g = t.orthoParts(ox: tile.ox, oz: tile.oz, OT: H.OT) else { continue }
@@ -98,8 +100,17 @@ final class OrthoStore {
     private func load(_ t: Tile) {
         t.loading = true
         let bytes = data.subdata(in: t.off..<(t.off + t.len))
+        let OT = Double(H.OT), x0 = Double(t.ox) * OT, z0 = Double(t.oz) * OT
+        let ter = terrain, road = ter?.road
         queue.async { [weak self] in
-            let img = OrthoStore.decode(bytes)
+            // abords de la route : la chaussée de la photo ne tombe pas exactement sous la nôtre et la photo y est
+            // étirée (terrain aplani) → couleur de bas-côté, comme la page
+            let near: ((Double, Double) -> Float)? = (road != nil && ter != nil) ? { u, v in
+                let (rx, rz) = ter!.fromD(x0 + u * OT, z0 + v * OT)
+                guard let nr = road!.nearest(Float(rx), Float(rz)) else { return 0 }
+                return 1 - smoothstep(5, 13, nr.0)
+            } : nil
+            let img = OrthoStore.decode(bytes, near: near)
             DispatchQueue.main.async {
                 t.loading = false
                 guard let img = img, let g = t.textured else { t.bad = true; return }
@@ -118,7 +129,7 @@ final class OrthoStore {
 
     /// WebP → image corrigée : voile retiré comme la page (3 % les plus sombres par couleur, blanc commun à 98,5 %),
     /// un peu plus de contraste et de couleur.
-    static func decode(_ d: Data) -> CGImage? {
+    static func decode(_ d: Data, near: ((Double, Double) -> Float)? = nil) -> CGImage? {
         guard let src = CGImageSourceCreateWithData(d as CFData, nil), let im = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
         let w = im.width, h = im.height
         let px = UnsafeMutablePointer<UInt8>.allocate(capacity: w * h * 4)
@@ -141,9 +152,17 @@ final class OrthoStore {
         for i in 0..<n {
             let r = Float(lut[0][Int(px[i * 4])]), g = Float(lut[1][Int(px[i * 4 + 1])]), b = Float(lut[2][Int(px[i * 4 + 2])])
             let l = (r + g + b) / 3, s: Float = 1.12   // couleurs un peu plus vives
-            px[i * 4] = UInt8(max(0, min(255, l + (r - l) * s)))
-            px[i * 4 + 1] = UInt8(max(0, min(255, l + (g - l) * s)))
-            px[i * 4 + 2] = UInt8(max(0, min(255, l + (b - l) * s)))
+            var cr = l + (r - l) * s, cg = l + (g - l) * s, cb = l + (b - l) * s
+            if let f = near {
+                let wt = f((Double(i % w) + 0.5) / Double(w), (Double(i / w) + 0.5) / Double(h))
+                if wt > 0 {   // bas-côté 0x7b8a4a, un peu du grain de la photo gardé
+                    let k = (l - 110) * 0.25
+                    cr += (123 + k - cr) * wt; cg += (138 + k - cg) * wt; cb += (74 + k - cb) * wt
+                }
+            }
+            px[i * 4] = UInt8(max(0, min(255, cr)))
+            px[i * 4 + 1] = UInt8(max(0, min(255, cg)))
+            px[i * 4 + 2] = UInt8(max(0, min(255, cb)))
         }
         return ctx.makeImage()
     }

@@ -45,7 +45,8 @@ final class World {
             t.road = RoadIndex(route)
             self.terrain = t
             scene.rootNode.addChildNode(t.coarseNode())
-            if let url = Bundle.main.url(forResource: "ortho", withExtension: "bin"), let o = OrthoStore(url: url), o.matches(t) {
+            if !ProcessInfo.processInfo.arguments.contains("-noortho"),
+               let url = Bundle.main.url(forResource: "ortho", withExtension: "bin"), let o = OrthoStore(url: url), o.matches(t) {
                 ortho = o
                 scene.rootNode.addChildNode(o.build(t))
             }
