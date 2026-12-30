@@ -17,6 +17,8 @@ def default_cache_dir():
     if sys.platform == 'win32':
         base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
         return os.path.join(base, 'SimulateurVelo', 'cache')
+    if sys.platform == 'darwin':
+        return os.path.join(os.path.expanduser('~'), 'Library', 'Application Support', 'SimulateurVelo', 'cache')
     return os.path.join(os.path.expanduser('~'), '.cache', 'simulateur-velo')
 
 
@@ -115,6 +117,32 @@ class Net:
             s.headers['User-Agent'] = USER_AGENT
         return s
 
+    DUREE_MAX = 300            # durée totale d'une demande (s) : « timeout » ne limite que l'attente entre deux morceaux de réponse
+
+    def _demande(self, method, url, timeout, **k):
+        """Demande faite dans un fil à part : « Annuler » agit tout de suite, et une demande qui n'en finit pas
+        (réponse au compte-gouttes, connexion perdue pendant une mise en veille) est abandonnée puis réessayée."""
+        s, res, fini = self.session(), {}, threading.Event()
+
+        def faire():
+            try:
+                res['r'] = s.request(method, url, timeout=timeout, **k)
+            except BaseException as e:
+                res['e'] = e
+            fini.set()
+        threading.Thread(target=faire, daemon=True).start()
+        lecture = timeout[1] if isinstance(timeout, tuple) else timeout
+        maxi = max(self.DUREE_MAX, 3 * lecture)
+        fin = time.monotonic() + maxi
+        while not fini.wait(0.2):
+            if self.cancel.is_set() or time.monotonic() > fin:
+                self.local.s = None      # cette connexion reste au fil abandonné, la prochaine demande en ouvre une neuve
+                self.check()
+                raise requests.Timeout(f'pas de réponse complète en {maxi:.0f} s, demande abandonnée')
+        if 'e' in res:
+            raise res['e']
+        return res['r']
+
     def check(self):
         if self.cancel.is_set():
             raise Cancelled()
@@ -181,7 +209,7 @@ class Net:
             self._wait_host(host)
             self._pace_wait(host)
             try:
-                r = self.session().request(method, url, params=params, headers=headers, data=data, timeout=timeout)
+                r = self._demande(method, url, timeout, params=params, headers=headers, data=data)
                 ct = r.headers.get('content-type', '')
                 if r.status_code in (429, 503) and busy < 40:
                     # serveur saturé : il demande d'attendre. Ce n'est pas une panne, on ne compte pas l'essai.

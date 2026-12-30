@@ -1,13 +1,13 @@
 # Convertisseur GPX -> pack de parcours (.simvelo) pour le Simulateur vélo.
 # Fenêtre : python ConvertisseurGPX.py   |   Ligne de commande : python ConvertisseurGPX.py --cli parcours.gpx [sortie.simvelo]
-import locale, os, queue, shutil, subprocess, sys, threading, time, traceback, webbrowser
+import locale, os, queue, re, shutil, subprocess, sys, threading, time, traceback, webbrowser
 
 from simvelo import VERSION
 from simvelo.gpxread import read_track
 from simvelo.builder import Builder
 from simvelo.net import Net, Cancelled, default_cache_dir
 from simvelo.packcrypt import encrypt_pack, decrypt_pack
-from simvelo import compte, licence as L
+from simvelo import compte, lot, licence as L
 
 PACK_FORMAT = 2   # 2 = pack chiffré (SIMVELO2) ; 1 = ancien format lisible (retour en arrière)
 
@@ -86,6 +86,50 @@ DROIT = {
 for _k in DROIT:
     T[_k].update(DROIT[_k])
 
+# Plusieurs parcours à la suite (1.18)
+LOT = {
+    'fr': dict(drop='Glissez ici un ou plusieurs fichiers GPX, ou un dossier\nou cliquez pour les choisir', drop_more='Glissez d\'autres fichiers ici pour les ajouter à la liste', choose='Choisir des fichiers GPX…',
+               c_nom='Parcours', c_km='km', c_etat='État', e_attente='En attente', e_encours='En cours : {p} %', e_fait='✓ Terminé', e_echec='✗ Échec : {e}',
+               total='{n} parcours, {km:.0f} km', rm='Retirer', rm_all='Vider la liste', go_n='Créer les {n} packs', beside='à côté de chaque fichier GPX', out_n='Packs enregistrés dans :',
+               pos='Parcours {i} sur {n} : {nom}', left='reste environ {t}', reading='Lecture des fichiers…', end='Terminé : {ok} parcours sur {n}.', end_ko=' {ko} en échec : la raison est dans la liste. Cliquez sur « Créer » pour les retenter.',
+               stopped='Arrêté. {n} parcours en attente : cliquez sur « Créer » pour continuer.', resume='{n} parcours restent à convertir depuis la dernière fois : cliquez sur « Créer » pour continuer.', none='Aucun fichier GPX, TCX ou FIT trouvé.'),
+    'en': dict(drop='Drop one or more GPX files here, or a folder\nor click to choose them', drop_more='Drop more files here to add them to the list', choose='Choose GPX files…',
+               c_nom='Route', c_km='km', c_etat='Status', e_attente='Waiting', e_encours='In progress: {p}%', e_fait='✓ Done', e_echec='✗ Failed: {e}',
+               total='{n} routes, {km:.0f} km', rm='Remove', rm_all='Clear list', go_n='Create {n} packs', beside='next to each GPX file', out_n='Packs saved in:',
+               pos='Route {i} of {n}: {nom}', left='about {t} left', reading='Reading files…', end='Done: {ok} of {n} routes.', end_ko=' {ko} failed: see the reason in the list. Click “Create” to retry.',
+               stopped='Stopped. {n} routes waiting: click “Create” to continue.', resume='{n} routes left to convert from last time: click “Create” to continue.', none='No GPX, TCX or FIT file found.'),
+    'de': dict(drop='Eine oder mehrere GPX-Dateien oder einen Ordner hierher ziehen\noder klicken zum Auswählen', drop_more='Weitere Dateien hierher ziehen, um sie hinzuzufügen', choose='GPX-Dateien wählen…',
+               c_nom='Strecke', c_km='km', c_etat='Status', e_attente='Wartet', e_encours='Läuft: {p} %', e_fait='✓ Fertig', e_echec='✗ Fehlgeschlagen: {e}',
+               total='{n} Strecken, {km:.0f} km', rm='Entfernen', rm_all='Liste leeren', go_n='{n} Pakete erstellen', beside='neben jeder GPX-Datei', out_n='Pakete gespeichert in:',
+               pos='Strecke {i} von {n}: {nom}', left='noch etwa {t}', reading='Dateien werden gelesen…', end='Fertig: {ok} von {n} Strecken.', end_ko=' {ko} fehlgeschlagen: Grund in der Liste. Zum Wiederholen „Erstellen“ klicken.',
+               stopped='Angehalten. {n} Strecken warten: zum Fortsetzen „Erstellen“ klicken.', resume='{n} Strecken vom letzten Mal sind noch offen: zum Fortsetzen „Erstellen“ klicken.', none='Keine GPX-, TCX- oder FIT-Datei gefunden.'),
+    'it': dict(drop='Trascina qui uno o più file GPX, o una cartella\no clicca per sceglierli', drop_more='Trascina qui altri file per aggiungerli alla lista', choose='Scegli i file GPX…',
+               c_nom='Percorso', c_km='km', c_etat='Stato', e_attente='In attesa', e_encours='In corso: {p}%', e_fait='✓ Finito', e_echec='✗ Non riuscito: {e}',
+               total='{n} percorsi, {km:.0f} km', rm='Rimuovi', rm_all='Svuota la lista', go_n='Crea i {n} pacchetti', beside='accanto a ogni file GPX', out_n='Pacchetti salvati in:',
+               pos='Percorso {i} di {n}: {nom}', left='restano circa {t}', reading='Lettura dei file…', end='Finito: {ok} percorsi su {n}.', end_ko=' {ko} non riusciti: il motivo è nella lista. Clicca «Crea» per riprovare.',
+               stopped='Fermato. {n} percorsi in attesa: clicca «Crea» per continuare.', resume='{n} percorsi ancora da convertire dall\'ultima volta: clicca «Crea» per continuare.', none='Nessun file GPX, TCX o FIT trovato.'),
+    'es': dict(drop='Arrastra aquí uno o varios archivos GPX, o una carpeta\no haz clic para elegirlos', drop_more='Arrastra aquí más archivos para añadirlos a la lista', choose='Elegir archivos GPX…',
+               c_nom='Recorrido', c_km='km', c_etat='Estado', e_attente='En espera', e_encours='En curso: {p} %', e_fait='✓ Terminado', e_echec='✗ Error: {e}',
+               total='{n} recorridos, {km:.0f} km', rm='Quitar', rm_all='Vaciar la lista', go_n='Crear los {n} paquetes', beside='junto a cada archivo GPX', out_n='Paquetes guardados en:',
+               pos='Recorrido {i} de {n}: {nom}', left='quedan unos {t}', reading='Leyendo los archivos…', end='Terminado: {ok} de {n} recorridos.', end_ko=' {ko} con error: el motivo está en la lista. Haz clic en «Crear» para reintentar.',
+               stopped='Detenido. {n} recorridos en espera: haz clic en «Crear» para continuar.', resume='Quedan {n} recorridos por convertir de la última vez: haz clic en «Crear» para continuar.', none='No se encontró ningún archivo GPX, TCX o FIT.'),
+}
+for _k in LOT:
+    T[_k].update(LOT[_k])
+
+MAC = sys.platform == 'darwin'
+if MAC:
+    MAJ_MAC = {
+        'fr': "Téléchargement ouvert dans le navigateur : fermez le convertisseur, ouvrez le fichier .dmg puis glissez le convertisseur dans Applications (Remplacer).",
+        'en': 'Download opened in your browser: quit the converter, open the .dmg file, then drag the converter into Applications (Replace).',
+        'de': 'Download im Browser geöffnet: Konverter beenden, .dmg-Datei öffnen und den Konverter in „Programme“ ziehen (Ersetzen).',
+        'it': 'Download aperto nel browser: chiudi il convertitore, apri il file .dmg e trascina il convertitore in Applicazioni (Sostituisci).',
+        'es': 'Descarga abierta en el navegador: cierra el conversor, abre el archivo .dmg y arrastra el conversor a Aplicaciones (Reemplazar).',
+    }
+    for _k in T:
+        T[_k]['upd_run'] = MAJ_MAC[_k]
+        T[_k]['acc_off'] = re.sub(r'\bPC\b', 'Mac', T[_k]['acc_off'])
+
 LANGS = [('fr', 'Français'), ('en', 'English'), ('de', 'Deutsch'), ('it', 'Italiano'), ('es', 'Español')]
 
 
@@ -95,6 +139,10 @@ def guess_lang():
         if sys.platform == 'win32':
             import ctypes
             code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), code)
+        elif MAC:       # lancée depuis le Finder, l'appli n'a pas de variable LANG
+            r = subprocess.run(['/usr/bin/defaults', 'read', '-g', 'AppleLanguages'], capture_output=True, text=True, timeout=5)
+            m = re.search(r'[a-z]{2,3}(?:-\w+)*', r.stdout)
+            code = m.group(0) if m else code
         code = code.lower()
         for k, _ in LANGS:
             if code.startswith(k) or code.startswith(dict(fr='french', en='english', de='german', it='italian', es='spanish')[k]):
@@ -364,7 +412,41 @@ def convert_legs(legs, n, name, sid, total_km, out, net, tot, progress, log, ort
         tot['warn'] = warn
 
 
+def cli_lot(args):
+    """--cli --lot fichiers ou dossiers… [--vers dossier] : tous les parcours à la suite."""
+    vers = None
+    if '--vers' in args:
+        i = args.index('--vers'); vers = args[i + 1]; args = args[:i] + args[i + 2:]
+        os.makedirs(vers, exist_ok=True)
+    liste = []
+    for g in lot.chercher(args)[0]:
+        liste.append(lire_parcours(g)); liste[-1].out = lot.sortie(g, vers, [p.out for p in liste[:-1]])
+    cfg = load_config(); dit = lambda m: m and print(m, flush=True)
+
+    def faire(p, annule):
+        dit(f'=== {liste.index(p) + 1}/{len(liste)} {p.nom} ({p.km:.1f} km)')
+        return convert(p.gpx, p.out, lambda f, t='': None, dit, annule, photo_key=os.environ.get('SIMVELO_KEY') or cfg.get('key'),
+                       licence=L.Licence(cfg.get('jeton'), dit))
+    with PasDeVeille():
+        err = lot.rouler(liste, faire, threading.Event(), log=dit)
+    for p in liste:
+        print(f'{p.etat:8} {p.nom} {p.erreur}', flush=True)
+    if err or any(p.etat != lot.FAIT for p in liste):
+        raise RuntimeError(err or 'tous les parcours ne sont pas convertis')
+
+
+def lire_parcours(gpx):
+    try:
+        nom, pts = read_track(gpx)
+        p = lot.Parcours(gpx, nom, route_km(pts), len(split_legs(pts))); p.points = len(pts)
+        return p
+    except Exception as e:
+        return lot.Parcours(gpx, os.path.basename(gpx), erreur=str(e) or type(e).__name__)
+
+
 def cli(args):
+    if '--lot' in args:
+        return cli_lot([a for a in args if a != '--lot'])
     fmt = None
     if '--format' in args:
         i = args.index('--format'); fmt = int(args[i + 1]); args = args[:i] + args[i + 2:]
@@ -386,8 +468,10 @@ def cli(args):
         if time.time() - last[0] > 2 or f >= 0.99:
             last[0] = time.time()
             print(f'{f * 100:5.1f} %  {txt}', flush=True)
-    r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
-                on_file=env.ajouter if env else None, km_from=km_from, km_to=km_to, licence=L.Licence(jeton, lambda m: print(m, flush=True)))
+    with PasDeVeille() as v:
+        if v.ok: print('Mise en veille automatique bloquée pendant la conversion', flush=True)
+        r = convert(gpx, out, progress, lambda m: m and print(m, flush=True), photo_key=os.environ.get('SIMVELO_KEY') or load_config().get('key'), fmt=fmt,
+                    on_file=env.ajouter if env else None, km_from=km_from, km_to=km_to, licence=L.Licence(jeton, lambda m: print(m, flush=True)))
     if env:
         ok, ko = env.finir(); print(f'Envoyé dans l\'appli : {len(ok)} fichier(s), échecs : {len(ko)}')
     print(T['fr']['done'].format(**r), f'({time.time() - t0:.0f} s)', '->', ', '.join(r['files']))
@@ -406,7 +490,7 @@ def gui(initial=None):
     lang = tk.StringVar(value=guess_lang())
     tr = lambda k: T[lang.get()][k]
     root.title(tr('title') + f'  v{VERSION}')
-    root.geometry('700x690')
+    root.geometry('760x720' if MAC else '700x690')
     root.minsize(580, 520)
     try:
         here = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
@@ -415,12 +499,15 @@ def gui(initial=None):
         pass
     style = ttk.Style()
     try:
-        style.theme_use('vista' if sys.platform == 'win32' else 'clam')
+        style.theme_use('vista' if sys.platform == 'win32' else 'aqua' if MAC else 'clam')
     except Exception:
         pass
-    style.configure('Big.TButton', font=('Segoe UI', 12, 'bold'), padding=8)
+    police, police_fixe = ('Helvetica Neue', 'Menlo') if MAC else ('Segoe UI', 'Consolas')
+    style.configure('Big.TButton', font=(police, 14 if MAC else 12, 'bold'), padding=8)
 
-    st = dict(gpx=None, out=None, worker=None, cancel=None, t0=0, result=None)
+    st = dict(gpx=None, out=None, worker=None, cancel=None, t0=0, dossier=None, lit=0)
+    liste = []                # parcours à convertir (lot.Parcours), dans l'ordre
+    file_attente = os.path.join(os.path.dirname(default_cache_dir()), 'file-attente.json')
     q = queue.Queue()
 
     top = ttk.Frame(root, padding=12); top.pack(fill='both', expand=True)
@@ -431,8 +518,18 @@ def gui(initial=None):
     langbox = ttk.Combobox(bar, state='readonly', width=10, values=[n for _, n in LANGS])
     langbox.current([k for k, _ in LANGS].index(lang.get()))
     langbox.pack(side='left', padx=4)
-    drop = tk.Label(top, relief='groove', bd=2, bg='#eef4fb', fg='#1d3557', font=('Segoe UI', 13), height=5, cursor='hand2')
+    drop = tk.Label(top, relief='groove', bd=2, bg='#eef4fb', fg='#1d3557', font=(police, 16 if MAC else 13), height=5, cursor='hand2')
     drop.pack(fill='x', pady=10)
+    lotrow = ttk.Frame(top)   # visible à partir de deux parcours
+    lotbar = ttk.Frame(lotrow); lotbar.pack(side='bottom', fill='x', pady=(4, 6))
+    tree = ttk.Treeview(lotrow, columns=('km', 'etat'), height=8, selectmode='extended')
+    tree.column('#0', width=270, stretch=True); tree.column('km', width=60, anchor='e', stretch=False); tree.column('etat', width=300, stretch=True)
+    for tag, c in (('fait', '#1a7f37'), ('echec', '#b00020'), ('encours', '#1d5fa8')): tree.tag_configure(tag, foreground=c)
+    sb = ttk.Scrollbar(lotrow, command=tree.yview); tree.configure(yscrollcommand=sb.set)
+    sb.pack(side='right', fill='y'); tree.pack(side='left', fill='both', expand=True)
+    lottot = ttk.Label(lotbar); lottot.pack(side='left')
+    clrbtn = ttk.Button(lotbar); clrbtn.pack(side='right')
+    rmbtn = ttk.Button(lotbar); rmbtn.pack(side='right', padx=6)
     outrow = ttk.Frame(top); outrow.pack(fill='x')
     outlbl = ttk.Label(outrow); outlbl.pack(side='left')
     outbtn = ttk.Button(outrow); outbtn.pack(side='right')
@@ -464,13 +561,26 @@ def gui(initial=None):
     pbar = ttk.Progressbar(top, maximum=1000); pbar.pack(fill='x', pady=4)
     status = ttk.Label(top, wraplength=600); status.pack(fill='x')
     bottom = ttk.Frame(top); bottom.pack(side='bottom', fill='x')
-    logbox = tk.Text(top, height=5, font=('Consolas', 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
+    logbox = tk.Text(top, height=5, font=(police_fixe, 11 if MAC else 9), fg='#444', bg='#fafafa', relief='flat'); logbox.pack(fill='both', expand=True, pady=6)
     openbtn = ttk.Button(bottom); openbtn.pack(side='left')
     simbtn = ttk.Button(bottom); simbtn.pack(side='left', padx=8)
     clearbtn = ttk.Button(bottom); clearbtn.pack(side='right')
 
     def log(m):
         if m: q.put(('log', m))
+
+    def etat_txt(p):
+        return tr('e_' + p.etat).format(p=int(p.avance * 100), e=p.erreur.split('\n')[0])
+
+    def lignes():
+        """Met la liste affichée d'accord avec les parcours."""
+        ids = {str(id(p)) for p in liste}
+        for i in tree.get_children():
+            if i not in ids: tree.delete(i)
+        for k, p in enumerate(liste):
+            i = str(id(p)); v = dict(text=p.nom, values=(f'{p.km:.1f}' if p.km else '', etat_txt(p)), tags=(p.etat,))
+            if tree.exists(i): tree.item(i, **v)
+            else: tree.insert('', k, i, **v)
 
     def droit_txt():
         d = dr['v']
@@ -492,9 +602,20 @@ def gui(initial=None):
 
     def refresh():
         root.title(tr('title') + f'  v{VERSION}')
-        drop.config(text=(os.path.basename(st['gpx']) if st['gpx'] else tr('drop')))
-        outlbl.config(text=tr('out')); outbtn.config(text=tr('change'))
-        outpath.config(text=out_path() or '—')
+        multi = len(liste) > 1
+        drop.config(text=tr('drop_more') if multi else os.path.basename(st['gpx']) if st['gpx'] else tr('drop'), height=2 if multi else 5)
+        outlbl.config(text=tr('out_n' if multi else 'out')); outbtn.config(text=tr('change'))
+        outpath.config(text=(st['dossier'] or tr('beside')) if multi else out_path() or '—')
+        if multi != bool(lotrow.winfo_manager()):
+            if multi:
+                lotrow.pack(fill='both', after=drop); partrow.pack_forget()
+                haut = min(root.winfo_screenheight() - 90, 860)       # place pour la liste, sans dépasser l'écran
+                if root.winfo_height() < haut and root.state() == 'normal': root.geometry(f'{root.winfo_width()}x{haut}')
+            else: lotrow.pack_forget(); partrow.pack(fill='x', pady=(0, 6), after=outpath)
+        tree.heading('#0', text=tr('c_nom'), anchor='w'); tree.heading('km', text=tr('c_km'), anchor='e'); tree.heading('etat', text=tr('c_etat'), anchor='w')
+        lottot.config(text=tr('total').format(n=len(liste), km=sum(p.km for p in liste)))
+        rmbtn.config(text=tr('rm')); clrbtn.config(text=tr('rm_all'), state='disabled' if st['worker'] else 'normal')
+        lignes()
         partlbl.config(text=tr('part')); parttolbl.config(text=tr('part_to'))
         partall.config(text=tr('part_all').format(km=st.get('km', 0)) if st['gpx'] else '')
         photochk.config(text=tr('photo')); keylbl.config(text=tr('key'))
@@ -507,10 +628,11 @@ def gui(initial=None):
             codebtn.pack_forget()
         accbtn.config(text=tr('logout') if connected else tr('login'), state='disabled' if st['worker'] else 'normal')
         sendchk.config(text=tr('send'), state='normal' if connected and not st['worker'] else 'disabled')
-        gobtn.config(text=tr('go')); cancelbtn.config(text=tr('cancel'))
+        reste = sum(p.a_faire() for p in liste)
+        gobtn.config(text=tr('go_n').format(n=reste) if multi and reste > 1 else tr('go')); cancelbtn.config(text=tr('cancel'))
         openbtn.config(text=tr('open_folder')); simbtn.config(text=tr('open_sim')); clearbtn.config(text=tr('clear'))
         busy = st['worker'] is not None
-        gobtn.config(state='disabled' if busy or not st['gpx'] else 'normal')
+        gobtn.config(state='disabled' if busy or not (reste if multi else st['gpx']) else 'normal')
         cancelbtn.config(state='normal' if busy else 'disabled')
         outbtn.config(state='disabled' if busy else 'normal')
         clearbtn.config(state='disabled' if busy else 'normal')
@@ -539,6 +661,8 @@ def gui(initial=None):
         def w():
             try:
                 from simvelo import maj
+                if MAC:         # remplacement à la main : ouvrir le .dmg, glisser dans Applications
+                    webbrowser.open(upd['url']); q.put(('maj_mac',)); return
                 maj.installer(upd['url'], lambda f: q.put(('p', f, '')))
                 q.put(('quit',))
             except Exception as e:
@@ -569,29 +693,79 @@ def gui(initial=None):
         lang.set(LANGS[langbox.current()][0]); refresh(); upd_show()
     langbox.bind('<<ComboboxSelected>>', set_lang)
 
-    def set_gpx(p):
-        if st['worker'] or not p: return
-        p = p.strip().strip('{}').strip('"')
-        try:
-            name, pts = read_track(p)
-        except Exception as e:
-            status.config(text=tr('error') + str(e)); return
-        st['gpx'] = p; st['out'] = default_out(p); st['out_custom'] = False; st['km'] = route_km(pts)
-        kmfrom.set(''); kmto.set('')
-        ns = len(split_legs(pts))
-        status.config(text=tr('read').format(name=name, km=route_km(pts), n=len(pts), st=tr('stages').format(n=ns) if ns > 1 else ''))
-        pbar['value'] = 0
-        refresh()
+    def seul():
+        """Un seul parcours : même fenêtre qu'avant (nom du fichier, « du km … au km … »)."""
+        p = liste[0] if len(liste) == 1 else None
+        if p and st['gpx'] != p.gpx:
+            st['gpx'] = p.gpx; st['out'] = p.out; st['out_custom'] = False; st['km'] = p.km
+            kmfrom.set(''); kmto.set('')
+        elif not liste:
+            st['gpx'] = st['out'] = None
+
+    def ajouter(chemins):
+        """Fichiers ou dossiers déposés ou choisis : lus en tâche de fond, puis ajoutés à la liste (même pendant une conversion)."""
+        chemins = [c.strip().strip('{}').strip('"') for c in chemins if c]
+        if not chemins: return
+        st['lit'] += 1
+        if not st['worker']: status.config(text=tr('reading'))
+
+        def w():
+            try:
+                trouves, _ = lot.chercher(chemins)
+                q.put(('lus', [lire_parcours(g) for g in trouves]))
+            except Exception as e:
+                q.put(('lus', [], str(e)))
+        threading.Thread(target=w, daemon=True).start()
+
+    def lus(nouveaux, erreur=''):
+        st['lit'] -= 1
+        busy = st['worker'] is not None
+        if not nouveaux or (len(nouveaux) == 1 and nouveaux[0].illisible):
+            m = tr('error') + nouveaux[0].erreur if nouveaux else erreur or tr('none')
+            if nouveaux and (busy or liste): log(f'{nouveaux[0].nom} : {nouveaux[0].erreur}')
+            if not busy: status.config(text=m)
+            return
+        if not busy:
+            liste[:] = [p for p in liste if p.etat != lot.FAIT]           # les parcours terminés laissent la place
+            if len(liste) == 1 and st.get('out_custom'): liste[0].out = st['out']
+        deja = {os.path.normcase(os.path.abspath(p.gpx)) for p in liste}
+        for p in nouveaux:
+            if os.path.normcase(os.path.abspath(p.gpx)) in deja: continue
+            p.out = lot.sortie(p.gpx, st['dossier'] if len(liste) + len(nouveaux) > 1 else None, [x.out for x in liste]); liste.append(p)
+        if not busy: pbar['value'] = 0
+        seul()
+        if not busy:
+            p = liste[0]
+            status.config(text=tr('read').format(name=p.nom, km=p.km, n=p.points, st=tr('stages').format(n=p.troncons) if p.troncons > 1 else '') if len(liste) == 1 else tr('total').format(n=len(liste), km=sum(x.km for x in liste)))
+        garder(); refresh()
+
+    def garder():
+        lot.enregistrer(file_attente, liste, st['dossier'])
+
+    def retirer(tout=False):
+        sel = set(tree.selection())
+        liste[:] = [p for p in liste if p.etat == lot.ENCOURS or not (tout or str(id(p)) in sel)]
+        seul(); garder(); refresh()
+        if not st['worker']: status.config(text=tr('ready')); pbar['value'] = 0
+    rmbtn.config(command=retirer); clrbtn.config(command=lambda: retirer(True))
+    tree.bind('<Delete>', lambda e: retirer()); tree.bind('<BackSpace>', lambda e: retirer())
 
     def choose(_=None):
-        p = filedialog.askopenfilename(filetypes=[(tr('gpxfiles'), '*.gpx *.tcx *.fit'), (tr('allfiles'), '*.*')])
-        if p: set_gpx(os.path.normpath(p))
+        ps = filedialog.askopenfilenames(filetypes=[(tr('gpxfiles'), '*.gpx *.tcx *.fit'), (tr('allfiles'), '*.*')])
+        if ps: ajouter([os.path.normpath(p) for p in ps])
     drop.bind('<Button-1>', choose)
     if DND_FILES:
         drop.drop_target_register(DND_FILES)
-        drop.dnd_bind('<<Drop>>', lambda e: set_gpx(root.tk.splitlist(e.data)[0]))
+        drop.dnd_bind('<<Drop>>', lambda e: ajouter(root.tk.splitlist(e.data)))
 
     def change_out():
+        if len(liste) > 1:
+            d = filedialog.askdirectory(initialdir=st['dossier'] or os.path.dirname(liste[0].gpx), mustexist=False)
+            if not d: return
+            st['dossier'] = os.path.normpath(d)
+            for p in liste:
+                if p.a_faire(): p.out = lot.sortie(p.gpx, st['dossier'], [x.out for x in liste if x is not p])
+            garder(); refresh(); return
         p = filedialog.asksaveasfilename(defaultextension='.simvelo', initialfile=os.path.basename(st['out'] or 'parcours.simvelo'),
                                          initialdir=os.path.dirname(st['out'] or os.path.expanduser('~')),
                                          filetypes=[('BRIKO-RIDE ULTRA', '*.simvelo')])
@@ -603,37 +777,96 @@ def gui(initial=None):
             kf, kt = km_range()
         except ValueError as e:
             status.config(text=tr('part_err') + str(e)); return
-        out = out_path()
+        if len(liste) == 1:
+            p = liste[0]; p.out, p.partie = out_path(), (kf, kt)
+            if not p.illisible: p.etat = lot.ATTENTE          # un parcours seul peut être refait
+        else:
+            for p in liste:
+                p.partie = (None, None)
+                if p.etat == lot.ECHEC and not p.illisible: p.etat = lot.ATTENTE
+        if st['dossier']:
+            try: os.makedirs(st['dossier'], exist_ok=True)
+            except OSError: pass
         st['cancel'] = threading.Event(); st['t0'] = time.time()
-        cfg['key'] = keyvar.get().strip()
-        try: save_config(cfg)
-        except OSError: pass
-        key = cfg['key']
-        cfg['envoyer'] = sendvar.get()
+        cfg['key'] = key = keyvar.get().strip(); cfg['envoyer'] = sendvar.get()
         try: save_config(cfg)
         except OSError: pass
         logbox.delete('1.0', 'end'); status.config(text=tr('working'))
-        env = compte.Envoyeur(cfg['jeton'], log) if cfg.get('jeton') and sendvar.get() else None
+        ortho, arret, jeton = photo.get(), st['cancel'], cfg.get('jeton')
+        envoi = compte.Envoyeur(jeton, log) if jeton and sendvar.get() else None
+
+        def faire(p, annule):
+            t = time.time()
+            if len(liste) > 1: log(f'=== {p.nom} ({p.km:.1f} km)')
+            try:
+                return convert(p.gpx, p.out, lambda f, t='': q.put(('p', f, t, p)), log, annule, ortho, key, on_file=envoi.ajouter if envoi else None,
+                               km_from=p.partie[0], km_to=p.partie[1], licence=L.Licence(jeton, log))
+            except Cancelled:
+                raise
+            except Exception:
+                if not arret.is_set(): log(traceback.format_exc())
+                raise
+            finally:
+                p.duree = time.time() - t
 
         def work():
+            veille = PasDeVeille().__enter__()
+            err, ok = None, []
             try:
-                r = convert(st['gpx'], out, lambda f, t='': q.put(('p', f, t)), log, st['cancel'], photo.get(), key,
-                            on_file=env.ajouter if env else None, km_from=kf, km_to=kt, licence=L.Licence(cfg.get('jeton'), log))
-                if env:
-                    q.put(('p', 1.0, '…'))
-                    ok, ko = env.finir()
-                    r['sent'] = len(ok); r['notsent'] = len(ko)
-                q.put(('done', r))
-            except Cancelled:
-                q.put(('cancelled',))
+                err = lot.rouler(liste, faire, arret, lambda p: q.put(('etat', p)), log)
+                if envoi:
+                    if err != 'annule': q.put(('envoi',))
+                    if err != 'annule': ok, _ = envoi.finir()   # les parcours et tronçons déjà finis partent dans l'appli
+                    else: envoi.q.put(None)
             except Exception as e:
-                if st['cancel'].is_set() and 'Cancelled' in traceback.format_exc():
-                    q.put(('cancelled',)); return
-                log(traceback.format_exc())
-                if env: env.finir()   # les tronçons déjà finis partent quand même dans l'appli
-                q.put(('err', str(e)))
+                log(traceback.format_exc()); err = str(e)
+            finally:
+                veille.__exit__()
+                q.put(('fin', err, len(ok)))
         st['worker'] = threading.Thread(target=work, daemon=True); st['worker'].start()
         refresh()
+
+    def fin(err, envoyes):
+        st['worker'] = None
+        el = int(time.time() - st['t0']); duree = tr('elapsed').format(m=el // 60, s=el % 60)
+        env = tr('sent_msg').format(n=envoyes) if envoyes else ''
+        faits = [p for p in liste if p.etat == lot.FAIT]
+        if faits: st['last'] = faits[-1].resultat['files'][0]
+        if len(liste) == 1:
+            p = liste[0]
+            if err == 'annule': pbar['value'] = 0; status.config(text=tr('cancelled'))
+            elif p.etat == lot.FAIT:
+                pbar['value'] = 1000
+                status.config(text=tr('done').format(**p.resultat) + '  ' + duree + (tr('warn') if p.resultat.get('warn') else '') + env)
+            else: status.config(text=tr('error') + (p.erreur or err or ''))
+        else:
+            reste = sum(p.etat == lot.ATTENTE for p in liste); ko = sum(p.etat == lot.ECHEC for p in liste)
+            if err or reste:
+                status.config(text=(tr('error') + err + '  ' if err not in (None, 'annule') else '') + tr('stopped').format(n=reste))
+            else:
+                pbar['value'] = 1000
+                status.config(text=tr('end').format(ok=len(faits), n=len(liste)) + (tr('end_ko').format(ko=ko) if ko else '') + '  ' + duree
+                              + (tr('warn') if any(p.resultat.get('warn') for p in faits) else '') + env)
+        garder(); refresh(); upd_show(); droit_check()
+        if err is None and any(p.etat == lot.ATTENTE for p in liste):      # ajouté juste au moment où la liste se terminait
+            go()
+
+    def avance(p, f, txt):
+        p.avance = f
+        el = int(time.time() - st['t0'])
+        if len(liste) < 2:
+            pbar['value'] = f * 1000
+            status.config(text=f'{txt}   ({tr("elapsed").format(m=el // 60, s=el % 60)})'); return
+        bons = [x for x in liste if not x.illisible]
+        tot = sum(x.km for x in bons) or 1; fait = sum(x.km for x in bons if x.etat == lot.FAIT)
+        pbar['value'] = (fait + p.km * f) / tot * 1000
+        t = tr('pos').format(i=liste.index(p) + 1 if p in liste else 1, n=len(liste), nom=p.nom) + f'\n{txt}'
+        finis = [x for x in liste if x.etat == lot.FAIT and x.duree and x.km]
+        if finis:
+            mn = sum(x.duree for x in finis) / sum(x.km for x in finis) * max(0, sum(x.km for x in bons if x.a_faire()) - p.km * f) / 60
+            t += '   (' + tr('left').format(t=f'{mn / 60:.1f} h' if mn >= 90 else f'{max(1, round(mn))} min') + ')'
+        status.config(text=t)
+        if tree.exists(str(id(p))): tree.set(str(id(p)), 'etat', etat_txt(p))
 
     def go_check():
         """Compte ou code manquant : on le demande tout de suite, puis la conversion part."""
@@ -689,6 +922,8 @@ def gui(initial=None):
         p = st.get('last') or out_path()
         if sys.platform == 'win32':
             subprocess.Popen(['explorer', '/select,', p])
+        elif MAC:
+            subprocess.Popen(['/usr/bin/open', '-R', p] if os.path.exists(p) else ['/usr/bin/open', os.path.dirname(p)])
         else:
             webbrowser.open('file://' + os.path.dirname(p))
     openbtn.config(command=open_folder)
@@ -709,9 +944,17 @@ def gui(initial=None):
             while True:
                 m = q.get_nowait()
                 if m[0] == 'p':
-                    pbar['value'] = m[1] * 1000
-                    el = int(time.time() - st['t0'])
-                    status.config(text=f'{m[2]}   ({tr("elapsed").format(m=el // 60, s=el % 60)})')
+                    if len(m) > 3: avance(m[3], m[1], m[2])
+                    else: pbar['value'] = m[1] * 1000                      # téléchargement de la mise à jour
+                elif m[0] == 'lus':
+                    lus(*m[1:])
+                elif m[0] == 'etat':
+                    garder(); refresh()
+                    if m[1].etat == lot.ENCOURS and tree.exists(str(id(m[1]))): tree.see(str(id(m[1])))
+                elif m[0] == 'envoi':
+                    status.config(text='…')
+                elif m[0] == 'fin':
+                    fin(*m[1:])
                 elif m[0] == 'log':
                     logbox.insert('end', m[1] + '\n'); logbox.see('end')
                 elif m[0] == 'droit':
@@ -723,33 +966,62 @@ def gui(initial=None):
                         refresh()
                 elif m[0] == 'upd':
                     upd['v'], upd['url'] = m[1]; upd_show()
+                elif m[0] == 'maj_mac':
+                    st['worker'] = None; refresh(); upd_show(); status.config(text=tr('upd_run'))
                 elif m[0] == 'quit':
                     root.destroy(); return
-                else:
-                    st['worker'] = None
-                    if m[0] == 'done':
-                        st['last'] = m[1]['files'][0]
-                        pbar['value'] = 1000
-                        el = int(time.time() - st['t0'])
-                        status.config(text=tr('done').format(**m[1]) + '  ' + tr('elapsed').format(m=el // 60, s=el % 60) + (tr('warn') if m[1].get('warn') else '') + (tr('sent_msg').format(n=m[1]['sent']) if m[1].get('sent') else ''))
-                    elif m[0] == 'cancelled':
-                        pbar['value'] = 0; status.config(text=tr('cancelled'))
-                    else:
-                        status.config(text=tr('error') + m[1])
-                    refresh(); upd_show(); droit_check()
+                else:                                                     # mise à jour impossible
+                    st['worker'] = None; status.config(text=tr('error') + m[1]); refresh(); upd_show()
         except queue.Empty:
             pass
         root.after(150, poll)
 
     refresh()
     status.config(text=tr('ready'))
+    avant, st['dossier'] = lot.reprendre(file_attente)
+    if avant:
+        liste[:] = avant; seul(); refresh(); status.config(text=tr('resume').format(n=len(avant)))
     if initial:
-        set_gpx(initial)
+        ajouter(initial)
+    if MAC:     # GPX déposé sur l'icône, ou « Ouvrir avec » dans le Finder
+        root.createcommand('::tk::mac::OpenDocument', lambda *f: ajouter(f))
     poll()
     droit_check()
     if getattr(sys, 'frozen', False) or os.environ.get('SIMVELO_MAJ_TEST'):
         upd_check()
     root.mainloop()
+
+
+class PasDeVeille:
+    """Pas de mise en veille automatique pendant une conversion (Windows et Mac). L'écran peut s'éteindre. À utiliser dans le fil
+    qui convertit : Windows rattache la demande à ce fil. Fermer le capot ou choisir « Mettre en veille » endort quand même le PC."""
+
+    @staticmethod
+    def _windows(etat):
+        import ctypes
+        f = ctypes.windll.kernel32.SetThreadExecutionState
+        f.argtypes, f.restype = [ctypes.c_uint32], ctypes.c_uint32
+        return f(etat)
+
+    def __enter__(self):
+        self.p, self.ok = None, False
+        try:
+            if sys.platform == 'win32':
+                self.ok = bool(self._windows(0x80000001))    # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+            elif MAC:
+                self.p = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())]); self.ok = True
+        except (OSError, AttributeError):
+            pass
+        return self
+
+    def __exit__(self, *_):
+        try:
+            if sys.platform == 'win32':
+                self._windows(0x80000000)                    # ES_CONTINUOUS : comportement normal
+            elif self.p:
+                self.p.terminate()
+        except (OSError, AttributeError):
+            pass
 
 
 def log_path():
@@ -759,7 +1031,8 @@ def log_path():
 
 
 if __name__ == '__main__':
-    if sys.stdout is None or sys.stderr is None:  # programme Windows sans console
+    # programme Windows sans console, ou appli Mac ouverte depuis le Finder
+    if sys.stdout is None or sys.stderr is None or (MAC and getattr(sys, 'frozen', False) and '--cli' not in sys.argv):
         sys.stdout = sys.stderr = open(log_path(), 'w', encoding='utf-8', buffering=1)
     a = sys.argv[1:]
     if a and a[0] == '--cli':
@@ -770,4 +1043,4 @@ if __name__ == '__main__':
             print('Erreur :', e, flush=True)
             sys.exit(1)
     else:
-        gui(a[0] if a else None)
+        gui(a)
