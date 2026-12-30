@@ -645,7 +645,7 @@ function setAhead() {
   for (let k = 1; k <= n; k++) { const f = k / n, a = sampleAt(route, Math.min(route.length, bike.s + f * L * 1.5)); aheadPts.push([a.x, a.z, f * 0.8 * D / L * (L / D) ** 0.5]); }
 }
 // vue hélicoptère : maisons, photo aérienne et lacets visibles bien plus loin autour, même en qualité basse
-const rayonProche = () => enHelico() ? Math.max(q.radius, 1700) : q.radius, rayonBati = () => enHelico() ? Math.max(q.bldDist, 1500) : q.bldDist;
+const rayonProche = () => enHelico() ? Math.max(q.radius, 1100) : q.radius, rayonBati = () => enHelico() ? Math.max(q.bldDist, 1000) : q.bldDist;
 function wantedTiles(x, z) {
   const R = rayonProche(), out = [], D = q.treeDist;
   const i0 = Math.floor((x - R) / TILE), i1 = Math.floor((x + R) / TILE);
@@ -1330,7 +1330,7 @@ function updateHUD(st) {
 }
 
 // ---------- caméra ----------
-let HELI_H = Math.max(100, +new URLSearchParams(location.search).get('hh') || 600);   // hauteur de l'hélicoptère (m) ; essais : ?hh=300
+let HELI_H = Math.max(100, +new URLSearchParams(location.search).get('hh') || 300);   // hauteur de l'hélicoptère (m), choisie par Patrick le 2026-12-30 (3 000 m : trop haut) ; essais : ?hh=600
 const CAMS = [
   { name: 'Poursuite', back: 6, up: 2.1, look: 14, lookUp: 1.0 },
   { name: 'Vue cycliste', back: -0.45, up: 1.62, look: 30, lookUp: 1.2 },
@@ -1346,7 +1346,8 @@ let sansDessin = false;   // cyclistes virtuels en préparation (écran de charg
 let warmYaw = 0;   // pendant le chargement : on dessine aussi les côtés, sinon l'image accroche la première fois qu'on tourne la tête
 const regard = new Regard();   // 12.14 : tête tournée vers le paysage (vue cycliste), caméra autour du cycliste (autres vues)
 function placeCamera(dt, snap) {
-  const c = CAMS[camMode];
+  let c = CAMS[camMode];
+  if (c.helico && camera.aspect < 1) c = { ...c, back: c.back * 1.4, up: c.up * 1.4, look: c.look * 1.4 };   // téléphone tenu debout : image étroite, on recule un peu pour garder les lacets
   { const n = c.helico ? PRES : 0.3; if (camera.near !== n) { camera.near = n; camera.far = c.helico ? 60000 : 20000; water.scale.setScalar(c.helico ? 4 : 1); camera.updateProjectionMatrix(); dayT = 0; } }   // dayT : brume réglée tout de suite pour la nouvelle vue
   const a = sampleAt(route, Math.max(0, bike.s - c.back)), b = sampleAt(route, Math.min(route.length, bike.s + c.look));
   const ra = [-Math.cos(a.head), Math.sin(a.head)], rb = [-Math.cos(b.head), Math.sin(b.head)];
@@ -2096,7 +2097,7 @@ function menuEtats() {
 for (const b of document.querySelectorAll('.mnav button[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
 const circuits = initCircuits({   // circuits Premium : bouton visible seulement si le serveur en propose
   serveur: () => convSrv(), jeton: () => jeton(), ouvrir: showTab, telecharger: (u, f) => dlPack(u, f, true), resume: (p) => ({ km: packKm(p), ...packMeta(p) }),
-  importer: (F) => ajouterFichiers(F), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
+  importer: (F) => ajouterFichiers(F), retirer: (ids) => retirerLib(ids), enRoute: () => running, charger: async (id, nom) => { await openLib(id); showTab('rouler'); toast(t('« {n} » est prêt.', { n: nom }), 4); },
 });
 for (const b of document.querySelectorAll('#menu [data-aller]')) b.addEventListener('click', () => showTab(b.dataset.aller));
 $('mRetour').addEventListener('click', menuRetour);
@@ -2551,7 +2552,7 @@ const bots = createBots({ scene, makeRider, nJerseys: JERSEYS.length, route: () 
 const botFr = new THREE.Frustum(), botM = new THREE.Matrix4(), botSph = new THREE.Sphere(new THREE.Vector3(), 6);
 let botFrAt = -1;
 function botInView(obj) {
-  if (enHelico()) return false;   // à 3 000 m de haut, un cycliste fait moins d'un point d'image
+  if (enHelico()) return false;   // d'aussi haut, un cycliste ne fait que deux ou trois points d'image, le rond le remplace
   if (NOCULL) return true;
   if (botFrAt !== frameNo) { botFrAt = frameNo; camera.updateMatrixWorld(); botM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); botFr.setFromProjectionMatrix(botM); }
   botSph.center.copy(obj.position); botSph.center.y += 1; return botFr.intersectsSphere(botSph);
@@ -3907,6 +3908,11 @@ async function openLib(id, auto = false) {
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit(); preparerTraces();
 }
 let drawGen = 0;
+async function retirerLib(ids) {
+  const envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
+  await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
+  await envoi; drawCorb();
+}
 // nom donné par le cycliste avec ✏️ (null s'il n'a pas renommé ce parcours)
 const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?.nomT ? (e.serie ? e.serie.nom : e.name) : null; };
 async function drawLib() {
@@ -3970,9 +3976,7 @@ async function drawLib() {
       }
       const del = document.createElement('button'); del.type = 'button'; del.className = 'dev libdel'; del.textContent = '✕'; del.title = t('Retirer de la liste');
       del.onclick = async () => { if (!confirm(t('Retirer « {n} » de Mes parcours ?', { n: e.name }) + '\n\n' + t('Il restera 30 jours dans la corbeille, en bas de la liste.'))) return;
-        const ids = e.ids || [e.id], envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
-        await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
-        await envoi; drawCorb();
+        await retirerLib(e.ids || [e.id]);
       };
       row.append(del);
     }

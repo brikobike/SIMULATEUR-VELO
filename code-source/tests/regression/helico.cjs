@@ -1,4 +1,4 @@
-// Vue hélicoptère (demande de Patrick, 2026-12-29) : très haute, parcours tracé par-dessus le décor, cycliste repéré ; en la quittant,
+// Vue hélicoptère (demande de Patrick, 2026-12-29) : à 300 m (choix du 2026-12-30), parcours tracé par-dessus le décor, cycliste repéré ; en la quittant,
 // tout redevient comme avant (brume, arbres, plan proche de la caméra).
 const { chromium } = require('playwright');
 (async () => {
@@ -17,11 +17,11 @@ const { chromium } = require('playwright');
   const cam = () => p.evaluate(() => document.getElementById('cam').click());
   const av = await etat(); for (let i = 0; i < 5; i++) await cam(); await p.waitForTimeout(2500); const h = await etat();
   dit('bouton « Hélicoptère » après la vue maillot', h.nom === 'Hélicoptère', h.nom);
-  dit('caméra à 3 000 m au-dessus du cycliste, parcours tracé', h.haut > 2900 && h.trace, JSON.stringify(h));
-  dit('le cycliste est au milieu de l\'image', Math.abs(h.pt[0]) < 0.1 && h.pt[1] < 0.1 && h.pt[1] > -0.25, h.pt.join());
-  dit('arbres non dessinés vus de si haut', av.arbres > 0 && !h.arbres, `${av.arbres} puis ${h.arbres}`);
+  dit('caméra à 300 m au moins au-dessus du cycliste, parcours tracé', h.haut >= 298 && h.haut < 900 && h.trace, JSON.stringify(h));
+  dit('le cycliste est au milieu de l\'image', Math.abs(h.pt[0]) < 0.1 && h.pt[1] < 0.1 && h.pt[1] > -0.3, h.pt.join());
+  dit('arbres dessinés aussi vus d\'en haut', av.arbres > 0 && h.arbres > 0, `${av.arbres} puis ${h.arbres}`);
   dit('brouillard : le paysage reste visible', av.brume < 1000 && h.brume >= 2600, `${av.brume} puis ${h.brume} m`);
-  await p.waitForFunction(() => !__tp.pending, null, { timeout: 60000 }); dit('paysage fabriqué bien plus loin', (await etat()).loin > 2 * av.loin, `${av.loin} puis ${(await etat()).loin}`);
+  await p.waitForFunction(() => !__tp.pending, null, { timeout: 60000 }); dit('paysage fabriqué bien plus loin', (await etat()).loin > 1.7 * av.loin, `${av.loin} puis ${(await etat()).loin}`);
   await p.evaluate(() => { __dbg.bike.s += 2000; }); await p.waitForTimeout(1500);
   const c = await p.evaluate(() => { const h = __dbg.helico, a = h.col.array; return { fait: h.fait, avant: a[(h.fait - 1) * 6 + 2], apres: a[h.fait * 6 + 2] }; });
   dit('partie déjà passée en blanc, reste en orange', c.fait >= h.fait + 75 && c.avant === 1 && c.apres < 0.2, JSON.stringify(c));

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.21">
+<link rel="icon" href="icon-192.png?v=13.24">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -447,7 +447,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.21</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.24</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -991,7 +991,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 (function () {
-  var V = '13.21';
+  var V = '13.24';
   try {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
       var m = /BRIKO-RIDE ULTRA · version (\d+\.\d+(?:\.\d+)?)/.exec(h || ''); if (!m || m[1] === V) return;
@@ -1048,6 +1048,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.66 (Patrick, BikingMan Corsica : « je viens de traverser les calanques de Piana et elles n'apparaissent pas ») : aiguilles et parois de granit rouge au bord de la D81, forme réelle du relevé laser IGN, sur tous les parcours qui y passent ; panneau brun et nom sur le profil (calanques.js, calanques.bin). Essai : ?nocalanques.
 // 12.65 (Patrick, « reprendre la présentation des boutons musique ») : Spotify, Deezer, YouTube Music, Apple Music en quatre boutons égaux, aide raccourcie
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
+// 13.24 (Patrick : vue hélicoptère, pour profiter du paysage) : 6e vue du bouton Caméra, 300 m au-dessus du cycliste, parcours tracé par-dessus le décor
+// 13.23 (Patrick : « c'est pas un coupé-coller c'est un copier-coller, j'aurais voulu les déplacer totalement ») : un parcours rangé dans un dossier Premium quitte Mes parcours, une fois relu complet sur le serveur ; corbeille de 30 jours (circuits.js, deplacer)
 // 13.20 (Patrick : « des passages cloutés dans les centres-villes ») : passages cloutés entre deux trottoirs, jamais dans un carrefour ; des passants traversent quand aucun cycliste n'approche (trottoirs.js passage/zebre, passants.js traverse)
 // 13.20 (Patrick : « de véritables croisements », « des panneaux stop avec des bandes blanches au sol pour les autres usagers et que le cycliste soit prioritaire ») : chaussée ouverte entre deux angles arrondis, STOP et priorité annoncée (carrefours.js) ; ?oldcross = avant
 // 13.20 (Patrick) : mode ERG affiché pendant une séance (actif, en pause, sans ERG) d'après l'état réel du home-trainer (main.js ergEtat, ergPastille)
@@ -1164,8 +1166,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.21"></script>
-<script src="data-ortho.js?v=13.21"></script>
-<script src="app.js?v=13.21"></script>
+<script src="data.js?v=13.24"></script>
+<script src="data-ortho.js?v=13.24"></script>
+<script src="app.js?v=13.24"></script>
 </body>
 </html>

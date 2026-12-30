@@ -1,4 +1,4 @@
-// Vue hélicoptère (demande de Patrick, 2026-12-29) : caméra très haute, d'où l'on voit une grande partie du parcours.
+// Vue hélicoptère (demande de Patrick, 2026-12-29) : caméra haute (300 m), d'où l'on voit les villages et les lacets autour.
 // D'aussi haut la route et le cycliste ne font plus qu'un ou deux points d'image : le parcours est redessiné par-dessus le
 // décor (orange = à faire, blanc = déjà passé), avec un repère à la place du cycliste. Un tronçon caché par une montagne
 // reste visible en transparence.
@@ -7,9 +7,9 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
-export const PORTEE = 9000;    // paysage au moins jusqu'à cette distance (m), même en qualité basse
+export const PORTEE = 6000;    // paysage au moins jusqu'à cette distance (m), même en qualité basse
 export const PRES = 5;         // plan proche de la caméra (m) : à 0,3 m, l'eau et le sol se disputaient la même profondeur vus de si haut
-const PAS = 25, DEVANT = 6000; // un trait tous les 25 m ; la caméra regarde vers les 6 km à venir
+const PAS = 10, DEVANT = 6000; // un trait tous les 10 m ; la caméra regarde vers les 6 km à venir
 const FAIT = new THREE.Color(0xffffff), RESTE = new THREE.Color(0xff7a1a);
 
 // direction générale du parcours (rad, comme route.head) : barycentre des 6 prochains km ; près de l'arrivée, d'où l'on vient.
@@ -37,7 +37,7 @@ export class Helico {
     const N = Math.max(1, Math.ceil(route.length / PAS)), P = new Float32Array(N * 6), C = new Float32Array(N * 6), pas = PAS / route.step;
     for (let k = 0; k < N; k++) for (let e = 0; e < 2; e++) {
       const i = Math.min(route.n - 1, Math.round((k + e) * pas)), o = k * 6 + e * 3;
-      P[o] = route.x[i]; P[o + 1] = route.e[i] + 5; P[o + 2] = route.z[i]; RESTE.toArray(C, o);
+      P[o] = route.x[i]; P[o + 1] = route.e[i] + 3; P[o + 2] = route.z[i]; RESTE.toArray(C, o);
     }
     const geo = new LineSegmentsGeometry(); geo.setPositions(P); geo.setColors(C); this.col = geo.attributes.instanceColorStart.data; this.N = N; this.fait = 0;
     this.traits = [];
@@ -62,7 +62,7 @@ export class Helico {
       for (let k = a; k < b; k++) { c.toArray(this.col.array, k * 6); c.toArray(this.col.array, k * 6 + 3); }
       this.col.clearUpdateRanges(); this.col.addUpdateRange(a * 6, (b - a) * 6); this.col.needsUpdate = true; this.fait = n;
     }
-    this.pt.position.set(x, y + 6, z);
+    this.pt.position.set(x, y + 3, z);
     const t = 0.05 * Math.max(1, 680 / innerHeight) * Math.tan(camera.fov * Math.PI / 360) / Math.tan(31 * Math.PI / 180); this.pt.scale.set(t, t, 1);
   }
 }
