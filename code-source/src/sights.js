@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sampleAt, offBridge } from './route.js';
 import { ROAD_HALF } from './road.js';
+import { placeAuBord, reserve } from './bord.js';
 import { SIGHT_MIN } from './region.js';
 import { stoneTex } from './landmarks.js';
 
@@ -119,7 +120,7 @@ export class Sights {
     return keep.sort((a, b) => a.s - b.s);
   }
   setRoute(list, route, terrain, shadows) {
-    this.route = route; this.terrain = terrain; this.list = this.local(list, route); this.pass = this.passages(this.list, route); this.built = -1e9; this.signs.clear();
+    this.route = route; this.terrain = terrain; this.list = this.local(list, route); this.pass = this.passages(this.list, route); this.poses = null; this.built = -1e9; this.signs.clear();
     for (const m of this.tex.values()) { m.map.dispose(); m.dispose(); } this.tex.clear();
     for (const m of this.models.children.slice()) { this.models.remove(m); m.geometry.dispose(); }
     VIEW = this.pass.filter(p => SEEN[p.k] && p.d > 15 && p.d < 450).map(p => { const a = sampleAt(route, Math.max(0, p.s - 240)), b = sampleAt(route, Math.min(route.length - 1, p.s + 40)), T = [[a.x, a.z], [b.x, b.z], [p.x, p.z]], X = T.map(q => q[0]), Z = T.map(q => q[1]); return { p: T, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
@@ -149,12 +150,17 @@ export class Sights {
     if (!this.route) return;
     this.signs.visible = this.models.visible = visible;
     for (const m of this.models.children) m.visible = Math.hypot(m.position.x - x, m.position.z - z) < m.userData.R;
-    if (Math.abs(s - this.built) > 500) { this.built = s; this.signs.clear(); for (const p of this.pass) { const a = this.signAt(p); if (a > s - 300 && a < s + 1600) this.signs.add(this.sign(p, a)); } }
+    if (Math.abs(s - this.built) > 500) { this.built = s; this.signs.clear(); for (const p of this.pass) { const a = this.signAt(p); if (a != null && a > s - 300 && a < s + 1600) this.signs.add(this.sign(p, a)); } }
   }
-  signAt(p) { return offBridge(this.route, Math.max(25, p.s - 160)); }
-  sign(p, a) {
-    const st = sampleAt(this.route, a), g = new THREE.Group(), rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head), off = ROAD_HALF + 1.25;
-    const x = st.x + rx * off, z = st.z + rz * off, t = 0.35, key = p.name + p.side + roundDist(p.d); let m = this.tex.get(key);
+  // place du panneau, libre et toujours avant le lieu ; null : aucune (bord.js)
+  place(p) {
+    if (p.pl !== undefined) return p.pl; const L = this.poses ||= reserve(this.route, 'lieux'), a = Math.max(25, p.s - 160);
+    const q = placeAuBord(this.route, this.terrain, offBridge(this.route, a), { off: ROAD_HALF + 1.25, demi: 0.9, loin: Math.max(24, Math.min(120, p.s - a - 20)), eviter: L.occupe }); return p.pl = q && L.prend(q);
+  }
+  signAt(p) { return this.place(p)?.s ?? null; }
+  sign(p) {
+    const pl = this.place(p), st = pl.st, g = new THREE.Group(), rx = -Math.cos(st.head), rz = Math.sin(st.head), fx = Math.sin(st.head), fz = Math.cos(st.head);
+    const { x, z } = pl, t = 0.35, key = p.name + p.side + roundDist(p.d); let m = this.tex.get(key);
     if (!m) this.tex.set(key, m = new THREE.MeshStandardMaterial({ map: signTex(p, roundDist(p.d)), roughness: 0.55 }));
     g.position.set(x, Math.min(this.terrain.sample(x, z).h, st.e + 1), z); g.rotation.y = Math.atan2(-fx * Math.cos(t) - rx * Math.sin(t), -fz * Math.cos(t) - rz * Math.sin(t));
     const W = 1.9, H = W * 400 / 1024, y0 = 1.05, f = new THREE.Mesh(this.plane, m), b = new THREE.Mesh(this.plane, this.post); f.scale.set(W, H, 1); f.position.y = b.position.y = y0 + H / 2; b.scale.set(W, H, 1); b.position.z = -0.015; b.rotation.y = Math.PI; f.castShadow = true; g.add(f, b);

@@ -5,6 +5,7 @@ import { asphalt, gravel, trackTex, ASPHALT_VARIANTS } from './textures.js';
 import { natural, trackGeometry, trackMaterial, reliefAt, rutPos, BASE, WORN, MONT, texturesMontagne, adoucir } from './gravel.js';
 import { SEASON_U, SEA_GLSL, SNOW_EDGE } from './season.js';
 import { demiRoute } from './montagne.js';
+import { libre } from './bord.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const OLD_OVERLAP = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldoverlap');   // essais : passages superposés d'avant la 11.34
 const OLD_EDGES = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldedges');   // essais : bords d'avant la 11.30
@@ -309,7 +310,7 @@ export class Road {
     for (let k = 0; k < n; k++) {
       const i = i0 + k * 10, h = r.head[i], px = -Math.cos(h), pz = Math.sin(h);
       if (!r.nat[i] || (r.surf && r.surf[i]) || (r.br && r.br[i]) || (r.dup && r.dup[i]) || (r.junctions && r.junctions.some(js => Math.abs(js - i * r.step) < 14))) continue;   // pas de balises sur les pistes
-      for (const s of [-1, 1]) if (!(r.trottoirs && (r.trottoirs.largeur(i, s) || (r.trottoirs.double(i) && r.trottoirs.sol(r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3) != null)))) L.push(new THREE.Matrix4().makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)).multiply(new THREE.Matrix4().makeRotationY(-h - Math.PI / 2 * s)));
+      for (const s of [-1, 1]) if ((!this.env?.terrain || libre(r, this.env.terrain, r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3)) && !(r.trottoirs && (r.trottoirs.largeur(i, s) || (r.trottoirs.double(i) && r.trottoirs.sol(r.x[i] + px * s * (ROAD_HALF + 1.4), r.z[i] + pz * s * (ROAD_HALF + 1.4), 0.3) != null)))) L.push(new THREE.Matrix4().makeTranslation(r.x[i] + px * s * (ROAD_HALF + 1.4), r.e[i] - 0.05, r.z[i] + pz * s * (ROAD_HALF + 1.4)).multiply(new THREE.Matrix4().makeRotationY(-h - Math.PI / 2 * s)));
     }
     if (!L.length) return;
     const post = new THREE.InstancedMesh(BALISE, BALISE_MAT, L.length); L.forEach((m, k) => post.setMatrixAt(k, m)); post.castShadow = true; post.name = 'balises';

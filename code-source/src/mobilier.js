@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { inFrance } from './region.js';
+import { auParcours } from './bord.js';
+import { sideRoadClear } from './roads.js';
 
 const hash = (n) => { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const paint = (g, col) => { if (g.index) g = g.toNonIndexed(); const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(col); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
@@ -64,7 +66,7 @@ export function* meubler(T, c, N) {
       const w = Math.min(T.large(s, sd), T.large(s - long, sd), T.large(s + long, sd)); if (!w) return false;
       const f = Math.max(0, Math.min(r.n - 1.001, s / p)), i = Math.floor(f), t = f - i, H = T.demi(i), l = H + (recul > 0 ? w - recul : -recul);
       let dh = r.head[i + 1] - r.head[i]; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI; const hd = r.head[i] + dh * t, px = -Math.cos(hd) * sd, pz = Math.sin(hd) * sd, m = (A) => A[i] + (A[i + 1] - A[i]) * t;
-      const x = m(r.x) + px * l, z = m(r.z) + pz * l; if (T.gene?.(x, z, type)) return false; for (const k of [-long, 0, long]) if (T.dansMaison(x + Math.sin(hd) * k, z + Math.cos(hd) * k)) return false;
+      const x = m(r.x) + px * l, z = m(r.z) + pz * l; if (T.gene?.(x, z, type) || (recul < 0 && auParcours(r, T.terrain, x, z) < 0.06) || sideRoadClear(x, z, l) < 0.2) return false; for (const k of [-long, 0, long]) if (T.dansMaison(x + Math.sin(hd) * k, z + Math.cos(hd) * k)) return false;
       out.push({ type, i, s, sd, l, x, z, y: m(r.e) + HAUTEUR, ry: Math.atan2(-px, -pz), geo, verre, long }); return true;
     };
     const libre = (s, d) => !out.some(o => o.sd === sd && Math.abs(o.s - s) < d + o.long) && Math.abs(s / 32 - Math.round(s / 32)) * 32 > Math.min(d, 6) * 0.55 && !(T.obstacles || []).some(q => Math.abs(q - s) < d + 1) && !(pc && Math.abs(pc.s - s) < d + 3.2);
