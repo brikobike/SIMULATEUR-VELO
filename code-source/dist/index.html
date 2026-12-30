@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.46">
+<link rel="icon" href="icon-192.png?v=13.48">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -130,7 +130,7 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 #menu .mapps .mrow.mapp{min-height:72px;padding:10px;gap:11px}#menu .mapps .mapp>i{display:grid;place-items:center;width:44px;height:44px;line-height:1;font-size:23px;color:#fff;background:var(--c);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}#menu .mapps .mapp .mt b{font-size:16px;line-height:1.2}@media(max-width:380px){#menu .mapps .mrow.mapp{padding:8px;gap:8px}#menu .mapps .mapp>i{width:38px;height:38px}#menu .mapps .mapp .mt b{font-size:15px}}
 .mapp[data-app=spotify]{--c:linear-gradient(160deg,#24c763,#128a40)}.mapp[data-app=deezer]{--c:linear-gradient(160deg,#b45cff,#7a1fd0)}.mapp[data-app=ytm]{--c:linear-gradient(160deg,#ff3b3b,#c00020)}.mapp[data-app=apple]{--c:linear-gradient(160deg,#ff5f8a,#e0204a)}
 .musback{margin:0 0 4px;color:#7be08f;font-weight:600;text-align:center}#go.pulse{animation:gop 1s ease-in-out infinite alternate}@keyframes gop{to{box-shadow:0 0 0 6px rgba(244,211,94,.45)}}
-.dev.strava.stvoff,.dev.strava.stvoff:disabled{background:none;border:0;padding:0;min-height:48px;line-height:0;box-shadow:none}.dev.strava{vertical-align:middle}.stvoff svg{display:block;width:237px;height:48px;max-width:100%}
+.dev.strava.stvoff,.dev.strava.stvoff:disabled{background:none;border:0;padding:0;min-height:48px;line-height:0;box-shadow:none}.dev.strava{vertical-align:middle}/* boutons Strava : l'officiel (48 px imposés par Strava) seul sur sa ligne, les deux autres discrets et espacés */.stvrang{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0 12px}.stvrang .dev{margin:0;flex:1 1 200px;font-size:14px}.stvrang .dev.stvoff{flex:0 0 auto;margin:0 max(0px,calc((100% - 237px)/2)) 2px}.ridebtns .dev.strava{margin-right:0}#stv:not([hidden])~#exp,#stv2:not([hidden])~#exp2{background:#1d2e35;border-color:#34474f;color:var(--ink)}.stvoff svg{display:block;width:237px;height:48px;max-width:100%}
 .dev.strava:disabled{background:#5a5f63;border-color:#5a5f63;color:#c9cdd0;cursor:not-allowed;opacity:.75}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:45%;padding:14px 22px;font-size:18px;font-weight:600;text-align:center;pointer-events:none;box-sizing:border-box;width:max-content;max-width:min(640px,calc(100vw - 24px))}
 @media(max-width:1100px){#wk{top:auto;bottom:205px;min-width:260px}#wk .wkt{font-size:26px}}
@@ -449,7 +449,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.46</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.48</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -993,12 +993,12 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div class="sosrow"><button id="somOui" type="button" class="stopyes" style="background:#1f9d55;border-color:#1f9d55;color:#fff">⟲ Demi-tour et descente</button><button id="somNon" type="button" class="stopyes sobre">Terminer la sortie</button></div>
   <p class="mid" id="somAuto" role="status" style="margin:12px 0 0;min-height:1.4em;font-size:calc(21px*var(--te,1));text-wrap:balance;color:var(--accent,#f4d35e)"></p><p class="lab" id="somBas" style="margin:6px 0 0"></p></div></div>
 <div id="capFlash" hidden></div>
-<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><p id="finFan" style="margin:0 0 14px;font-size:16px;color:#8fe3ff" hidden></p><div id="finMots" hidden><h2>📣 Vos encouragements</h2><ul id="finMotsL"></ul></div><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
+<div id="finish" class="panel" hidden style="z-index:24"><div class="card glass"><h1><small id="finSmall">Arrivée</small><span id="finBig">Bravo !</span></h1><p id="fintxt" class="mid"></p><p id="finFan" style="margin:0 0 14px;font-size:16px;color:#8fe3ff" hidden></p><div id="finMots" hidden><h2>📣 Vos encouragements</h2><ul id="finMotsL"></ul></div><div id="memBox" class="devs" hidden><span class="st" id="memTxt"></span><div class="devrow"><button id="memYes" class="dev" type="button">Oui</button><button id="memNo" class="dev" type="button">Non, repartir du début</button></div></div><div id="sumFin" class="sum"></div><div class="stvrang"><button id="stv2" class="dev strava" type="button" hidden>Envoyer sur Strava</button><button id="exp2" class="dev strava" type="button" hidden>Enregistrer pour Strava</button><button id="stvHow2" class="dev stvhow" type="button">❓ Comment importer sur Strava ?</button></div><p id="stvNote2" class="lab" hidden>Strava : disponible seulement après une sortie avec le home-trainer connecté.</p><div id="capBox2" class="capbox" hidden><p class="capn"></p><div class="capgrid"></div><div class="devrow"><button class="dev capshare" type="button">📤 Partager</button><button class="dev capall" type="button">⤓ Tout enregistrer</button></div><p class="lab">Strava ne laisse pas les applis ajouter des photos (sauf ses grands partenaires). Après l'envoi : dans l'appli Strava, ouvrez la sortie, « Modifier », puis ajoutez les photos et vidéos depuis votre galerie.</p></div><p id="expmsg2" class="lab" hidden></p><button id="again">Retour au menu</button></div></div>
 <script>
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.46', K = 'simvelo:majvue';
+  var V = '13.48', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1054,7 +1054,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
-// 13.46 (Patrick : « ajouter les forts militaires sur les parcours et dans les collines avoisinantes ») : fortsdata.js, fortsconnus.js, forts.js
+// 13.48 (Patrick : « régler ce problème une bonne fois pour tous les parcours générés ») : une route parcourue plusieurs fois n'est
+// dessinée qu'une fois (passages.js), routes voisines qui se touchent à la même hauteur (roads.js), contrôle routes-fiables.cjs.
+// 13.47 (Patrick : « ajouter les forts militaires sur les parcours et dans les collines avoisinantes ») : fortsdata.js, fortsconnus.js, forts.js
 // 13.45 (Patrick : « mettre des palmiers au bord de la route en bord de mer ») : palmiers.js, climats doux seulement, près du vrai rivage, jamais sur une chaussée ; ?nopalmiers = sans.
 // 13.34 (Patrick : « des petites routes de montagne ») : chaussée étroite, sans marquage, abîmée (montagne.js) ; neige irrégulière sur les bords, talus enneigés, plus de bandes marron
 // 13.31 (Patrick, 7 Majeurs, descente de la Lombarde : épingles « mal représentées », église « qui dépasse sur le bord de la route ») : épingles au rayon d’une vraie route (epingles.js), cycliste gardé à l’image dans le virage (cadrage.js), églises et bâtiments écartés de la chaussée (churches.js, buildings.js). Essais : ?oldepingles, ?oldcadre, ?oldbord
@@ -1199,8 +1201,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.46"></script>
-<script src="data-ortho.js?v=13.46"></script>
-<script src="app.js?v=13.46"></script>
+<script src="data.js?v=13.48"></script>
+<script src="data-ortho.js?v=13.48"></script>
+<script src="app.js?v=13.48"></script>
 </body>
 </html>
