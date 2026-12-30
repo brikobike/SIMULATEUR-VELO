@@ -640,6 +640,7 @@ export function makeRider(jersey = 0, look = {}) {
   let aeroOn = false, aeroW = 0;
   root.userData.setAero = (on) => { aeroOn = !piste && (!!on || velo === 'chrono'); aeroG.visible = aeroOn; };   // vélo chrono : prolongateurs toujours montés ; vélo de piste : jamais
   root.userData.velo = velo;
+  root.userData.veloG = bike;
   root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, jeuRoue: new THREE.Line3(BB, headBot).closestPointToPoint(frontHub, true, V(0, 0, 0)).distanceTo(frontHub) - R - 0.031, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque, feu avant sous le compteur ----------
@@ -733,12 +734,15 @@ export function makeRider(jersey = 0, look = {}) {
     const ftp = root.userData.ftp || 200;
     const wantStand = pedaling && power > 60 && (grade > 0.1 || (grade > 0.07 && climbT % 45 > 30) || power > 1.5 * ftp) ? 1 : 0;
     stand += (wantStand - stand) * Math.min(1, dt * 2.5);
-    const roll = stand * 0.12 * Math.sin(ang);
+    // Patrick (2026-12-30) : « il se dandine tellement que les jambes passent de l'autre côté du tube horizontal ».
+    // Puis « il ne se dandine plus assez, un juste milieu ». Le vélo penche moins (4,6°) et du bon côté : à l'opposé de la jambe qui pousse, le tube s'écarte donc de la cuisse
+    // (avant, il penchait vers elle et la cuisse le traversait de 7 cm). Contrôle : tests/regression/danseuse.cjs
+    const roll = -stand * 0.08 * Math.sin(ang);
     bike.rotation.z = roll;
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
     effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
-    const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
+    const sway = Math.sin(ang) * (0.008 + stand * 0.038 + effort * 0.012 * (1 - 0.7 * stand)) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
     // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
     aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
     const aw = aeroW * aeroW * (3 - 2 * aeroW);
@@ -752,7 +756,11 @@ export function makeRider(jersey = 0, look = {}) {
     if (piste) shC.set(shC.x, hipY + PQ[1] + stand * 0.1 - pump * 0.012 * Math.abs(Math.sin(ang)), stemEnd.z + PQ[2] + stand * 0.03 + effort * 0.008);   // pistard : dos presque à plat, épaules au-dessus du cintre
     if (B.glb) shC.addScaledVector(_rd.copy(shC).sub(hipC).normalize(), TORSO_D * (1 - aw));   // buste plus long que l'ancien corps : épaules plus loin, pas de tassement
     if (REACH_D > 0 && !piste) shC.addScaledVector(_rd.set(0, stemEnd.y + 0.077, stemEnd.z + 0.02).sub(shC).normalize(), REACH_D * (1 - aw));   // bras plus courts : épaules un peu plus en avant et plus bas
-    side.set(1, 0, 0).applyAxisAngle(UP, sway * 2).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
+    // Patrick (2026-12-30) : « les bras plus souples, pas tendus sur le guidon ». En danseuse le guidon s'éloignait d'une main quand le vélo penche
+    // (bras à 173°, main qui quittait la cocotte de 5 cm) : épaules un peu plus basses et en avant, qui accompagnent le guidon. Coudes entre 145 et 157°.
+    if (B.glb && !piste) { shC.y -= stand * (fem ? 0.03 : 0.06); shC.z += stand * 0.02; }
+    shC.x += stand * 0.04 * Math.sin(ang);
+    side.set(1, 0, 0).applyAxisAngle(zAxis, roll * 1.5).applyAxisAngle(UP, sway * 2 * (1 - stand)).applyAxisAngle(zAxis, pump * 0.09 * SWAY_K * Math.sin(ang));
     const pelvisQ = pq0.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(UP, sway * 2));
     const headTop = shC.clone().add(V(0, 0.245, 0.175 + stand * 0.02));   // tête relevée : le regard porte sur la route devant
     const curve = new THREE.CatmullRomCurve3([hipC.clone().add(V(0, 0.03, 0.02)), hipC.clone().lerp(shC, 0.2).add(V(0, 0.095 + stand * 0.02 + DOS[0], -0.01)), hipC.clone().lerp(shC, 0.55).add(V(0, 0.075 + stand * 0.02 + DOS[1], 0)), shC.clone().add(V(0, 0.03 + DOS[2], 0)), shC.clone().add(V(0, 0.1 + DOS[3], 0.09)), headTop], false, 'centripetal');

@@ -93,6 +93,7 @@ echo "== boutons des manettes Zwift Ride au choix"; P=(); for l in telephone pay
 echo "== simulateurs de pente (Wahoo CLIMB, Tacx Alpine)"; node tests/regression/simulateur-pente.cjs || ok=1
 echo "== NOZA S sur iPhone (coupures, mémoire)"; node tests/regression/noza-iphone.cjs || ok=1
 echo "== cycliste femme"; node tests/regression/cycliste-femme.cjs || ok=1
+echo "== danseuse : les jambes ne traversent jamais le tube horizontal"; P=(); for s in m f; do SEXE=$s node tests/regression/danseuse.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== texte du dos en tenue personnalisée"; node tests/regression/texte-dos.cjs || ok=1
 echo "== feuillage des arbres en hiver"; node tests/regression/hiver-feuillage.mjs || ok=1
 echo "== neige qui tombe en montagne, jamais au bord de mer"; node tests/regression/neige.cjs || ok=1

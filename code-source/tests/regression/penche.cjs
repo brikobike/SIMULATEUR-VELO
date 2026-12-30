@@ -21,8 +21,10 @@ const { chromium } = require('playwright'); ;
   // vélo maintenu au point s, à la vitesse kmh ; angle relevé une fois stabilisé
   const pose = async (s, kmh, dir = 1) => {
     await p.evaluate(([s, kmh]) => { window.__tient = [s, kmh / 3.6]; if (!window.__boucle) { window.__boucle = 1; const f = () => { requestAnimationFrame(f); if (__tient) { __dbg.bike.s = __tient[0]; __dbg.bike.v = __tient[1]; } }; f(); } __dbg.bots.enabled = false; }, [s, kmh]);
-    // attend que l'angle ne bouge plus (4 images de suite)
-    await p.evaluate(() => new Promise(ok => { let n = 0, av = 9, k = 0; const f = () => { const a = __dbg.rider.userData.penche || 0; k = Math.abs(a - av) < 5e-4 ? k + 1 : 0; av = a; ++n > 6 && k >= 4 || n > 200 ? ok() : requestAnimationFrame(f); }; f(); }));
+    // attend que l'angle ne bouge plus pendant une demi-seconde (et non 4 images : à images rapprochées, le mouvement de l'une à
+    // l'autre est minuscule bien avant la fin, l'angle était relevé trop tôt : 5,6° au lieu de 6,3°)
+    await p.evaluate(() => new Promise(ok => { const h = [], t0 = performance.now(); const f = () => { const t = performance.now(), a = __dbg.rider.userData.penche || 0; h.push([t, a]); while (h.length > 5 && t - h[1][0] >= 500) h.shift();
+      h.length >= 5 && t - h[0][0] >= 500 && t - t0 > 1000 && h.every(e => Math.abs(e[1] - a) < 1e-3) || t - t0 > 30000 ? ok() : requestAnimationFrame(f); }; f(); }));
     return p.evaluate(([s, v]) => {
       const T = __THREE, R = __dbg.rider, deg = 180 / Math.PI; R.updateMatrixWorld(true);
       const up = new T.Vector3(0, 1, 0).transformDirection(R.matrixWorld), av = new T.Vector3(0, 0, 1).transformDirection(R.matrixWorld);
