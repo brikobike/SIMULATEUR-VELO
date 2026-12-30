@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { axe, ROAD_HALF } from './road.js';
 import { sideRoadClear, snowy } from './roads.js';
 import { lampTowns } from './nightlights.js';
+import { auMaroc } from './region.js';
 import { inChurch } from './churches.js';
 import { inSight } from './sights.js';
 import { rng } from './textures.js';
@@ -38,8 +39,8 @@ export class Trottoirs {
   setRoute(route, terrain, on = true, road = null) {
     this.road = road; this.ov = null;
     this.clear(); this.route = route; this.terrain = terrain; this.brut = new Map(); this.fin = new Map(); this.bat = new Map(); this.nb = new Map(); route.trottoirs = null;
-    this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain) : []; if (!this.zones.length) return;
-    const L = this.zones; this.imp = new Map(); for (const p of route.places || []) if (p.typ === 0) this.imp.set(p.s, p.imp); for (const z of L) z.imp = this.imp.get(z.s) || 3;
+    this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain, true) : []; this.maroc = auMaroc(route.lat0, route.lon0); if (!this.zones.length) return;
+    const L = this.zones; this.imp = new Map(); for (const p of route.places || []) if (p.typ === 0) this.imp.set(p.s, p.imp); for (const z of L) { z.imp = this.imp.get(z.s) || 3; z.nu = this.maroc && z.imp > 1; } L.sort((a, b) => a.nu - b.nu);
     // abribus : grandes villes seulement (Patrick, 2026-12-30). La note de la carte ne suffit pas (Saint-Florent, 1 600 habitants, a la même que Bastia) :
     // on compte les bâtiments à 1 200 m à la ronde (Bastia 1 000 à 1 700 ; Bourg-d'Oisans, Saint-Florent, l'Alpe d'Huez 300 à 850)
     for (const z of L) { const i = Math.max(0, Math.min(route.n - 1, Math.round(z.s / route.step))); z.grande = terrain.real.builtAround(route.x[i], route.z[i], 1200).big >= 1000; }
@@ -48,6 +49,8 @@ export class Trottoirs {
   // aller-retour : le retour, posé sur l'aller, n'est pas dessiné (Road.overlap) ; ses trottoirs sont ceux de l'aller
   double(i) { this.ov ||= this.road?.overlap() || []; return this.ov[i] || 0; }
   zone(s) { for (const z of this.zones) if (s > z.a && s < z.b) return z; return null; }
+  // bourg du Maroc (Patrick, 2026-12-30) : pas de trottoir, de mobilier ni de passage clouté ; seulement un bas-côté en terre où marchent les passants
+  nu(s) { return !!this.maroc && !!this.zone(s)?.nu; }
   demi(i) { const r = this.route, w = r.surf ? r.surfW[i] : 0; return w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF; }   // demi-chaussée (road.js)
   maisons(x, z) {
     const out = []; for (let i = Math.floor((x - 60) / 160); i <= Math.floor((x + 60) / 160); i++) for (let j = Math.floor((z - 60) / 160); j <= Math.floor((z + 60) / 160); j++) {
@@ -73,10 +76,10 @@ export class Trottoirs {
     // autre passage du parcours (aller-retour décalé, lacet, carrefour)
     const near = this.terrain.fine.near(x0, z0, 1).filter(j => Math.abs(j - i) > 3 && j < r.n - 1 && !(this.double(j) && Math.abs(this.double(j) - 1 - i) < 6));
     const autre = (x, z) => { for (const j of near) { const ax = r.x[j], az = r.z[j], ux = r.x[j + 1] - ax, uz = r.z[j + 1] - az, k = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(x - ax - ux * k, z - az - uz * k) < ROAD_HALF + 0.05) return true; } return false; };
-    const M = this.maisons(x0, z0); let w = 0, rue = false;
+    const nu = this.nu(i * r.step), M = this.maisons(x0, z0); let w = 0, rue = false;
     for (let q = 0.1; q <= LARGE + 0.01; q += 0.25) {
       const x = x0 + px * (H + q), z = z0 + pz * (H + q);
-      if (M.some(P => inPoly(P, x, z)) || autre(x, z) || inChurch(x, z) || inSight(x, z)) break;
+      if (M.some(P => inPoly(P, x, z)) || autre(x, z) || inChurch(x, z) || inSight(x, z)) break; if (nu && Math.abs(this.terrain.sample(x, z).h - r.e[i]) > 0.9) break;   // bas-côté praticable
       if (sideRoadClear(x, z, H + q) < 0.25) { rue = true; break; }
       w = q;
     }
@@ -99,14 +102,14 @@ export class Trottoirs {
   sol(x, z, marge = 0) {
     const r = this.route; let b = 100, bi = -1; for (const i of this.terrain.fine.near(x, z, 1)) { if (this.double(i)) continue; const d = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2; if (d < b) { b = d; bi = i; } } if (bi < 0) return null;
     const h = r.head[bi], dx = x - r.x[bi], dz = z - r.z[bi], av = dx * Math.sin(h) + dz * Math.cos(h), lat = -dx * Math.cos(h) + dz * Math.sin(h), s = bi * r.step + av, w = this.large(s, lat > 0 ? 1 : -1);
-    if (!w || Math.abs(lat) < this.demi(bi) - marge || Math.abs(lat) > this.demi(bi) + w + marge) return null;
+    if (!w || this.nu(s) || Math.abs(lat) < this.demi(bi) - marge || Math.abs(lat) > this.demi(bi) + w + marge) return null;
     const j = Math.max(0, Math.min(r.n - 2, Math.floor(s / r.step))), t = s / r.step - j; return r.e[j] + (r.e[j + 1] - r.e[j]) * t + HAUT;
   }
   // ---------- passages cloutés (13.18, Patrick : « des passages cloutés dans les centres-villes ») ----------
   // un au plus par morceau de 150 m, en ligne droite, là où il y a un trottoir des deux côtés ; toujours au même endroit
   passage(c) {
     let P = this.pcs.get(c); if (P !== undefined) return P; const r = this.route, L = N * r.step, z = this.zone((c + 0.5) * L), H = (k) => { const v = Math.sin((c + 1) * 12.9898 + k * 78.233 + r.lat0 * 1000) * 43758.5453; return v - Math.floor(v); }; P = null;
-    if (z && H(0) < ({ 1: 0.8, 2: 0.55, 3: 0.3 }[z.imp] || 0)) for (let k = 1; k < 9 && !P; k++) {
+    if (z && !z.nu && H(0) < ({ 1: 0.8, 2: 0.55, 3: 0.3 }[z.imp] || 0)) for (let k = 1; k < 9 && !P; k++) {
       const s = c * L + 14 + H(k) * (L - 28), i = Math.floor(s / r.step); if (i < 4 || i > r.n - 6) continue;
       let v = r.head[i + 3] - r.head[i - 2]; while (v > Math.PI) v -= 2 * Math.PI; while (v < -Math.PI) v += 2 * Math.PI; if (Math.abs(v) > 0.22) continue;
       if (Math.abs(s / 32 - Math.round(s / 32)) * 32 < 3.2 || (this.obstacles || []).some(q => Math.abs(q - s) < 5) || (this.carrefours || []).some(q => Math.abs(q.s - s) < q.d + 3)) continue;
@@ -124,12 +127,13 @@ export class Trottoirs {
   morceau(c) { return dUnBloc(this.fabrique(c)); }
   // par petites étapes (yield), étalées sur plusieurs images : jamais d'à-coup en roulant
   *fabrique(c) {
-    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) { yield; any = this.largeur(i, 1) > 0; yield; any = this.largeur(i, -1) > 0 || any; } if (!any) return null; for (let i = i0; i <= i1; i++) { this.largeur(i, 1); yield; this.largeur(i, -1); yield; }
+    const r = this.route, i0 = c * N, i1 = Math.min(r.n - 1, i0 + N); let any = false; for (let i = i0; i <= i1 && !any; i++) { yield; const t = !this.nu(i * r.step); any = this.largeur(i, 1) > 0 && t; yield; any = (this.largeur(i, -1) > 0 && t) || any; }
+    if (!any) { if (this.maroc) for (let i = i0; i <= i1; i++) if (this.largeur(i, 1) || this.largeur(i, -1)) { this.meubles.set(c, []); break; } return null; } for (let i = i0; i <= i1; i++) { this.largeur(i, 1); yield; this.largeur(i, -1); yield; }
     const pc = this.passage(c), C = axe(r, i0, i1); if (pc) this.noeuds(C, pc.s); const pos = [], nor = [], uv = [], col = [];
     const quad = (a, b, c, d, n, U, k) => { for (const [p, u] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { pos.push(...p); nor.push(...n); uv.push(...U[u]); col.push(k, k, k * 0.98); } };
     for (const sd of [1, -1]) for (let k = 0; k < C.length - 1; k++) {
       if (k % 8 === 7) yield;
-      const A = C[k], B = C[k + 1], f = (q) => { const i = Math.floor(q[5] / r.step + 1e-6), t = q[5] / r.step - i, a = this.largeur(i, sd), b = t > 1e-4 ? this.largeur(i + 1, sd) : a; return a && b ? a + (b - a) * t : 0; };
+      const A = C[k], B = C[k + 1], f = (q) => { if (this.nu(q[5])) return 0; const i = Math.floor(q[5] / r.step + 1e-6), t = q[5] / r.step - i, a = this.largeur(i, sd), b = t > 1e-4 ? this.largeur(i + 1, sd) : a; return a && b ? a + (b - a) * t : 0; };
       const wa = f(A), wb = f(B); if (!wa || !wb) continue;
       const ha = this.demi(A[6]), hb = this.demi(B[6]), P = (q, l, y) => [q[0] + q[3] * sd * l, q[2] + y, q[1] + q[4] * sd * l], bout = (n) => { const q = C[n]; return !q || !f(q); };
       // abaissé à chaque bout (passage de rue)

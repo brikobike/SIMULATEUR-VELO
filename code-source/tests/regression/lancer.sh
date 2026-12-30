@@ -110,6 +110,7 @@ echo "== arbres en volume, épicéas en montagne, troncs dans la pente"; node te
 echo "== arbres dans les maisons"; node tests/regression/arbres-maisons.cjs || ok=1
 echo "== images du cycliste effacées par l'appareil (iPad)"; node tests/regression/images-perdues.cjs || ok=1
 echo "== rejoindre un copain à sa position"; node tests/regression/rejoindre.cjs || ok=1
+echo "== villages du Maroc : ni trottoirs ni mobilier, passants en vêtements locaux"; node tests/regression/maroc-villages.cjs || ok=1
 echo "== nomades et dromadaires du Maroc, jamais sur la chaussée"; node tests/regression/maroc-nomades.cjs || ok=1
 echo "== animaux (en campagne, jamais en ville)"; node tests/regression/animaux.cjs || ok=1
 echo "== pas de vaches dans la neige (renards, écureuils, belettes)"; node tests/regression/animaux-neige.cjs || ok=1

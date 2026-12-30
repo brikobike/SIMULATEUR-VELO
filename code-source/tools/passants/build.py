@@ -42,6 +42,10 @@ MODELS = {   # eth, sexe, {âge: part}, corpulence, tenue
 NOMADES = {   # nomades du Maroc (Patrick, 2026-12-30) : djellaba et chèche, longue robe et voile -> src/assets/nomades.bin (python3 build.py nomades)
     'berger':  dict(s='male', age={'young': .3, 'old': .7}, w=.15, kit='djellaba', hair='cheche', h=1.74),
     'nomade':  dict(s='female', age={'young': .6, 'old': .4}, w=.2, kit='djellaba', hair='voile', h=1.63),
+    # habitants des villes et villages (Patrick, 2026-12-30 : « Oui vêtements locaux »), avec le berger et la nomade
+    'mhomme':  dict(s='male', age={'young': .7, 'old': .3}, w=.2, kit='djellaba', hair='court', h=1.75),
+    'mpapi':   dict(s='male', age={'old': 1}, w=.45, kit='djellaba', hair='taguia', h=1.69),
+    'mfille':  dict(s='female', age={'child': 1}, w=0, kit='djellaba', hair='queue', h=1.24),
 }
 def shape(m):
     V0, _ = base(); V = V0.copy(); s = m['s']; w = m['w']
@@ -175,8 +179,8 @@ def build(name):
     HB = J[4]; hv = V[g19 == 4]; top = hv[:, 1].max(); tissu = hair in ('cheche', 'voile'); face = hv[:, 2].max(); back = hv[:, 2].min(); hw = hv[:, 0].max(); hh = top-hv[:, 1].min(); cz = (face+back)/2
     chin = V[(g19 == 4) & (V[:, 2] > face-.05*k)][:, 1].min(); fh = top-chin   # hauteur de la tête
     yy = (X[:, 1]-chin)/fh; zz = (X[:, 2]-back)/(face-back); head = g == 4
-    line = np.interp(zz, [0, .28, .37, .58, .68, .84, 1], [.20, .30, .54, .60, .71, .80, .84] if hair in ('court', 'casquette', 'chignon', 'queue', 'cheche', 'voile') else [.06, .10, .22, .36, .70, .80, .85]); scalp = head & (yy > line)
-    th = dict(court=.010, casquette=.008, long=.020, chignon=.012, boucles=.026, queue=.012, cheche=.008, voile=.008)[hair]*(1 if not kid else .9); f = vx.coat(vx.region(scalp), th, .02, 1.2)
+    line = np.interp(zz, [0, .28, .37, .58, .68, .84, 1], [.20, .30, .54, .60, .71, .80, .84] if hair in ('court', 'casquette', 'chignon', 'queue', 'cheche', 'voile', 'taguia') else [.06, .10, .22, .36, .70, .80, .85]); scalp = head & (yy > line)
+    th = dict(court=.010, casquette=.008, long=.020, chignon=.012, boucles=.026, queue=.012, cheche=.008, voile=.008, taguia=.008)[hair]*(1 if not kid else .9); f = vx.coat(vx.region(scalp), th, .02, 1.2)
     c = lambda x, y, z: np.array([x*hw, chin+y*fh, back+z*(face-back)])
     if hair == 'long':
         for x, y, z, rx, ry, rz in ((0, .25, .10, .95, .52, .30), (.72, .22, .30, .30, .50, .26), (-.72, .22, .30, .30, .50, .26)): f = np.maximum(f, nd.gaussian_filter(ell(vx.o, vx.n, c(x, y, z), np.array([rx*hw, ry*fh, rz*(face-back)])).astype(np.float32), 1.5))
@@ -185,7 +189,7 @@ def build(name):
     if hair == 'boucles':
         rng = np.random.default_rng(3); n3 = nd.gaussian_filter(rng.normal(size=vx.n).astype(np.float32), 3); n3 /= np.abs(n3).max(); f = f+n3*.016
     if tissu: pass
-    elif hair == 'casquette': add(vx.coat(vx.region(scalp & (yy < .74)), .006, .02, 1.2), HAIR, (160, 50))
+    elif hair in ('casquette', 'taguia'): add(vx.coat(vx.region(scalp & (yy < .74)), .006, .02, 1.2), HAIR, (160, 50))
     else: add(f, HAIR, (560, 150))
     if hair == 'cheche':      # long tissu enroulé : trois tours en biais, un pan sur la nuque et autour du cou
         E = lambda x, y, z, rx, ry, rz: ell(vx.o, vx.n, c(x, y, z), np.array([rx*hw, ry*fh, rz*(face-back)])); f = vx.coat(vx.region(head & (yy > np.interp(zz, [0, .35, .6, 1], [.45, .62, .74, .80]))), .016, .03, 1.4)
@@ -196,6 +200,8 @@ def build(name):
         co = vx.coat(vx.region(((g == 3) | ((g == 2) & (X[:, 1] > J[3][1]-.05*k) & (np.abs(X[:, 0]) < .10*k))) & (X[:, 1] < chin+.02*fh)), .034, .05, 1.8); add(co, BOT, (420, 110), bones=2)
     elif hair == 'voile':     # voile qui couvre les cheveux et tombe sur les épaules
         sel = (head & (yy > np.interp(zz, [0, .40, .60, .80, 1], [-.3, -.2, .10, .74, .82]))) | (g == 3) | ((g == 2) & (X[:, 1] > J[3][1]-.10*k)); add(vx.coat(vx.region(sel), .044, .025, 1.8), BOT, (1000, 240))
+    elif hair == 'taguia':   # calotte brodée, ronde et basse
+        add(vx.coat(vx.region(head & (yy > np.interp(zz, [0, .5, 1], [.68, .76, .86]))), .013, .03, 1.4), BOT, (300, 80))
     elif hair == 'casquette':   # casquette plate : calotte basse et visière
         cap = vx.coat(vx.region(head & (yy > np.interp(zz, [0, .5, 1], [.62, .70, .80]))), .014, .03, 1.4); vis = ell(vx.o, vx.n, c(0, .80, 1.0), np.array([.80*hw, .035*fh, .36*(face-back)])); fr = ell(vx.o, vx.n, c(0, .92, .72), np.array([.98*hw, .13*fh, .48*(face-back)])); add(np.maximum(np.maximum(cap, vis), fr), HAT, (300, 80))
     # --- yeux : petites billes dans les orbites (orbites = creux du maillage : sommets liés aux paupières)
@@ -250,7 +256,7 @@ def write(noms=None, sortie='passants.bin'):
     p = os.path.dirname(os.path.abspath(__file__))+'/../../src/assets/'+sortie; open(p, 'wb').write(z); print(len(raw), '->', len(z))
 if __name__ == '__main__':
     if sys.argv[1:] == ['nomades']:
-        with Pool(2) as P: P.map(build, list(NOMADES), chunksize=1)
+        with Pool(2) as P: P.map(build, [n for n in NOMADES if not os.path.exists(f'/tmp/passants/{n}.pkl')], chunksize=1)
         write(list(NOMADES), 'nomades.bin'); sys.exit()
     L = sys.argv[1:] or list(MODELS)
     with Pool(4) as P: P.map(build, L, chunksize=1)

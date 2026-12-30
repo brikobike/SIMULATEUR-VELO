@@ -46,14 +46,15 @@ export function bikeLights(rider, withLights) {
 
 // (Patrick, 2026-12-27) : pas de lampadaire hors agglomération, sauf 1 km avant et après ; aucun en montagne. Un lieu nommé ne
 // suffit pas (lieu-dit, cap, refuge, mas isolé) : il faut un vrai bourg près de la route, d'après les bâtiments du parcours.
-// Maroc (Patrick, 2026-12-28 : « y a-t-il des lampadaires dans les bleds comme ça ») : villes seulement (importance 1 ou 2), sans la marge
-// d'1 km ; aucun dans les villages et les hameaux.
+// Maroc (Patrick, 2026-12-28 : « y a-t-il des lampadaires dans les bleds comme ça », puis 2026-12-30 à Asni : « pas de mobilier urbain dans les
+// villages marocains, pas de trottoir non plus, pas de passage clouté, pas de lampadaire ») : grandes villes seulement (importance 1, « city »
+// d'OpenStreetMap : Marrakech, Agadir… ; Asni y est noté « town »), sans la marge d'1 km. bourgs : aussi les bourgs (passants sur le bas-côté).
 const LAMP_MARGIN = 1000;
 const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldlamps');   // essais : lampadaires d'avant (tous les lieux nommés)
-export function lampTowns(route, terrain) {
+export function lampTowns(route, terrain, bourgs = false) {
   const real = terrain.real, known = !!real?.bcell?.size, out = [], maroc = auMaroc(route.lat0, route.lon0);
   for (const p of route.places || []) {
-    if (p.typ !== 0 || (maroc && p.imp > 2)) continue;
+    if (p.typ !== 0 || (maroc && p.imp > (bourgs ? 2 : 1))) continue;
     if (known) {
       const i = Math.max(0, Math.min(route.n - 1, Math.round(p.s / route.step))), b = real.builtAround(route.x[i], route.z[i], 400);
       if (!(b.big >= 50 || (b.big >= 25 && b.church))) continue;   // 50 bâtiments, ou 25 autour d'une église

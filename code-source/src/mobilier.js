@@ -62,7 +62,7 @@ export function* meubler(T, c, N) {
   const pc = T.passage(c), r = T.route, g = geos(), out = [], p = r.step, graine = Math.round(r.lat0 * 1e4) + c * 7919, fr = inFrance(r.lat0, r.lon0), HAUTEUR = 0.16;
   for (const sd of [1, -1]) {
     let h = graine * 2 + (sd > 0), n = 0; const R = () => hash(h * 131 + n++ * 17 + 5);
-    const mettre = (type, s, recul, geo, verre, long = 0) => {   // recul : du bord extérieur (> 0) ou de la chaussée (< 0) au centre de l'objet
+    const mettre = (type, s, recul, geo, verre, long = 0) => {   if (T.nu(s)) return false;   // recul : du bord extérieur (> 0) ou de la chaussée (< 0) au centre de l'objet
       const w = Math.min(T.large(s, sd), T.large(s - long, sd), T.large(s + long, sd)); if (!w) return false;
       const f = Math.max(0, Math.min(r.n - 1.001, s / p)), i = Math.floor(f), t = f - i, H = T.demi(i), l = H + (recul > 0 ? w - recul : -recul);
       let dh = r.head[i + 1] - r.head[i]; if (dh > Math.PI) dh -= 2 * Math.PI; if (dh < -Math.PI) dh += 2 * Math.PI; const hd = r.head[i] + dh * t, px = -Math.cos(hd) * sd, pz = Math.sin(hd) * sd, m = (A) => A[i] + (A[i + 1] - A[i]) * t;

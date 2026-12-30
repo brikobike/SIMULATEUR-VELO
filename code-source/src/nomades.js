@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sampleAt } from './route.js';
-import { libre, demiChaussee } from './bord.js';
+import { libre, demiChaussee, surTalus } from './bord.js';
 import { Foule, pietonsPrets } from './pietons.js';
 import { makeAnimal, animalsReady } from './animals.js';
 import { inTown } from './boars.js';
@@ -19,7 +19,6 @@ import { inRock } from './calanques.js';
 import { solEnneige } from './season.js';
 import { auMaroc } from './region.js';
 import { rng } from './textures.js';
-import { BANK } from './trackshape.js';
 import { setCamps } from './camps.js';
 
 const NON = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nonomades');
@@ -174,7 +173,7 @@ export class Nomades {
   // point du bas-côté : l = écart au bord de la chaussée ; rend le cap de la route
   lieu(s, sd, l, out) {
     const R = this.route, st = sampleAt(R, s), d = demiChaussee(R, Math.min(R.n - 1, Math.round(s / R.step))) + l; out.x = st.x - Math.cos(st.head) * sd * d; out.z = st.z + Math.sin(st.head) * sd * d; out.y = this.sol(out.x, out.z) - 0.02;
-    if (l < BANK && !this.route.br?.[Math.round(s / R.step)]) { const h = st.e + 0.05, g = out.y - 0.1, k = l / BANK; if (h > g) out.y = Math.max(out.y, h - (h - g) * (k < 0.4 ? 0.85 * k : 0.34 + 1.1 * (k - 0.4))); }   // sur le talus de la route (gravel.js), pas dedans
+    if (!R.br?.[Math.round(s / R.step)]) out.y = surTalus(st.e, out.y, l);
     return st.head;
   }
   pose(o, s, sd, l, demi, dir) {   // objet posé sur ses appuis avant et arrière, penché comme le sol

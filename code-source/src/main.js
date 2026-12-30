@@ -1690,7 +1690,7 @@ function frame(now) {
   proches?.maj(camera.position, tiles, TILE, rayonVolume(), q.shadows);
   boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
-  nomades.drawn = boars.drawn; if (running) nomades.update(paused ? 0 : dt, bike.s, camera);
+  nomades.drawn = passants.drawn = boars.drawn; if (running) nomades.update(paused ? 0 : dt, bike.s, camera);
   const going = running && !paused;
   if (!dash && running) {
     if ((seaT -= dt) < 0) { seaT = 0.5; seaNear = waterNear(terrain, boats.lakes, st.x, st.z); forestK = NIGHT.value >= 0.6 ? forestNear(terrain, st.x, st.z) : 0; }
