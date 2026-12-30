@@ -179,7 +179,7 @@ function montrer(v, sens) {
   const m = $('main');
   m.classList.remove('de-droite', 'de-gauche');
   if (sens) { void m.offsetWidth; m.classList.add(sens > 0 ? 'de-droite' : 'de-gauche'); }
-  clearTimeout(glisseT); glisseT = setTimeout(() => m.classList.remove('de-droite', 'de-gauche'), 400);   // 13.28 : sinon l'entrée rejouait à chaque nouvelle, onglet vu vide sur le Samsung
+  clearTimeout(glisseT); glisseT = setTimeout(() => m.classList.remove('de-droite', 'de-gauche'), 400);   // 13.30 : sinon l'entrée rejouait à chaque nouvelle, onglet vu vide sur le Samsung
   [...$('points').children].forEach((p, k) => p.classList.toggle('on', k === i));
   if (v === 'comptoir') { $('pCpt').hidden = true; if (comptoirCache()) chargerComptoir().then(() => vue === 'comptoir' && $('sheet').hidden && dessiner(true)).catch(() => {}); }
   dessiner(true);

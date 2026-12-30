@@ -1,5 +1,5 @@
 // Fonds de carte communs à la grande carte (routemap.js) et à la carte du café (cafe-map.js).
-// 13.28 (Patrick : copain sur les 7 Majeurs, carte du café vide) : l'IGN ne couvre les pays voisins que de loin. Au-delà du
+// 13.30 (Patrick : copain sur les 7 Majeurs, carte du café vide) : l'IGN ne couvre les pays voisins que de loin. Au-delà du
 // niveau 13 (plan) ou 12 (photo), une tuile hors de France est absente (404) ou presque blanche près de la frontière.
 // Chaque tuile est donc choisie seule : IGN en France, OpenStreetMap ailleurs, et l'IGN de loin agrandi en dernier secours.
 const IGN = (layer, f) => (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${f}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;

@@ -1,4 +1,4 @@
-// 13.28 (Patrick, copain sur les 7 Majeurs, « je n'arrive pas à avoir la carte réelle ») : la carte du café et la grande carte
+// 13.30 (Patrick, copain sur les 7 Majeurs, « je n'arrive pas à avoir la carte réelle ») : la carte du café et la grande carte
 // gardent un vrai fond en Italie, où l'IGN n'a plus de tuile de près ; en France, le fond reste celui de l'IGN.
 // Tuiles fausses et unies, sans réseau : IGN France vert, IGN de loin jaune, IGN blanc près de la frontière, OpenStreetMap bleu. CAPT=dossier : captures.
 const { chromium } = require('playwright');
