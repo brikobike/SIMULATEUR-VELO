@@ -195,7 +195,7 @@ export class Raids {
   async lancer(M, lib, n, s, reprise) {
     this.en = { id: M.id, titre: M.titre, M, n, t: 0, place: 0, sur: 0 };
     try { await this.h.rouler(lib, s, reprise); } catch (e) { this.en = null; throw e; }
-    this.garder(); this.battre(true); if (n < M.troncons) this.suivant(n + 1);
+    this.garder(); this.battre(true); this.nettoyer(M.id, n); if (n < M.troncons) this.suivant(n + 1);
   }
   // « Reprendre la sortie » du menu : la même sortie continue, sauf si l'on a roulé plus loin entre-temps sur un autre appareil
   async reprendre(o) {
@@ -211,9 +211,11 @@ export class Raids {
     if (!this.charges.has(e.id + ':' + n) && !(Date.now() - (e.essai || 0) < 15000)) { e.essai = Date.now(); this.troncon(e.M, n).catch(() => {}); }
     return null;
   }
+  // les tronçons déjà roulés ne restent pas sur l'appareil
+  async nettoyer(id, n) { for (const x of await pretList()) if (x.src === 'raid' && x.ref.startsWith(id + ':') && +x.ref.split(':')[1] < n) await pretDel(x.id); }
   async change(n) {   // on vient de passer sur le tronçon n
-    if (!this.en) return; this.en.n = n; this.en.essai = 0; this.garder(); await this.battre(true);
-    for (const x of await pretList()) if (x.src === 'raid' && x.ref.startsWith(this.en?.id + ':') && +x.ref.split(':')[1] < n) await pretDel(x.id);
+    if (!this.en) return; const id = this.en.id; this.en.n = n; this.en.essai = 0; this.garder(); await this.battre(true);
+    await this.nettoyer(id, n);
     if (this.en && n < this.en.M.troncons) this.suivant(n + 1);
   }
   garder() { const e = this.en, x = this.h.etat(); if (e && x.roule) ls.set(OUVERTE, { raid: e.id, rid: this.h.enregistreur.id, n: e.n, s: Math.round(x.s * 10) / 10 }); }
