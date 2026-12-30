@@ -640,6 +640,7 @@ export function makeRider(jersey = 0, look = {}) {
   let aeroOn = false, aeroW = 0;
   root.userData.setAero = (on) => { aeroOn = !piste && (!!on || velo === 'chrono'); aeroG.visible = aeroOn; };   // vélo chrono : prolongateurs toujours montés ; vélo de piste : jamais
   root.userData.velo = velo;
+  root.userData.veloG = bike;
   root.userData.cadre = { tige: seatPost.distanceTo(seatTop), selle: seatPost.y, cintre: stemEnd.y, jeuRoue: new THREE.Line3(BB, headBot).closestPointToPoint(frontHub, true, V(0, 0, 0)).distanceTo(frontHub) - R - 0.031, sacoche: tubeBag.rotation.x, tube: -Math.atan2(headTop.y - 0.02 - tt0.y, headTop.z - tt0.z) };   // contrôlé par tests/regression/cycliste-femme.cjs
   root.userData.aeroW = () => aeroW;
   // ---------- lampe frontale sur le casque, feu avant sous le compteur ----------
@@ -733,12 +734,15 @@ export function makeRider(jersey = 0, look = {}) {
     const ftp = root.userData.ftp || 200;
     const wantStand = pedaling && power > 60 && (grade > 0.1 || (grade > 0.07 && climbT % 45 > 30) || power > 1.5 * ftp) ? 1 : 0;
     stand += (wantStand - stand) * Math.min(1, dt * 2.5);
-    const roll = stand * 0.12 * Math.sin(ang);
+    // Patrick (2026-12-30) : « il se dandine tellement que les jambes passent de l'autre côté du tube horizontal ».
+    // Le vélo penche deux fois moins (3,4°) et du bon côté : à l'opposé de la jambe qui pousse, le tube s'écarte donc de la cuisse
+    // (avant, il penchait vers elle et la cuisse le traversait de 7 cm). Contrôle : tests/regression/danseuse.cjs
+    const roll = -stand * 0.06 * Math.sin(ang);
     bike.rotation.z = roll;
     // bassin, épaules, dos voûté : cibles en coordonnées du vélo
     // effort : au-delà d'environ 70 % de la FTP, les épaules roulent et le buste balance avec chaque coup de pédale
     effort += (Math.max(0, Math.min(1, (power / ftp - 0.7) / 0.6)) * (pedaling ? 1 : 0) - effort) * Math.min(1, dt * 1.5);
-    const sway = Math.sin(ang) * (0.008 + stand * 0.05 + effort * 0.012) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
+    const sway = Math.sin(ang) * (0.008 + stand * 0.015 + effort * 0.012 * (1 - 0.7 * stand)) * (stand > 0.05 ? 1 : SWAY_K);   // Patrick : bassin du cycliste homme qui roulait trop en selle
     // position allongée sur les prolongateurs : sur le plat et les faux plats, assis
     aeroW += ((aeroOn && grade < 0.045 && stand < 0.05 && pedaling ? 1 : 0) - aeroW) * Math.min(1, dt * 1.8);
     const aw = aeroW * aeroW * (3 - 2 * aeroW);
