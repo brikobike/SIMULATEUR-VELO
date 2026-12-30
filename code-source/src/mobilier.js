@@ -71,8 +71,8 @@ export function* meubler(T, c, N) {
     };
     const libre = (s, d) => !out.some(o => o.sd === sd && Math.abs(o.s - s) < d + o.long) && Math.abs(s / 32 - Math.round(s / 32)) * 32 > Math.min(d, 6) * 0.55 && !(T.obstacles || []).some(q => Math.abs(q - s) < d + 1) && !(pc && Math.abs(pc.s - s) < d + 3.2);
     const s0 = c * N * p, L = N * p, z = T.zone(s0 + L / 2); if (!z) continue; const imp = z.imp, w0 = (s) => T.large(s, sd);
-    // un abribus de loin en loin (surtout à droite), dans les vraies villes et les villages
-    if (c % 3 === (sd > 0 ? 1 : 2) && hash(graine + 3) < (imp <= 2 ? 0.95 : 0.6) * (sd > 0 ? 1 : 0.6)) for (let k = 0; k < 10; k++) { const s = s0 + 12 + R() * (L - 24); if (w0(s) > 2.45 && libre(s, 3.2)) { const a = g.abri[c % 2]; if (mettre('abri', s, 0.75, a[0], a[1], 3)) break; } }
+    // un abribus de loin en loin (surtout à droite), dans les grandes villes seulement (aucun dans les villages)
+    if (z.grande && c % 3 === (sd > 0 ? 1 : 2) && hash(graine + 3) < 0.95 * (sd > 0 ? 1 : 0.6)) for (let k = 0; k < 10; k++) { const s = s0 + 12 + R() * (L - 24); if (w0(s) > 2.45 && libre(s, 3.2)) { const a = g.abri[c % 2]; if (mettre('abri', s, 0.75, a[0], a[1], 3)) break; } }
     const essais = imp <= 2 ? 9 : 6;
     for (let k = 0; k < essais; k++) {
       yield;
