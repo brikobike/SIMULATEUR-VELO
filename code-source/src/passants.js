@@ -45,7 +45,7 @@ const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), Q = new THREE.Quaternio
 export class Passants {
   constructor(scene, trottoirs) { this.scene = scene; this.T = trottoirs; this.G = []; this.enabled = true; this.foule = null; this.chiens = []; this.t = 0; this.plein = false; this.vus = 0; }
   setRoute(route) { this.route = route; this.vider(); }
-  vider() { for (const g of this.G) this.rendre(g); this.G = []; this.plein = false; }
+  vider() { for (const g of this.G) this.rendre(g); this.G = []; this.plein = false; this.t = 0; }   // t = 0 : nombre recompté tout de suite (sinon celui d'avant les trottoirs, zéro, restait au départ)
   reset() { this.vider(); }
   init() {
     this.foule = new Foule(this.scene, 40); const F = this.foule.M, inst = (g, m, n, ombre) => { const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.count = 0; o.visible = false; o.frustumCulled = false; o.castShadow = ombre; this.foule.group.add(o); return o; };
