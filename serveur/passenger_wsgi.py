@@ -30,7 +30,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.19.1'
+VERSION = '1.20.0'
+# 1.20.0 : courses longue distance (raid.py) : parcours ouvert plusieurs mois, balises, traces du jour
 # 1.19.1 : listes des circuits, prêts et amis écrites sans jamais passer par un fichier vide (partage._Index)
 # 1.19.0 : fichiers .simvelo déposés dans l'appli (administrateur) sur la page Circuits Premium (circuits.ajouter)
 # 1.18.0 : dossiers pour classer les circuits Premium (circuits.py) ; contient la 1.17.0
@@ -776,6 +777,10 @@ def application(environ, start):
             return _html(start, code, texte)
         if parts[:2] in (['api', 'pret'], ['api', 'officiels']):
             return _api_partage(environ, start, parts, meth)
+        if parts[:2] == ['api', 'raids']:
+            import raid
+            code, obj = raid.traiter(environ, parts, meth, _compte(environ) if _jeton(environ) else None, lambda n: _corps_json(environ, n))
+            return _envoyer_fichier(environ, start, obj) if code == 'fichier' else _json(start, environ, code, obj)
         if parts[:2] in (['api', 'courses'], ['api', 'points']):
             return _api_courses(environ, start, parts, meth)
         if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':

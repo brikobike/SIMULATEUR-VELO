@@ -55,6 +55,7 @@ seuls des totaux (par jour et depuis le début) sont gardés. Base légale : int
 <tr><td>Adresse e-mail</td><td>Vous identifier (code de connexion envoyé par e-mail) et rattacher vos crédits</td><td>Jusqu'à suppression du compte, ou 3 ans sans utilisation</td></tr>
 <tr><td>Crédits et historique d'achats</td><td>Exécuter le contrat (vos imports payés)</td><td>Comme le compte ; les factures sont gardées 10 ans par le prestataire de paiement et dans notre comptabilité (obligation légale)</td></tr>
 <tr><td>Fichier GPX envoyé et parcours préparé</td><td>Préparer le décor du parcours</td><td>Effacés automatiquement après 7 jours</td></tr>
+<tr><td>Courses longue distance (si vous vous inscrivez) : pseudo, drapeau, position sur le parcours, heure et longueur de vos sorties, visibles de tous sur la carte de la course ; traces de vos sorties, visibles de vous seul</td><td>Montrer l'avancée des participants, repartir au même endroit, vous rendre la trace complète</td><td>Jusqu'à la suppression de votre compte ou de la course</td></tr>
 <tr><td>Parcours et réglages enregistrés sur le compte (poids, FTP, braquets…, historique si vous l'activez)</td><td>Les retrouver sur tous vos appareils (PC, téléphone)</td><td>Jusqu'à leur suppression par vous ou celle du compte</td></tr>
 <tr><td>Adresse IP</td><td>Limiter les abus (nombre de demandes)</td><td>24 heures à 7 jours</td></tr>
 </table>

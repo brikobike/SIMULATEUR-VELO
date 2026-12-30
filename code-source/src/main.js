@@ -5,6 +5,7 @@ import { anglePour, vers } from './penche.js';
 import './reseau.js';   // en premier : passe les envois au serveur en PUT
 import * as THREE from 'three';
 import { parseGPX, buildRoute, sampleAt } from './route.js';
+import { Raids } from './raid.js';
 import { enGPX } from './trace.js';
 import { leafLight } from './leaflight.js';
 import { Terrain, buildTileG, dehaze, dryGround, scatterTreesG, scatterClumpsG, TREE_KINDS } from './terrain.js';
@@ -565,6 +566,7 @@ const fallbackSrc = () => pm.connected || pm.retrying ? pm : kbd;
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 Object.defineProperty(window, '__riding', { get: () => running || !$('loading').hidden });   // lu par le contrôle de version d'index.html : pas de rechargement en pleine sortie
+let raids = null;   // courses longue distance (raid.js) ; raids.en = sortie de course en cours
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
@@ -1134,7 +1136,7 @@ function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && 
 // du chargement pour celle du cycliste : la sortie restait figée, sans rien afficher (Patrick : « le curseur du graph est bloqué »)
 let jump = null;
 async function jumpTo(s, friend) {
-  if (race) { toast(t('Pas de saut pendant une course'), 3); return; }
+  if (race || raids?.en) { toast(t('Pas de saut pendant une course'), 3); return; }
   if (!running || Math.abs(s - bike.s) < 20) return;
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
   try {
@@ -1473,11 +1475,14 @@ function placeRider(st) {
 // ---------- boucle ----------
 let last = performance.now(), fpsN = 0, fpsT = 0, frameNo = 0;
 const NOCULL = new URLSearchParams(location.search).has('nocull');   // ?nocull = ancien comportement (mesures)
-let menuDraw = 0;
+let menuDraw = 0, raidSans = -1e9;
 // un pas de simulation (vélo, home-trainer, séance, enregistrement) ; at = heure réelle du pas
 function simStep(dt, at = Date.now()) {
     if (race && raceWait()) { src.setGrade(0); climb.follow(0); src.update(dt); bike.s = race.c.d0; bike.v = 0; elapsed = 0; return; }   // sur la ligne : on attend le départ
     if (visite && mesuree()) visiteReelle();
+    if (raids?.en && !realPower() && !REEL) {   // course longue distance : seuls les kilomètres faits avec le home-trainer comptent
+      src.setGrade(0); src.update(dt); bike.v = 0; if (performance.now() - raidSans > 15000) { raidSans = performance.now(); toast(t('Home-trainer déconnecté : votre balise attend ici.'), 8); } return;
+    }
     const st0 = sampleAt(route, bike.s), r0 = route, s0 = bike.s;
     let target = null;
     if (wk && !wk.done) {
@@ -1533,7 +1538,8 @@ function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
     localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: Math.round(route.length), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
-      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}) }));
+      el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}), ...(raids?.en ? { raid: raids.en.id, raidn: raids.en.n } : {}) }));
+    raids?.garder();
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
   rec.save(); savePos(true); fan.tr?.garder(rec.id);
   if (acctReady) pushSettings(convSrv());   // pour la reprendre sur un autre appareil (toutes les 3 min au plus)
@@ -1684,12 +1690,12 @@ async function prepareAndStart(resume = null) {
   visite = rec.visite = !resume && !race && !tvMode && !mesuree(); visiteT = null;
   if (!resume && !visite) clearSession();   // visite : la vraie sortie en cours reste à reprendre
   if (race) { chain = null; $('prog').value = ''; }
-  if (chain && chain.state !== 'missing') chainInit();
+  if (raids?.en || (chain && chain.state !== 'missing')) chainInit();
   const km = race ? race.c.d0 / 1000 : resume ? resume.s / 1000 : Math.max(0, Math.min(route.length / 1000, parseFloat($('startkm').value) || 0));
   setQuality($('quality').value);
   if (!resume) { banners.videMots(); peinture.vide(); } motsRecus = resume && Array.isArray(resume.mots) ? resume.mots.slice(-MOTS_MAX) : []; banOrdre = null;
   if (race) banners.setRace(race.c.d0, race.c.d1, [t('DÉPART'), t('ARRIVÉE')]);
-  if (!race && !resume && !tvMode && !visite) garderRepere(km * 1000);
+  if (!race && !raids?.en && !resume && !tvMode && !visite) garderRepere(km * 1000);
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
@@ -1875,6 +1881,25 @@ function fenetre(nom, liste) {
 }
 const sumF = fenetre('sum', 'sumMenu');
 $('sumOpen').addEventListener('click', () => { if (showSummary($('sumMenu'))) sumF.ouvrir(); });
+// course longue distance : la trace du jour part au serveur, la balise attend ici jusqu'à la prochaine sortie
+async function raidFin(e, arrivee) {
+  const b = $('raidFin'); b.hidden = !e; if (!e) return;
+  const S = route.serie, k = (S ? (S.km0 || 0) : 0) + bike.s / 1000, txt = $('raidFinTxt'), tot = $('raidFinStv');
+  tot.hidden = $('raidFinNote').hidden = true; $('raidFinMap').onclick = () => raids.voir(e.id);
+  const dire = (m) => { txt.textContent = (arrivee ? t('Vous avez terminé {n} !', { n: e.titre }) : t('Votre balise vous attend au km {k} : la prochaine sortie repartira exactement d\'ici.', { k: fmt(k, 1) })) + ' ' + m; };
+  dire(t('Envoi de votre trace du jour…'));
+  const f = await raids.finir(arrivee); if (!f) return;
+  dire(f.etat === 'ok' ? t('Trace du jour enregistrée.') : t('Trace du jour gardée sur cet appareil : elle partira dès que le serveur répondra.'));
+  if (arrivee && f.etat === 'ok') {
+    tot.hidden = $('raidFinNote').hidden = false; tot.textContent = strava.available ? t('Envoyer la trace totale sur Strava') : t('Enregistrer la trace totale (.fit)');
+    tot.onclick = async () => {
+      tot.disabled = true; txt.textContent = t('Assemblage de toutes vos sorties…');
+      try { const url = strava.available ? await raids.totalStrava(e.id) : await raids.totalFichier(e.id); txt.textContent = raids.msg + ' '; if (url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.textContent = t('Voir la sortie'); txt.append(a); } }
+      catch (err) { txt.textContent = /duplicate/i.test(err.message) ? t('Cette sortie est déjà sur Strava.') : t('Échec : {m}', { m: err.message }); }
+      raids.occupe = ''; tot.disabled = false;
+    };
+  }
+}
 function showFinish(manual = false) {
   if (rideMapOpen()) closeRouteMap();
   climb.level();   // Wahoo CLIMB : vélo remis à plat
@@ -1883,6 +1908,7 @@ function showFinish(manual = false) {
   alive(false); jlog('SORTIE', `${manual ? 'terminée' : 'arrivée'} au km ${fmt(bike.s / 1000, 1)} · ${rec.pts.length} points · Strava ${rec.trainerOK ? 'possible' : 'impossible (pas assez de home-trainer)'} · cadence max ${rec.pts.length ? rec.cadences.reduce((m, c) => Math.max(m, c), 0) : 0}${ecartees.max ? ` (relevé isolé à ${Math.round(ecartees.max)})` : ''}`); ecartees.max = 0;
   if (captures.filming) captures.stopVideo();
   if (!visite) { clearSession(); rec.save(); }
+  const enRaid = raids?.en && !visite ? raids.en : null; raidFin(enRaid, !manual);
   showRide(); showSummary($('sumFin'));
   $('fintxt').textContent = t('{km} km en {t}', { km: fmt(moy.d / 1000, 1), t: hms(elapsed) }) + (visite ? ' · ' + t('Visite sans home-trainer : cette sortie n\'est pas enregistrée.') : '');
   fanBilan(fanFin()); motsBilan();
@@ -1890,7 +1916,8 @@ function showFinish(manual = false) {
   { const sNow = bike.s, show = manual && sNow > 300 && sNow < route.length - 300;
     $('memBox').hidden = !show; $('memYes').parentElement.hidden = false;
     if (show) { savePos(true); $('memTxt').textContent = t('Mémoriser l\'endroit (km {km}) pour reprendre la suite la prochaine fois ?', { km: fmt(sNow / 1000, 1) }); }
-    else if (!manual && !visite) { try { localStorage.removeItem(posKey()); } catch (e) {} } }
+    else if (!manual && !visite) { try { localStorage.removeItem(posKey()); } catch (e) {} }
+    if (enRaid) $('memBox').hidden = true; }   // la place dans la course est tenue par le serveur
   $('finish').hidden = false; $('ctrls').hidden = true; $('sos').hidden = true;   // le récapitulatif passe devant tout
 }
 
@@ -2073,7 +2100,7 @@ function showTab(name) {
   document.querySelector('#menu .mbody').scrollTop = 0;
   try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
   menuEtats();
-  if (name === 'courses') coursesUI?.charger();
+  if (name === 'courses') { coursesUI?.charger(); raids?.charger(); }
   if (name === 'parcours') circuits.verifier();
   if (name === 'parcours' && avant !== name) drawLib();   // endroit où l'on s'est arrêté dans chaque tronçon
 }
@@ -2243,7 +2270,7 @@ const ACT = {
   skip() { if (wk && !wk.done) { wk.skip(); } },
   up(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(+1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.min(0.3, wkBias + 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.min(1500, kbd.power + (big ? 50 : 10)); },
   down(big) { if (!(wk && !wk.done && wk.target() != null) && vgActive()) { shift(-1); return; } if (wk && !wk.done && wk.target() != null) { wkBias = Math.max(-0.3, wkBias - 0.02); toast(t('Intensité {v} %', { v: (wkBias >= 0 ? '+' : '') + Math.round(wkBias * 100) })); return; } if (src === kbd) kbd.power = Math.max(0, kbd.power - (big ? 50 : 10)); },
-  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running && visite) { restorePos(); $('startkm').value = Math.floor(bike.s / 100) / 10; visiteFinie(); } else if (running) { saveSession(); restorePos(); rec.save(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
+  menu() { if (race && running && !finished && !confirm(t('Quitter la course ? Vous serez classé à la distance parcourue.'))) return; raceEnd(); if (running) setTimeout(acctSync, 3000); presence.fin(); cafeRide.fin(cafeResume()); $('sos').hidden = true; if (running && visite) { restorePos(); $('startkm').value = Math.floor(bike.s / 100) / 10; visiteFinie(); } else if (running) { saveSession(); restorePos(); rec.save(); if (raids?.en && !finished) raids.finir(); showRide(); if (!tvMode && rec.pts.length >= 120 && showSummary($('sumMenu'))) sumF.ouvrir(); } if (running) jlog('SORTIE', `retour au menu au km ${fmt(bike.s / 1000, 1)}`); alive(false); running = false; paused = false; $('hud').hidden = true; $('pause').hidden = true; $('menu').hidden = false; showTab('rouler'); $('pausebtn').textContent = t('Pause'); },
 };
 let ctrlT = 0, mpOpen = false;
 $('ctrls').addEventListener('click', (e) => {
@@ -2326,6 +2353,7 @@ function memeSortie() {
   return Math.abs((parseFloat($('startkm').value) || 0) * 1000 - o.s) < 300 ? o : null;
 }
 $('go').addEventListener('click', () => {
+  { const p = isPret(curLib) && pretCache.find(x => x.id === curLib); if (p?.src === 'raid') { amb.unlock(); if (memeSortie()?.raid) { $('sessGo').click(); return; } showTab('courses'); raids.partir(p.ref.split(':')[0]); return; } }   // tronçon d'une course longue distance : on repart de sa place
   if (cafeCop.etape === 'charge') { cafeCop.veut = true; amb.unlock(); toast(t('On rejoint {n}…', { n: cafeCop.pseudo }), 6); return; }
   if (cafeCop.etape === 'pret' && cafeCop.route === route && !$('grpStart').hidden) { cafeCopPartir(); return; }
   const list = $('grpStart').hidden ? groupStartChoices() : [];
@@ -2337,6 +2365,7 @@ $('go').addEventListener('click', () => {
 $('sessGo').addEventListener('click', async () => {
   let o = getSession(true); if (!o) { showSessBox(); return; }
   amb.unlock();
+  if (o.raid) { if (!await raids.reprendre(o)) toast(t('Course terminée ou injoignable pour le moment.'), 5); return; }
   if (!sessSameRoute(o)) {   // le parcours de la sortie n'est plus celui chargé : on le recharge d'abord
     try { await openLib(sessLib(o)); } catch (e) { jlog('REPRISE', 'parcours introuvable : ' + e.message); $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); }
     o = getSession(); if (!o) { jlog('REPRISE', 'échec : ' + sessWhyNot(sessRaw())); showSessBox(); return; }
@@ -3174,6 +3203,36 @@ coursesUI = new CoursesUI({
     await prepareAndStart();
   },
 });
+raids = new Raids({
+  serveur: () => convSrv(), box: $('raidBox'), compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), toast,
+  pseudo: () => coursesUI.h.pseudo(), maillot: () => coursesUI.h.maillot(), sexe: () => coursesUI.h.sexe(), pays: monPays,
+  appareil: () => REEL || trainer.connected || pm.connected, materiel: () => showTab('appareils'), enregistreur: rec,
+  etat: () => ({ roule: running && !finished && !tvMode && !visite, s: bike.s, v: paused ? 0 : bike.v }),
+  relire: async (id) => { const r = new Recorder(); return (rec.id === id && rec.pts.length ? rec.pts : (await r.load() && r.id === id) || await r.load('a' + id) ? r.pts : null); },
+  preparer: async (buf) => { const p = parsePack(await unwrapPack(buf)), S = p.header.serie; return { nom: S?.nom ? S.nom + ' · ' + t('tronçon {n}', { n: S.n }) : p.header.name || p.route.name, km: packKm(p), extra: packMeta(p) }; },
+  // organisateur : tous ses parcours, d'un seul morceau ou en tronçons (parcours prêtés exclus)
+  parcours: async () => {
+    const G = new Map(), L = [{ cle: 'corse', nom: t('Cap Corse (parcours de départ)'), km: 190.1, manque: 0, tr: [{ id: 'corse' }] }];
+    for (const e of await libList()) {
+      if (e.kind !== 'pack' || e.pretFin) continue;
+      if (!e.serie) { L.push({ cle: e.id, nom: e.name, km: e.km, manque: 0, tr: [{ id: e.id }] }); continue; }
+      let g = G.get(e.serie.id); if (!g) { g = { cle: e.serie.id, nom: e.serie.nom || e.name, km: e.serie.km_total || 0, total: e.serie.total, tr: [] }; G.set(e.serie.id, g); L.push(g); }
+      if (!g.tr.some(x => x.n === e.serie.n)) g.tr.push({ id: e.id, n: e.serie.n, km0: e.serie.km0 });
+    }
+    for (const g of G.values()) { g.tr.sort((a, b) => a.n - b.n); g.manque = g.total - g.tr.length; g.km ||= 0; }
+    return L;
+  },
+  lire: async (e, donnees) => {
+    const buf = e.id === 'corse' ? null : await libGet(e.id), g = buf ? parsePack(await unwrapPack(buf)).route : DEFAULT_GPX, r = buildRoute(g), kx = Math.cos(r.lat0 * Math.PI / 180) * 111320, pts = [];
+    if (donnees) for (let i = 0; i < r.n; i++) pts.push([r.lat0 - r.z[i] / 110540, r.lon0 + r.x[i] / kx, Math.min(r.length, i * 5)]);
+    return { m: r.length, dplus: Math.round(sampleAt(r, r.length).up), pts, data: donnees ? buf : null };
+  },
+  rouler: async (lib, s, reprise) => {
+    if (curLib !== lib) await openLib(lib);
+    $('prog').value = reprise ? $('prog').value : ''; $('startkm').value = (s / 1000).toFixed(4); if (reprise) reprise = { ...reprise, s };
+    await prepareAndStart(reprise);
+  },
+});
 // alertes pendant une sortie libre : course où l'on est inscrit qui part bientôt (30, 10 et 5 min avant, puis au départ)
 let crsPoll = 0, crsAt = 0, crsSeen = {}, crsShown = null;
 const mesCourses = () => { const ids = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('simvelo:course:')) ids.push(k.slice(15)); } } catch (e) {} return ids; };
@@ -3798,7 +3857,7 @@ function nearestS(r, lat, lon, s0, s1) {
 async function chainInit() {
   chain = null; chainBan(null);
   const S = route?.serie; if (!S || S.n >= S.total) return;
-  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  const nx = raids?.en ? await raids.suivant(raids.en.n + 1) : (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
   // jonction = début du tronçon suivant retrouvé sur notre tracé ; à défaut, 1 km avant la fin (recouvrement)
   chain = { next: nx || null, state: nx ? 'idle' : 'missing', sj: nx?.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000), told: false };
 }
@@ -3806,7 +3865,7 @@ async function chainPreload() {
   const c = chain; c.state = 'loading';
   chainBan(t('Carte suivante en préparation… (tronçon {n}/{tot})', { n: route.serie.n + 1, tot: route.serie.total }));
   try {
-    const data = await libGet(c.next.id); if (!data) throw new Error('absent');
+    const data = await (isPret(c.next.id) ? pretGet : libGet)(c.next.id); if (!data) throw new Error('absent');
     const pk = await readPack(data);
     if (chain !== c) { pk.o?.release?.(new Set()); return; }
     if (!c.next.p0) c.sj = nearestS(route, pk.p.route.pts[0][0], pk.p.route.pts[0][1], Math.max(0, route.length - 6000), route.length);
@@ -3817,7 +3876,7 @@ async function chainPreload() {
 // tronçon suivant pas encore importé (conversion encore en cours sur le PC) : on le cherche à nouveau dans Mes parcours
 async function chainRefresh() {
   const c = chain, S = route?.serie; if (!c || !S || c.next) return;
-  const nx = (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
+  const nx = raids?.en ? await raids.suivant(raids.en.n + 1) : (await libList()).find(e => e.serie && e.serie.id === S.id && e.serie.n === S.n + 1);
   if (!nx || chain !== c) return;
   c.next = nx; c.state = 'idle'; c.told = false;
   c.sj = nx.p0 ? nearestS(route, nx.p0[0], nx.p0[1], Math.max(0, route.length - 6000), route.length) : Math.max(0, route.length - 1000);
@@ -3830,6 +3889,7 @@ function chainCheck() {
       const now = performance.now();
       if (now - (c.look || 0) > 5000) { c.look = now; chainRefresh(); }
       // compte connecté : le convertisseur PC envoie chaque tronçon sur le compte dès qu'il est fini → on le récupère tout seul
+      if (raids?.en) { if (bike.s > route.length - 30) { bike.s = route.length - 30; bike.v = Math.min(bike.v, 0.5); chainBan(t('Tronçon suivant en téléchargement… un instant'), 0); } return; }
       if (jeton() && bike.s > c.sj - PRELOAD_M && now - (c.sync || 0) > 45000) { c.sync = now; acctSync(); }
       if (!c.told && bike.s > c.sj - PRELOAD_M) { c.told = true; chainBan(t('Tronçon {n}/{tot} pas encore dans Mes parcours : ajoutez-le (Menu > Parcours > Ajouter) avant la fin de ce tronçon pour continuer sans arrêt.', { n: route.serie.n + 1, tot: route.serie.total }), 12); }
       // au bout du tracé : on attend sur place au lieu de terminer la sortie
@@ -3854,7 +3914,7 @@ async function chainSwap() {
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; upSaute = sampleAt(route, ns).up; startUp = upSaute - climbed;
   rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
-  setCur(id); libTouch(id); garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
+  setCur(id); libTouch(id); if (raids?.en) raids.change(raids.en.n + 1); else garderRepere(ns); savePos(true); boars.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
   chainBan(t('Tronçon {n}/{tot} : chargement du décor…', { n: route.serie?.n || '?', tot: route.serie?.total || '?' }));
@@ -3930,7 +3990,7 @@ const nomChoisi = (id) => { const e = libCache.find(x => x.id === id); return e?
 async function drawLib() {
   const box = $('lib'); if (!box) return;
   const gen = ++drawGen;   // deux dessins en même temps (démarrage + parcours reçu) : seul le dernier écrit la liste
-  const list = await libList(); libCache = list; trainDraw(); if (coursesUI?.data?.admin && !running) coursesUI.dessiner();
+  const list = await libList(); libCache = list; trainDraw(); if (coursesUI?.data?.admin && !running) coursesUI.dessiner(); if (raids) { raids.parc = null; if (raids.data?.admin && !running) raids.dessiner(); }
   if (await libPurgeAmi(curLib)) return drawLib();   // parcours prêtés par un ami arrivés à échéance
   await pretPurge(curLib); pretCache = await pretList();
   // tronçons d'un même parcours : une seule ligne
@@ -3954,7 +4014,7 @@ async function drawLib() {
   const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack', dplus: corseDplus }, ...flat];
   if (list.some(e => e.dplus == null && e.kind === 'pack')) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
-  if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src === 'course' ? 'prêté pour la course' : 'prêté pour le groupe') });
+  if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src !== 'groupe' ? 'prêté pour la course' : 'prêté pour le groupe') });
   if (gen !== drawGen) return;
   box.textContent = '';
   { const c = flat.find(e => e.id === curLib || (e.ids || []).includes(curLib));   // nom choisi dans Mes parcours (renommage) affiché en tête
@@ -4576,7 +4636,7 @@ async function acctValider(mail, code, btn, msg, suite) {
   try {
     await connexion(convSrv(), m, c);
     try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
-    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger();
+    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger(); raids.charger();
   } catch (e) { $(msg).textContent = t('Code refusé : {m}', { m: e.message }); }
   finally { $(btn).disabled = false; }
 }
@@ -4635,7 +4695,7 @@ async function adminPage(cle, titre, version) {
 }
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
-  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger();
+  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger(); raids.charger();
 });
 // ---------- Briko-ride café (11.13, demande Patrick) : le compagnon téléphone ----------
 // Pendant une sortie avec un compte : l'état part au serveur (15 s) et les messages des copains s'affichent ici.
@@ -4952,7 +5012,8 @@ if (!new URLSearchParams(location.search).has('test')) {
   }
   const bvSuite = bienvenueUtile() ? () => bienvenue.demarrer() : null;
   if (secuUtile()) bienvenue.secu(bvSuite); else bvSuite?.();
-  circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger();
+  circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger(); raids.charger();
+  { const b = new URLSearchParams(location.search).get('balises'); if (/^[0-9a-f]{12}$/.test(b || '')) raids.voir(b); }   // lien direct vers la carte d'une course
   cafeRejoindreBoot();
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
