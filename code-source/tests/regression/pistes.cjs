@@ -15,10 +15,11 @@ const U = process.env.URL0 || `http://localhost:${process.env.PORT || 8765}`;
     return p;
   };
   const trace = (p) => p.evaluate(() => { const r = __dbg.route(); return { x: [...r.x], z: [...r.z], dry: r.dry, worn: r.worn }; });
-  const [A, B, D] = await Promise.all([ouvrir('', 'ventoux-ar.simvelo'), ouvrir('&oldtrack', 'ventoux-ar.simvelo'), ouvrir('&surf=2', 'ventoux-ar.simvelo')]);
-  const [a, o, d] = await Promise.all([A, B, D].map(trace)), ec = (p, q) => p.x.reduce((m, v, i) => Math.max(m, Math.hypot(v - q.x[i], p.z[i] - q.z[i])), 0);
+  const [A, B, D, F] = await Promise.all([ouvrir('', 'ventoux-ar.simvelo'), ouvrir('&oldtrack', 'ventoux-ar.simvelo'), ouvrir('&surf=2', 'ventoux-ar.simvelo'), ouvrir('&oldepingles', 'ventoux-ar.simvelo')]);
+  const [a, o, d, f] = await Promise.all([A, B, D, F].map(trace)), ec = (p, q) => p.x.reduce((m, v, i) => Math.max(m, Math.hypot(v - q.x[i], p.z[i] - q.z[i])), 0);
   ok('goudron : trace identique à avant', ec(a, o) === 0 && !a.dry && !a.worn);
-  const e = ec(d, o); ok('piste : trace qui serpente, 1,3 m au plus', e > 0.4 && e < 1.4, e.toFixed(2) + ' m');
+  const e = ec(d, f);   // comparée au goudron sans épingles arrondies (epingles.js, goudron seulement) : on ne mesure que le serpentement
+  ok('piste : trace qui serpente, 1,3 m au plus', e > 0.4 && e < 1.4, e.toFixed(2) + ' m');
   const r = await D.evaluate(() => {
     const R = __dbg.route(), G = (x, z) => __dbg.sideRoads.ground(x, z), rd = __dbg.road(), o = { vide: 0, n: 0, pire: 0, ms: 0 };
     for (let s = 0; s < R.length; s += 1500) { const t = performance.now(); rd.update(s, 100, 100); o.ms = Math.max(o.ms, performance.now() - t);

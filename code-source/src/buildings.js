@@ -12,6 +12,7 @@ import { batiXZ, CABANE } from './batistyle.js';
 import { LAY, SCALE, batiMaterial, O_SHOP, O_BALC, O_SIDE, O_ROOF } from './batitex.js';
 import { tidy, offset, rects, convex, rectRoof, convexRoof, skirtRoof, polyArea } from './batiroof.js';
 
+const OLD_BORD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbord');   // essais : distance à la route d'avant
 export function makeBuildingMaterial() { return batiMaterial(); }
 function hashi(n) { n = Math.imul(n ^ (n >>> 15), 2246822507); n = Math.imul(n ^ (n >>> 13), 3266489909); return (n ^ (n >>> 16)) >>> 0; }
 
@@ -95,7 +96,7 @@ export function gabarit(terrain, b) {
     const m = Math.max(1, Math.round(L / 12)), k = Math.max(1, Math.ceil(L / m / 2.5));
     for (let j = 0; j < m; j++) {
       let hi = -Infinity, lo = Infinity, d = Infinity;
-      for (let s = 0; s <= k; s++) { const t = (j + s / k) / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; const g = terrain.sample(x, z), g2 = terrain.sample(x + nx * 0.8, z + nz * 0.8); if (g.d < ROAD_HALF + 1.2) tooClose = true; hi = Math.max(hi, g.h, g2.h); lo = Math.min(lo, g.h, g2.h); d = Math.min(d, g2.d); }
+      for (let s = 0; s <= k; s++) { const t = (j + s / k) / m, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; const g = terrain.sample(x, z), g2 = terrain.sample(x + nx * 0.8, z + nz * 0.8); if (g.d < ROAD_HALF + 1.2 || (!OLD_BORD && g.d < ROAD_HALF + 2.4 && terrain.axisDist(x, z) < ROAD_HALF + 1.1)) tooClose = true; hi = Math.max(hi, g.h, g2.h); lo = Math.min(lo, g.h, g2.h); d = Math.min(d, g2.d); }
       ymin = Math.min(ymin, lo); ymax = Math.max(ymax, hi);
       W.push({ a: [p[0] + (q[0] - p[0]) * j / m, p[1] + (q[1] - p[1]) * j / m], b: [p[0] + (q[0] - p[0]) * (j + 1) / m, p[1] + (q[1] - p[1]) * (j + 1) / m], L: L / m, wall: i, hi, lo, d, nx, nz, seg: j });
     }
