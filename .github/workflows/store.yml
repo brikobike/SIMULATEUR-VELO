@@ -13,13 +13,13 @@ on:
     inputs:
       branche_convertisseur:
         description: 'Branche du code du convertisseur (dossier convertisseur)'
-        default: 'claude/project-thread-5nfuuz'
+        default: 'claude/project-thread-vi89qu'
 
 permissions:
   contents: write
 
 env:
-  BRANCHE_CONV: ${{ inputs.branche_convertisseur || 'claude/project-thread-5nfuuz' }}
+  BRANCHE_CONV: ${{ inputs.branche_convertisseur || 'claude/project-thread-vi89qu' }}
 
 jobs:
   convertisseur:
