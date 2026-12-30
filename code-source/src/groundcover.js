@@ -11,6 +11,7 @@ import { bareRock, buildingDist } from './terrain.js';
 import { grassTuft, flowerTuft } from './textures.js';
 import { seasonize } from './season.js';
 import { leafLight } from './leaflight.js';
+import { VOLUME, geometrie, matiereVolume, enVolume, ombre } from './arbres.js';
 
 const CELL = 32;
 function quads(w, h, planes, round = false) {
@@ -42,9 +43,10 @@ export class GroundCover {
       new THREE.MeshStandardMaterial({ map: grassTuft(), alphaTest: 0.4, roughness: 1 }),
       new THREE.MeshStandardMaterial({ map: flowerTuft(), alphaTest: 0.4, roughness: 1 }),
       new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.95 }),
-      new THREE.MeshStandardMaterial({ map: shrubTex, alphaTest: 0.45, roughness: 0.95 }),
+      VOLUME ? matiereVolume() : new THREE.MeshStandardMaterial({ map: shrubTex, alphaTest: 0.45, roughness: 0.95 }),
     ];
-    ['grass', 'flower', 'rock', 'bush'].forEach((k, i) => { seasonize(this.mats[i], k); if (k !== 'rock') leafLight(this.mats[i]); });
+    ['grass', 'flower', 'rock', 'bush'].forEach((k, i) => { seasonize(this.mats[i], k, VOLUME && k === 'bush' ? 2.2 : 0); if (k !== 'rock') leafLight(this.mats[i]); });
+    if (VOLUME) { const g = this.geos[3] = geometrie(2), a = g.attributes.aP, f = 0.73; g.scale(f, f, f); for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) * f); enVolume(this.mats[3], false); this.prof = enVolume(ombre(), false); }   // buissons en volume, eux aussi
   }
   setAA(aa) { for (const m of [this.mats[0], this.mats[1], this.mats[3]]) { m.alphaToCoverage = aa; m.needsUpdate = true; } }
   clear() { this.job = null; for (const c of this.cells.values()) this.drop(c); this.cells.clear(); }
@@ -100,7 +102,7 @@ export class GroundCover {
         if (kind === 3) im.setColorAt(k, c.setRGB(b * (0.82 + (k % 3) * 0.06), b, b * 0.78));   // maquis : vert plus profond, teintes variées
         else im.setColorAt(k, c.setRGB(b * (kind === 0 ? 0.92 : 1), b, b * 0.9));
       }
-      im.receiveShadow = true; im.castShadow = kind >= 2; im.computeBoundingSphere();
+      im.receiveShadow = true; im.castShadow = kind >= 2; if (kind === 3 && this.prof) im.customDepthMaterial = this.prof; im.computeBoundingSphere();
       this.scene.add(im); meshes.push(im);
     });
     return meshes;

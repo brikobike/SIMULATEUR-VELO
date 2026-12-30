@@ -31,6 +31,7 @@ import { WORKOUTS, WorkoutRun, totalDur, stepPct, zoneOf } from './workouts.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
+import { VOLUME, RAYON, images, matiereVolume, enVolume, horsVolume, ombre, ArbresProches, LARGE, HAUT } from './arbres.js';
 import { groundDetail, waterNormals, foliage, groundSplats, grassTuft, flowerTuft } from './textures.js';
 import { Ortho } from './ortho.js';
 import { GroundCover } from './groundcover.js';
@@ -129,12 +130,12 @@ $('lang').innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}
 $('lang').addEventListener('change', (e) => { setLang(e.target.value); location.reload(); });
 const fmt = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 const QUALITY = {
-  basse:   { radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
-  moyenne: { radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
-  haute:   { radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
-  ultra:   { radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
-  extreme: { radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
-  cinema:  { radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
+  basse:   { vol: 30, radius: 600,  far: 3500, pr: 0.75, shadows: false, shadowSize: 1024, trees: 0.6, treeDist: 320, bldDist: 350, aa: false, cover: 0, coverD: 0, clumpDist: 1200 },
+  moyenne: { vol: 45, radius: 900,  far: 5500, pr: 1,    shadows: true,  shadowSize: 2048, trees: 1.0, treeDist: 480, bldDist: 600, aa: true, cover: 70, coverD: 1.4, clumpDist: 2200 },
+  haute:   { vol: 60, radius: 1300, far: 7500, pr: 1.5,  shadows: true,  shadowSize: 4096, trees: 1.5, treeDist: 700, bldDist: 900, aa: true, cover: 100, coverD: 2.0, clumpDist: 3500 },
+  ultra:   { vol: 85, radius: 1700, far: 9500, pr: 2,    shadows: true,  shadowSize: 4096, trees: 2.2, treeDist: 950, bldDist: 1200, aa: true, cover: 130, coverD: 2.6, clumpDist: 5000 },
+  extreme: { vol: 110, radius: 2200, far: 12000, pr: 2, shadows: true, shadowSize: 4096, trees: 3.0, treeDist: 1300, bldDist: 1800, aa: true, cover: 180, coverD: 3.4, clumpDist: 8000, nearSeg: 64, shadowBox: 32 },
+  cinema:  { vol: 130, radius: 2600, far: 14000, pr: 2, shadows: true, shadowSize: 8192, trees: 3.4, treeDist: 1500, bldDist: 2200, aa: true, cover: 220, coverD: 3.8, clumpDist: 10000, nearSeg: 64, shadowBox: 30, post: true },
 };
 const FTILE = 800, FSEG = 20;
 const TILE = 160, LANE = 1.6;
@@ -315,7 +316,7 @@ terrainFarMat.onBeforeCompile = (sh) => {
 };
 terrainFarMat.customProgramCacheKey = () => 'farGround_s';
 const farTiles = new Map();
-const FOL = foliage();
+const FOL = VOLUME ? images() : foliage();
 const treeMats = FOL.map((t) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, roughness: 0.9, side: THREE.FrontSide }));
 const bldMat = makeBuildingMaterial();   // un seul matériau pour tout le bâti (batitex.js), fenêtres de nuit comprises
 // apparition en fondu (pointillés qui se remplissent) au lieu de « pop » : arbres et bâtiments nouveaux
@@ -333,12 +334,12 @@ function addFade(mt, key) {
   mt.customProgramCacheKey = () => (pk ? pk() : '') + 'fade' + key;
   return mt;
 }
-const SEA_KIND = ['pine', 'broad', 'bush'];
+const SEA_KIND = ['pine', 'broad', 'bush', 'pine', 'larch'];
 treeMats.forEach((m, i) => addFade(leafLight(seasonize(m, SEA_KIND[i])), 't' + i));
 // 11.84 : les plans croisés d'un arbre se faisaient de l'ombre entre eux (triangle sombre net dans le feuillage).
 // L'ombre est lue hors du feuillage, côté soleil : l'arbre garde l'ombre des autres (maisons, relief), pas la sienne.
-if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, i) => {
-  const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = [3.5, 2.75, 1.5][i], H = [14, 11, 3][i];
+const horsOmbre = (mt, i) => {
+  const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey.bind(mt), R = LARGE[i] / 2, H = HAUT[i];
   mt.onBeforeCompile = (sh, r) => {
     prev.call(mt, sh, r);
     sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -347,8 +348,17 @@ if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach((mt, 
     #endif
     #include <shadowmap_vertex>`);
   };
-  mt.customProgramCacheKey = () => pk() + 'soi';
-});
+  mt.customProgramCacheKey = () => pk() + 'soi' + i;
+  return mt;
+};
+if (!new URLSearchParams(location.search).has('oldtree')) treeMats.forEach(horsOmbre);
+// arbres en volume autour de la caméra (arbres.js) ; les plans croisés s'y effacent
+let proches = null, profHors = null;
+if (VOLUME) {
+  treeMats.forEach(horsVolume); profHors = horsVolume(ombre());
+  proches = new ArbresProches(scene, SEA_KIND.map((k, i) => enVolume(horsOmbre(leafLight(seasonize(matiereVolume(), k, HAUT[i])), i), true)));
+}
+const rayonVolume = () => enHelico() ? 0 : RAYON || q.vol * (PETIT ? 0.75 : 1), PETIT = /Android|iPhone|iPad/i.test(navigator.userAgent);
 addFade(bldMat, 'b');
 const bornAttr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(n).fill(bornAt), 1);
 // bosquets des tuiles lointaines : masqués là où les tuiles détaillées prennent le relais
@@ -614,7 +624,7 @@ function setQuality(name) {
   { const c = TILE / (q.nearSeg || 40); if (c !== sideRoads.cell) { sideRoads.setCell(c); road?.refresh(); } }
   const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
   if (sun.shadow.mapSize.x !== shSize) { sun.shadow.mapSize.set(shSize, shSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  for (const m of treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
+  for (const m of proches ? [...treeMats, ...proches.mats] : treeMats) { m.alphaToCoverage = q.aa; m.needsUpdate = true; }
   cover.setAA(q.aa); cover.clear();
   scene.fog.far = q.far * 1.6; scene.fog.near = 300;
   { const B = q.shadowBox || 45; Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B }); sun.shadow.camera.updateProjectionMatrix(); }
@@ -625,6 +635,7 @@ function setQuality(name) {
 }
 
 function disposeTile(t) {
+  if (proches && t.trees) proches.sale = true;
   scene.remove(t.mesh); t.mesh.geometry.dispose();
   if (t.trees) for (const m of t.trees) { scene.remove(m); m.dispose(); if (m.geometry.attributes.aBorn) m.geometry.dispose(); }
   if (t.blds) { scene.remove(t.blds); t.blds.geometry.dispose(); }
@@ -695,7 +706,7 @@ function* makeTile(w, otex) {
         const v = 0.8 + ((k * 2654435761) >>> 0) % 1000 / 2500;
         im.setColorAt(k, col.setRGB(v * (0.95 + (k % 3) * 0.04), v, v * 0.92));
       }
-      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere();
+      im.castShadow = q.shadows && w.d < 260; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.kind = kind; if (profHors) im.customDepthMaterial = profHors;
       pret.push(im); trees.push(im);
     }
   }
@@ -704,7 +715,7 @@ function* makeTile(w, otex) {
     const g = yield* buildBuildingsG(terrain, real.buildingsIn(ox, oz), photo, w.seg >= 24);
     if (g) { g.setAttribute('aBorn', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(bornAt), 1)); blds = new THREE.Mesh(g, bldMat); blds.castShadow = q.shadows; blds.receiveShadow = true; pret.push(blds); }
   }
-  scene.add(...pret);
+  scene.add(...pret); if (proches && trees) proches.sale = true;
   return { mesh, trees, blds, seg: w.seg, otex, treesWanted: w.d < q.treeDist, bldWanted: realOn && w.d < rayonBati() };
 }
 
@@ -1639,6 +1650,7 @@ function frame(now) {
   window.__tp = updateTiles(st.x, st.z, Math.max(1, finDecor - performance.now() - 1.4));
   cover.update(terrain, st.x, st.z, q.cover, q.coverD, 0, Math.max(finDecor, performance.now() + 0.7));
   }
+  proches?.maj(camera.position, tiles, TILE, rayonVolume(), q.shadows);
   boars.portrait = camera.aspect < 1; boars.drawn = sideRoads.terrain === terrain ? drawnGround : null;
   if (running && !paused) boars.update(dt, route, terrain, bike.s, { x: rider.position.x, z: rider.position.z, head: st.head, v: bike.v });
   const going = running && !paused;
