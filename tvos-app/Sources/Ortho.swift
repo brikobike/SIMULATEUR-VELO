@@ -119,7 +119,7 @@ final class OrthoStore {
                 m.lightingModel = .lambert
                 m.diffuse.contents = img
                 m.diffuse.mipFilter = .linear; m.diffuse.minificationFilter = .linear; m.diffuse.magnificationFilter = .linear
-                m.diffuse.maxAnisotropy = 8
+                m.diffuse.maxAnisotropy = 16
                 m.diffuse.wrapS = .clamp; m.diffuse.wrapT = .clamp
                 g.materials = [m]
                 t.node?.geometry = g; t.shown = true
@@ -136,7 +136,7 @@ final class OrthoStore {
         defer { px.deallocate() }
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
-                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(im, in: CGRect(x: 0, y: 0, width: w, height: h))
         let n = w * h
         var hist = [[Int]](repeating: [Int](repeating: 0, count: 256), count: 3)
@@ -163,6 +163,7 @@ final class OrthoStore {
             px[i * 4] = UInt8(max(0, min(255, cr)))
             px[i * 4 + 1] = UInt8(max(0, min(255, cg)))
             px[i * 4 + 2] = UInt8(max(0, min(255, cb)))
+            px[i * 4 + 3] = 255   // opaque : sinon les réductions (mipmaps) deviennent noires au loin
         }
         return ctx.makeImage()
     }

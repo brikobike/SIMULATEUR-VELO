@@ -155,6 +155,11 @@ final class World {
             camera.position = SCNVector3(px - dx * 6.5, py + 2.6, pz - dz * 6.5)
             target = SCNVector3(px + dx * 14, py + 1.0, pz + dz * 14)
         }
+        // la caméra ne doit jamais entrer dans le relief (vue drone ou de côté dans une montée)
+        if let t = terrain, let g = t.heightAt(Double(camera.position.x), Double(camera.position.z)) {
+            let minY = Float(g) + (cameraMode == 2 ? 8 : 1.5)
+            if camera.position.y < minY { camera.position.y = minY }
+        }
         camera.look(at: target, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
 }

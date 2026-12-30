@@ -242,6 +242,20 @@ final class TerrainData {
         return root
     }
 
+    /// Altitude du relief (grille fine, sinon grille grossière) en un point du repère du parcours.
+    func heightAt(_ rx: Double, _ rz: Double) -> Double? {
+        let (x, z) = toD(rx, rz)
+        let FS = H.FS, gx = x / FS, gz = z / FS, ix = Int(floor(gx)), iz = Int(floor(gz))
+        if let a = fineIndex(ix, iz), let b = fineIndex(ix + 1, iz), let c = fineIndex(ix, iz + 1), let d = fineIndex(ix + 1, iz + 1) {
+            let fx = gx - Double(ix), fz = gz - Double(iz)
+            func h(_ q: Int) -> Double { Double(fh[q]) / 10 - 20 }
+            return (h(a) * (1 - fx) + h(b) * fx) * (1 - fz) + (h(c) * (1 - fx) + h(d) * fx) * fz
+        }
+        let C = H.coarse, ci = Int(((x - C.x0) / C.step).rounded()), cj = Int(((z - C.z0) / C.step).rounded())
+        guard ci >= 0, cj >= 0, ci < C.nx, cj < C.nz else { return nil }
+        return Double(ch[cj * C.nx + ci]) / 10 - 20
+    }
+
     /// Point de la grille fine (multiples de 20 m, repère du décor) : index (tuile, point) ou nil hors tuiles.
     func fineIndex(_ gx: Int, _ gz: Int) -> Int? {
         let N = H.FN, per = N - 1   // 50 pas de 20 m par tuile
