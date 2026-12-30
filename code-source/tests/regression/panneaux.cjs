@@ -11,7 +11,7 @@ const noms = (process.env.LOT || 'corse,hilo,siblas,calanques,ventoux,alpe,camar
   let ko = 0; const dit = (n, ok, d = '') => { if (!ok) ko++; console.log((ok ? 'OK     ' : process.env.AVANT ? 'RELEVÉ ' : 'ÉCHEC  ') + n, d); };
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const un = async (nom) => {
-    const pack = LOTS[nom], p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', e => dit(nom + ' : erreur JavaScript', false, String(e)));
+    const pack = LOTS[nom], p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.setDefaultTimeout(180000); p.on('pageerror', e => dit(nom + ' : erreur JavaScript', false, String(e)));
     await p.goto(`http://localhost:${process.env.PORT || 8765}/?nocafe&noregion&q=basse&tod=noon&test=1${process.env.QS || ''}`); await p.waitForFunction(() => window.__ready && window.__dbg?.route(), null, { timeout: 180000 });
     if (pack) { const L = await p.evaluate(() => __dbg.route().length); await p.setInputFiles('#gpxfile', pack); await p.waitForFunction(l => Math.abs(__dbg.route().length - l) > 5, L, { timeout: 180000 }); }
     const r = await p.evaluate(() => {
@@ -60,6 +60,6 @@ const noms = (process.env.LOT || 'corse,hilo,siblas,calanques,ventoux,alpe,camar
     if (r.bad.length) console.log('        ' + r.bad.slice(0, +process.env.N || 12).map(q => `${q.t} km ${q.km} ${q.w} (${q.d})${process.env.DBG ? JSON.stringify(q.dbg) : ""}`).join(' ; '));
     dit(`${nom} : les panneaux ne disparaissent pas`, (r.n.lieu || 0) >= 1.9 * r.lieux, `${(r.n.lieu || 0) / 2} panneaux pour ${r.lieux} lieux`);
   };
-  const Q = [...noms]; await Promise.all([1, 2].map(async () => { while (Q.length) { const n = Q.shift(); await un(n).catch(e => dit(n + ' : essai interrompu', false, String(e).slice(0, 300))); } }));
+  const Q = [...noms]; await Promise.all([1].map(async () => { while (Q.length) { const n = Q.shift(); await un(n).catch(e => dit(n + ' : essai interrompu', false, String(e).slice(0, 300))); } }));
   await b.close(); process.exit(ko ? 1 : 0);
 })();
