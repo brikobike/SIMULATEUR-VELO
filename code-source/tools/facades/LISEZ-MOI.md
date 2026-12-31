@@ -10,7 +10,7 @@ Dans l'appli : src/facades.js, champ facultatif `facades` de l'en-tête du pack 
 - monde.py : photos Panoramax dans 20 lieux du monde.
 - Pas de prise de vue par l'utilisateur : la méthode doit s'appuyer sur des photos et données existantes.
 
-## Version automatique (convertisseur 1.17.0)
+## Version automatique (convertisseur 1.20.0)
 Les vraies façades photographiées sont faites par `convertisseur/simvelo/facades.py`, sans intervention, et rangées dans la section
 `facades` du pack (lue par `src/facadesphoto.js`, essai `?nofacades` pour comparer). Photos Panoramax 360 en licence ouverte Etalab seulement.
-Essais : `convertisseur/tests/test_facades.py`, `tests/regression/facades-photo.mjs`. Les scripts de ce dossier restent des outils d'étude.
+Essais : `convertisseur/tests/essai_facades.py`, `tests/regression/facades-photo.mjs`. Les scripts de ce dossier restent des outils d'étude.

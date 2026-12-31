@@ -7,7 +7,7 @@ import { t } from './i18n.js';
 // En-tête : { version: 1, name, route: { name, pts: [[lat, lon, alt], ...] },
 //             sections: { terrain: { offset, length }, ortho?: { offset, length } } }
 // terrain = fichier « terrain.bin » (gzip) de tools/prep/build.py ; ortho = « ortho.bin » de tools/prep/ortho.py.
-// facades (facultatif, convertisseur 1.17) = vraies façades photographiées, voir lireFacades (facadesphoto.js).
+// facades (facultatif, convertisseur 1.20) = vraies façades photographiées, voir lireFacades (facadesphoto.js).
 const MAGIC = 'SIMVELO1';
 // ---- packs protégés « SIMVELO2 » : seul le convertisseur officiel sait les fabriquer ----
 // 8 octets « SIMVELO2 », 12 octets nonce, puis le pack SIMVELO1 complet chiffré en AES-256-GCM
