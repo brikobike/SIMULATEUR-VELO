@@ -41,6 +41,7 @@ import { Nomades } from './nomades.js';
 import { pietonsLoading } from './pietons.js';
 import { Trottoirs } from './trottoirs.js';
 import { FacadesPhoto, lireFacades } from './facadesphoto.js';
+import { FacadesRelief } from './facadesrelief.js';
 import { Palmiers } from './palmiers.js';
 import { Passants } from './passants.js';
 import { makeAnimal, animalsLoading, animalsReady } from './animals.js';
@@ -570,7 +571,7 @@ let packLakes = null, lakeGroup = null, seaNear = 0, seaT = 0, forestK = 0;
 const landmarks = new Landmarks(scene);
 const churches = new Churches(scene);
 const sights = new Sights(scene), rue = new Rue(scene), bulleEau = new BulleEau(scene), forts = new Forts(scene);
-const facadesPhoto = new FacadesPhoto(scene), trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), palmiers = new Palmiers(scene), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
+const facadesPhoto = new FacadesPhoto(scene), relief = new FacadesRelief(scene), trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), palmiers = new Palmiers(scene), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
 const calanques = new Calanques(scene, SPL);
 let packFphoto = null;   // vraies façades photographiées, section « facades » du pack (facadesphoto.js) ; essais : ?nofacades, window.__fphoto
 let packFacades = null;   // façades relevées sur photos (facades.js) ; window.__facades : essais
@@ -634,7 +635,7 @@ const dynRes = {
 function setQuality(name) {
   q = QUALITY[name] || QUALITY.moyenne;
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr)); dynRes.reset();
-  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); forts.setShadows(q.shadows); rue.setShadows(q.shadows);
+  renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows; if (landmarks.mesh) landmarks.mesh.castShadow = q.shadows; churches.setShadows(q.shadows); sights.setShadows(q.shadows); relief.setShadows(q.shadows); forts.setShadows(q.shadows); rue.setShadows(q.shadows);
   clouds.visible = name !== 'basse';
   { const c = TILE / (q.nearSeg || 40); if (c !== sideRoads.cell) { sideRoads.setCell(c); road?.refresh(); } }
   const shSize = Math.min(q.shadowSize, IOS ? 2048 : 1e9, renderer.capabilities.maxTextureSize, parseInt(new URLSearchParams(location.search).get('sh'), 10) || 1e9);
@@ -862,6 +863,9 @@ function murHaut(x, z) {
   }
   const g = best && gabarit(terrain, best); return g ? { bas: g.ymin, haut: g.top } : null;
 }
+// sol au pied d'un mur (trottoir compris) et boutiques déjà posées sur ce mur : pour les façades en relief (facadesrelief.js)
+const solMur = (x, z) => Math.max(terrain.sample(x, z).h, trottoirs.sol(x, z) ?? -1e9);
+function boutiquesDu(m) { const L = []; for (const o of rue.shops) if (Math.hypot(o.x - m.x, o.z - m.z) < m.l / 2 + 14) { const p = rue.place(o); if (!p) continue; const t = (p.x - m.a[0]) * m.ux + (p.z - m.a[1]) * m.uz, d = Math.abs((p.x - m.a[0]) * -m.uz + (p.z - m.a[1]) * m.ux); if (d < 1 && Math.abs(p.nx * -m.uz + p.nz * m.ux) > 0.8 && t > -p.w / 2 && t < m.l + p.w / 2) L.push([t - p.w / 2, t + p.w / 2]); } return L; }
 function placeRue() { rue.setRoute(!realOn ? null : avecCommerces(NO_RUE ? null : real === defaultReal ? CORSE_RUE : vie, route), route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
 // 2026-12-29 : balises blanches seulement sur les routes nationales, cherchées et gardées de la même façon. Une réponse tardive
 // pose les balises sans toucher au reste, même en roulant.
@@ -974,14 +978,14 @@ function loadRoute(gpx) {
   sideRoads.colAt = bankColor; sideRoads.groundMat = terrainMat;
   road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat }); placeNat();
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
-    placeForts(); setFacades(realOn && real !== defaultReal ? [...(packFacades || []), ...(packFphoto || []).filter(w => w.m && w.c).map(w => ({ la: w.m[0], lo: w.m[1], mur: w.c }))] : null, route);
+    placeForts(); setFacades(realOn && real !== defaultReal ? [...(packFacades || []), ...(packFphoto || []).filter(w => w.m && w.c).map(w => ({ la: w.m[0], lo: w.m[1], mur: w.r?.c || w.c, vol: w.r?.v, n: w.r?.f?.length ? w.r.f.length + 1 : 0 }))] : null, route);
     setBuildingMask([...forts.masque(), ...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(forts.sansDouble(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights), route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   trottoirs.setRoute(route, terrain, realOn && !NO_TROTTOIR, road);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); facadesPhoto.setRoute(realOn && real !== defaultReal ? packFphoto : null, route, murHaut); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); nomades.setRoute(route, terrain, towns.towns); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); relief.setRoute(realOn && real !== defaultReal ? packFphoto : null, route, { haut: murHaut, sol: solMur, pris: boutiquesDu }); placeRue(); facadesPhoto.setRoute(realOn && real !== defaultReal ? packFphoto : null, route, murHaut); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); nomades.setRoute(route, terrain, towns.towns); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1721,7 +1725,7 @@ function frame(now) {
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
     kitHints(night, W);
-    if (!dash) { facadesPhoto.update(st1.x, st1.z, Math.min(1, sun.intensity / 2)); sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); bulleEau.update(dt, rue, bike.s, terrain, camera, canvas.clientHeight || innerHeight, canvas.clientWidth || innerWidth, running); trottoirs.update(bike.s, q.bldDist); palmiers.update(st1.x, st1.z, q.bldDist, q.shadows);
+    if (!dash) { relief.update(st1.x, st1.z, Math.min(1, sun.intensity / 2)); facadesPhoto.update(st1.x, st1.z, Math.min(1, sun.intensity / 2)); sideRoads.update(st1.x, st1.z, performance.now() + 1.2); rails.update(st1.x, st1.z); rivers.update(st1.x, st1.z, q.radius); bridges.update(st1.x, st1.z, Math.min(1500, q.radius)); rue.update(bike.s, st1.x, st1.z, q.bldDist); bulleEau.update(dt, rue, bike.s, terrain, camera, canvas.clientHeight || innerHeight, canvas.clientWidth || innerWidth, running); trottoirs.update(bike.s, q.bldDist); palmiers.update(st1.x, st1.z, q.bldDist, q.shadows);
       passants.update(running && !paused ? dt : 0, bike.s, camera, { night, rain: Math.max(W.rain || 0, W.snow || 0), winter: SEASON_U.uSea.value.z, velos: velosProches() }); lamps.update(bike.s, camera.position, night); banners.update(bike.s, bike.v); peinture.update(bike.s, road, vuePeinture); towns.update(bike.s); kmPosts.update(bike.s); { const tw = towns.townAt(bike.s); if (tw !== curTown) { curTown = tw; } } rain.update(dt, camera, W.rain, running && !paused ? bike.v : 0, Math.sin(st1.head), Math.cos(st1.head), night);
       const wd = liveWx && $('wx').value === 'live' ? liveWx.dir * Math.PI / 180 : 0, wv = wd ? Math.min(6, liveWx.wind * 0.6) : 0.5;   // vent réel, sinon un souffle
       snow.update(paused ? 0 : dt, camera, W.snow || 0, canvas.height, HORIZON, night, -Math.sin(wd) * wv, Math.cos(wd) * wv); }
@@ -5189,7 +5193,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { gabarit: (b) => gabarit(terrain, b), facadesPhoto, helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { gabarit: (b) => gabarit(terrain, b), facadesPhoto, relief, helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }

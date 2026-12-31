@@ -11,6 +11,7 @@ import { ROAD_HALF } from './road.js';
 import { placeAuBord, reserve, libre } from './bord.js';
 import { roadClear } from './roads.js';
 import { gabarit } from './buildings.js';
+import { saillieRelief } from './facadesrelief.js';
 import { NIGHT } from './daylight.js';
 import { stoneTex } from './landmarks.js';
 import { t } from './i18n.js';
@@ -215,7 +216,7 @@ export class Rue {
         const T = pris.map(p => [p[1], p[2]]).sort((p, q) => p[0] - q[0]), H = []; let s = 0.1; for (const [a, b] of [...T, [m.L - 0.1, 0]]) { if (a - s >= 2.4) H.push([s, a]); s = b + 0.15; }
         if (!H.length) continue; const at = ([a, b]) => { const ww = Math.min(W, b - a); return [clamp(m.k * m.L, a + ww / 2, b - ww / 2), ww]; }; [u, w] = H.map(at).sort((p, q) => Math.abs(p[0] - m.k * m.L) - Math.abs(q[0] - m.k * m.L))[0];
       }
-      const ux = (m.c[0] - m.a[0]) / m.L, uz = (m.c[1] - m.a[1]) / m.L, x = m.a[0] + ux * u, z = m.a[1] + uz * u, X = (s, d) => [x + ux * s + m.nx * d, z + uz * s + m.nz * d];
+      const ux = (m.c[0] - m.a[0]) / m.L, uz = (m.c[1] - m.a[1]) / m.L, e = saillieRelief(m.a[0] + ux * u, m.a[1] + uz * u, m.nx, m.nz), x = m.a[0] + ux * u + m.nx * e, z = m.a[1] + uz * u + m.nz * e, X = (s, d) => [x + ux * s + m.nx * d, z + uz * s + m.nz * d];
       let hi = -1e9, lo = 1e9, mur = false;
       for (const s of [-w / 2, -w / 4, 0, w / 4, w / 2]) { const p = X(s, 0.5), g0 = this.terrain.sample(p[0], p[1]).h, h = Math.max(g0, this.route.trottoirs?.sol(p[0], p[1]) ?? -1e9); hi = Math.max(hi, h); lo = Math.min(lo, g0); const q = X(s * 0.9, 0.9); if (near.some(b => inPoly(b.pts, q[0], q[1]))) mur = true; }
       if (mur || hi - lo > (this.route.trottoirs ? 1.4 : 1.1)) continue;
