@@ -77,7 +77,7 @@ export class Bienvenue {
     this.montrer(2);
   }
   montrer(n) {
-    this.etape = n; $('bienvenue').dataset.etape = n; $('bienvenue').hidden = false; $('bvCompte').hidden = n !== 1; $('bvAppareils').hidden = n !== 2; $('bvSecu').hidden = n !== 3; $('bienvenue').querySelector('.bvpas').hidden = n === 3;
+    this.etape = n; $('bienvenue').hidden = false; $('bvCompte').hidden = n !== 1; $('bvAppareils').hidden = n !== 2; $('bvSecu').hidden = n !== 3; $('bienvenue').querySelector('.bvpas').hidden = n === 3;
     for (const p of document.querySelectorAll('#bienvenue .bvpas i')) p.classList.toggle('on', +p.dataset.n === n);
     $('bienvenue').scrollTop = 0; if (n === 2) this.maj();
   }

@@ -121,12 +121,12 @@ export class CourseLive {
 
 // ---------------------------------------------------------------- onglet « Courses »
 export class CoursesUI {
-  // host : { serveur(), box, bans, tabBtn, compteOk(), ouvrirCompte(), pseudo(), maillot(), sexe(), parcoursActuel(), troncon(d0, d1),
+  // host : { serveur(), box, ban, tabBtn, compteOk(), ouvrirCompte(), pseudo(), maillot(), sexe(), parcoursActuel(), troncon(d0, d1),
   //          courir(course, live), toast(m) }
   constructor(host) {
     this.h = host; this.data = null; this.ok = false; this.ouvert = {}; this.msg = '';
     host.box.addEventListener('click', (e) => this.clic(e));
-    for (const b of host.bans) b.addEventListener('click', (e) => { if (e.target.closest('[data-ban]')) host.montrer(); });   // les bandeaux sont hors de la boîte : « Voir » ne faisait rien
+    host.ban.addEventListener('click', (e) => { if (e.target.closest('[data-ban]')) host.montrer(); });   // le bandeau est hors de la boîte : « Voir » ne faisait rien
   }
   async verifier() {
     try { const r = await fetch(this.h.serveur() + '/api/sante', { cache: 'no-store' }); this.ok = coursesOk((await r.json()).version); } catch (e) { this.ok = false; }
@@ -141,18 +141,19 @@ export class CoursesUI {
     return this.data;
   }
   mesCourses() { return new Set(this.data?.mes_inscriptions || []); }
-  // bandeau sur la page des appareils (ouverture de l'appli) et sur l'accueil, en couleur vive (Patrick, 2026-12-31) + pastille sur l'onglet : prochaine course dans les 7 jours (ou la mienne qui part bientôt)
+  // bandeau en couleur vive sur Rouler seulement (Patrick, 2026-12-31 : pas sur la page des appareils, on oublierait d'appairer le home-trainer) + pastille sur l'onglet : prochaine course dans les 7 jours (ou la mienne qui part bientôt)
   annonce() {
-    const D = this.data; const bans = this.h.bans;
+    const D = this.data; const ban = this.h.ban;
     const now = D?.maintenant || Date.now() / 1000, mes = this.mesCourses();
     const prochaines = (D?.courses || []).filter(c => c.etat !== 'sans_pack' && c.depart - now < 7 * 86400);
     const c = prochaines.find(x => mes.has(x.id) && x.depart - now < SAS_MIN * 60) || prochaines[0];
     this.h.tabBtn?.classList.toggle('dot', !!prochaines.length);
-    if (!c) { for (const b of bans) b.hidden = true; return; }
+    if (!c) { ban.hidden = true; return; }
     const dans = c.depart - now, inscrit = mes.has(c.id);
     const txt = dans < 0 ? t('en cours') : dans < SAS_MIN * 60 && inscrit ? t('départ dans {m} min : rejoignez la ligne !', { m: Math.max(1, Math.ceil(dans / 60)) }) : quand(c.depart);
     const h = `<span>🏁 <b>${esc(c.titre)}</b> · ${esc(txt)} · ${fmt(c.distance / 1000, 1)} km${inscrit ? ' · ' + esc(t('inscrit')) + ' ✔' : ''}</span><button type="button" class="dev" data-ban="1">${esc(t('Voir'))}</button>`;
-    for (const b of bans) { if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; } b.hidden = false; }
+    if (ban.dataset.h !== h) { ban.innerHTML = h; ban.dataset.h = h; }
+    ban.hidden = false;
   }
   carte(c, mes, now, fini) {
     const inscrit = mes.has(c.id), dans = c.depart - now, admin = this.data?.admin;
