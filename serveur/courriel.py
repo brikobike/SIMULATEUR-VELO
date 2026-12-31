@@ -23,7 +23,7 @@ def envoyer_code(email, code, langue='fr'):
     envoyer(email, sujet.format(c=code), corps.format(c=code))
 
 
-def envoyer(email, sujet, texte):
+def envoyer(email, sujet, texte, entetes=()):
     R = C.reglages()
     m = EmailMessage()
     exp = R.get('mail_expediteur') or ('Simulateur vélo <no-reply@%s>' % R['adresse_serveur'].split('//')[-1].split('/')[0].split('.', 1)[-1])
@@ -32,6 +32,8 @@ def envoyer(email, sujet, texte):
     m['Subject'] = sujet
     m['Date'] = formatdate(localtime=True)
     m['Message-ID'] = make_msgid()
+    for k, v in entetes:
+        m[k] = v
     m.set_content(texte)
     smtp = R.get('smtp') or {}
     if smtp.get('hote'):

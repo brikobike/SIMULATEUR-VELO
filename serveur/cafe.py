@@ -525,7 +525,7 @@ def page_admin(cle):
                      for r in c.execute('SELECT compte, pseudo FROM profils WHERE banni = 1 ORDER BY pseudo').fetchall()) or '<li>aucun</li>'
     n_p = c.execute('SELECT COUNT(*) FROM profils').fetchone()[0]
     n_r = c.execute('SELECT COUNT(*) FROM seances WHERE fini IS NULL AND vu > ?', (t - EN_ROUTE,)).fetchone()[0]
-    import alertes
+    import alertes, rappels
     recues = []   # 1.15.1 : voir d'un coup d'œil si la sortie d'un copain arrive bien jusqu'ici
     for r in c.execute('''SELECT s.*, p.pseudo FROM seances s LEFT JOIN profils p ON p.compte = s.compte ORDER BY s.vu DESC LIMIT 40''').fetchall():
         etat = ' (roule)' if _en_cours(dict(r), t) else ''
@@ -544,6 +544,7 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:t
 <h2>Sorties reçues par le café</h2>
 <table><tr><th>Départ</th><th>Qui</th><th>Dernière nouvelle</th><th>Écran</th><th>Km</th></tr>{"".join(recues) or "<tr><td colspan=5>Aucune.</td></tr>"}</table>
 {alertes.admin_html(c, e, jour)}
+{rappels.admin_html(e, jour)}
 {cafe_social.admin_html(c, bouton, e, jour)}
 <h2>Comptes suspendus du café</h2><ul>{bannis}</ul>
 <p style="color:#888">Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p></html>'''

@@ -272,6 +272,7 @@ export class CoursesUI {
         await inscrire(S, ds.ins, this.h);
         this.msg = c && c.pack !== 'corse' ? t('Inscription enregistrée : le parcours vous est prêté pour la course (téléchargé maintenant, effacé après).') : t('Inscription enregistrée.');
         await this.charger();
+        if (c && c.depart - Date.now() / 1000 > 600) this.h.inscrit?.();
         if (c) { if (c.depart <= Date.now() / 1000) await this.partir(c); else prepPack(S, c, this.h).catch(() => {}); }   // course déjà partie : « S'inscrire et partir »
         return;
       }

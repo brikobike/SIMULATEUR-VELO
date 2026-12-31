@@ -41,6 +41,7 @@ echo "== copains visibles au café et alerte de départ"; node tests/regression/
 echo "== circuits Premium : page de Patrick, photos, droits d'accès, rouler un circuit"; node tests/regression/circuits.cjs || ok=1
 echo "== circuits Premium : fichiers déposés dans l'appli"; node tests/regression/depot-circuits.cjs || ok=1
 echo "== course longue distance : serveur, puis inscription, reprise au même endroit, trace totale, carte des balises"; python3 tests/regression/raid-serveur.py || ok=1; node tests/regression/raid.cjs || ok=1
+echo "== prévenir les inscrits avant une course : e-mails et notifications"; python3 tests/regression/rappels-serveur.py || ok=1; node tests/regression/rappels.cjs || ok=1
 echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done

@@ -7,6 +7,7 @@
 #   POST /api/ouverture       signal anonyme « appli ouverte », une fois par jour et par appareil au plus (stats.py)
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
+#   /api/rappels…, /rappels     prévenir les inscrits d'une course (voir rappels.py)
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
@@ -30,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.20.1'
+VERSION = '1.21.0'
+# 1.21.0 : inscrits d'une course prévenus par e-mail et par notification (rappels.py)
 # 1.20.1 : 1.20.0 + page de confidentialité complétée pour Strava (la 1.20.0 avait repris l'ancienne)
 # 1.20.0 : courses longue distance (raid.py) : parcours ouvert plusieurs mois, balises, traces du jour
 # 1.19.1 : listes des circuits, prêts et amis écrites sans jamais passer par un fichier vide (partage._Index)
@@ -449,6 +451,22 @@ def _api_courses(environ, start, parts, meth):
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
 
 
+def _api_rappels(environ, start, parts, meth):
+    import rappels as R
+    from urllib.parse import parse_qs
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    cle = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
+    if len(parts) == 2 and meth == 'POST':
+        R.regler(c['id'], _corps_json(environ, 2000))
+    if len(parts) == 2:
+        return _json(start, environ, '200 OK', R.lire(c, cle))
+    if parts[2:] == ['essai'] and meth == 'POST':
+        return _json(start, environ, '200 OK', R.essai(c['id']))
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
 def _envoyer_fichier(environ, start, p):
     start('200 OK', [('Content-Type', 'application/octet-stream'), ('Content-Length', str(os.path.getsize(p))),
                      ('Cache-Control', 'private, no-store')] + _cors(environ))
@@ -688,7 +706,7 @@ def application(environ, start):
                                                     'verrou': droits.exige(), 'verrou_depuis': droits.depuis(),
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True, 'alertes': True})
+                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True, 'alertes': True, 'rappels': True})
         if parts == ['api', 'sos'] and meth == 'POST':
             import sos
             code, obj = sos.alerter(_corps_json(environ, 4000), _ip(environ), _compte(environ))
@@ -782,6 +800,12 @@ def application(environ, start):
             import raid
             code, obj = raid.traiter(environ, parts, meth, _compte(environ) if _jeton(environ) else None, lambda n: _corps_json(environ, n))
             return _envoyer_fichier(environ, start, obj) if code == 'fichier' else _json(start, environ, code, obj)
+        if parts[:2] == ['api', 'rappels']:
+            return _api_rappels(environ, start, parts, meth)
+        if parts == ['rappels']:
+            import rappels
+            from urllib.parse import parse_qs
+            return _html(start, *rappels.page_stop({a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}, meth == 'POST'))
         if parts[:2] in (['api', 'courses'], ['api', 'points']):
             return _api_courses(environ, start, parts, meth)
         if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':
