@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 // En-tête : { version: 1, name, route: { name, pts: [[lat, lon, alt], ...] },
 //             sections: { terrain: { offset, length }, ortho?: { offset, length } } }
 // terrain = fichier « terrain.bin » (gzip) de tools/prep/build.py ; ortho = « ortho.bin » de tools/prep/ortho.py.
+// facades (facultatif, convertisseur 1.17) = vraies façades photographiées, voir lireFacades (facadesphoto.js).
 const MAGIC = 'SIMVELO1';
 // ---- packs protégés « SIMVELO2 » : seul le convertisseur officiel sait les fabriquer ----
 // 8 octets « SIMVELO2 », 12 octets nonce, puis le pack SIMVELO1 complet chiffré en AES-256-GCM
@@ -81,7 +82,7 @@ export function parsePack(buf) {
   const H = JSON.parse(new TextDecoder().decode(u8.subarray(12, 12 + L)));
   if (!H.route || !H.route.pts || !H.sections || !H.sections.terrain) throw new Error('Pack incomplet (parcours ou terrain manquant).');
   const sec = (s) => s ? u8.subarray(s.offset, s.offset + s.length) : null;
-  return { header: H, route: H.route, terrain: sec(H.sections.terrain), ortho: sec(H.sections.ortho) };
+  return { header: H, route: H.route, terrain: sec(H.sections.terrain), ortho: sec(H.sections.ortho), facades: sec(H.sections.facades) };
 }
 
 // mémorisation du dernier pack chargé (IndexedDB), pour le retrouver à la prochaine ouverture

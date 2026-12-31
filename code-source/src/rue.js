@@ -129,7 +129,7 @@ export function inRue(x, z, marge = 0) {
 }
 
 export class Rue {
-  constructor(scene) { this.scene = scene; this.group = new THREE.Group(); scene.add(this.group); this.cells = new Map(); this.on = false; this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.signs = new THREE.Group(); this.group.add(this.signs); this.tex = new Map(); }
+  constructor(scene) { this.scene = scene; this.group = new THREE.Group(); scene.add(this.group); this.cells = new Map(); this.on = false; this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.approches = []; this.signs = new THREE.Group(); this.group.add(this.signs); this.tex = new Map(); }
   init() {
     if (this.geo) return;
     const petit = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent), v = vitrines(petit ? 0.5 : 1);
@@ -141,7 +141,7 @@ export class Rue {
   drop(c) { if (!c) return; this.group.remove(c); c.traverse(o => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); for (const m of c.userData.mats) { m.map.dispose(); m.dispose(); } }
   // garde : hors de la chaussée du parcours (aller-retour compris), avec la case de 200 m où se trouve l'objet
   setRoute(D, route, terrain, eviter = []) {
-    this.clear(); VIDE = new Map(); this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.murs = new Map(); this.gab = new Map(); this.route = route; this.terrain = terrain; this.grid = new Map();
+    this.clear(); VIDE = new Map(); this.shops = []; this.cems = []; this.eaux = []; this.pass = []; this.approches = []; this.murs = new Map(); this.gab = new Map(); this.route = route; this.terrain = terrain; this.grid = new Map();
     this.on = !!(D && terrain.real?.bcell); if (!this.on) return; this.init();
     this.maroc = auMaroc(route.lat0, route.lon0);   // villages du Maroc : ni tables ni parasols (Patrick, 2026-12-30), sauf dans une grande ville
     this.villes = (route.places || []).filter(p => p.typ === 0 && p.imp === 1).map(p => { const i = Math.max(0, Math.min(route.n - 1, Math.round(p.s / route.step))); return { x: route.x[i], z: route.z[i] }; });
@@ -184,6 +184,7 @@ export class Rue {
       for (const r of runs) { const h = R.head[r.i], side = (o.x - R.x[r.i]) * Math.cos(h) - (o.z - R.z[r.i]) * Math.sin(h) > 0 ? 1 : -1; out.push({ s: r.i * R.step, d: r.d, side, k: o.k, n: o.n, x: o.x, z: o.z }); }
     }
     out.sort((a, b) => b.k - a.k || a.d - b.d);
+    for (const p of out) if (!this.approches.some(q => Math.abs(q.s - p.s) < 120)) this.approches.push(p); this.approches.sort((a, b) => a.s - b.s);   // bulles (bulleeau.js) : plus serrées que les panneaux
     for (const p of out) if (!this.pass.some(q => Math.abs(q.s - p.s) < 400)) this.pass.push(p);
     this.pass.sort((a, b) => a.s - b.s); const L = reserve(R, 'eau');
     for (const p of this.pass) { let a = Math.max(20, p.s - 100); for (let k = 0; k < 4 && eviter.some(e => Math.abs(e - a) < 13); k++) a = Math.max(20, a - 16); p.pl = placeAuBord(R, this.terrain, offBridge(R, a), { off: ROAD_HALF + 1.2, demi: 0.72, loin: Math.max(24, Math.min(100, p.s - a - 10)), eviter: L.occupe }); if (p.pl) L.prend(p.pl); p.at = p.pl ? p.pl.s : null; }

@@ -87,7 +87,7 @@ export class TownSigns {
     }
     const out = [];
     for (const t of towns) {
-      const bois = !OLD && t.imp >= 3 && maroc(t.s); if (t.a > 40 && t.a < L - 20) out.push({ s: t.a, name: t.name, exit: false, bois });
+      const bois = !OLD && t.imp >= 2 && maroc(t.s); if (t.a > 40 && t.a < L - 20) out.push({ s: t.a, name: t.name, exit: false, bois });
       if (!bois && t.b > 40 && t.b < L - 20) out.push({ s: t.b, name: t.name, exit: true });
     }
     const P = reserve(route, 'villes');   // place libre la plus proche, jamais sur une route voisine ni dans un mur (bord.js)

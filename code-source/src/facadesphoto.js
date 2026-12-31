@@ -1,8 +1,17 @@
 // Vraies façades photographiées (photos de rue libres, Panoramax), redressées et recalées toutes seules sur les murs de l'IGN par le
-// convertisseur. Un mur = { a: [la, lo], b: [la, lo] (gauche et droite vus de la rue), i: image (adresse ou data:),
+// convertisseur. Un mur = { a: [la, lo], b: [la, lo] (gauche et droite vus de la rue), i: image (adresse, data: ou Blob),
 // m: [la, lo] centre du bâtiment, c: couleur moyenne de l'enduit, donnée aussi à ses autres murs (facades.js) }.
 // Posées 6 cm devant le mur dessiné par buildings.js, chargées seulement à l'approche ; mur sans photo = façade dessinée, comme avant.
 import * as THREE from 'three';
+
+// section « facades » du pack : uint32 LE longueur, JSON [[la, lo, la, lo, la, lo du bâtiment, couleur, taille de l'image]…], puis les images WebP bout à bout
+export function lireFacades(u8) {
+  try {
+    if (!u8?.length) return null;
+    const n = new DataView(u8.buffer, u8.byteOffset, 4).getUint32(0, true), L = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + n))); let o = 4 + n;
+    return L.map(w => { const i = new Blob([u8.subarray(o, o += w[7])], { type: 'image/webp' }); return { a: [w[0], w[1]], b: [w[2], w[3]], m: [w[4], w[5]], c: w[6], i }; });
+  } catch (e) { return null; }   // section abîmée : façades dessinées, comme avant
+}
 
 const PRES = 260, LOIN = 330;
 export class FacadesPhoto {
@@ -22,9 +31,9 @@ export class FacadesPhoto {
     }
   }
   pose(m) {
-    m.att = true; const im = new Image();
+    m.att = true; const im = new Image(), url = typeof m.i === 'string' ? m.i : URL.createObjectURL(m.i), fini = () => { if (url !== m.i) URL.revokeObjectURL(url); };
     im.onload = () => {
-      if (!m.att || m.o) return; const h = this.haut(m.x, m.z); if (!h) return;
+      fini(); if (!m.att || m.o) return; const h = this.haut(m.x, m.z); if (!h) return;
       const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
       const { a, b } = m, l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, e = 0.06, P = [];
       const A = [a[0] + nx * e, a[1] + nz * e], B = [b[0] + nx * e, b[1] + nz * e];
@@ -34,6 +43,6 @@ export class FacadesPhoto {
       // la photo porte déjà sa lumière : une partie est rendue telle quelle, le reste suit le soleil du simulateur
       m.o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, color: 0xc4c4c4, emissiveIntensity: 0.2, roughness: 0.95 })); m.o.receiveShadow = true; m.o.name = 'façade photo'; this.scene.add(m.o);
     };
-    im.onerror = () => { }; im.src = m.i;
+    im.onerror = fini; im.src = url;
   }
 }

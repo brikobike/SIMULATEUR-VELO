@@ -212,6 +212,9 @@ def leg_done(path, sid, k, n):
         hl = struct.unpack('<I', b[8:12])[0]
         h = json.loads(b[12:12 + hl])
         se = h.get('serie') or {}
+        v = [int(x) for x in (h.get('generator') or '').rsplit(' ', 1)[-1].split('.') if x.isdigit()]
+        if v < [1, 17]:   # fabriqué avant les vraies façades : à refaire (les téléchargements sont gardés)
+            return False, None
         return se.get('id') == sid and se.get('n') == k and se.get('total') == n, h
     except Exception:
         return False, None
