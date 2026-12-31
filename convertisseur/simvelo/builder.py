@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
 from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
-from . import VERSION
+from . import VERSION, facades
 from .lakes import simplify, area as poly_area, stitch
 from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
@@ -73,12 +73,12 @@ def _num(s):
 
 
 class Builder:
-    def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6, photo_key=None):
+    def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6, photo_key=None, facades=True):
         self.name, self.pts = name, pts
         self.net = net or Net(log=log)
         self.progress = progress or (lambda f, t='': None)
         self.log = log
-        self.want_ortho = ortho
+        self.want_ortho = ortho; self.want_facades = facades
         self.workers = workers
         self.cop = CopDEM(self.net)
         self.swiss = SwissAlti(self.net)
@@ -557,6 +557,7 @@ class Builder:
             self.log(f'Repères : {sum(m[2] in (1, 4) for m in self.landmarks)} tours, {sum(m[2] == 2 for m in self.landmarks)} phares, {sum(m[2] == 5 for m in self.landmarks)} antennes')
         buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
         self.log(f'Bâtiments gardés : {len(buildings)}')
+        self.fine, self.buildings = fine, buildings   # pour les façades
 
         # grille grossière
         mnx, mnz = dens.min(0) - CMARGIN; mxx, mxz = dens.max(0) + CMARGIN
@@ -674,7 +675,7 @@ class Builder:
             b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=5)
             return t, b.getvalue()
 
-        res_ = self.run_pool(fetch, tiles, 0.74, 0.94, 'Photo aérienne :')
+        res_ = self.run_pool(fetch, tiles, 0.74, 0.92, 'Photo aérienne :')
         got = [(t, d) for t, d in res_ if d]
         miss = [t for t, d in res_ if not d]
         if miss:
@@ -683,7 +684,7 @@ class Builder:
             with self.fail_lock:
                 self.failures.clear(); self.skips.clear(); e0 = self.errors
             self.log(f'Photo aérienne : nouvel essai pour {len(miss)} dalles manquantes')
-            got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.94, 0.98, 'Photo aérienne (2e essai) :') if d]
+            got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.92, 0.94, 'Photo aérienne (2e essai) :') if d]
             if self.errors > e0:
                 self.ortho_warn = True
                 self.log('ATTENTION : le serveur de photos a mal répondu, certaines dalles détaillées manquent. '
@@ -699,6 +700,35 @@ class Builder:
         lens = np.array([len(d) for _, d in got], '<u4').tobytes()
         return struct.pack('<I', len(hb)) + hb + idx + lens + b''.join(d for _, d in got)
 
+    def sol(self, x, z):
+        """Altitude du sol dans le décor détaillé (-99 hors du décor)."""
+        i, j = int(x // FT), int(z // FT); t = self.fine.get((i, j))
+        return float(bilinear(t[0], np.array((x - i * FT) / FS + .5), np.array((z - j * FT) / FS + .5))) if t else -99.0
+
+    def build_facades(self):
+        """Vraies façades photographiées (facades.py). Facultatif : aucune erreur n'arrête la conversion."""
+        def pool(fn, items, a, b, label):   # comme run_pool, mais une erreur ici n'annule pas le reste de la conversion
+            out = []
+            with ThreadPoolExecutor(self.workers) as ex:
+                futs = [ex.submit(fn, it) for it in items]
+                try:
+                    for k, f in enumerate(futs):
+                        out.append(f.result()); self.net.check()
+                        self.progress(.94 + .05 * (a + (b - a) * (k + 1) / len(items)), f'{label} {k + 1}/{len(items)}')
+                except BaseException:
+                    for f in futs: f.cancel()
+                    raise
+            return out
+        try:
+            s = facades.section(self.net, self.F, self.dens, self.buildings, self.sol, pool, self.log)
+        except Cancelled:
+            raise
+        except Exception as e:
+            self.log(f'Vraies façades : étape passée ({type(e).__name__} : {str(e)[:100]})')
+            return None
+        if s: self.sources.add('panoramax')
+        return s
+
     def source_text(self):
         names = {p.key: p.credit for p in self.photos}
         s = []
@@ -712,6 +742,8 @@ class Builder:
             s.append('Copernicus DEM GLO-30 (© DLR, © Airbus, programme Copernicus)')
         for k in sorted(x[6:] for x in self.sources if x.startswith('photo:') and x != 'photo:ign'):
             s.append(names.get(k, k))
+        if 'panoramax' in self.sources:
+            s.append('Photos de rue Panoramax (licence ouverte Etalab 2.0)')
         if 'osm' in self.sources:
             s.append('© contributeurs OpenStreetMap (ODbL)')
         return ' ; '.join(s)
@@ -720,12 +752,13 @@ class Builder:
         self.progress(0.01, 'Préparation…')
         terrain, newpts = self.build_terrain()
         ortho = self.build_ortho() if self.want_ortho else None
+        murs = self.build_facades() if self.want_facades else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
         extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         extra.update(getattr(self, 'extra_header', None) or {})
-        return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
+        return make_pack(route, terrain, ortho, self.name, self.source_text(), extra, murs)
 
 
 CORSE = (41.3, 8.5, 43.1, 9.6)   # lat_min, lon_min, lat_max, lon_max
@@ -757,28 +790,26 @@ def _smooth(a, sigma):
     return np.convolve(p, k, mode='valid')
 
 
-def make_pack(route, terrain, ortho, name, source, extra=None):
-    """Assemble le fichier .simvelo (même logique que outils-pack/make_pack.py)."""
+def make_pack(route, terrain, ortho, name, source, extra=None, facades=None):
+    """Assemble le fichier .simvelo (même logique que outils-pack/make_pack.py). Les sections facultatives absentes sont omises."""
     assert terrain[:2] == b'\x1f\x8b'
+    secs = [(k, d) for k, d in (('terrain', terrain), ('ortho', ortho), ('facades', facades)) if d]
 
-    def build(offsets):
-        secs = {'terrain': {'offset': offsets[0], 'length': len(terrain)}}
-        if ortho: secs['ortho'] = {'offset': offsets[1], 'length': len(ortho)}
-        h = dict(version=1, name=name, route=route, sections=secs, source=source)
+    def build(offs):
+        h = dict(version=1, name=name, route=route, sections={k: {'offset': o, 'length': len(d)} for (k, d), o in zip(secs, offs)}, source=source)
         h.update(extra or {})
         return json.dumps(h, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
-    off = [0, 0]
+    off = [0] * len(secs)
     for _ in range(8):
-        h = build(off)
-        start = 12 + len(h); start += (-start) % 4
-        new = [start, start + len(terrain) + ((-len(terrain)) % 4)]
+        p = 12 + len(build(off)); new = []
+        for _, d in secs:
+            p += (-p) % 4; new.append(p); p += len(d)
         if new == off: break
         off = new
     h = build(off)
     b = io.BytesIO()
     b.write(b'SIMVELO1'); b.write(struct.pack('<I', len(h))); b.write(h)
-    b.write(b'\0' * (off[0] - b.tell())); b.write(terrain)
-    if ortho:
-        b.write(b'\0' * (off[1] - b.tell())); b.write(ortho)
+    for (_, d), o in zip(secs, off):
+        b.write(b'\0' * (o - b.tell())); b.write(d)
     return b.getvalue()
