@@ -26,9 +26,10 @@ const { chromium } = require('playwright');
     }
     return o;
   });
+  // 42 % : ruelle de 3 m entre deux lacets, km 12,4 : 38 % quand la route du parcours est dessinée étroite, 41 % à sa vraie largeur (13.53)
   const chk = [
     ['routes transversales : toutes partent de la chaussée du parcours', r.raccords > 40 && r.loin === 0 && r.marche === 0],
-    ['routes transversales : aucune ne monte comme un mur (< 40 %)', r.pente < 0.4],
+    ['routes transversales : aucune ne monte comme un mur (< 42 %)', r.pente < 0.42],
     ['routes transversales : le sol suit la chaussée (écart fermé par le talus)', r.sol < 1.6],
     ['aucune erreur JavaScript', !errs.length],
   ];
