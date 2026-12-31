@@ -95,7 +95,7 @@ import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
 import { BulleEau } from './bulleeau.js';
 import { CORSE_RUE } from './rueCorse.js';
-import { fetchNationales, surNationale, NAT_V } from './nationales.js';
+import { fetchNationales, surNationale, largeursRoute, NAT_V } from './nationales.js';
 import { CORSE_NAT } from './nationalesCorse.js';
 import { Rivers } from './rivers.js';
 import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
@@ -857,23 +857,30 @@ const NO_NAT = NO_REGION || new URLSearchParams(location.search).has('nonat');
 let nat = null; const natJobs = new Map();
 async function natFor(pts, ms, essai = 0) {
   if (NO_NAT || !pts || pts.length < 2) return null;
-  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === NAT_V ? old : null;
-  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
+  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v <= NAT_V ? old : null;   // v 1 : balises seules, sert en attendant les largeurs
+  if (keep && keep.v === NAT_V && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
   if (navigator.onLine === false) return keep;
   let job = natJobs.get(k);
   if (!job) {
     job = fetchNationales(pts, { log: (m) => jlog('NATIONALES', m) }).then(async (r) => {
-      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N.length} tronçons de route nationale${r.ok ? '' : ' (incomplet)'}`); return r; }
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N?.length ?? '?'} tronçons de route nationale, ${r.L?.length ?? '?'} largeurs${r.ok ? '' : ' (incomplet)'}`); return r; }
       return keep;
     }).catch(e => { jlog('NATIONALES', 'échec : ' + (e?.message || e)); return keep; }).finally(() => natJobs.delete(k));
     natJobs.set(k, job);
     job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) natFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
-    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; if (!(route.mont && surNationale(r, route)?.some((v, i) => v && route.mont[i]) && recharger())) placeNat(); } });
+    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; if (!(aspectChange() && recharger())) placeNat(); } });
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
+const NO_LARGE = new URLSearchParams(location.search).has('nolargeurs');   // essais : sans les largeurs réelles
 const NO_MONT = new URLSearchParams(location.search).has('nomont');   // essais : routes de montagne larges et peintes, comme avant
 const natData = () => NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat;
+const monter = (r) => NO_MONT ? r : petitesRoutes(r, surNationale(natData(), r), NO_LARGE ? null : largeursRoute(natData(), r));
+// largeurs reçues après l'ouverture : la route est-elle à refaire ? (petites routes devenues belles ou l'inverse, ou largeur différente)
+function aspectChange() {
+  const r = monter({ ...route, surfW: Float32Array.from(route.surfW), mont: null }); for (let i = 0; i < r.n; i++) if (!!r.mont?.[i] !== !!route.mont?.[i] || Math.abs(r.surfW[i] - route.surfW[i]) > 0.3) return true;
+  return false;
+}
 function placeNat() { route.nat = surNationale(natData(), route); road.balises(); }
 // points d'eau du parcours chargé, pour la grande carte
 function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
@@ -945,7 +952,7 @@ function placeSights() {
 function loadRoute(gpx) {
   curGpx = gpx;
   const W = NO_WATER ? null : real && real === defaultReal ? CORSE_WATER : eau;
-  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); if (!NO_MONT) petitesRoutes(route, surNationale(natData(), route)); setOrigin(route.lat0, route.lon0); applySeason();
+  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); monter(route); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   if (real) real.shift = realOn ? groundShift(route) : null;   // le terrain suit la route corrigée

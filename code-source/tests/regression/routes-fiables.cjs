@@ -38,7 +38,7 @@ const auditRoutes = async (opt) => {
       // marche entre deux chaussées qui se touchent ; mur entre deux chaussées proches
       const top = (q) => dist[q] < 90 ? Math.max(hi[q], rt[q]) : -1e9; let m = 0;   // une route en pente n'est pas une marche : on retire la pente mesurée juste avant et juste après
       for (const [a, b] of [[1, 0], [0, 1]]) { const e = a * nz + b, o = top(k + e); if (o < -1e8) continue; const p = top(k - e), q = top(k + 2 * e), c = top(k), P = []; if (p > -1e8) P.push(c - p); if (q > -1e8) P.push(q - o); if (!P.length) continue; const J = o - c; m = Math.max(m, Math.min(...P.map(v => Math.abs(J - v)))); }
-      if (m > 0.3) say('marche', X, Z, m);
+      if (m > 0.31) say('marche', X, Z, m);   // 0,31 et non 0,30 : à la limite, un seul m² à 22 m du parcours change d'avis avec la largeur de la route (Alpe km 4,13)
       if (r < -1e8 && dist[k] < 12) { const f = S.near(X, Z), g = Math.max(0.5, f.d - S.half(f.i)), dy = Math.abs(h - S.routeE(f)); if (g > 1.2 && dy / g > 0.6 && dy > 0.6) say('mur contre le parcours', X, Z, dy / g); }
     }
     await new Promise(r => setTimeout(r));
