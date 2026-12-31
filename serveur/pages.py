@@ -46,7 +46,8 @@ def confidentialite():
 <h2>Mesure de fréquentation (anonyme)</h2><p>L'application envoie à notre serveur un simple signal « appli ouverte » (une fois par jour au plus)
 et, pendant une sortie, un signal « je roule » une fois par minute :
 un identifiant tiré au hasard par l'application (renouvelé au moins tous les 13 mois), le type d'appareil (téléphone Android, iPhone, ordinateur…)
-et la version de l'application. Ni position, ni nom, ni adresse IP ne sont enregistrés. Cela sert uniquement à compter combien de personnes
+et la version de l'application. Au passage du signal, notre serveur en déduit le pays de connexion (« France », « Belgique »…) à partir de l'adresse IP, sans enregistrer cette adresse
+ni la transmettre à quiconque. Ni position, ni nom, ni adresse IP ne sont enregistrés. Cela sert uniquement à compter combien de personnes
 utilisent l'application (statistiques réservées à l'éditeur). Les identifiants sont brouillés puis effacés au bout de 35 jours ;
 seuls des totaux (par jour et depuis le début) sont gardés. Base légale : intérêt légitime (6.1.f), mesure d'audience strictement nécessaire et anonyme.</p>
 <h2>Avec un compte (imports GPX)</h2>

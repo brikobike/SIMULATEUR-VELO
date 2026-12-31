@@ -179,3 +179,10 @@ C'est la tâche planifiée déjà en place (travailleur.py, chaque minute) qui l
 Personnaliser les e-mails (1.22.0) : page `/stats`, lien « E-mails des courses » : objet et message par course, aperçu, essai envoyé à l'organisateur seulement.
 Mise à jour : charger `simvelo-serveur-1.22.1-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
 `/api/sante` doit indiquer `"version": "1.22.1"`.
+
+## Version 1.23 : statistiques et codes testeurs refaits, pays de connexion
+
+Pages `/stats` et `/testeurs` (même adresse, même clé). Le pays est trouvé sur le serveur (`pays.py`, `pays-ip.bin`) sans garder l'adresse IP ;
+il se remplit à partir de l'installation. Pour refaire les fichiers des pays : `outils/pays.cjs`.
+Mise à jour : charger `simvelo-serveur-1.23.0-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
+`/api/sante` doit indiquer `"version": "1.23.0"`.

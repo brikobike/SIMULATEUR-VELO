@@ -108,19 +108,19 @@ def bloc(pr):
     import droits
     e, d = html.escape, lire()
     if not d:
-        return ('<div class=c><b>Compte de démonstration pour Google Play</b><p>Les vérificateurs de Google ne peuvent pas recevoir de code par e-mail. '
+        return ('<section class=c><h2>Compte de démonstration pour Google Play</h2><p>Les vérificateurs de Google ne peuvent pas recevoir de code par e-mail. '
                 'Ce bouton leur crée un compte avec une adresse et un code fixes, sans droit administrateur.</p>'
-                + pr('demo-creer', 'Créer le compte de démonstration', '', 'vert') + '</div>')
+                + pr('demo-creer', 'Créer le compte de démonstration', '', 'vert') + '</section>')
     c = droits.db()
     k = c.execute('SELECT imports FROM codes_testeur WHERE code = ?', (d['code_testeur'],)).fetchone()
     reste = max(0, (k['imports'] if k else 0) - droits._utilises(c, d['code_testeur']))
     ligne = lambda titre, v: (f'<p>{titre}<br><b style="overflow-wrap:anywhere">{e(v)}</b><br>'
                               f'<button type=button class=copier data-m="{e(v)}">Copier</button></p>')
-    return ('<div class="c"><div class=h><b>Compte de démonstration pour Google Play</b> '
+    return ('<section class=c><div class=h><h2>Compte de démonstration pour Google Play</h2> '
             + ('<span class=oui>actif</span>' if d['actif'] else '<span class=non>désactivé</span>') + '</div>'
             + ligne('Nom d\'utilisateur, e-mail ou téléphone', d['email']) + ligne('Mot de passe', d['code'])
             + ligne('Autres informations', AUTRES)
             + f'<p>{reste} import(s) de {C.km_par_import()} km restant(s).</p><div class=b>'
             + pr('demo-imports', f'Remettre {IMPORTS} imports')
             + (pr('demo-couper', 'Désactiver', '', 'rouge', 'Désactiver ? Google ne pourra plus vérifier l\'appli.') if d['actif'] else pr('demo-rouvrir', 'Réactiver'))
-            + '</div></div>')
+            + '</div></section>')

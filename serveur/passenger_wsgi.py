@@ -31,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.22.1'
+VERSION = '1.23.0'
+# 1.23.0 : pages Statistiques et Codes testeurs refaites (habillage.py), pays de connexion dans les statistiques (pays.py, sans garder l'adresse IP)
 # 1.22.1 : tous les e-mails viennent de « BRIKO-RIDE ULTRA » (même adresse) ; l'essai et l'aperçu disent quel jour l'e-mail partira (« dans 24 h » semblait faux)
 # 1.22.0 : l'organisateur personnalise les e-mails des courses, avec aperçu (/courses-mails, rappels.page_perso) ; contient la 1.21.0
 # 1.21.0 : inscrits d'une course prévenus par e-mail et par notification (rappels.py)
@@ -741,11 +742,11 @@ def application(environ, start):
             return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
         if parts == ['api', 'presence'] and meth == 'POST':
             import stats
-            code, obj = stats.presence(_corps_json(environ, 1000))
+            code, obj = stats.presence(_corps_json(environ, 1000), _ip(environ))
             return _json(start, environ, code, obj)
         if parts == ['api', 'ouverture'] and meth == 'POST':
             import stats
-            code, obj = stats.ouverture(_corps_json(environ, 1000))
+            code, obj = stats.ouverture(_corps_json(environ, 1000), _ip(environ))
             return _json(start, environ, code, obj)
         if parts[:2] == ['api', 'conversion'] or parts == ['api', 'testeur']:
             return _api_conversion(environ, start, parts, meth)
@@ -757,16 +758,19 @@ def application(environ, start):
             return _api_circuits(environ, start, parts, meth)
         if parts == ['stats']:
             import stats, secrets
-            from urllib.parse import parse_qs
-            k = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
-            if meth == 'POST' and k and secrets.compare_digest(k, stats.cle()):
+            from urllib.parse import parse_qs, quote
+            q = parse_qs(environ.get('QUERY_STRING', ''))
+            k = (q.get('cle') or [''])[0]
+            if meth == 'POST' and k and secrets.compare_digest(k.encode(), stats.cle().encode()):
                 try:
                     n = int(environ.get('CONTENT_LENGTH') or 0)
                 except ValueError:
                     n = 0
                 form = {a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()}
                 stats.enregistrer_alerte(form)
-            code, texte = stats.page(k)
+                start('303 See Other', [('Location', 'stats?cle=' + quote(k) + '&ok=1'), ('Content-Length', '0')])
+                return [b'']
+            code, texte = stats.page(k, 'Réglages des alertes enregistrés.' if q.get('ok') else '')
             return _html(start, code, texte)
         if parts[:2] == ['api', 'amis']:
             return _api_amis(environ, start, parts, meth)
