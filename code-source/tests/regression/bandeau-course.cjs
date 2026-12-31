@@ -6,7 +6,7 @@ const OUT = process.env.OUT; let ko = 0; const ok = (n, v, d = '') => { if (!v) 
 const vu = (p, s) => p.evaluate(s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, s);
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  await Promise.all((process.env.LOT || 'pc,tel,petit,sans').split(',').map(async (m) => {
+  for (const m of (process.env.LOT || 'pc,tel,petit,sans').split(',')) {   // l'un après l'autre : quatre pages 3D à la fois, c'est trop pour une petite machine
     const now = Date.now() / 1000, course = { id: 'exemple', titre: 'Grand Prix du Cap Corse (exemple)', depart: now + 3 * 86400, limite_min: 240, distance: 25000, d0: 0, d1: 25000, denivele: 320, parcours: 'Cap Corse', pack: 'corse', etat: 'prevue', inscrits: 12, texte: '' };
     const c = await b.newContext({ locale: 'fr-FR', deviceScaleFactor: OUT ? 2 : 1, ...T[m] });
     await c.addInitScript(() => { Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => { throw new Error('x'); } }, configurable: true }); for (const [k, v] of Object.entries({ 'simvelo:secu': '1', 'simvelo:noacct': '1', 'simvelo:ui': '{"quality":"basse"}' })) localStorage.setItem(k, v); });
@@ -22,13 +22,13 @@ const vu = (p, s) => p.evaluate(s => { const e = document.querySelector(s); retu
     await p.goto(`http://localhost:${process.env.PORT || 8765}/`); await p.waitForFunction(() => window.__bienvenue?.etape === 2, null, { timeout: 120000 });
     if (m === 'sans') { for (let i = 0; i < 240 && !lu; i++) await p.waitForTimeout(500); await p.waitForTimeout(800); ok('sans course : aucun bandeau', lu && !await vu(p, '#crsBan')); }
     else {
-      await p.waitForFunction(() => !document.getElementById('crsBan').hidden, null, { timeout: 60000 });
+      await p.waitForFunction(() => !document.getElementById('crsBan').hidden, null, { timeout: 180000 });
       ok(m + ' : pas d\'annonce sur la page des appareils', await p.evaluate(() => window.__bienvenue.etape === 2 && !/Grand Prix/.test(document.getElementById('bienvenue').innerText)));
     }
     await p.click('#bvPasser');
     if (m === 'sans') ok('sans course : rien sur Rouler', !await vu(p, '#crsBan'));
     else { ok(m + ' : annonce sur Rouler', await vu(p, '#crsBan')); if (OUT) await p.screenshot({ path: `${OUT}/${m}-rouler.png` }); await p.click('#crsBan [data-ban]'); ok(m + ' : « Voir » sur Rouler', await p.evaluate(() => document.getElementById('menu').dataset.page === 'courses')); }
     await c.close();
-  }));
+  }
   await b.close(); process.exit(ko ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
