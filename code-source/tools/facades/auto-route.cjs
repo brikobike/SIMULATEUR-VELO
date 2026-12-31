@@ -1,0 +1,9 @@
+const {chromium}=require('playwright');const fs=require('fs');const [,,mode,fac,...S]=process.argv;const t0=Date.now(),T=(m)=>console.log(mode,((Date.now()-t0)/1000).toFixed(0)+'s',m);
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:1100,height:620},locale:'fr-FR'});p.setDefaultTimeout(80000);p.on('pageerror',e=>console.log('ERR',e.message));
+if(fac!=='-')await p.addInitScript(f=>{window.__facades=f},JSON.parse(fs.readFileSync(fac)));
+await p.goto('http://localhost:8765/?nocafe&noregion&q=moyenne&sea=summer&test=1&tod='+(process.env.TOD||'noon')+(process.env.OPT||''));await p.waitForFunction(()=>window.__ready&&window.__dbg?.route());
+const L=await p.evaluate(()=>{window.__r=__renderer.render;__renderer.render=()=>{};return __dbg.route().length});
+await p.setInputFiles('#gpxfile',process.env.PACK||'/mnt/project-files/simulateur/essais-mourillon/toulon-forts.simvelo');await p.waitForFunction(l=>Math.abs(__dbg.route().length-l)>5,L);T('chargé');await p.evaluate(()=>document.getElementById('go').click());await p.waitForTimeout(800);
+for(const s of S.map(Number)){for(let i=0;i<30;i++){await p.evaluate(s=>{__dbg.bike.s=s;__dbg.bike.v=0},s);await p.waitForTimeout(400)}
+const u=await p.evaluate(s=>{const r=__dbg.route(),R=__renderer,c=new __THREE.PerspectiveCamera(62,1100/700,.2,4000),i=Math.round(s/r.step),j=i+5;c.position.set(r.x[i],r.e[i]+2.2,r.z[i]);c.lookAt(r.x[j],r.e[j]+3.2,r.z[j]);c.updateMatrixWorld();const cv=R.domElement;R.setPixelRatio(1);R.setSize(1100,700,false);R.setRenderTarget(null);window.__r.call(R,__scene,c);let n=0,t=0;__scene.traverse(o=>{if(o.name==='trottoir')t++});return [cv.toDataURL('image/jpeg',.92),t]},s);fs.writeFileSync(`/tmp/lec/r-${mode}-${s}.jpg`,Buffer.from(u[0].split(',')[1],'base64'));T(s+' trottoirs '+u[1])}
+await b.close()})();

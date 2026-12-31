@@ -14,7 +14,8 @@ import { meubler, vitres } from './mobilier.js';
 import { dUnBloc, avance } from './etale.js';
 
 export const HAUT = 0.16;                       // m au-dessus de l'axe (la chaussée est à 0,06)
-const LARGE = 2.6, MINI = 1.1, N = 30;          // largeur voulue, largeur mini, points par morceau (150 m)
+const LARGE = 2.6, FACADE = 6.5, MINI = 1.1, N = 30;          // largeur voulue, largeur mini, points par morceau (150 m)
+const VIEUX = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldtrottoirs');   // essai : comme avant
 const inPoly = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 
 function dalles() {   // 2 m × 2 m : dalles de béton gris clair, joints, taches
@@ -39,24 +40,37 @@ export class Trottoirs {
   setRoute(route, terrain, on = true, road = null) {
     this.road = road; this.ov = null;
     this.clear(); this.route = route; this.terrain = terrain; this.brut = new Map(); this.fin = new Map(); this.bat = new Map(); this.nb = new Map(); route.trottoirs = null;
-    this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain, true) : []; this.maroc = auMaroc(route.lat0, route.lon0); if (!this.zones.length) return;
+    this.coeur = []; this.zones = on && terrain.real?.bcell ? lampTowns(route, terrain, true) : []; this.maroc = auMaroc(route.lat0, route.lon0); if (on && terrain.real?.bcell && !this.maroc && !VIEUX) this.zones.push(...this.villes()); if (!this.zones.length) return;
     const L = this.zones; this.imp = new Map(); for (const p of route.places || []) if (p.typ === 0) this.imp.set(p.s, p.imp); for (const z of L) { z.imp = this.imp.get(z.s) || 3; z.nu = this.maroc && z.imp > 1; } L.sort((a, b) => a.nu - b.nu);
     // abribus : grandes villes seulement (Patrick, 2026-12-30). La note de la carte ne suffit pas (Saint-Florent, 1 600 habitants, a la même que Bastia) :
     // on compte les bâtiments à 1 200 m à la ronde (Bastia 1 000 à 1 700 ; Bourg-d'Oisans, Saint-Florent, l'Alpe d'Huez 300 à 850)
     for (const z of L) { const i = Math.max(0, Math.min(route.n - 1, Math.round(z.s / route.step))); z.grande = terrain.real.builtAround(route.x[i], route.z[i], 1200).big >= 1000; }
     route.trottoirs = this;
   }
+  // plein centre des grandes villes : les noms de la carte sont ceux des quartiers, et le cœur de la ville peut tomber entre deux (Toulon,
+  // 2,7 km sans un seul trottoir entre « la Rode » et « Saint-Roch »). Tissu serré = au moins 400 bâtiments à 400 m à la ronde.
+  villes() {
+    const r = this.route, L = r.n * r.step, P = 100, out = []; let c = null;
+    for (let s = 0; s <= L; s += P) {
+      const i = Math.min(r.n - 1, Math.round(s / r.step)); if (this.terrain.real.builtAround(r.x[i], r.z[i], 400).big >= 400) { this.coeur.push([r.x[i], r.z[i]]); if (c) c.b = s + P / 2; else out.push(c = { s, name: '', a: s - P / 2, b: s + P / 2, ville: true }); } else c = null;
+    }
+    return out;
+  }
+  // sol minéral au pied des immeubles (terrain.js, groundcover.js) : points du plein centre proches de la case
+  coeurs(x, z, m) { return this.coeur.filter(p => Math.abs(p[0] - x) < m + 160 && Math.abs(p[1] - z) < m + 160); }
+  mineral(P, x, z) { return P.some(p => Math.hypot(p[0] - x, p[1] - z) < 120); }
+  dense(s) { for (const z of this.zones) if (z.ville && s > z.a && s < z.b) return true; return false; }
   // aller-retour : le retour, posé sur l'aller, n'est pas dessiné (Road.overlap) ; ses trottoirs sont ceux de l'aller
   double(i) { this.ov ||= this.road?.overlap() || []; return this.ov[i] || 0; }
   zone(s) { for (const z of this.zones) if (s > z.a && s < z.b) return z; return null; }
   // bourg du Maroc (Patrick, 2026-12-30) : pas de trottoir, de mobilier ni de passage clouté ; seulement un bas-côté en terre où marchent les passants
   nu(s) { return !!this.maroc && !!this.zone(s)?.nu; }
   demi(i) { const r = this.route, w = r.surf ? r.surfW[i] : 0; return w > 2 && w < 2 * ROAD_HALF ? w / 2 : ROAD_HALF; }   // demi-chaussée (road.js)
-  maisons(x, z) {
+  maisons(x, z, m = 4) {
     const out = []; for (let i = Math.floor((x - 60) / 160); i <= Math.floor((x + 60) / 160); i++) for (let j = Math.floor((z - 60) / 160); j <= Math.floor((z + 60) / 160); j++) {
       const k = i + ',' + j; let B = this.bat.get(k);
       if (!B) this.bat.set(k, B = this.terrain.real.buildingsIn((i + 0.5) * 160, (j + 0.5) * 160).map(b => { const X = b.pts.map(p => p[0]), Z = b.pts.map(p => p[1]); return { P: b.pts, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; }));
-      for (const b of B) if (x > b.x0 - 4 && x < b.x1 + 4 && z > b.z0 - 4 && z < b.z1 + 4) out.push(b.P);
+      for (const b of B) if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m) out.push(b.P);
     } return out;
   }
   // entouré de maisons ? (au moins 6 à moins de 90 m, par tranches de 50 m) : pas de trottoir dans les bois entre deux hameaux
@@ -76,13 +90,16 @@ export class Trottoirs {
     // autre passage du parcours (aller-retour décalé, lacet, carrefour)
     const near = this.terrain.fine.near(x0, z0, 1).filter(j => Math.abs(j - i) > 3 && j < r.n - 1 && !(this.double(j) && Math.abs(this.double(j) - 1 - i) < 6));
     const autre = (x, z) => { for (const j of near) { const ax = r.x[j], az = r.z[j], ux = r.x[j + 1] - ax, uz = r.z[j + 1] - az, k = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(x - ax - ux * k, z - az - uz * k) < ROAD_HALF + 0.05) return true; } return false; };
-    const nu = this.nu(i * r.step), M = this.maisons(x0, z0); let w = 0, rue = false;
-    for (let q = 0.1; q <= LARGE + 0.01; q += 0.25) {
+    const nu = this.nu(i * r.step), dense = this.dense(i * r.step), M = this.maisons(x0, z0, dense ? H + FACADE + 0.5 : 4); let w = 0, rue = false;
+    const max = dense ? FACADE : LARGE; let mur = false;   // en pleine ville, le trottoir va jusqu'aux façades proches
+    for (let q = 0.1; q <= max + 0.01; q += 0.25) {
       const x = x0 + px * (H + q), z = z0 + pz * (H + q);
-      if (M.some(P => inPoly(P, x, z)) || autre(x, z) || inChurch(x, z) || inSight(x, z)) break; if (nu && Math.abs(this.terrain.sample(x, z).h - r.e[i]) > 0.9) break;   // bas-côté praticable
+      if (M.some(P => inPoly(P, x, z))) { mur = true; break; }
+      if ( autre(x, z) || inChurch(x, z) || inSight(x, z)) break; if (nu && Math.abs(this.terrain.sample(x, z).h - r.e[i]) > 0.9) break;   // bas-côté praticable
       if (sideRoadClear(x, z, H + q) < 0.25) { rue = true; break; }
       w = q;
     }
+    if (!mur && w > LARGE) w = LARGE;
     // angle de maison entre deux points du parcours
     for (const P of M) for (const [x, z] of P) { const dx = x - x0, dz = z - z0, av = dx * -pz * sd + dz * px * sd; if (Math.abs(av) > 5.2) continue; const lat = dx * px + dz * pz - H; if (lat > 0 && lat - 0.05 < w) w = lat - 0.05; }
     return w < MINI ? (rue ? -1 : 0) : w;

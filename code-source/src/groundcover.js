@@ -60,6 +60,7 @@ export class GroundCover {
     const tries = Math.floor(CELL * CELL / 3 * density), dist = buildingDist(terrain, ci * CELL, cj * CELL, CELL);
     // points de la route sur un pont, dans cette case : rien ne pousse sur le trottoir ni dans le parapet
     const R = terrain.r, sur = []; for (const b of R?.bridges || []) for (let i = Math.max(0, Math.floor((b.s0 - 3) / R.step)); i <= Math.min(R.n - 1, Math.ceil((b.s1 + 3) / R.step)); i++) if (Math.abs(R.x[i] - (ci + 0.5) * CELL) < CELL / 2 + 8 && Math.abs(R.z[i] - (cj + 0.5) * CELL) < CELL / 2 + 8) sur.push(R.x[i], R.z[i]);
+    const V = R?.trottoirs?.coeurs?.((ci + 0.5) * CELL, (cj + 0.5) * CELL, CELL / 2) || [];   // plein centre d'une grande ville : ni herbes ni cailloux au pied des immeubles
     const surPont = (x, z) => { for (let i = 0; i < sur.length; i += 2) if (Math.hypot(sur[i] - x, sur[i + 1] - z) < ROAD_HALF + 3.4) return true; return false; };
     for (let k = 0; k < tries; k++) {
       if (k % 32 === 0) yield;
@@ -67,6 +68,7 @@ export class GroundCover {
       terrain.wantCol = terrain.real ? col : null;
       const s = terrain.sample(x, z); terrain.wantCol = null; if (inRock(x, z) || inRue(x, z) || inCamp(x, z)) continue;
       if (s.d < ROAD_HALF + 1.0 || (s.d < ROAD_HALF + 4 && R?.trottoirs?.sol(x, z, 0.3) != null) || s.h < 1.2 || (terrain.shore && terrain.shore.w > 0.2) || sideRoadClear(x, z) < 0.6 || (s.d < ROAD_HALF + 3 && surPont(x, z))) continue;
+      const vi = V.length && R.trottoirs.mineral(V, x, z); if (vi && s.d < 24) continue;
       let green = 0.5, lum = 0.2;
       if (terrain.real) { green = col.g - Math.max(col.r, col.b); lum = col.r + col.g + col.b; }
       const veg = terrain.veg || 0;
@@ -79,7 +81,7 @@ export class GroundCover {
       else { if (t < 0.7) kind = 0; else if (t < 0.77) kind = green > 0 ? 1 : 0; else if (t < 0.85) kind = 3; else if (t < 0.89) kind = 2; }
       const dry = R?.dry || 0;   // région sèche : herbe rare, cailloux
       if (dry && kind >= 0 && kind !== 2 && rnd() < dry * (kind === 3 ? 0.9 : 0.8)) kind = rnd() < 0.3 ? 2 : -1;
-      if (kind < 0) continue;
+      if (kind < 0 || (vi && kind === 2)) continue;
       const sc = kind === 2 ? 0.25 + rnd() * rnd() * 1.4 : kind === 3 ? 0.45 + rnd() * 0.7 : 0.45 + rnd() * 0.7;
       const rot = rnd() * 6.28; if (dist(x, z) < (kind === 3 ? 1.1 * sc + 0.5 : 0.3)) continue;   // rien dans les maisons
       out[kind].push(x, s.h - (kind === 2 ? sc * 0.15 : 0.08), z, sc, rot);

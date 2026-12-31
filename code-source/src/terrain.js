@@ -192,7 +192,7 @@ export function dryGround(c, k, invented = false) {
   return c.setRGB(c.r + (OCRE.r * l - c.r) * f, c.g + (OCRE.g * l - c.g) * f, c.b + (OCRE.b * l - c.b) * f);
 }
 const COL = {
-  sand: new THREE.Color(0xd8c9a0), grass: new THREE.Color(0x6f8f3e), maquis: new THREE.Color(0x4f6b2c),
+  dalle: new THREE.Color(0x86827b), sand: new THREE.Color(0xd8c9a0), grass: new THREE.Color(0x6f8f3e), maquis: new THREE.Color(0x4f6b2c),
   dry: new THREE.Color(0x9a9a5a), rock: new THREE.Color(0x8d8a82), verge: new THREE.Color(0x7b8a4a), verge2: new THREE.Color(0x8a8068), cut: new THREE.Color(0x7a6f5e),
   beach: new THREE.Color(0xdcc798), pebble: new THREE.Color(0x9d978b), shore: new THREE.Color(0x6e675c),
 };
@@ -234,6 +234,9 @@ export function* buildTileG(terrain, ox, oz, size, seg, ortho) {
     col[v * 3] += (c.r - col[v * 3]) * w; col[v * 3 + 1] += (c.g - col[v * 3 + 1]) * w; col[v * 3 + 2] += (c.b - col[v * 3 + 2]) * w;
     return w;
   };
+  // plein centre d'une grande ville : béton et goudron entre la route et les immeubles, pas d'herbe
+  const VILLE = terrain.r?.trottoirs?.coeurs?.(ox + (N - 1) * st / 2, oz + (N - 1) * st / 2, (N - 1) * st / 2) || [];
+  const ville = (x, z, d) => { if (!VILLE.length || d > 30) return 0; let m = 1e9; for (const p of VILLE) m = Math.min(m, Math.hypot(p[0] - x, p[1] - z)); return (1 - smooth(90, 160, m)) * (1 - smooth(14, 30, d)); };
   const put = (i, j, drop) => {
     const h = H[(j + 1) * B + (i + 1)], d = D[(j + 1) * B + (i + 1)];
     const x = ox + i * st, z = oz + j * st;
@@ -250,9 +253,10 @@ export function* buildTileG(terrain, ox, oz, size, seg, ortho) {
       dryGround(c, dry).lerp(COL.maquis, 0.45 * wet).lerp(COL.dry, smooth(0.0, 0.6, fbm(x / 30, z / 30, 2)) * 0.35 * wet);
       c.lerp(COL.cut, smooth(0.35, 0.75, slope) * 0.75);
       if (d < 7) c.lerp(COL.verge2, 0.6 * (1 - d / 7) * wet);
+      const vi = ville(x, z, d); if (vi) c.lerp(COL.dalle, 0.9 * vi);
       const k = 0.9 + 0.2 * hash2(Math.round(x * 3), Math.round(z * 3));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
-      ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope));
+      ow[v] = smooth(5, 15, d) * (1 - smooth(0.45, 0.85, slope)) * (1 - 0.85 * vi);
       if (SH && SH[q]) ow[v] *= 1 - shoreColor(v, SH[q], d, x, z);
       if (WT && WT[q] < 6) ow[v] *= 1 - bankColor(v, WT[q], d, x, z);
       v++; return;
@@ -261,6 +265,7 @@ export function* buildTileG(terrain, ox, oz, size, seg, ortho) {
       dehaze(c.setRGB(RC[q * 3], RC[q * 3 + 1], RC[q * 3 + 2]));
       dryGround(c, dry);
       if (d < 9) c.lerp(COL.verge, 0.35 * wet);
+      const vi = ville(x, z, d); if (vi) c.lerp(COL.dalle, 0.9 * vi);
       const k = 0.92 + 0.16 * hash2(Math.round(x), Math.round(z));
       col[v * 3] = c.r * k; col[v * 3 + 1] = c.g * k; col[v * 3 + 2] = c.b * k;
       if (SH && SH[q]) shoreColor(v, SH[q], d, x, z);
