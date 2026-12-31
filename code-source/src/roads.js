@@ -4,6 +4,7 @@
 // Elles sont dessinées en rubans posés sur le relief, raccordées au bord de la route du parcours ;
 // les ronds-points reçoivent un terre-plein, et les carrefours où le parcours tourne sont annoncés.
 import * as THREE from 'three';
+import { DEUX_VOIES } from './nationales.js';
 import { dUnBloc, avance } from './etale.js';
 import { asphalt, trackTex } from './textures.js';
 import { ROAD_HALF, TRACK_W } from './road.js';
@@ -280,7 +281,7 @@ export class SideRoads {
   // route voisine d'une petite route de montagne (montagne.js) : sans marquage non plus
   gris(col) { grisMontagne(col); }
   petite(l, pts) {
-    const M = this.route.mont; if (!M || l.w >= 8) return false;
+    const M = this.route.mont; if (!M || l.w >= DEUX_VOIES) return false;   // une route voisine à deux voies garde ses lignes
     return l.mt ??= pts.some(p => this.terrain.fine.near(p[0], p[1], 1).some(i => M[i] > 0));
   }
   // demi-largeur de la chaussée (ou de la piste) du parcours au point i
