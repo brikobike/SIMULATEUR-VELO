@@ -3308,8 +3308,8 @@ for (const id of ['mpPays', 'crsPays']) {
 }
 $('mpName').addEventListener('change', () => { $('crsName').value = $('mpName').value.trim(); });
 coursesUI = new CoursesUI({
-  serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: { classList: { toggle: (c, on) => { for (const b of [$('crsRow'), document.querySelector('.mnav [data-tab=ensemble]')]) b.classList.toggle(c, on); } } },
-  compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
+  serveur: () => convSrv(), box: $('crsBox'), bans: [$('crsBan'), $('bvBan')], tabBtn: { classList: { toggle: (c, on) => { for (const b of [$('crsRow'), document.querySelector('.mnav [data-tab=ensemble]')]) b.classList.toggle(c, on); } } },
+  compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => { if (bienvenue.ouvert) bienvenue.fermer(); showTab('courses'); },
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
   maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue), pays: monPays,
   parcoursActuel: () => {
