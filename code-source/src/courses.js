@@ -126,6 +126,7 @@ export class CoursesUI {
   constructor(host) {
     this.h = host; this.data = null; this.ok = false; this.ouvert = {}; this.msg = '';
     host.box.addEventListener('click', (e) => this.clic(e));
+    host.ban.addEventListener('click', (e) => { if (e.target.closest('[data-ban]')) host.montrer(); });   // le bandeau est hors de la boîte : « Voir » ne faisait rien
   }
   async verifier() {
     try { const r = await fetch(this.h.serveur() + '/api/sante', { cache: 'no-store' }); this.ok = coursesOk((await r.json()).version); } catch (e) { this.ok = false; }
@@ -140,9 +141,9 @@ export class CoursesUI {
     return this.data;
   }
   mesCourses() { return new Set(this.data?.mes_inscriptions || []); }
-  // bandeau sur l'accueil + pastille sur l'onglet : prochaine course dans les 7 jours (ou la mienne qui part bientôt)
+  // bandeau en couleur vive sur Rouler seulement (Patrick, 2026-12-31 : pas sur la page des appareils, on oublierait d'appairer le home-trainer) + pastille sur l'onglet : prochaine course dans les 7 jours (ou la mienne qui part bientôt)
   annonce() {
-    const D = this.data; const ban = this.h.ban; if (!ban) return;
+    const D = this.data; const ban = this.h.ban;
     const now = D?.maintenant || Date.now() / 1000, mes = this.mesCourses();
     const prochaines = (D?.courses || []).filter(c => c.etat !== 'sans_pack' && c.depart - now < 7 * 86400);
     const c = prochaines.find(x => mes.has(x.id) && x.depart - now < SAS_MIN * 60) || prochaines[0];
@@ -150,7 +151,8 @@ export class CoursesUI {
     if (!c) { ban.hidden = true; return; }
     const dans = c.depart - now, inscrit = mes.has(c.id);
     const txt = dans < 0 ? t('en cours') : dans < SAS_MIN * 60 && inscrit ? t('départ dans {m} min : rejoignez la ligne !', { m: Math.max(1, Math.ceil(dans / 60)) }) : quand(c.depart);
-    ban.innerHTML = `<span>🏁 <b>${esc(c.titre)}</b> · ${esc(txt)} · ${fmt(c.distance / 1000, 1)} km${inscrit ? ' · ' + esc(t('inscrit')) + ' ✔' : ''}</span><button type="button" class="dev" data-ban="1">${esc(t('Voir'))}</button>`;
+    const h = `<span>🏁 <b>${esc(c.titre)}</b> · ${esc(txt)} · ${fmt(c.distance / 1000, 1)} km${inscrit ? ' · ' + esc(t('inscrit')) + ' ✔' : ''}</span><button type="button" class="dev" data-ban="1">${esc(t('Voir'))}</button>`;
+    if (ban.dataset.h !== h) { ban.innerHTML = h; ban.dataset.h = h; }
     ban.hidden = false;
   }
   carte(c, mes, now, fini) {
@@ -292,8 +294,7 @@ export class CoursesUI {
         const r = await api(S, '/api/points/convertir', { methode: 'POST', corps: { imports: n } });
         this.msg = t('{n} import(s) ajouté(s) à votre compte · il vous reste {p} points.', { n, p: r.points }); await this.charger(); return;
       }
-      if (ds.go || ds.ban) {
-        if (ds.ban) { this.h.montrer(); return; }
+      if (ds.go) {
         const c = (this.data?.courses || []).find(x => x.id === ds.go); if (c) await this.partir(c);
       }
     } catch (err) { this.msg = ''; this.err = err.message; this.dessiner(); b.disabled = false; }

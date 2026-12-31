@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.52">
+<link rel="icon" href="icon-192.png?v=13.55">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -200,7 +200,9 @@ details.more{margin:8px 0}details.more summary{cursor:pointer;color:var(--mute);
 .stvopen{display:block;text-align:center;margin:10px 0;padding:12px;border-radius:12px;background:#fc4c02;color:#fff;font-weight:700;text-decoration:none}.stvclose{width:100%;margin-top:10px}
 
 /* courses en ligne */
-.crsban{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0 2px;padding:8px 10px;border-radius:10px;background:linear-gradient(90deg,rgba(255,140,40,.28),rgba(255,200,60,.14));box-shadow:0 0 0 1px rgba(255,170,60,.55) inset;font-size:14px}.crsban .dev{flex:0 0 auto;width:auto;margin:0}
+.crsban{--cb:#ff8a1f;--cb2:#ffb21a;display:flex;align-items:center;gap:12px;justify-content:space-between;margin:4px 0 14px;padding:12px 14px;border-radius:14px;background:linear-gradient(90deg,var(--cb),var(--cb2));color:#1c1206;font-size:17px;line-height:1.3;text-align:left;box-shadow:0 4px 18px rgba(0,0,0,.35)}.crsban[hidden]{display:none}.crsban>span{min-width:0;overflow-wrap:anywhere}
+.crsban button.dev{flex:0 0 auto;width:auto;margin:0;min-height:44px;padding:0 20px;border:0;border-radius:10px;background:#1c1206;color:#fff;font-size:16px;font-weight:700}
+@media(max-width:640px),(max-height:520px){.crsban{font-size:15px;padding:8px 10px}}
 .crcard{margin:8px 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06)}.crcard.mine{box-shadow:0 0 0 1px #f4d35e inset;background:rgba(244,211,94,.10)}
 .crh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.crh b{font-size:16px}
 .crchip{flex:0 0 auto;font-size:12px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.12)}.crchip.live{background:#d01818;color:#fff;animation:crpulse 1.4s infinite}
@@ -450,7 +452,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.52</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.55</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -1001,7 +1003,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.52', K = 'simvelo:majvue';
+  var V = '13.55', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1057,6 +1059,9 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
+// 13.55 (Patrick : « Oui ajout par mail, ou popup telephone ») : prévenir les inscrits d'une course (rappels.js, serveur ≥ 1.22) : e-mail d'office, notification au choix, autorisation demandée à l'inscription ; annonces des nouvelles courses seulement si la case est cochée.
+// 13.54 (Patrick : bandeau de course « en couleur voyante », orange, seulement dans Rouler pour ne pas oublier d'appairer le home-trainer) : .crsban, courses.js ; bouton « Voir » du bandeau réparé.
+// 13.53 (Patrick : « certains accès aux cols possèdent des belles routes à 2 voies, comme la montée du Ventoux ») : la vraie largeur de la route décide (IGN, OpenStreetMap), le relief seulement quand rien n'est connu
 // 13.52 (Patrick : « une petite bulle qui s'affiche lorsque l'on s'approche d'un point d'eau pour bien le repérer ») : bulleeau.js, tous les parcours ; « Eau potable » ou « Fontaine » et distance, de 150 m avant jusqu'au passage.
 // 13.51 (Patrick : « des animaux locaux chameau, dromadaires, renard, fenec etc et de temps en temps des nomades en charette avec un ane ou un truc couleur local », « et quelques palmier ») : nomades.js, camps.js, dattiers d’oasis (palmiers.js), Maroc seulement, toujours sur le bas-côté. Essai : ?nonomades ; vieux panneaux en bois des villages, routes abîmées, et (Patrick, Asni : « pas de mobilier urbain dans les villages marocains, pas de trottoir non plus… pas de lampadaire », « oui vêtements locaux ») passants en djellaba et foulard sur le bas-côté en terre, trottoirs et lampadaires dans les grandes villes seulement
 // 13.49 (Patrick : « une course très longue distance 4900 km… suivre chaque participant sur une seule grande carte comme s'ils avaient une balise ») : raid.js, raidmap.js, serveur 1.20 ; tronçons prêtés un par un, trace du jour gardée, trace totale vers Strava.
@@ -1208,8 +1213,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.52"></script>
-<script src="data-ortho.js?v=13.52"></script>
-<script src="app.js?v=13.52"></script>
+<script src="data.js?v=13.55"></script>
+<script src="data-ortho.js?v=13.55"></script>
+<script src="app.js?v=13.55"></script>
 </body>
 </html>
