@@ -51,15 +51,15 @@ export function classeOsm(t) {
   if (l >= 2 || t.lane_markings === 'yes' || t.oneway === 'yes' && /^(trunk|primary)$/.test(t.highway) || /^(trunk|primary)$/.test(t.highway)) return [2, 0];
   return [0, 0];
 }
-async function largeurs(T, fr, hors) {   // parcours à cheval sur la frontière (7 Majeurs) : les deux sources
+async function largeurs(T, fr, hors, rate) {   // parcours à cheval sur la frontière (7 Majeurs) : les deux sources
   const out = [], K = (c, g) => { if (g.length > 1) out.push([c, g]); };
   if (fr) for (const f of await wfs('troncon_de_route', "importance IN ('1','2','3','4')", T.boxes(40, 4000), 'geometrie', 'importance,largeur_de_chaussee,nature')) for (const g of lines(f.geometry)) K(classeIgn(f.properties), g);
   if (!hors) return out;
   const line = thin(T.p, 15), seen = new Set(), step = 220;
-  for (let i = 0; i < line.length - 1; i += step) {
+  try { for (let i = 0; i < line.length - 1; i += step) {
     const S = line.slice(i, i + step + 1), P = S.map(([x, z]) => (T.la0 - z / KZ).toFixed(5) + ',' + (T.lo0 + x / T.kx).toFixed(5)).join(',');
     for (const e of await overpass(`[out:json][timeout:50];way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential)$"](around:25,${P});out tags geom;`)) if (!seen.has(e.id)) { seen.add(e.id); const c = classeOsm(e.tags || {}); if (c[0]) K(c, (e.geometry || []).filter(Boolean).map(g => [g.lon, g.lat])); }
-  }
+  } } catch (e) { if (!out.length) throw e; rate(e); }   // ce qui est déjà lu sert, le reste sera redemandé
   return out;
 }
 
@@ -70,7 +70,7 @@ export async function fetchNationales(pts, { log = () => {} } = {}) {
   const lire = async (nom, f) => { try { R.push(...await f(T)); n++; } catch (e) { ok = false; log(nom + ' : ' + (e?.message || e)); } };
   const haut = enMontagne(pts), M = haut.length > 1 ? new Trace(haut) : null; let L = null;
   await Promise.all([fr && lire('IGN', ign), hors && lire('OpenStreetMap', osm)]);
-  if (M) try { L = await largeurs(M, fr, hors); } catch (e) { ok = false; log('largeurs : ' + (e?.message || e)); }
+  if (M) try { L = await largeurs(M, fr, hors, (e) => { ok = false; log('largeurs, OpenStreetMap : ' + (e?.message || e)); }); } catch (e) { ok = false; log('largeurs : ' + (e?.message || e)); }
   if (!n && !L) return null;
   // N absent : classement inconnu ; fr : parcours tout en France, une route absente de L est une toute petite route (importance 5)
   const garde = (C) => C.some((p, i) => { const b = C[i + 1] || p; return [0, 0.5].some(k => { const x = p[0] + (b[0] - p[0]) * k, z = p[1] + (b[1] - p[1]) * k; return T.dist(T.la0 - z / KZ, T.lo0 + x / T.kx, 60) < 60; }); }), xz = (c) => c.map(q => T.xz(q[1], q[0]));

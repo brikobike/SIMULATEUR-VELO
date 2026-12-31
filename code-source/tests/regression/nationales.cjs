@@ -24,7 +24,7 @@ const R = __dirname + '/../../../', PORT = process.env.PORT || 8765;
     for (let c = 0; c * 300 < rt.n - 1; c++) { const g = new __THREE.Group(); rd.poseBalises(c, g); g.userData.c0 = c * 300; lire(g); }
     return { n: s.length, hors: s.filter(i => !rt.nat || !rt.nat[i]).length, km: s.map(i => i * rt.step / 1000), nat: rt.nat ? rt.nat.reduce((a, v) => a + v, 0) * rt.step / 1000 : null, long: rt.length / 1000, ecart, poses: [...rd.chunks.values()].reduce((a, g) => a + (g.userData.post?.count || 0), 0) }; };
   const page = async (qs, ign) => { const c = await b.newContext({ viewport: { width: 320, height: 200 } }), p = await c.newPage(); p.on('pageerror', e => dit('erreur JavaScript', false, String(e)));
-    await c.route(u => !u.href.startsWith('http://localhost'), rt => { const u = rt.request().url(); return ign && /troncon_de_route/.test(u) && /cpx_classement/.test(u) ? ign(rt) : rt.abort(); });
+    await c.route(u => !u.href.startsWith('http://localhost'), rt => { const u = rt.request().url(); if (ign && /largeur_de_chaussee/.test(u)) return rt.fulfill({ json: { features: [] } }); return ign && /troncon_de_route/.test(u) && /cpx_classement/.test(u) ? ign(rt) : rt.abort(); });
     await p.goto(`http://localhost:${PORT}/?nocafe&q=basse&tod=noon${qs}`); await p.waitForFunction(() => window.__dbg?.road?.() && !document.getElementById('menu').hidden, null, { timeout: 180000 }); return p; };
   const charger = async (p, pack) => { const L = await p.evaluate(() => __dbg.route().length); await p.setInputFiles('#gpxfile', pack); await p.waitForFunction(l => Math.abs(__dbg.route().length - l) > 5, L, { timeout: 120000 }); await p.waitForTimeout(800); };
   await Promise.all([
