@@ -75,7 +75,7 @@ Vérifier : `https://convertir.briko-bike.com/api/sante` doit montrer `"version"
    événements `checkout.session.completed` et `checkout.session.async_payment_succeeded` → copier le secret `whsec_…`
    dans `stripe_secret_webhook`. (Sans webhook, les crédits arrivent quand même au retour dans l'appli.)
 4. E-mail : cPanel → Comptes de messagerie → créer `no-reply@briko-bike.com`, puis mettre
-   `"mail_expediteur": "Simulateur vélo <no-reply@briko-bike.com>"`.
+   `"mail_expediteur": "BRIKO-RIDE ULTRA <no-reply@briko-bike.com>"`.
 5. `"payant": true`. Pas besoin de Restart : les réglages sont relus à chaque demande.
 
 Prix : rubrique `offres` (prix en centimes, TTC). Un import = un parcours jusqu'à environ 200 km ; au-delà, chaque tranche
@@ -177,5 +177,5 @@ Chaque inscrit reçoit un e-mail à l'inscription, la veille, une heure avant, e
 Les mêmes rappels (sauf l'inscription) partent en notification sur les appareils où il l'a acceptée (appli : Ensemble > Courses en ligne).
 C'est la tâche planifiée déjà en place (travailleur.py, chaque minute) qui les envoie. Suivi : page `/cafe-admin`, « Messages aux inscrits des courses ».
 Personnaliser les e-mails (1.22.0) : page `/stats`, lien « E-mails des courses » : objet et message par course, aperçu, essai envoyé à l'organisateur seulement.
-Mise à jour : charger `simvelo-serveur-1.22.0-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
-`/api/sante` doit indiquer `"version": "1.22.0"`.
+Mise à jour : charger `simvelo-serveur-1.22.1-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
+`/api/sante` doit indiquer `"version": "1.22.1"`.

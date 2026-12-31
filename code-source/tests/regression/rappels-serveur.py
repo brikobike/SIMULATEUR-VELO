@@ -10,6 +10,14 @@ def ok(n, v, d=''):
 def mail(a, s, x, h=()):
     if panne[0]: panne[0] -= 1; raise OSError('sendmail en panne')
     M.append((a.split('@')[0], s, x, dict(h)))
+import subprocess; from email import message_from_bytes; from email.header import decode_header, make_header
+def expediteur(regl):
+    vus, vrai, lire = [], subprocess.run, courriel.C.reglages; courriel.subprocess.run = lambda c, input, **k: vus.append(message_from_bytes(input)); courriel.C.reglages = lambda: {**lire(), 'mail_expediteur': regl}
+    try: [courriel.envoyer_code('x@essai.fr', '123456', l) for l in courriel.TEXTES]
+    finally: courriel.subprocess.run, courriel.C.reglages = vrai, lire
+    return {str(make_header(decode_header(m['From']))) for m in vus}, ' '.join(m.get_payload(decode=True).decode() for m in vus)
+for regl in ('', 'Simulateur vélo <no-reply@briko-bike.com>'):
+    a, x = expediteur(regl); ok('expéditeur BRIKO-RIDE ULTRA, même adresse (%s)' % (regl or 'réglage vide'), a == {'BRIKO-RIDE ULTRA <no-reply@briko-bike.com>'} and x.count('BRIKO-RIDE ULTRA') == 5 and 'Simulateur' not in x, (a, x))
 courriel.envoyer = mail
 alertes._envoyer_web = lambda ab, ch: N.append((ab['compte'], ch)) or True
 def req(meth, chemin, qui=None, corps=None):

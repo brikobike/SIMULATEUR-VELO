@@ -185,7 +185,7 @@ def _alerte_a_envoyer(t, n, plat_nouvelle):
 def _envoyer_alerte(R, att, n, dernier):
     total = sum(att.values())
     detail = ', '.join(f'{v} sur {k}' for k, v in sorted(att.items(), key=lambda kv: -kv[1]))
-    titre = (f'{total} nouvelle sortie' if total == 1 else f'{total} nouvelles sorties') + ' sur le Simulateur vélo'
+    titre = (f'{total} nouvelle sortie' if total == 1 else f'{total} nouvelles sorties') + ' sur BRIKO-RIDE ULTRA'
     texte = (f'{titre} ({detail}).\n{n} cycliste(s) roule(nt) en ce moment.\n'
              + (f'(regroupées depuis {datetime.fromtimestamp(dernier, TZ).strftime("%d/%m %H:%M")})\n' if dernier else ''))
     adr = (C.reglages().get('adresse_serveur') or '').rstrip('/')
