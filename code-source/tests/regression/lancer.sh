@@ -8,6 +8,7 @@ cp dist/index.html dist/app.js dist/cafe.js dist/cafe.html dist/piste.html dist/
 python3 -m http.server 8765 --directory "$D" >/tmp/regr-http.log 2>&1 & SRV=$!; sleep 2
 ok=0
 echo "== épingles / demi-tours"; node tests/regression/epingles.mjs || ok=1
+echo "== vraies façades photographiées : lecture du pack"; node tests/regression/facades-photo.mjs || ok=1
 echo "== Ventoux"; node tests/regression/ventoux.cjs || ok=1
 echo "== Ventoux, trace de Patrick"; node tests/regression/ventoux-patrick.cjs || ok=1
 echo "== pas de message au passage des lieux connus"; node tests/regression/annonces-lieux.cjs || ok=1

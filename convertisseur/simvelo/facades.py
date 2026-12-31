@@ -106,6 +106,13 @@ def sansciel(im, h, s=PX):
     return None if m.mean() > .05 else im[e:]
 
 
+def bords(im):
+    """Coupe la bande de ciel bleu laissée à gauche ou à droite par un petit décalage (15 % de la largeur au plus)."""
+    ciel = ((im[..., 2] > im[..., 0] + 30) & (im[..., 2] > im[..., 1] + 8) & (im[..., 2] > 110)).mean(0) > .35; w = len(ciel); m = int(w * .15)
+    g = next((i for i in range(m) if not ciel[i:i + 4].any()), m); d = next((i for i in range(m) if not ciel[::-1][i:i + 4].any()), m)
+    return im[:, g + 3 * (g > 0):w - d - 3 * (d > 0)] if w > 40 else im
+
+
 def note(im):
     x = im[::4, ::4].reshape(-1, 3); r, g, b = x.T
     brule = (x.min(1) > 243).mean(); noir = (x.max(1) < 38).mean(); vert = ((g > r + 4) & (g > b + 12) & (g < 170)).mean(); ciel = ((b > r + 35) & (b > g + 12) & (b > 120)).mean()
@@ -140,7 +147,7 @@ def choisir(C, h):
     _, n, r0, im = max(N, key=lambda t: t[0])
     ac = max([accord(im, o) for _, r, o in C if math.hypot(r['x'] - r0['x'], r['z'] - r0['z']) > 2.4] or [-1])
     if ac < ACCORD and not (h >= 13 and r0['q'] >= .4 and n >= .8): return None
-    x = lumiere(im); lu = x @ [.3, .59, .11]; m = (lu > np.percentile(lu, 50)) & (lu < np.percentile(lu, 88))
+    x = lumiere(bords(im)); lu = x @ [.3, .59, .11]; m = (lu > np.percentile(lu, 50)) & (lu < np.percentile(lu, 88))
     if not m.any(): return None
     teinte = '#%02x%02x%02x' % tuple(np.median(x[m], 0).astype(int)); f = io.BytesIO()
     Image.fromarray(np.uint8(x)).save(f, 'WEBP', quality=70, method=6)
@@ -255,8 +262,12 @@ def section(net, F, dens, bats, sol, pool, log):
                 f = io.BytesIO(); Image.fromarray(np.uint8(k)).save(f, 'PNG', compress_level=1); w.C.append((s, r, f.getvalue()))
     t2 = time.time()
     pool(extraire, list(par.values()), .6, .95, 'Façades redressées :')
+
+    def choix(w):
+        try: return choisir(w.C, w.h)
+        except (OSError, ValueError): return None   # un mur raté n'empêche pas les autres
     M = [w for w in M if w.C]; J = []; B = []; ll = lambda p: [round(v, 7) for v in F.ll(float(p[0]), float(p[1]))]
-    for w, i in zip(M, pool(lambda w: choisir(w.C, w.h), M, .95, 1, 'Choix des façades :')):
+    for w, i in zip(M, pool(choix, M, .95, 1, 'Choix des façades :')):
         if i and len(J) < MAXMURS: J.append([*ll(w.a), *ll(w.c), *ll(w.centre), i[1], len(i[0])]); B.append(i[0])
     log(f'Vraies façades : {len(J)} murs habillés ({len(vus)} photos de rue, {len(C)} bien recalées, {sum(map(len, B)) // 1024} Ko, {t2 - t0:.0f} + {time.time() - t2:.0f} s)')
     if not J: return None

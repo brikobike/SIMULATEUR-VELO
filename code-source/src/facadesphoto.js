@@ -27,7 +27,7 @@ export class FacadesPhoto {
     for (const m of this.L) {
       const d = Math.hypot(m.x - x, m.z - z);
       if (d > LOIN) { if (m.o || m.att) this.drop(m); } else if (d < PRES && !m.o && !m.att) this.pose(m);
-      if (m.o) m.o.material.emissiveIntensity = 0.2 * lum;
+      if (m.o) m.o.material.emissiveIntensity = 0.34 * lum;
     }
   }
   pose(m) {
@@ -41,7 +41,7 @@ export class FacadesPhoto {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
       g.setAttribute('normal', new THREE.Float32BufferAttribute([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       // la photo porte déjà sa lumière : une partie est rendue telle quelle, le reste suit le soleil du simulateur
-      m.o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, color: 0xc4c4c4, emissiveIntensity: 0.2, roughness: 0.95 })); m.o.receiveShadow = true; m.o.name = 'façade photo'; this.scene.add(m.o);
+      m.o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, color: 0xcccccc, emissiveIntensity: 0.34, roughness: 0.95 })); m.o.receiveShadow = true; m.o.name = 'façade photo'; this.scene.add(m.o);
     };
     im.onerror = fini; im.src = url;
   }
