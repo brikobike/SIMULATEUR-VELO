@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { dUnBloc } from './etale.js';
 import { ROAD_HALF } from './road.js';
 import { batiXZ, CABANE } from './batistyle.js';
-import { LAY, SCALE, batiMaterial, O_SHOP, O_BALC, O_SIDE, O_ROOF } from './batitex.js';
+import { LAY, SCALE, batiMaterial, O_SHOP, O_BALC, O_SIDE, O_ROOF, O_PFEN, O_REL } from './batitex.js';
 import { facadeDe } from './facades.js';
 import { tidy, offset, rects, convex, rectRoof, convexRoof, skirtRoof, polyArea } from './batiroof.js';
 
@@ -150,21 +150,22 @@ export function* buildBuildingsG(terrain, list, photo = null, detail = true) {
     if (fac?.mur) { tint = fac.mur; mat = SCALE[fac.mat] ? fac.mat : 'enduit'; }
     const vol = rgb(fac?.vol || (tour ? '#8f969a' : pick(st.vol, 3))), soubois = st.bois && mat === 'chalet';
     const set = maroc && !usine ? (vieux ? 6 : 7) : plain ? 4 : usine || annexe ? 4 : ferme ? 5 : b.use === 3 ? 4 : tour ? 3 : st.ouv === 'volets' ? 1 : 2;
-    const shop = !fac && ((b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < (maroc ? 0.2 : 0.45)));
+    const shop = fac ? fac.bas === 'boutique' : ((b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < (maroc ? 0.2 : 0.45)));
     // porte : mur qui regarde la route, au plus près du sol
     let door = null, bs = -1e9;
     for (const w of W) { w.n = w.L < 2.1 ? 0 : Math.max(1, Math.round(w.L / BAIE)); w.g = Math.max(Math.ceil((w.hi - 0.35 - base) / eh), -6); w.gap = base + w.g * eh - w.lo; if (w.n && w.g < nF && w.gap < 0.75) { const s = Math.min(w.L, 9) * 0.5 - Math.min(w.d, 80) * 0.25 - w.gap * 3; if (s > bs) { bs = s; door = w; } } }
     const y0 = ymin - 0.8;
     const front = door ? door.wall : -1;
     // longue façade ancienne : plusieurs maisons mitoyennes de couleurs différentes
+    const relv = fac ? O_REL | (fac.bas === 'pf' ? O_PFEN : 0) : 0;
     const mito = !fac?.mur && !maroc && ville && W.some(w => w.seg > 0) && rnd(6) < 0.7;
     W.forEach((w, wi) => {
       let m = mat, t = rgb(tint), v = vol;
       if (mito && w.seg > 0) { const k = st.walls[0]; m = k[0]; t = rgb(k[1][hashi(h0 + w.wall * 31 + w.seg) % k[1].length]); v = rgb(st.vol[hashi(h0 + w.seg * 7) % st.vol.length]); }
       const s = SCALE[m], L = w.L, opt = (shop && (w.wall === front || w.d < 25) ? O_SHOP : 0) | ((ville || tour) && rnd(7) < (tour ? 0.75 : 0.5) ? O_BALC : 0) | (w.wall !== front && !tour && !ville && L < 7.5 ? O_SIDE : 0) | (w.n ? clamp(Math.round((L / w.n / BAIE - 1) / 0.05), 0, 15) << 4 : 0);
-      const isD = w === door, dc = isD ? Math.floor(rnd(8) * w.n) : -1, gc = isD && w.n >= 3 && !ville && !tour && !ferme && set !== 4 && rnd(9) < 0.5 ? (dc === 0 ? w.n - 1 : 0) : (annexe && isD ? dc : -1);
+      const isD = w === door, dc = isD && !(relv & O_PFEN) ? Math.floor(rnd(8) * w.n) : -1, gc = isD && !fac && w.n >= 3 && !ville && !tour && !ferme && set !== 4 && rnd(9) < 0.5 ? (dc === 0 ? w.n - 1 : 0) : (annexe && isD ? dc : -1);
       const D = [annexe ? -1 : dc, gc, w.g, nF], seed = hashi(h0 + w.wall * 131 + (tour ? 0 : w.seg)) % 97;
-      const wall = (ya, yb, mt, tt, st2) => { if (yb - ya < 0.05) return; const sc = SCALE[mt]; B.poly([[w.a[0], ya, w.a[1]], [w.b[0], ya, w.b[1]], [w.b[0], yb, w.b[1]], [w.a[0], yb, w.a[1]]], [w.nx, 0, w.nz], [[0, (ya - base) / sc], [L / sc, (ya - base) / sc], [L / sc, (yb - base) / sc], [0, (yb - base) / sc]], [[0, (ya - base) / eh], [w.n || 1, (ya - base) / eh], [w.n || 1, (yb - base) / eh], [0, (yb - base) / eh]], [LAY[mt], w.n ? st2 : vieux ? 8 : 0, seed, opt], D, tt, v); };
+      const wall = (ya, yb, mt, tt, st2) => { if (yb - ya < 0.05) return; const sc = SCALE[mt]; B.poly([[w.a[0], ya, w.a[1]], [w.b[0], ya, w.b[1]], [w.b[0], yb, w.b[1]], [w.a[0], yb, w.a[1]]], [w.nx, 0, w.nz], [[0, (ya - base) / sc], [L / sc, (ya - base) / sc], [L / sc, (yb - base) / sc], [0, (yb - base) / sc]], [[0, (ya - base) / eh], [w.n || 1, (ya - base) / eh], [w.n || 1, (yb - base) / eh], [0, (yb - base) / eh]], [LAY[mt], w.n ? (st2 && st2 | relv) : vieux ? 8 : 0, seed, opt], D, tt, v); };
       const cut = base + (nF > 1 ? eh : 0.9);
       if (vieux && mat === 'pise' && cut < top) { wall(y0, base + 0.75, 'meuliere', t, 8); wall(base + 0.75, top, m, t, set); }   // terre sur un soubassement de pierre
       else if ((soubois || m === 'bardage' && st.nom === 'jura') && cut < top) { wall(y0, cut, soubois && rnd(5) < 0.5 ? 'pierre' : 'enduit', soubois ? rgb('#e9e4d8') : rgb('#e6dfd0'), nF > 1 ? set : 0); wall(cut, top, m, t, set); }   // chalet : soubassement maçonné

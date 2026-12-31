@@ -1,6 +1,7 @@
 // Vraies façades : ce qui a été relevé sur des photos de rue libres (Panoramax) pour un bâtiment précis. Remplace, pour ce
 // bâtiment seulement, ce que le style de la région tirait au hasard (batistyle.js). Relevé absent = rien ne change.
 // Une entrée : { la, lo (centre de l'emprise), mur, vol : couleurs « #rrggbb » ; mat : matière de batitex.js ; n : niveaux ;
+//   bas : ouvertures du rez-de-chaussée, « pf » (portes-fenêtres), « boutique » ou rien (fenêtres) ;
 //   com : [{ la, lo, k : genre (rue.js), n : enseigne, c : couleur de la boiserie, t : terrasse }] }. Champs tous facultatifs sauf la, lo.
 // le rendu ravive les couleurs : celle relevée sur la photo est adoucie d'autant, pour se retrouver à l'écran
 const pale = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; return '#' + c.map(v => Math.round(l + (v - l) * 0.8).toString(16).padStart(2, '0')).join(''); };
@@ -11,7 +12,7 @@ export function setFacades(list, route) {
   const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, xz = (o) => [(o.lo - route.lon0) * kx, (route.lat0 - o.la) * 110540];
   for (const f of Array.isArray(list) ? list : []) {
     if (!Number.isFinite(f?.la) || !Number.isFinite(f?.lo)) continue;
-    const [x, z] = xz(f), k = cle(x, z), o = { x, z, mat: f.mat, mur: HEX.test(f.mur) ? pale(f.mur) : null, vol: HEX.test(f.vol) ? f.vol : null, n: f.n > 0 ? Math.min(20, Math.round(f.n)) : 0 };
+    const [x, z] = xz(f), k = cle(x, z), o = { x, z, mat: f.mat, mur: HEX.test(f.mur) ? pale(f.mur) : null, vol: HEX.test(f.vol) ? f.vol : null, bas: f.bas, n: f.n > 0 ? Math.min(20, Math.round(f.n)) : 0 };
     (G.get(k) || G.set(k, []).get(k)).push(o);
     for (const c of f.com || []) { const [a, b] = xz(c); COM.push([a * 10, b * 10, c.k, c.n || '', c.t ? 1 : 0, HEX.test(c.c) ? c.c : null]); }
   }

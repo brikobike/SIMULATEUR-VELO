@@ -9,7 +9,7 @@ import { NIGHT } from './daylight.js';
 const S = 256;
 export const LAYERS = ['enduit', 'pierre', 'granit', 'meuliere', 'brique', 'clin', 'bardage', 'chalet', 'colombage', 'beton', 'tole',
   'canal', 'plate', 'ardoise', 'lauze', 'bardeau', 'metal', 'chinoise', 'gravier', 'planches',
-  'v_ouvert', 'v_ferme', 'v_balcon', 'c_fen', 'c_fen2', 'c_balcon', 'm_fen', 'm_large', 'm_loggia', 'petite', 'porte', 'porte2', 'garage', 'vitrine', 'vitrine2', 'grange', 'k_fen', 'k_porte', 'pise'];   // Maroc en dernier : les numéros et dessins des autres pays ne bougent pas
+  'v_ouvert', 'v_ferme', 'v_balcon', 'c_fen', 'c_fen2', 'c_balcon', 'm_fen', 'm_large', 'm_loggia', 'petite', 'porte', 'porte2', 'garage', 'vitrine', 'vitrine2', 'grange', 'k_fen', 'k_porte', 'pise', 'portefen'];   // Maroc en dernier : les numéros et dessins des autres pays ne bougent pas
 export const LAY = Object.fromEntries(LAYERS.map((n, i) => [n, i]));
 // taille réelle (m) couverte par une image de mur ou de toit
 export const SCALE = { enduit: 5, pierre: 2.6, granit: 2.8, meuliere: 2.2, brique: 1.5, clin: 2.4, bardage: 2.4, chalet: 2.8, colombage: 3, beton: 6, tole: 3,
@@ -97,6 +97,10 @@ const O = {
   m_large: p => { vitre(p, 38, 62, 180, 104, 240, 3); appui(p, 38, 166, 180); },
   m_loggia: p => { p.set(96, 'neutre').rect(16, 28, 224, 224); vitre(p, 56, 44, 150, 206, 236, 3); p.shade(16, 28, 224, 46, 0.4).shade(16, 28, 22, 224, 0.3); p.set(226, 'neutre').rect(8, 160, 240, 90); p.shade(8, 160, 240, 4, 0.12).shade(8, 246, 240, 4, 0.3); p.set(120, 'neutre').rect(8, 148, 240, 4); for (const x of [10, 126, 242]) p.rect(x, 148, 3, 14); },
   petite: p => { vitre(p, 106, 78, 44, 56, 236, 1); appui(p, 106, 134, 44); },
+  // porte-fenêtre du rez-de-chaussée (relevés sur photo, facades.js) : deux vantaux peints, vitrés en haut, panneau plein en bas
+  portefen: p => { p.set(74, 'neutre').rect(68, 50, 120, 206); p.set(196, 'bois').rect(71, 53, 114, 203);
+    for (const x of [78, 131]) { p.set(66, 'vitre').rect(x, 62, 47, 112); p.light(x, 62, 18, 112, 0.16); p.set(206, 'bois').rect(x, 114, 47, 4); p.shade(x + 5, 190, 37, 56, 0.12).light(x + 7, 192, 33, 52, 0.12); }
+    p.shade(127, 53, 2, 203, 0.5).shade(71, 53, 114, 6, 0.35).shade(71, 53, 4, 203, 0.2); p.set(206, 'neutre').rect(66, 252, 124, 4); },
   porte: p => { cadre(p, 90, 62, 76, 194, 226); p.set(176, 'bois').rect(90, 62, 76, 194); p.set(60, 'vitre').rect(98, 68, 60, 26); for (const [y, h] of [[104, 58], [172, 68]]) for (const x of [97, 131]) p.shade(x, y, 28, h, 0.2).light(x + 2, y + 2, 24, h - 4, 0.1); p.set(230, 'neutre').rect(156, 158, 5, 12); p.shade(90, 62, 76, 8, 0.35).shade(90, 62, 5, 194, 0.25); p.set(190, 'neutre').rect(78, 249, 100, 7); },
   porte2: p => { p.set(80, 'neutre').rect(80, 56, 96, 200); p.set(190, 'bois').rect(84, 60, 88, 196); p.shade(127, 60, 2, 196, 0.5); for (let x = 92; x < 172; x += 11) p.shade(x, 60, 1.5, 196, 0.22); p.set(222, 'neutre').rect(122, 158, 5, 10); p.shade(84, 60, 88, 9, 0.35); p.set(190, 'neutre').rect(72, 249, 112, 7); },
   garage: p => { p.set(80, 'neutre').rect(24, 58, 208, 198); p.set(216, 'bois').rect(28, 62, 200, 194); for (let y = 62; y < 256; y += 24) p.shade(28, y, 200, 3, 0.26).light(28, y + 3, 200, 1.5, 0.2); p.shade(28, 62, 200, 10, 0.35); },
@@ -134,7 +138,7 @@ export function batiTexture() {
 // 6 maison de terre (rares petites fenêtres), 7 maison marocaine récente, 8 mur de terre sans ouverture
 // jeux : 0 rien, 1 volets, 2 encadrements, 3 moderne, 4 petites ouvertures (annexe, hangar), 5 grange
 // options : bits 4 à 7 = largeur de travée au-delà de 3,3 m (pas de 5 %) ; 1 boutiques au rez-de-chaussée, 2 balcons, 4 mur de côté (moins de fenêtres), 8 toit (pas d'ombre de pied de mur)
-export const O_SHOP = 1, O_BALC = 2, O_SIDE = 4, O_ROOF = 8;
+export const O_SHOP = 1, O_BALC = 2, O_SIDE = 4, O_ROOF = 8, O_PFEN = 32, O_REL = 64;   // ajoutés au jeu d'ouvertures : 32 portes-fenêtres au rez-de-chaussée ; 64 façade relevée sur photo : travées régulières
 export function batiMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });
   m.onBeforeCompile = (sh) => {
@@ -152,7 +156,7 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
   vec2 gx = dFdx(vCell), gy = dFdy(vCell);
   vec3 c = 1.6 * pow(w.r, 2.2) * (vec3(0.94, 0.91, 0.85) * max(0.0, 1.0 - w.g - w.b) + vT * w.g + vV * w.b);
   bGlass = 0.0; bLit = 0.0;
-  int opt = int(vI.w + 0.5), set = int(vI.y + 0.5); bool terre = set == 6 || set == 8;
+  int opt = int(vI.w + 0.5), set = int(vI.y + 0.5), rel = set & 96; set &= 31; bool terre = set == 6 || set == 8;
   if (terre && abs(vI.x - ${LAY.meuliere}.0) < 0.5) w.r = mix(w.r, 0.77, 0.45);   // pierres et mortier de la même terre : peu de contraste
   if (terre) c = 1.6 * pow(w.r, 2.2) * vT * mix(0.88, 1.0, w.g);   // mortier de terre : pas de joint clair
   if (set > 0 && set != 8) {
@@ -162,18 +166,19 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
     if (cell.y > gr - 0.5 && cell.y < vD.w - 0.5) {
       if (ground && abs(cell.x - vD.x) < 0.5) ly = set == 5 ? ${LAY.grange}.0 : set == 7 || (set == 6 && hc < 0.4) ? ${LAY.k_porte}.0 : set == 6 ? ${LAY.porte2}.0 : hc < 0.5 ? ${LAY.porte}.0 : ${LAY.porte2}.0;
       else if (ground && abs(cell.x - vD.y) < 0.5) ly = ${LAY.garage}.0;
+      else if (ground && (rel & 32) != 0) ly = ${LAY.portefen}.0;
       else if (ground && (opt & 1) != 0) ly = hc < 0.55 ? ${LAY.vitrine}.0 : ${LAY.vitrine2}.0;
       else if (set == 6) ly = hc < 0.42 ? ${LAY.k_fen}.0 : -1.0;
       else if (set == 7) ly = hc < (ground ? 0.5 : 0.8) ? ${LAY.k_fen}.0 : -1.0;
       else if (set >= 4) ly = hc < (set == 5 ? 0.35 : 0.5) ? ${LAY.petite}.0 : -1.0;
       else if (set == 3) ly = (opt & 2) != 0 && !ground && hc < 0.5 ? ${LAY.m_loggia}.0 : hc < 0.72 ? ${LAY.m_fen}.0 : ${LAY.m_large}.0;
-      else if (mod(cell.x + vI.z, 2.0) < 0.5 && hc < ((opt & 4) != 0 ? 0.6 : 0.1)) ly = -1.0;   // jamais deux travées aveugles de suite
-      else if (hc > 0.93) ly = ${LAY.petite}.0;
+      else if ((rel & 64) == 0 && mod(cell.x + vI.z, 2.0) < 0.5 && hc < ((opt & 4) != 0 ? 0.6 : 0.1)) ly = -1.0;   // jamais deux travées aveugles de suite
+      else if ((rel & 64) == 0 && hc > 0.93) ly = ${LAY.petite}.0;
       else if ((opt & 2) != 0 && !ground && hc > 0.62) ly = set == 1 ? ${LAY.v_balcon}.0 : ${LAY.c_balcon}.0;
-      else ly = set == 1 ? (hr < 0.2 ? ${LAY.v_ferme}.0 : ${LAY.v_ouvert}.0) : (hr < 0.25 ? ${LAY.c_fen2}.0 : ${LAY.c_fen}.0);
+      else ly = set == 1 ? (hr < ((rel & 64) != 0 ? 0.07 : 0.2) ? ${LAY.v_ferme}.0 : ${LAY.v_ouvert}.0) : (hr < 0.25 ? ${LAY.c_fen2}.0 : ${LAY.c_fen}.0);
     }
     if (ly >= 0.0) {
-      float k = 1.0 + float(opt >> 4) * 0.05, u = (fract(vCell.x) - 0.5) * k + 0.5;   // travée large : l'ouverture garde sa taille
+      float k = 1.0 + float((opt >> 4) & 15) * 0.05, u = (fract(vCell.x) - 0.5) * k + 0.5;   // travée large : l'ouverture garde sa taille
       vec4 o = textureGrad(uBati, vec3(clamp(u, 0.003, 0.997), vCell.y, ly), gx * vec2(k, 1.0), gy * vec2(k, 1.0));
       if (u < 0.003 || u > 0.997) o.a = 0.0;
       if (set == 6) { float v = fract(vCell.y); if (ly == ${LAY.k_fen}.0 && (u < 0.365 || u > 0.635 || v < 0.373 || v > 0.735)) o.a = 0.0; if (ly == ${LAY.k_porte}.0 && (u < 0.335 || u > 0.665 || v > 0.79)) o.a = 0.0; }
@@ -191,6 +196,6 @@ float bH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uNight > 0.02) totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * 2.2 * uNight * bLit;`);
   };
-  m.customProgramCacheKey = () => 'bati2';
+  m.customProgramCacheKey = () => 'bati3';
   return m;
 }
