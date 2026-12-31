@@ -56,8 +56,9 @@ import { Fumee } from './fumee.js';
 import { presence } from './presence.js';
 import { CafeRide } from './cafe-ride.js';
 import { entretenirAlertes } from './cafe-alertes.js';
+import { Rappels } from './rappels.js';
 import { api as cafeApi, appareil as cafeAppareil, estTelephone, plateforme as cafePlateforme } from './cafe-api.js';
-import { ouvrirCafe, cafeOuvert } from './cafe-cadre.js';
+import { ouvrirCafe, cafeOuvert, fermerCafe } from './cafe-cadre.js';
 import { jeton, lireDroit, activerCodeTesteur, demanderCode, connexion, deconnexion } from './compte.js';
 import { lienWhatsApp, sosEnvoyerEmail } from './sos-commun.js';
 import { Bienvenue, bienvenueUtile, secuUtile } from './bienvenue.js';
@@ -95,7 +96,7 @@ import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
 import { BulleEau } from './bulleeau.js';
 import { CORSE_RUE } from './rueCorse.js';
-import { fetchNationales, surNationale, NAT_V } from './nationales.js';
+import { fetchNationales, surNationale, largeursRoute, NAT_V } from './nationales.js';
 import { CORSE_NAT } from './nationalesCorse.js';
 import { Rivers } from './rivers.js';
 import { Calanques, loadCalanques, PIANA_SIGHT } from './calanques.js';
@@ -588,7 +589,7 @@ const fallbackSrc = () => pm.connected || pm.retrying ? pm : kbd;
 const bike = new BikePhysics();
 let running = false, paused = false, elapsed = 0, camMode = 0, finished = false;
 Object.defineProperty(window, '__riding', { get: () => running || !$('loading').hidden });   // lu par le contrôle de version d'index.html : pas de rechargement en pleine sortie
-let raids = null;   // courses longue distance (raid.js) ; raids.en = sortie de course en cours
+let raids = null, rappels = null;   // courses longue distance (raid.js) ; raids.en = sortie de course en cours
 let race = null, coursesUI = null, libCache = [];   // course en ligne en cours : { c: course, live: CourseLive, fin }
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 
@@ -857,23 +858,30 @@ const NO_NAT = NO_REGION || new URLSearchParams(location.search).has('nonat');
 let nat = null; const natJobs = new Map();
 async function natFor(pts, ms, essai = 0) {
   if (NO_NAT || !pts || pts.length < 2) return null;
-  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v === NAT_V ? old : null;
-  if (keep && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
+  const k = 'nat|' + regKey(pts).slice(LANG.length), old = await regionGet(k), keep = old && old.v <= NAT_V ? old : null;   // v 1 : balises seules, sert en attendant les largeurs
+  if (keep && keep.v === NAT_V && (keep.ok || (!essai && Date.now() - keep.at < 3600e3))) return keep;
   if (navigator.onLine === false) return keep;
   let job = natJobs.get(k);
   if (!job) {
     job = fetchNationales(pts, { log: (m) => jlog('NATIONALES', m) }).then(async (r) => {
-      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N.length} tronçons de route nationale${r.ok ? '' : ' (incomplet)'}`); return r; }
+      if (r && !(keep && !r.ok)) { r.at = Date.now(); await regionPut(k, r); jlog('NATIONALES', `${r.N?.length ?? '?'} tronçons de route nationale, ${r.L?.length ?? '?'} largeurs${r.ok ? '' : ' (incomplet)'}`); return r; }
       return keep;
     }).catch(e => { jlog('NATIONALES', 'échec : ' + (e?.message || e)); return keep; }).finally(() => natJobs.delete(k));
     natJobs.set(k, job);
     job.then(r => { if (!r?.ok && essai < 3) setTimeout(() => { if (regPts === pts) natFor(pts, 0, essai + 1); }, 90e3 * (essai + 1)); });
-    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; if (!(route.mont && surNationale(r, route)?.some((v, i) => v && route.mont[i]) && recharger())) placeNat(); } });
+    job.then(r => { if (r && regPts === pts && r !== nat && real !== defaultReal) { nat = r; if (!(aspectChange() && recharger())) placeNat(); } });
   }
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
+const NO_LARGE = new URLSearchParams(location.search).has('nolargeurs');   // essais : sans les largeurs réelles
 const NO_MONT = new URLSearchParams(location.search).has('nomont');   // essais : routes de montagne larges et peintes, comme avant
 const natData = () => NO_NAT ? null : real && real === defaultReal ? CORSE_NAT : nat;
+const monter = (r) => NO_MONT ? r : petitesRoutes(r, surNationale(natData(), r), NO_LARGE ? null : largeursRoute(natData(), r));
+// largeurs reçues après l'ouverture : la route est-elle à refaire ? (petites routes devenues belles ou l'inverse, ou largeur différente)
+function aspectChange() {
+  const r = monter({ ...route, surfW: Float32Array.from(route.surfW), mont: null }); for (let i = 0; i < r.n; i++) if (!!r.mont?.[i] !== !!route.mont?.[i] || Math.abs(r.surfW[i] - route.surfW[i]) > 0.3) return true;
+  return false;
+}
 function placeNat() { route.nat = surNationale(natData(), route); road.balises(); }
 // points d'eau du parcours chargé, pour la grande carte
 function eauxCarte() { const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320; return rue.eaux.map(o => ({ k: o.k, la: route.lat0 - o.z / 110540, lo: route.lon0 + o.x / kx })); }
@@ -945,7 +953,7 @@ function placeSights() {
 function loadRoute(gpx) {
   curGpx = gpx;
   const W = NO_WATER ? null : real && real === defaultReal ? CORSE_WATER : eau;
-  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); if (!NO_MONT) petitesRoutes(route, surNationale(natData(), route)); setOrigin(route.lat0, route.lon0); applySeason();
+  route = buildRoute(W ? { ...gpx, ponts: W } : gpx); monter(route); setOrigin(route.lat0, route.lon0); applySeason();
   realOn = !!(real && real.bind(route));
   orthoOn = !!(realOn && ortho && ortho.matches(route));
   if (real) real.shift = realOn ? groundShift(route) : null;   // le terrain suit la route corrigée
@@ -2234,7 +2242,7 @@ function showTab(name) {
   document.querySelector('#menu .mbody').scrollTop = 0;
   try { if (parent && !history.state?.sous) history.pushState({ sous: 1 }, ''); else if (!parent && history.state?.sous) history.back(); } catch (e) {}
   menuEtats();
-  if (name === 'courses') { coursesUI?.charger(); raids?.charger(); }
+  if (name === 'courses') { coursesUI?.charger(); raids?.charger(); rappels?.charger(); }
   if (name === 'parcours') circuits.verifier();
   if (name === 'parcours' && avant !== name) drawLib();   // endroit où l'on s'est arrêté dans chaque tronçon
 }
@@ -3309,7 +3317,7 @@ for (const id of ['mpPays', 'crsPays']) {
 $('mpName').addEventListener('change', () => { $('crsName').value = $('mpName').value.trim(); });
 coursesUI = new CoursesUI({
   serveur: () => convSrv(), box: $('crsBox'), ban: $('crsBan'), tabBtn: { classList: { toggle: (c, on) => { for (const b of [$('crsRow'), document.querySelector('.mnav [data-tab=ensemble]')]) b.classList.toggle(c, on); } } },
-  compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'),
+  compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), montrer: () => showTab('courses'), inscrit: () => rappels.proposer(),
   pseudo: () => $('crsName').value.trim() || $('mpName').value.trim() || 'Cycliste',
   maillot: () => parseInt($('mpJersey').value, 10) || 0, sexe: () => $('sex').value === 'f' ? 'f' : 'm', tenue: () => TN.encode(tenue), pays: monPays,
   parcoursActuel: () => {
@@ -3340,8 +3348,9 @@ coursesUI = new CoursesUI({
     await prepareAndStart();
   },
 });
+rappels = new Rappels({ box: $('rapBox'), ask: $('rapAsk'), oui: $('rapOui'), non: $('rapNon'), serveur: () => convSrv(), cafe: cafeApi, toast });   // prévenir les inscrits avant une course
 raids = new Raids({
-  serveur: () => convSrv(), box: $('raidBox'), compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), toast,
+  serveur: () => convSrv(), box: $('raidBox'), inscrit: () => rappels.proposer(), compteOk: () => !!jeton(), ouvrirCompte: () => acctPanel(true), toast,
   pseudo: () => coursesUI.h.pseudo(), maillot: () => coursesUI.h.maillot(), sexe: () => coursesUI.h.sexe(), pays: monPays,
   appareil: () => REEL || trainer.connected || pm.connected, materiel: () => showTab('appareils'), enregistreur: rec,
   etat: () => ({ roule: running && !finished && !tvMode && !visite, s: bike.s, v: paused ? 0 : bike.v }),
@@ -4818,7 +4827,7 @@ async function acctValider(mail, code, btn, msg, suite) {
   try {
     await connexion(convSrv(), m, c);
     try { localStorage.setItem('simvelo:acctMail', m); localStorage.removeItem('simvelo:noacct'); } catch (e) {}
-    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger(); raids.charger();
+    resetSync(); await suite(); acctUi(); acctSync(true); coursesUI.charger(); raids.charger(); rappels.charger();
   } catch (e) { $(msg).textContent = t('Code refusé : {m}', { m: e.message }); }
   finally { $(btn).disabled = false; }
 }
@@ -4877,7 +4886,7 @@ async function adminPage(cle, titre, version) {
 }
 $('acctLogout').addEventListener('click', async () => {
   if (!confirm(t('Se déconnecter ? Vos parcours restent sur cet appareil et sur le compte.'))) return;
-  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger(); raids.charger();
+  await deconnexion(convSrv()); resetSync(); try { localStorage.removeItem('simvelo:acctMail'); } catch (e) {} acctUi(); coursesUI.charger(); raids.charger(); rappels.charger();
 });
 // ---------- Briko-ride café (11.13, demande Patrick) : le compagnon téléphone ----------
 // Pendant une sortie avec un compte : l'état part au serveur (15 s) et les messages des copains s'affichent ici.
@@ -5101,9 +5110,12 @@ async function cafeGuet() {
 }
 $('cafeTab').hidden = tvMode || cafePlateforme() === 'tv';
 $('cafeTab').addEventListener('click', () => allerCafe());
+// rappel de course touché : page Courses en ligne, sauf en pleine sortie (là, l'alerte de la course s'affiche déjà à l'écran)
+function ouvrirCourses() { if (running || tvMode) return; if (cafeOuvert()) fermerCafe(); showTab('courses'); }
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.ouvrir === 'courses') ouvrirCourses(); });
 // 12.76 : toucher l'alerte « un copain part rouler » dans l'appli Android ouvre le café (si on n'est pas en pleine sortie)
 try { const PN = window.Capacitor?.isPluginAvailable?.('PushNotifications') && window.Capacitor.Plugins.PushNotifications;
-  PN?.addListener('pushNotificationActionPerformed', () => { if (!running && !tvMode) allerCafe(); })?.catch?.(() => {}); } catch (e) {}
+  PN?.addListener('pushNotificationActionPerformed', (a) => { if (running || tvMode) return; if (/tab=courses/.test(a?.notification?.data?.url || '')) ouvrirCourses(); else allerCafe(); })?.catch?.(() => {}); } catch (e) {}
 // 12.26 : le café s'ouvre par-dessus le menu, sans quitter la page (le home-trainer reste connecté). Au retour, on reprend
 // ce que le rechargement de la page faisait : compte, parcours convertis ou ajoutés au café, « Rejoindre » un copain.
 function allerCafe(auto = false) {
@@ -5113,7 +5125,7 @@ function allerCafe(auto = false) {
   ouvrirCafe({ auto, echec: () => toast(t('Impossible : {m}', { m: t('serveur injoignable pour le moment, réessayez plus tard') }), 5), retour: () => {
     try { sessionStorage.setItem('simvelo:resterIci', '1'); } catch (e) {}
     jlog('CAFÉ', 'retour au menu' + (trainer.connected ? ', home-trainer toujours connecté' : ''));
-    if (jeton() !== avant) { resetSync(); coursesUI.charger(); cafeGuetter(); }
+    if (jeton() !== avant) { resetSync(); coursesUI.charger(); rappels.charger(); cafeGuetter(); }
     acctUi(); convResume(); acctSync(); cafeRejoindreBoot();
   } });
 }

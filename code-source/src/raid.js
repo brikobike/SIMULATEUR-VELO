@@ -283,7 +283,7 @@ export class Raids {
       if (ra === 'voir') { this.voir(id); return; }
       if (ra === 'partir') { await this.partir(id); return; }
       if (ra === 'publier') { await this.publier(); return; }
-      if (ra === 'inscrire') { if (!this.h.compteOk()) { this.h.ouvrirCompte(); return; } await this.inscrire(id); this.msg = t('Inscription enregistrée.'); }
+      if (ra === 'inscrire') { if (!this.h.compteOk()) { this.h.ouvrirCompte(); return; } await this.inscrire(id); this.msg = t('Inscription enregistrée.'); if (this.data.raids.find(r => r.id === id)?.phase === 'prevue') this.h.inscrit?.(); }
       else if (ra === 'desinscrire') { if (!confirm(t('Se désinscrire de cette course ?'))) return; await this.api(`/${id}/desinscription`, { methode: 'POST' }); }
       else if (ra === 'trace') { if (this.ouvert[id]) delete this.ouvert[id]; else this.ouvert[id] = await this.api(`/${id}/moi`); }
       else if (ra === 'fichier') { this.dire(id, ''); await this.totalFichier(id); }

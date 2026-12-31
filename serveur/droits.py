@@ -399,67 +399,97 @@ def action(form):
     return ''
 
 
+STYLE = '''
+.cols{display:grid;gap:20px;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);align-items:start}.cols>div{display:grid;gap:20px;min-width:0}
+.on{background:var(--vert2)}.off{background:var(--ocre2)}.c>p{margin:8px 0 12px}
+.h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.h>b{font-size:17px;overflow-wrap:anywhere}.b{display:flex;flex-wrap:wrap;gap:8px}.b form{display:flex;flex-direction:column;gap:6px}form p[role=alert]{font-size:14px;color:var(--rouge);max-width:260px}
+.liste{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}.k{display:flex;flex-direction:column;gap:12px}.k.fini{box-shadow:none;background:none}
+.qui{display:flex;gap:11px;min-width:0}.qui i{width:42px;height:42px;border-radius:50%;background:var(--orange2);color:var(--texte);font:600 16px/42px system-ui,sans-serif;text-align:center;flex:none}.qui b{display:block;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.qui span{font-size:14px;color:var(--doux);overflow-wrap:anywhere;display:block;line-height:1.35}
+.code{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--creux);border-radius:10px;padding:6px 6px 6px 14px}.code b{font:600 18px ui-monospace,Consolas,monospace;letter-spacing:.03em;overflow-wrap:anywhere}.code button{background:var(--carte)}
+.fini .code b{text-decoration:line-through;color:var(--doux);font-weight:500}.jauge{height:8px;border-radius:4px;background:var(--bleu2);margin:6px 0;overflow:hidden}.jauge i{display:block;height:100%;background:var(--bleu);border-radius:4px}.jauge.plein{background:var(--rouge2)}.jauge.plein i{background:var(--rouge)}
+.lt{display:flex;justify-content:space-between;gap:10px;font-size:14px}.k>.b{margin-top:auto}.k .b button,.k .b .bt{font-size:14px;padding:7px 11px}
+.outils{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 14px}.outils input{flex:1 1 180px;width:auto}.filtres{display:flex;flex-wrap:wrap;gap:6px}.filtres button{border-radius:99px;font-size:14px;min-height:38px;padding:6px 13px}.filtres button[aria-pressed=true]{background:var(--texte);color:var(--carte);border-color:var(--texte)}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div{display:contents}#verrou{order:-1}}
+'''
+
+SCRIPT = '''<script>document.querySelectorAll('.copier').forEach(b=>b.onclick=async()=>{const x=b.dataset.t||(b.dataset.t=b.textContent);try{await navigator.clipboard.writeText(b.dataset.m)}catch(e){
+const z=document.createElement('textarea');z.value=b.dataset.m;document.body.append(z);z.select();document.execCommand('copy');z.remove()}b.textContent='Copié ✓';setTimeout(()=>b.textContent=x,2500)});
+// confirmation en deux appuis (la page s'ouvre dans l'appli, où le navigateur bloque confirm())
+document.querySelectorAll('form[data-sur]').forEach(f=>f.onsubmit=()=>{if(f.dataset.ok)return true;f.dataset.ok=1;const b=f.querySelector('button'),x=b.textContent;
+b.textContent='Confirmer : '+x.toLowerCase();const p=document.createElement('p');p.textContent=f.dataset.sur;p.setAttribute('role','alert');f.prepend(p);
+setTimeout(()=>{delete f.dataset.ok;b.textContent=x;p.remove()},15000);return false});
+(()=>{const q=document.getElementById('cherche'),F=[...document.querySelectorAll('[data-f]')],L=[...document.querySelectorAll('.k')],r=document.getElementById('rien');if(!q)return;let f='tous';
+const m=()=>{const s=q.value.trim().toLowerCase();let n=0;L.forEach(l=>{const v=(f==='tous'||l.dataset.e===f)&&l.dataset.q.includes(s);l.hidden=!v;n+=v});r.hidden=!!n;F.forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f))};
+q.oninput=m;F.forEach(b=>b.onclick=()=>{f=b.dataset.f;m()})})()</script>'''
+
+
 def page(cle, info=''):
+    import demo, habillage as H
+    from urllib.parse import quote
     e, c, t = html.escape, db(), time.time()
     v = etat()
     pr = lambda act, txt, code='', cl='', conf='': (
         f'<form method=post action="testeurs?cle={e(cle)}"' + (f' data-sur="{e(conf)}"' if conf else '') + '>'
         f'<input type=hidden name=action value={act}><input type=hidden name=code value="{e(code)}"><button class="{cl}">{txt}</button></form>')
-    import demo
     cache = (demo.lire() or {}).get('code_testeur')     # code du compte de démonstration : géré dans son encadré
-    lignes = []
+    cartes, nb, total = [], {'active': 0, 'attente': 0, 'fini': 0}, 0
     for k in c.execute('SELECT * FROM codes_testeur WHERE code IS NOT ? ORDER BY cree DESC', (cache,)).fetchall():
         gens = [r['email'] for r in c.execute('SELECT p.email FROM testeurs x JOIN comptes p ON p.id = x.compte WHERE x.code = ?', (k['code'],))]
         u = _utilises(c, k['code'])
+        total += u
+        plein = bool(k['imports']) and u >= k['imports']
         if not k['actif']:
-            st = '<span class=non>annulé</span>'
+            genre, st = 'fini', '<span class=non>annulé</span>'
         elif k['expire'] and k['expire'] < t:
-            st = '<span class=non>expiré</span>'
+            genre, st = 'fini', '<span class=non>expiré</span>'
+        elif plein:
+            genre, st = 'fini', '<span class=non>imports épuisés</span>'
         elif gens:
-            st = '<span class=oui>activé</span>'
+            genre, st = 'active', '<span class=oui>activé</span>'
         else:
-            st = '<span class=att>pas encore saisi</span>'
+            genre, st = 'attente', '<span class=att>pas encore saisi</span>'
+        nb[genre] += 1
         txt = message(k)
-        lignes.append(
-            f'<div class=c><div class=h><b>{e(k["nom"])}</b> {st}</div><div class=code>{_joli(k["code"])}</div>'
-            f'<p>{u} import(s) utilisé(s) sur {k["imports"] or "illimité"} · fin : {_jour(k["expire"])}'
-            + (f' · {k["personnes"]} personnes au plus, imports partagés' if k['personnes'] > 1 else '')
-            + (f'<br>Compte : {e(", ".join(gens))}' if gens else (f'<br>E-mail : {e(k["email"])}' if k['email'] else '')) + '</p><div class=b>'
+        j = int(((k['expire'] or 0) - t) // 86400)
+        fin = ('Sans limite de durée' if not k['expire'] else f'Fini le {_jour(k["expire"])}' if k['expire'] < t
+               else f'Encore {j} jour{"s" if j > 1 else ""} (fin le {_jour(k["expire"])})' if j else f'Dernier jour (fin le {_jour(k["expire"])})')
+        contact = ', '.join(gens) if gens else (k['email'] or 'Pas d\'e-mail indiqué')
+        reste = f'{u} sur {k["imports"]}' if k['imports'] else f'{u}, sans limite'
+        ini = ''.join(m[0] for m in k['nom'].split()[:2]).upper()
+        cartes.append(
+            f'<article class="c k {genre}" data-e={genre} data-q="{e((k["nom"] + " " + contact + " " + (k["email"] or "") + " " + _joli(k["code"]) + " " + k["code"]).lower())}">'
+            f'<div class=h><div class=qui><i aria-hidden=true>{e(ini)}</i><div><b>{e(k["nom"])}</b><span>{e(contact)}</span></div></div>{st}</div>'
+            f'<div class=code><b>{_joli(k["code"])}</b>' + (f'<button type=button class=copier data-m="{_joli(k["code"])}" aria-label="Copier le code de {e(k["nom"])}">Copier</button>' if k['actif'] else '') + '</div>'
+            f'<div><div class=lt><span>Imports utilisés</span><b>{reste}</b></div>'
+            + (f'<div class="jauge{" plein" if plein else ""}"><i style="width:{min(100, u / k["imports"] * 100):.0f}%"></i></div>' if k['imports'] else '')
+            + f'<p class=n>{fin}' + (f'<br>{len(gens)} personne{"s" if len(gens) > 1 else ""} sur {k["personnes"]}, imports partagés' if k['personnes'] > 1 else '') + '</p></div><div class=b>'
             + (f'<button type=button class=copier data-m="{e(txt)}">Copier le message</button>'
-               f'<a class=bt href="https://wa.me/?text={e(__import__("urllib.parse", fromlist=["quote"]).quote(txt))}" target=_blank rel=noopener>WhatsApp</a>'
+               f'<a class=bt href="https://wa.me/?text={e(quote(txt))}" target=_blank rel=noopener>WhatsApp</a>'
                + (pr('envoyer', 'Renvoyer l\'e-mail', k['code']) if k['email'] else '')
                + pr('annuler', 'Annuler ce code', k['code'], 'rouge', 'Annuler ce code ? Le testeur ne pourra plus convertir.') if k['actif'] else pr('retablir', 'Rétablir', k['code']))
-            + '</div></div>')
+            + '</div></article>')
     if v['actif']:
-        verrou = (f'<div class="c on"><b>🔒 Verrou allumé</b><p>Depuis le {e("/".join(reversed(v["depuis"][:10].split("-"))) + " à " + v["depuis"][11:16])}. Seuls votre compte, vos testeurs et les comptes '
+        verrou = (f'<section id=verrou class="c on"><h2>🔒 Verrou allumé</h2><p>Depuis le {e("/".join(reversed(v["depuis"][:10].split("-"))) + " à " + v["depuis"][11:16])}. Seuls votre compte, vos testeurs et les comptes '
                   'qui ont des imports peuvent convertir. Les parcours faits avant restent roulables.</p>'
-                  + pr('eteindre', 'Éteindre le verrou', '', '', 'Éteindre le verrou ? Tout le monde pourra convertir gratuitement.') + '</div>')
+                  + pr('eteindre', 'Éteindre le verrou', '', '', 'Éteindre le verrou ? Tout le monde pourra convertir gratuitement.') + '</section>')
     else:
-        manque = '' if os.path.exists(C.CLE_SIGNATURE) else '<p class=non>Le fichier simvelo-serveur/cle-signature.pem manque sur le serveur : le verrou ne peut pas être allumé.</p>'
-        verrou = ('<div class="c off"><b>🔓 Verrou éteint</b><p>Tout le monde peut convertir gratuitement. À allumer une fois l\'appli et le convertisseur mis à jour.</p>'
-                  + manque + pr('allumer', 'Allumer le verrou', '', 'vert', 'Allumer le verrou ? Sans code testeur ni import, plus personne ne pourra convertir.') + '</div>')
-    corps = f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Codes testeurs – BRIKO-RIDE ULTRA</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 12px 40px;color:#222;line-height:1.45}}
-.c{{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:12px 0}}.on{{background:#eaf6ec}}.off{{background:#fff4e5}}.c p{{margin:6px 0 10px}}
-.h{{display:flex;justify-content:space-between;gap:8px}}.code{{font:600 21px ui-monospace,Consolas,monospace;letter-spacing:.04em;margin-top:4px}}
-.b{{display:flex;flex-wrap:wrap;gap:8px}}form{{margin:0}}button,.bt{{font:inherit;font-size:15px;padding:9px 14px;border-radius:8px;border:1px solid #bbb;background:#f6f6f6;color:#222;cursor:pointer;text-decoration:none;display:inline-block}}
-.vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
-.f{{display:grid;gap:12px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}.f label{{display:block;font-size:14px}}.f input{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
-.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
-<p><a href="stats?cle={e(cle)}">← Statistiques</a> · <a href="circuits-admin?cle={e(cle)}">Circuits Premium</a></p><h1>Codes testeurs</h1>
-{f'<p class=info role=status>{e(info)}</p>' if info else ''}{verrou}{demo.bloc(pr)}
-<h2>Nouveau code</h2><form method=post action="testeurs?cle={e(cle)}" class=c><input type=hidden name=action value=creer><div class=f>
+        manque = '' if os.path.exists(C.CLE_SIGNATURE) else '<p>Le fichier simvelo-serveur/cle-signature.pem manque sur le serveur : le verrou ne peut pas être allumé.</p>'
+        verrou = ('<section id=verrou class="c off"><h2>🔓 Verrou éteint</h2><p>Tout le monde peut convertir gratuitement. À allumer une fois l\'appli et le convertisseur mis à jour.</p>'
+                  + manque + pr('allumer', 'Allumer le verrou', '', 'vert', 'Allumer le verrou ? Sans code testeur ni import, plus personne ne pourra convertir.') + '</section>')
+    n = len(cartes)
+    tuiles = ''.join(f'<div class=t><b>{x}</b><small>{y}</small></div>' for x, y in (
+        (nb['active'], 'codes activés' if nb['active'] > 1 else 'code activé'), (nb['attente'], 'pas encore saisis' if nb['attente'] > 1 else 'pas encore saisi'),
+        (nb['fini'], 'terminés ou annulés' if nb['fini'] > 1 else 'terminé ou annulé'), (total, f'imports utilisés ({total * C.km_par_import()} km au plus)')))
+    filtres = ''.join(f'<button type=button data-f={f} aria-pressed={"true" if f == "tous" else "false"}>{x} ({y})</button>'
+                      for f, x, y in (('tous', 'Tous', n), ('active', 'Activés', nb['active']), ('attente', 'Pas encore saisis', nb['attente']), ('fini', 'Terminés', nb['fini'])))
+    corps = f'''{f'<p class=info role=status>{e(info)}</p>' if info else ''}<div class=tuiles>{tuiles}</div><div class=cols><div>
+<section class=c><h2>Nouveau code</h2><form method=post action="testeurs?cle={e(cle)}" style="margin-top:14px"><input type=hidden name=action value=creer><div class=f>
 <label>Nom du testeur<input name=nom required maxlength=60></label>
 <label>E-mail (facultatif : le code part tout seul)<input name=email type=email></label>
-<label>Nombre d'imports de {C.km_par_import()} km (0 = illimité)<input name=imports type=number min=0 value=20></label>
+<label>Imports de {C.km_par_import()} km (0 = illimité)<input name=imports type=number min=0 value=20></label>
 <label>Durée en jours (0 = sans limite)<input name=jours type=number min=0 value=90></label>
-<label>Nombre de personnes<input name=personnes type=number min=1 value=1></label></div><p><button class=vert>Créer le code</button></p></form>
-<h2>Codes créés ({len(lignes)})</h2>{"".join(lignes) or "<p>Aucun code pour le moment.</p>"}
-<script>document.querySelectorAll('.copier').forEach(b=>b.onclick=async()=>{{try{{await navigator.clipboard.writeText(b.dataset.m)}}catch(e){{
-const z=document.createElement('textarea');z.value=b.dataset.m;document.body.append(z);z.select();document.execCommand('copy');z.remove()}}b.textContent='Copié ✓'}});
-// confirmation en deux appuis (la page s'ouvre dans l'appli, où le navigateur bloque confirm())
-document.querySelectorAll('form[data-sur]').forEach(f=>f.onsubmit=()=>{{if(f.dataset.ok)return true;f.dataset.ok=1;const b=f.querySelector('button'),x=b.textContent;
-b.textContent='Confirmer : '+x.toLowerCase();const p=document.createElement('p');p.textContent=f.dataset.sur;p.setAttribute('role','alert');f.prepend(p);
-setTimeout(()=>{{delete f.dataset.ok;b.textContent=x;p.remove()}},15000);return false}})</script></html>'''
-    return corps
+<label>Nombre de personnes<input name=personnes type=number min=1 value=1></label></div><p style="margin-top:14px"><button class=vert>Créer le code</button></p></form></section>
+<section><h2>Codes créés</h2>{f"""<div class=outils><input type=search id=cherche placeholder="Chercher un nom, un e-mail, un code" aria-label="Chercher un code testeur"><div class=filtres role=group aria-label="Afficher">{filtres}</div></div>
+<div class=liste>{"".join(cartes)}</div><p id=rien class=n hidden>Aucun code ne correspond.</p>""" if n else "<p class=n>Aucun code pour le moment.</p>"}</section></div>
+<div>{verrou}{demo.bloc(pr)}</div></div>{SCRIPT}'''
+    return H.page(cle, 'testeurs', 'Codes testeurs', corps, STYLE)

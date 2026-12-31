@@ -40,7 +40,9 @@ echo "== visite sans appareil : rien enregistré, deux sorties du même compte";
 echo "== copains visibles au café et alerte de départ"; node tests/regression/cafe-copains.cjs || ok=1
 echo "== circuits Premium : page de Patrick, photos, droits d'accès, rouler un circuit"; node tests/regression/circuits.cjs || ok=1
 echo "== circuits Premium : fichiers déposés dans l'appli"; node tests/regression/depot-circuits.cjs || ok=1
+echo "== annonce de course sur Rouler"; node tests/regression/bandeau-course.cjs || ok=1
 echo "== course longue distance : serveur, puis inscription, reprise au même endroit, trace totale, carte des balises"; python3 tests/regression/raid-serveur.py || ok=1; node tests/regression/raid.cjs || ok=1
+echo "== prévenir les inscrits avant une course : e-mails et notifications"; python3 tests/regression/rappels-serveur.py || ok=1; node tests/regression/rappels.cjs || ok=1
 echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
@@ -89,6 +91,7 @@ echo "== tourner la tête (vue cycliste)"; node tests/regression/regard.cjs || o
 echo "== vue hélicoptère"; node tests/regression/helico.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
+echo "== statistiques, pays et codes testeurs (serveur)"; python3 -B tests/regression/stats-serveur.py || ok=1
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== démarrage en une seule fois (PC, web)"; for G in "compte appli" "lent version" "tardive plein direct"; do P=(); for l in $G; do LOT=$l node tests/regression/demarrage.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; done
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1

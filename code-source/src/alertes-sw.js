@@ -13,6 +13,9 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || 'cafe.html', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
+    // rappel de course : l'appli déjà ouverte reçoit un message au lieu d'être rechargée (une sortie est peut-être en cours)
+    const a = /tab=courses/.test(url) && l.find((c) => c.frameType === 'top-level' && c.url.startsWith(self.registration.scope) && !/\/(cafe|piste)\.html/.test(c.url));
+    if (a) { a.postMessage({ ouvrir: 'courses' }); return a.focus(); }
     const w = l.find((c) => c.url.startsWith(self.registration.scope));
     if (w) { w.focus(); return w.navigate ? w.navigate(url).catch(() => {}) : null; }
     return self.clients.openWindow(url);

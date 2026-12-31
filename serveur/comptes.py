@@ -170,6 +170,11 @@ def supprimer(cid):
     except Exception:
         pass
     try:
+        import rappels
+        rappels.effacer_compte(cid)
+    except Exception:
+        pass
+    try:
         import partage
         partage.effacer_compte(cid)
     except Exception:

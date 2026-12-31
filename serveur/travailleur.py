@@ -152,6 +152,23 @@ def rendre(job, e):
             log('rendu impossible', job, traceback.format_exc())
 
 
+def prevenir():
+    try:   # inscrits d'une course : confirmation, rappels, changement d'horaire, annulation (1.21.0)
+        import rappels
+        n = rappels.entretien()
+        if n:
+            log('courses : messages aux inscrits', n)
+    except Exception:
+        log('rappels', traceback.format_exc())
+
+
+def prevenir_pendant_conversion():
+    """Une conversion peut occuper ce travailleur 50 min : les rappels « une heure avant » partent quand même à l'heure."""
+    while True:
+        time.sleep(60)
+        prevenir()
+
+
 def main():
     os.makedirs(C.TRAVAUX, exist_ok=True)
     os.makedirs(C.CACHE, exist_ok=True)
@@ -184,6 +201,7 @@ def main():
         raid.entretien()
     except Exception:
         log('raid', traceback.format_exc())
+    prevenir()
     try:   # invitations de groupe expirées (parcours prêtés 24 h)
         import partage
         partage.entretien()
@@ -197,6 +215,7 @@ def main():
     # Rien en attente : on s'arrête tout de suite (c'est le cas presque à chaque minute)
     if not any(e['etat'] in ('attente', 'encours') for _, e in C.tous_les_travaux()):
         return
+    threading.Thread(target=prevenir_pendant_conversion, daemon=True).start()
     while time.time() - t0 < DUREE_MAX:
         travaux = C.tous_les_travaux()
         # Un travail « en cours » ici veut dire que le passage précédent a été coupé (on tient le verrou).

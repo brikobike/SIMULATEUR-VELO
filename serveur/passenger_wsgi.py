@@ -7,6 +7,7 @@
 #   POST /api/ouverture       signal anonyme « appli ouverte », une fois par jour et par appareil au plus (stats.py)
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
+#   /api/rappels…, /rappels     prévenir les inscrits d'une course (voir rappels.py) ; /courses-mails : textes de l'organisateur
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
@@ -30,7 +31,11 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.20.1'
+VERSION = '1.23.0'
+# 1.23.0 : pages Statistiques et Codes testeurs refaites (habillage.py), pays de connexion dans les statistiques (pays.py, sans garder l'adresse IP)
+# 1.22.1 : tous les e-mails viennent de « BRIKO-RIDE ULTRA » (même adresse) ; l'essai et l'aperçu disent quel jour l'e-mail partira (« dans 24 h » semblait faux)
+# 1.22.0 : l'organisateur personnalise les e-mails des courses, avec aperçu (/courses-mails, rappels.page_perso) ; contient la 1.21.0
+# 1.21.0 : inscrits d'une course prévenus par e-mail et par notification (rappels.py)
 # 1.20.1 : 1.20.0 + page de confidentialité complétée pour Strava (la 1.20.0 avait repris l'ancienne)
 # 1.20.0 : courses longue distance (raid.py) : parcours ouvert plusieurs mois, balises, traces du jour
 # 1.19.1 : listes des circuits, prêts et amis écrites sans jamais passer par un fichier vide (partage._Index)
@@ -284,7 +289,7 @@ def _api_compte(environ, start, parts, meth):
         if not Q.est_admin(c):
             return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'administrateur'})
         adr = (C.reglages().get('adresse_serveur') or 'https://convertir.briko-bike.com').rstrip('/')
-        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}', 'testeurs': f'{adr}/testeurs?cle={T.cle()}'})
+        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}', 'testeurs': f'{adr}/testeurs?cle={T.cle()}', 'mails': f'{adr}/courses-mails?cle={T.cle()}'})
     if parts[:2] == ['api', 'synchro']:
         return _api_synchro(environ, start, parts, meth, c)
     if parts == ['api', 'achat'] and meth == 'POST':
@@ -446,6 +451,22 @@ def _api_courses(environ, start, parts, meth):
     if len(parts) == 4 and parts[3] == 'annuler' and meth == 'POST':
         code, obj = Q.annuler(cid)
         return _json(start, environ, code, obj)
+    return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
+
+
+def _api_rappels(environ, start, parts, meth):
+    import rappels as R
+    from urllib.parse import parse_qs
+    c = _compte(environ)
+    if not c:
+        return _json(start, environ, '401 Unauthorized', {'erreur': 'connectez-vous', 'compte_requis': True})
+    cle = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
+    if len(parts) == 2 and meth == 'POST':
+        R.regler(c['id'], _corps_json(environ, 2000))
+    if len(parts) == 2:
+        return _json(start, environ, '200 OK', R.lire(c, cle))
+    if parts[2:] == ['essai'] and meth == 'POST':
+        return _json(start, environ, '200 OK', R.essai(c['id']))
     return _json(start, environ, '404 Not Found', {'erreur': 'introuvable'})
 
 
@@ -688,7 +709,7 @@ def application(environ, start):
                                                     'verrou': droits.exige(), 'verrou_depuis': droits.depuis(),
                                                     'payant': bool(C.reglages().get('payant')),
                                                     'signature': os.path.exists(C.CLE_SIGNATURE),
-                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True, 'alertes': True})
+                                                    'strava': __import__('strava').actif(), 'cafe': True, 'sos': True, 'put': True, 'alertes': True, 'rappels': True})
         if parts == ['api', 'sos'] and meth == 'POST':
             import sos
             code, obj = sos.alerter(_corps_json(environ, 4000), _ip(environ), _compte(environ))
@@ -721,11 +742,11 @@ def application(environ, start):
             return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
         if parts == ['api', 'presence'] and meth == 'POST':
             import stats
-            code, obj = stats.presence(_corps_json(environ, 1000))
+            code, obj = stats.presence(_corps_json(environ, 1000), _ip(environ))
             return _json(start, environ, code, obj)
         if parts == ['api', 'ouverture'] and meth == 'POST':
             import stats
-            code, obj = stats.ouverture(_corps_json(environ, 1000))
+            code, obj = stats.ouverture(_corps_json(environ, 1000), _ip(environ))
             return _json(start, environ, code, obj)
         if parts[:2] == ['api', 'conversion'] or parts == ['api', 'testeur']:
             return _api_conversion(environ, start, parts, meth)
@@ -737,16 +758,19 @@ def application(environ, start):
             return _api_circuits(environ, start, parts, meth)
         if parts == ['stats']:
             import stats, secrets
-            from urllib.parse import parse_qs
-            k = (parse_qs(environ.get('QUERY_STRING', '')).get('cle') or [''])[0]
-            if meth == 'POST' and k and secrets.compare_digest(k, stats.cle()):
+            from urllib.parse import parse_qs, quote
+            q = parse_qs(environ.get('QUERY_STRING', ''))
+            k = (q.get('cle') or [''])[0]
+            if meth == 'POST' and k and secrets.compare_digest(k.encode(), stats.cle().encode()):
                 try:
                     n = int(environ.get('CONTENT_LENGTH') or 0)
                 except ValueError:
                     n = 0
                 form = {a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(min(n, 4000)).decode('utf-8')).items()}
                 stats.enregistrer_alerte(form)
-            code, texte = stats.page(k)
+                start('303 See Other', [('Location', 'stats?cle=' + quote(k) + '&ok=1'), ('Content-Length', '0')])
+                return [b'']
+            code, texte = stats.page(k, 'Réglages des alertes enregistrés.' if q.get('ok') else '')
             return _html(start, code, texte)
         if parts[:2] == ['api', 'amis']:
             return _api_amis(environ, start, parts, meth)
@@ -782,6 +806,26 @@ def application(environ, start):
             import raid
             code, obj = raid.traiter(environ, parts, meth, _compte(environ) if _jeton(environ) else None, lambda n: _corps_json(environ, n))
             return _envoyer_fichier(environ, start, obj) if code == 'fichier' else _json(start, environ, code, obj)
+        if parts[:2] == ['api', 'rappels']:
+            return _api_rappels(environ, start, parts, meth)
+        if parts == ['courses-mails']:
+            import rappels, secrets, stats
+            from urllib.parse import parse_qs
+            q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+            if not secrets.compare_digest((q.get('cle') or '').encode(), stats.cle().encode()):
+                return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+            form = None
+            if meth == 'POST':
+                try:
+                    n = int(environ.get('CONTENT_LENGTH') or 0)
+                except ValueError:
+                    n = 0
+                form = {a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(max(0, min(n, 60000))).decode('utf-8', 'replace')).items()}
+            return _html(start, '200 OK', rappels.page_perso(q['cle'], q, form))
+        if parts == ['rappels']:
+            import rappels
+            from urllib.parse import parse_qs
+            return _html(start, *rappels.page_stop({a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}, meth == 'POST'))
         if parts[:2] in (['api', 'courses'], ['api', 'points']):
             return _api_courses(environ, start, parts, meth)
         if len(parts) == 3 and parts[:2] == ['api', 'groupe'] and meth == 'POST':

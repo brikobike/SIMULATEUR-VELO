@@ -14,27 +14,48 @@ const CLE = 'simvelo:alerteCle';
 const memo = (v) => { try { if (v === undefined) return localStorage.getItem(CLE) || ''; v ? localStorage.setItem(CLE, v) : localStorage.removeItem(CLE); } catch (e) { return ''; } };
 const b64 = (s) => { const t = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(t, (c) => c.charCodeAt(0)); };
 
-async function activerWeb(api, vapid) {
+// Cet appareil peut-il recevoir des notifications ? '' : oui ; sinon la raison (chaque page a son texte). fcm : serveur prêt pour l'appli Android.
+export function empechement(fcm) {
+  if (pushNatif()) return fcm ? '' : 'fcm';
+  if (appli() === 'android') return 'apk';
+  if (appli()) return 'installee';
+  if (iosHorsIcone()) return 'ios';
+  return webPossible() ? '' : 'navigateur';
+}
+// Autorisation du téléphone ou du navigateur : 'ok', 'demander' (jamais demandée : Android 13 et plus affiche déjà « Bloqué »), 'bloque' (refusée :
+// seule la personne peut la rendre, dans ses réglages). Android la retire aussi tout seul quand l'appli reste longtemps inutilisée.
+export async function permissionAlertes() {
+  const P = pushNatif(); let p;
+  try { p = P ? (await P.checkPermissions()).receive : window.Notification?.permission; } catch (e) {}
+  return p === 'granted' ? 'ok' : p === 'denied' ? 'bloque' : 'demander';
+}
+export const cleAlerte = () => memo();
+// usage : 'tout' (café : copains et courses) ou 'courses' (rappels de course seulement)
+export const activerAlertes = (api, r, usage) => { const P = pushNatif(); return P ? activerNatif(api, P, usage) : activerWeb(api, r.vapid, usage); };
+
+async function activerWeb(api, vapid, usage) {
   if (Notification.permission === 'denied') throw new Error('les notifications sont bloquées pour ce site : autorisez-les dans les réglages du navigateur');
   if (await Notification.requestPermission() !== 'granted') throw new Error('notifications refusées');
   const reg = await navigator.serviceWorker.register('alertes-sw.js', { scope: './' });
   await navigator.serviceWorker.ready;
   let ab = await reg.pushManager.getSubscription();
   if (!ab) ab = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(vapid) });
-  await api('/alertes/abonner', { methode: 'POST', corps: { genre: 'web', abonnement: ab.toJSON(), appareil: navigator.platform || '' } });
+  await api('/alertes/abonner', { methode: 'POST', corps: { genre: 'web', abonnement: ab.toJSON(), appareil: navigator.platform || '', usage } });
   memo(ab.endpoint);
 }
 
-function activerNatif(api, P) {
+const canaux = async (P) => { try { await P.createChannel?.({ id: 'courses', name: 'Rappels de course', importance: 4, visibility: 1 }); } catch (e) {} };
+function activerNatif(api, P, usage) {
   return new Promise(async (ok, ko) => {
     try {
       const perm = await P.requestPermissions();
       if (perm.receive !== 'granted') return ko(new Error('notifications refusées : autorisez-les dans les réglages Android de l\'appli'));
       try { await P.createChannel?.({ id: 'copains', name: 'Copains qui partent rouler', importance: 4, visibility: 1 }); } catch (e) {}
+      await canaux(P);
       const fini = setTimeout(() => ko(new Error('pas de réponse de Google (Firebase)')), 15000);
       const l1 = await P.addListener('registration', async (t) => {
         clearTimeout(fini); l1.remove?.(); l2.remove?.();
-        try { await api('/alertes/abonner', { methode: 'POST', corps: { genre: 'fcm', jeton: t.value, appareil: 'android' } }); memo(t.value); ok(); } catch (e) { ko(e); }
+        try { await api('/alertes/abonner', { methode: 'POST', corps: { genre: 'fcm', jeton: t.value, appareil: 'android', usage } }); memo(t.value); ok(); } catch (e) { ko(e); }
       });
       const l2 = await P.addListener('registrationError', (e) => { clearTimeout(fini); l1.remove?.(); l2.remove?.(); ko(new Error(e?.error || 'Firebase indisponible')); });
       await P.register();
@@ -49,7 +70,7 @@ export async function entretenirAlertes(api) {
   const ancien = memo(); if (!ancien || window.__alerteEntretien) return;
   window.__alerteEntretien = 1;
   const garder = async (corps, cle) => {
-    await api('/alertes/abonner', { methode: 'POST', corps });
+    await api('/alertes/abonner', { methode: 'POST', corps: { ...corps, ancien } });
     if (memo() !== ancien) return;   // coupées ou réactivées entre-temps
     memo(cle);
     if (cle !== ancien) await api('/alertes/desabonner', { methode: 'POST', corps: { cle: ancien } });
@@ -58,6 +79,7 @@ export async function entretenirAlertes(api) {
     const P = pushNatif();
     if (P) {
       if ((await P.checkPermissions()).receive !== 'granted') return;
+      await canaux(P);
       const l = await P.addListener('registration', (t) => { l.remove?.(); garder({ genre: 'fcm', jeton: t.value, appareil: 'android' }, t.value).catch(() => {}); });
       await P.register();
     } else if (webPossible() && Notification.permission === 'granted') {
@@ -81,24 +103,23 @@ export function carteAlertes(h, api, toast) {
   const etat = h('p', { class: 'small mute', style: 'margin:6px 0 10px' }, 'Chargement…');
   const actes = h('div', { class: 'acts' }), liste = h('div', { class: 'pals' });
   const carte = h('div', { class: 'card alertes' }, h('h2', {}, '🔔 Alertes quand un copain part rouler'), etat, actes, liste);
-  const P = pushNatif();
   const dessiner = async () => {
     let r;
     try { r = await api('/alertes?cle=' + encodeURIComponent(memo())); }
     catch (e) { etat.textContent = e.status === 404 ? 'Le serveur doit être mis à jour pour envoyer les alertes.' : 'Alertes indisponibles : ' + e.message; actes.replaceChildren(); return; }
     const ici = r.ici;
-    let possible = true, pourquoi = '';
-    if (P) { if (!r.fcm) { possible = false; pourquoi = 'Les alertes de l\'appli Android arrivent bientôt (réglage en cours côté serveur).'; } }
-    else if (appli() === 'android') { possible = false; pourquoi = 'Installez la nouvelle appli Android pour recevoir les alertes, même appli fermée.'; }
-    else if (appli()) { possible = false; pourquoi = 'Sur ordinateur, les alertes se reçoivent dans Chrome, Edge ou Safari (ouvrez le café dans le navigateur).'; }
-    else if (iosHorsIcone()) { possible = false; pourquoi = 'Sur iPhone : dans Safari, touchez Partager puis « Sur l\'écran d\'accueil », ouvrez BRIKO-RIDE depuis cette icône, puis revenez ici.'; }
-    else if (!webPossible()) { possible = false; pourquoi = 'Ce navigateur ne sait pas recevoir d\'alertes. Essayez Chrome.'; }
+    const raison = empechement(r.fcm), possible = !raison;
+    const pourquoi = { fcm: 'Les alertes de l\'appli Android arrivent bientôt (réglage en cours côté serveur).',
+      apk: 'Installez la nouvelle appli Android pour recevoir les alertes, même appli fermée.',
+      installee: 'Sur ordinateur, les alertes se reçoivent dans Chrome, Edge ou Safari (ouvrez le café dans le navigateur).',
+      ios: 'Sur iPhone : dans Safari, touchez Partager puis « Sur l\'écran d\'accueil », ouvrez BRIKO-RIDE depuis cette icône, puis revenez ici.',
+      navigateur: 'Ce navigateur ne sait pas recevoir d\'alertes. Essayez Chrome.' }[raison] || '';
     etat.textContent = ici ? '✓ Activées sur cet appareil : vous êtes prévenu dès qu\'un copain coché commence sa sortie, même appli fermée.'
       : possible ? 'Recevez une notification dès qu\'un copain commence sa sortie, même quand l\'appli est fermée.' : pourquoi;
     const btns = [];
     if (possible && !ici) btns.push(h('button', { class: 'main', onclick: async (e) => {
       e.target.disabled = true;
-      try { P ? await activerNatif(api, P) : await activerWeb(api, r.vapid); toast('🔔 Alertes activées'); await dessiner(); }
+      try { await activerAlertes(api, r, 'tout'); toast('🔔 Alertes activées'); await dessiner(); }
       catch (x) { toast(x.message, 5); e.target.disabled = false; }
     } }, '🔔 Activer sur cet appareil'));
     if (ici) {

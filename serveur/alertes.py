@@ -32,6 +32,12 @@ def tables(c):
     CREATE TABLE IF NOT EXISTS alertes_off (compte INTEGER NOT NULL, copain INTEGER NOT NULL, PRIMARY KEY (compte, copain));
     CREATE TABLE IF NOT EXISTS alertes_envoyees (compte INTEGER PRIMARY KEY, quand REAL NOT NULL);
     ''')
+    # 1.21.0 : appareil activé seulement pour les rappels de course (rappels.py) : pas d'alerte « un copain part rouler »
+    if 'usage' not in {r[1] for r in c.execute('PRAGMA table_info(alerte_appareils)').fetchall()}:
+        try:
+            c.execute("ALTER TABLE alerte_appareils ADD COLUMN usage TEXT NOT NULL DEFAULT 'tout'")
+        except Exception:
+            pass
     # 1.15.1 : suivi de chaque alerte de départ (reprise si l'envoi a été coupé, tableau dans /cafe-admin)
     cols = {r[1] for r in c.execute('PRAGMA table_info(alertes_envoyees)').fetchall()}
     for col, typ in (('etat', 'TEXT'), ('maj', 'REAL'), ('charge', 'TEXT'), ('copains', 'INTEGER'), ('appareils', 'INTEGER'), ('recus', 'INTEGER'), ('erreur', 'TEXT')):
@@ -105,7 +111,7 @@ def _envoyer_web(ab, charge):
     k = _vapid()
     corps = chiffrer(ab['p256dh'], ab['auth'], json.dumps(charge).encode('utf-8'))
     r = requests.post(ab['cle'], data=corps, timeout=10, headers={
-        'TTL': '3600', 'Urgency': 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+        'TTL': str(int(charge.get('ttl') or 3600)), 'Urgency': 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
         'Authorization': f'vapid t={_jwt_es256(k, u.scheme + "://" + u.netloc)}, k={cle_publique()}'})
     if r.status_code in (404, 410):
         return False
@@ -148,7 +154,9 @@ def _envoyer_fcm(ab, charge):
     acces, projet = _fcm_acces()
     msg = {'message': {'token': ab['cle'], 'notification': {'title': charge['titre'], 'body': charge['texte']},
                        'data': {'url': charge.get('url', '')},
-                       'android': {'priority': 'high', 'notification': {'channel_id': 'copains', 'tag': charge.get('tag', 'copain')}}}}
+                       'android': {'priority': 'high', 'notification': {'channel_id': charge.get('canal') or 'copains', 'tag': charge.get('tag', 'copain')}}}}
+    if charge.get('ttl'):       # passé ce délai, un téléphone éteint ne reçoit plus un rappel périmé
+        msg['message']['android']['ttl'] = '%ds' % charge['ttl']
     r = requests.post(f'https://fcm.googleapis.com/v1/projects/{projet}/messages:send', json=msg, timeout=10,
                       headers={'Authorization': 'Bearer ' + acces})
     if r.status_code in (404, 400) and ('UNREGISTERED' in r.text or 'INVALID_ARGUMENT' in r.text and 'token' in r.text):
@@ -164,6 +172,8 @@ def envoyer(c, comptes, charge, bilan=None):
         return 0
     q = ','.join('?' * len(comptes))
     abos = [dict(r) for r in c.execute(f'SELECT * FROM alerte_appareils WHERE compte IN ({q})', list(comptes)).fetchall()]
+    if charge.get('usage') != 'courses':
+        abos = [a for a in abos if a['usage'] != 'courses']
     n = 0
     if bilan is not None:
         bilan['appareils'] = len(abos)
@@ -268,8 +278,8 @@ def lire(c, cid, cle=None):
     copains = c.execute('''SELECT p.compte, p.pseudo FROM liens l JOIN profils p ON p.compte = l.b
         WHERE l.a = ? AND l.etat = 'ami' ORDER BY p.pseudo COLLATE NOCASE''', (cid,)).fetchall()
     off = {r[0] for r in c.execute('SELECT copain FROM alertes_off WHERE compte = ?', (cid,)).fetchall()}
-    n = c.execute('SELECT COUNT(*) FROM alerte_appareils WHERE compte = ?', (cid,)).fetchone()[0]
-    ici = bool(cle) and c.execute('SELECT 1 FROM alerte_appareils WHERE compte = ? AND cle = ?', (cid, cle)).fetchone() is not None
+    n = c.execute('SELECT COUNT(*) FROM alerte_appareils WHERE compte = ? AND usage != \'courses\'', (cid,)).fetchone()[0]
+    ici = bool(cle) and c.execute('SELECT 1 FROM alerte_appareils WHERE compte = ? AND cle = ? AND usage != \'courses\'', (cid, cle)).fetchone() is not None
     return {'vapid': cle_publique(), 'fcm': fcm_pret(), 'appareils': n, 'ici': ici,
             'copains': [{'pseudo': p, 'actif': k not in off} for k, p in copains]}
 
@@ -286,12 +296,16 @@ def abonner(c, cid, b):
         cle, p256dh, auth = str(b.get('jeton') or '')[:400], None, None
         if len(cle) < 20:
             return '400 Bad Request', {'erreur': 'jeton absent'}
+    # « usage » : activé depuis le café (tout) ou depuis les courses (courses, sans jamais retirer les alertes des copains) ;
+    # sans précision (entretien, ancienne appli) : comme avant, y compris quand l'adresse d'envoi a changé (« ancien »)
+    r = c.execute('SELECT usage FROM alerte_appareils WHERE compte = ? AND cle IN (?, ?) ORDER BY cle = ? DESC', (cid, cle, str(b.get('ancien') or ''), cle)).fetchone()
+    usage = 'tout' if b.get('usage') == 'tout' else r[0] if r else 'courses' if b.get('usage') == 'courses' else 'tout'
     if c.execute('SELECT COUNT(*) FROM alerte_appareils WHERE compte = ?', (cid,)).fetchone()[0] >= 10:
         c.execute('DELETE FROM alerte_appareils WHERE id = (SELECT id FROM alerte_appareils WHERE compte = ? ORDER BY quand LIMIT 1)', (cid,))
-    c.execute('''INSERT INTO alerte_appareils (compte, genre, cle, p256dh, auth, appareil, quand) VALUES (?, ?, ?, ?, ?, ?, ?)
+    c.execute('''INSERT INTO alerte_appareils (compte, genre, cle, p256dh, auth, appareil, quand, usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(cle) DO UPDATE SET compte = excluded.compte, p256dh = excluded.p256dh, auth = excluded.auth,
-                 appareil = excluded.appareil, quand = excluded.quand''',
-              (cid, genre, cle, p256dh, auth, str(b.get('appareil') or '')[:40], time.time()))
+                 appareil = excluded.appareil, quand = excluded.quand, usage = excluded.usage''',
+              (cid, genre, cle, p256dh, auth, str(b.get('appareil') or '')[:40], time.time(), usage))
     return '200 OK', {'ok': True}
 
 
