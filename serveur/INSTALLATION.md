@@ -171,10 +171,11 @@ Réglages facultatifs dans `reglages.json` (rien à mettre pour garder ceux-ci) 
 3. **Setup Python App** → **Restart**.
 4. Vérifie `https://convertir.briko-bike.com/api/sante` : `"version": "1.8.0"`.
 
-## Version 1.21 : prévenir les inscrits d'une course
+## Versions 1.21 et 1.22 : prévenir les inscrits d'une course
 
 Chaque inscrit reçoit un e-mail à l'inscription, la veille, une heure avant, et si l'horaire change ou si la course est annulée.
 Les mêmes rappels (sauf l'inscription) partent en notification sur les appareils où il l'a acceptée (appli : Ensemble > Courses en ligne).
 C'est la tâche planifiée déjà en place (travailleur.py, chaque minute) qui les envoie. Suivi : page `/cafe-admin`, « Messages aux inscrits des courses ».
-Mise à jour : charger `simvelo-serveur-1.21.0-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
-`/api/sante` doit indiquer `"version": "1.21.0"`.
+Personnaliser les e-mails (1.22.0) : page `/stats`, lien « E-mails des courses » : objet et message par course, aperçu, essai envoyé à l'organisateur seulement.
+Mise à jour : charger `simvelo-serveur-1.22.0-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
+`/api/sante` doit indiquer `"version": "1.22.0"`.

@@ -8,6 +8,7 @@
 #   GET/POST /rappels?c=…&s=… page « ne plus recevoir ces e-mails » (lien signé en bas de chaque message)
 # Rien n'est envoyé pendant une demande de l'appli : le travailleur (cron, chaque minute) compare les inscrits à ce qu'il leur a déjà
 # dit, note ce qui est dû, puis l'envoie. Une coupure ne perd donc rien, et un même rappel n'est jamais noté deux fois.
+# 1.22.0 : l'organisateur écrit l'objet et un message pour chaque course (/courses-mails, même clé que /stats), demande de Patrick.
 import hashlib, hmac, html, os, secrets, sqlite3, time
 import commun as C
 
@@ -33,6 +34,8 @@ def db():
     CREATE TABLE IF NOT EXISTS envois (id INTEGER PRIMARY KEY, genre TEXT NOT NULL, course TEXT NOT NULL, compte INTEGER NOT NULL, quoi TEXT NOT NULL,
         depart REAL NOT NULL, titre TEXT, etat TEXT NOT NULL, essais INTEGER NOT NULL DEFAULT 0, maj REAL NOT NULL, courriel INTEGER, appareils INTEGER,
         erreur TEXT, UNIQUE (genre, course, compte, quoi, depart));
+    CREATE TABLE IF NOT EXISTS perso (genre TEXT NOT NULL, course TEXT NOT NULL, quoi TEXT NOT NULL, objet TEXT NOT NULL, message TEXT NOT NULL, maj REAL NOT NULL,
+        PRIMARY KEY (genre, course, quoi));
     CREATE TABLE IF NOT EXISTS secret (id INTEGER PRIMARY KEY CHECK (id = 1), cle TEXT NOT NULL);
     ''')
     return c
@@ -182,13 +185,18 @@ def _reste(T, s):
     return T['h'].format(n=round(s / HEURE)) if s > 5400 else T['min'].format(n=max(1, round(s / 60)))
 
 
-def message(quoi, e, i, v, t):
-    """(titre court, phrase, texte de l'e-mail) dans la langue de l'inscrit, à son heure."""
+def message(quoi, e, i, v, t, perso=('', '')):
+    """(titre court, phrase, texte de l'e-mail, objet de l'e-mail) dans la langue de l'inscrit, à son heure.
+    perso : objet et message de l'organisateur ; vides, le texte d'origine. Les informations pratiques et le lien d'arrêt restent toujours."""
     T = TEXTES.get(v['langue']) or TEXTES['fr']
     x = dict(t=e['titre'], n=i['dossard'], r=_reste(T, e['depart'] - t))
     sujet, phrase = (s.format(**x) for s in T[quoi])
     quand, deux = _date(T, e['depart'], v['fuseau']), ' : ' if v['langue'] == 'fr' else ': '
     L = [(T['bonjour'] if i['pseudo'] else T['bonjour'].replace(' {p}', '')).format(p=i['pseudo']), '', phrase, '']
+    mots = {'{pseudo}': i['pseudo'] or '', '{course}': e['titre'], '{depart}': quand, '{dossard}': str(i['dossard'] or ''), '{reste}': x['r']}
+    objet, ajout = (_mots(s, mots) for s in perso)
+    if ajout:
+        L += [ajout, '']
     if quoi != 'annulee':
         km = ('%.1f' % (e['m'] / 1000)).removesuffix('.0')
         L += [T['depart'] + deux + quand, '%s%s%s, %s km%s' % (T['parcours'], deux, e['parcours'], km if v['langue'] == 'en' else km.replace('.', ','),
@@ -196,7 +204,21 @@ def message(quoi, e, i, v, t):
               T['raid'].format(f=_date(T, e['fin'], v['fuseau'], False)) if e['genre'] == 'raid' else T['course'], '',
               T['ouvrir'] + deux + _lien_appli(), '']
     L += ['BRIKO-RIDE ULTRA', T['stop_annonces' if quoi == 'annonce' else 'stop'] + deux + lien_stop(i['compte'], quoi == 'annonce'), '']
-    return sujet, phrase if quoi == 'annulee' else phrase + ' ' + T['depart'] + deux + quand, '\n'.join(L)
+    return sujet, phrase if quoi == 'annulee' else phrase + ' ' + T['depart'] + deux + quand, '\n'.join(L), ' '.join(objet.split()) or sujet
+
+
+def _mots(s, mots):
+    import re
+    return re.sub('|'.join(map(re.escape, mots)), lambda m: mots[m.group()], s)      # en une fois : un pseudo « {course} » reste tel quel
+
+
+def _perso(c, e, quoi):
+    """Objet et message de l'organisateur : ceux de cette course d'abord, puis ceux de toutes les courses ; l'e-mail précis avant « tous ».
+    « Tous » ne touche ni au changement d'horaire ni à l'annulation : « rendez-vous demain ! » y serait faux."""
+    L = {(r['course'], r['quoi']): (r['objet'], r['message']) for r in
+         c.execute("SELECT * FROM perso WHERE (genre = ? AND course = ?) OR (genre = '' AND course = '')", (e['genre'], e['id']))}
+    ordre = [L.get((co, q), ('', '')) for co in (e['id'], '') for q in ((quoi,) if quoi in ('horaire', 'annulee') else (quoi, ''))]
+    return tuple(next((o[k] for o in ordre if o[k]), '') for k in (0, 1))
 
 
 def _lien_appli():
@@ -300,11 +322,11 @@ def _envoyer(c, r, e, i, t):
     v, compte, quoi = _choix(c, r['compte']), comptes.lire(r['compte']), r['quoi']
     if not compte:
         return
-    sujet, phrase, texte = message(quoi, e, i, v, t)
+    sujet, phrase, texte, objet = message(quoi, e, i, v, t, _perso(c, e, quoi))      # la notification garde le texte d'origine, court
     erreur = None
     if (v['annonces'] if quoi == 'annonce' else v['courriel']) and not r['courriel'] and not demo.concerne(compte['email']):
         try:
-            courriel.envoyer(compte['email'], sujet, texte, [('List-Unsubscribe', '<%s>' % lien_stop(r['compte'], quoi == 'annonce'))])
+            courriel.envoyer(compte['email'], objet, texte, [('List-Unsubscribe', '<%s>' % lien_stop(r['compte'], quoi == 'annonce'))])
             c.execute('UPDATE envois SET courriel = 1 WHERE id = ?', (r['id'],))      # noté tout de suite : un nouvel essai ne l'enverra pas deux fois
         except Exception as x:
             erreur = 'e-mail : %s' % x
@@ -368,15 +390,95 @@ def effacer_compte(cid):
             c.execute('DELETE FROM %s WHERE compte = ?' % tab, (cid,))
 
 
+# ---------------------------------------------------------------- page de l'organisateur : personnaliser les e-mails
+NOMS = {'inscription': 'Inscription', 'veille': 'La veille', 'heure': 'Une heure avant', 'horaire': 'Horaire changé', 'annulee': 'Annulation', 'annonce': 'Annonce'}
+MAX_OBJET, MAX_MESSAGE = 150, 3000
+
+
+def page_perso(cle, q, form=None):
+    """/courses-mails?cle=…&c=genre:course&q=genre d'e-mail. form : ce que l'organisateur envoie ({a: apercu | garder | essai | origine, objet, message})."""
+    import base64
+    t, c, form, h = time.time(), db(), form or {}, html.escape
+    E = {'%s:%s' % (e['genre'], e['id']): e for e in _courses(t) if not e['annulee']}
+    vise = q.get('c') if q.get('c') in E else ''
+    quoi = q.get('q') if q.get('q') in NOMS else ''
+    genre, course = vise.split(':', 1) if vise else ('', '')
+    garde = c.execute('SELECT * FROM perso WHERE genre = ? AND course = ? AND quoi = ?', (genre, course, quoi)).fetchone()
+    objet, texte, info, a = garde['objet'] if garde else '', garde['message'] if garde else '', '', form.get('a')
+    if a in ('apercu', 'garder', 'essai'):
+        def lu(k):        # la page envoie le texte en base64 : le pare-feu de l'hébergeur bloque certains textes (liens…)
+            try:
+                return base64.b64decode(form[k + '64']).decode('utf-8') if form.get(k + '64') else form.get(k, '')
+            except ValueError:
+                return ''
+        objet, texte = ' '.join(lu('objet').split())[:MAX_OBJET], lu('message').replace('\r\n', '\n').strip()[:MAX_MESSAGE]
+    if a == 'garder' and (objet or texte):
+        c.execute('INSERT OR REPLACE INTO perso VALUES (?,?,?,?,?,?)', (genre, course, quoi, objet, texte, t))
+        info = 'Enregistré. Les prochains e-mails partiront avec ce texte.'
+    elif a in ('garder', 'origine'):
+        c.execute('DELETE FROM perso WHERE genre = ? AND course = ? AND quoi = ?', (genre, course, quoi))
+        objet, texte, info = '', '', "Texte d'origine remis."
+    # aperçu : comme il partirait, avec un coureur inventé ; un champ vide reprend le réglage plus général, sinon le texte d'origine
+    e = E.get(vise) or {'genre': 'course', 'id': '', 'titre': 'Grand Prix du Cap Corse', 'parcours': 'Cap Corse', 'm': 40000, 'dplus': 520, 'depart': t + 3 * JOUR, 'fin': t + 4 * JOUR}
+    montre = quoi or 'veille'
+    c.execute('BEGIN')        # le texte à l'écran, sans l'enregistrer
+    try:
+        c.execute('DELETE FROM perso WHERE genre = ? AND course = ? AND quoi = ?', (genre, course, quoi))
+        c.execute('INSERT INTO perso VALUES (?,?,?,?,?,?)', (genre, course, quoi, objet, texte, t))
+        p = _perso(c, e, montre)
+    finally:
+        c.execute('ROLLBACK')
+    quand = e['depart'] - {'veille': JOUR, 'heure': HEURE}.get(montre, 2 * JOUR)
+    i = {'compte': 0, 'pseudo': '' if montre == 'annonce' else 'Camille', 'dossard': 12}
+    _, _, corps, sujet = message(montre, e, i, {'langue': 'fr', 'fuseau': 'Europe/Paris'}, quand, p)
+    moi = next(iter(C.reglages().get('admins') or []), None)
+    if a == 'essai':
+        try:
+            import courriel
+            if not moi:
+                raise RuntimeError("pas d'adresse d'organisateur dans les réglages du serveur")
+            courriel.envoyer(moi, '[Essai] ' + sujet, corps)
+            info = "E-mail d'essai envoyé à %s seulement. Rien n'est enregistré : touchez « Enregistrer » pour l'utiliser." % moi
+        except Exception as x:
+            info = "L'e-mail d'essai n'est pas parti : %s" % x
+    faits = c.execute("SELECT * FROM perso ORDER BY genre, course, quoi").fetchall()
+    nom = lambda r: 'Toutes les courses' if not r['course'] else E['%s:%s' % (r['genre'], r['course'])]['titre'] if '%s:%s' % (r['genre'], r['course']) in E else None
+    from urllib.parse import urlencode
+    lien = lambda r: 'courses-mails?' + urlencode({'cle': cle, 'c': '%s:%s' % (r['genre'], r['course']) if r['course'] else '', 'q': r['quoi']})
+    liste = ''.join('<li><a href="%s">%s · %s</a></li>' % (h(lien(r)), h(nom(r)), NOMS.get(r['quoi'], 'Tous les e-mails')) for r in faits if nom(r))
+    opt = lambda v, n, s: '<option value="%s"%s>%s</option>' % (h(v), ' selected' if v == s else '', h(n))
+    jour = lambda ep: _date(TEXTES['fr'], ep, 'Europe/Paris', False)
+    return f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>E-mails des courses</title>
+<style>*{{box-sizing:border-box}}body{{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:16px auto;padding:0 14px;color:#1d2530}}h1{{font-size:24px;margin:0 0 6px}}h2{{font-size:18px;margin:26px 0 8px}}
+label{{display:block;font-weight:600;margin:12px 0}}select,input,textarea{{display:block;width:100%;font:inherit;padding:10px;margin-top:4px;border:1px solid #9aa5af;border-radius:8px;background:#fff;color:inherit}}
+textarea{{min-height:150px;resize:vertical}}button{{font:inherit;font-weight:600;padding:10px 16px;margin:4px 6px 4px 0;border:1px solid #17242b;border-radius:8px;background:#fff;color:#17242b}}
+button.p{{background:#17242b;color:#fff}}.n{{color:#56616b;font-size:14px}}.i{{background:#e3f4e8;border-radius:8px;padding:10px 12px}}.m{{border:1px solid #c9d1d8;border-radius:10px;overflow:hidden}}
+.m b{{display:block;padding:10px 14px;background:#f1f4f6;overflow-wrap:anywhere}}.m div{{padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}}code{{background:#eef1f4;padding:1px 5px;border-radius:4px}}</style>
+<h1>✉️ E-mails des courses</h1><p class="n">Écrivez l'objet et votre message. La date, le parcours, le lien de l'appli et le lien pour arrêter les e-mails sont toujours ajoutés.</p>
+{'<p class="i" role="status">' + h(info) + '</p>' if info else ''}
+<form method="get"><input type="hidden" name="cle" value="{h(cle)}">
+<label>Course<select name="c" onchange="this.form.submit()">{opt('', 'Toutes les courses', vise)}{''.join(opt(k, x['titre'] + ' (' + jour(x['depart']) + ')', vise) for k, x in sorted(E.items(), key=lambda y: y[1]['depart']))}</select></label>
+<label>E-mail<select name="q" onchange="this.form.submit()">{opt('', "Tous, sauf changement d'horaire et annulation", quoi)}{''.join(opt(k, {'annonce': "Annonce d'une nouvelle course"}.get(k, n), quoi) for k, n in NOMS.items())}</select></label>
+<noscript><button>Afficher</button></noscript></form>
+<form method="post" id="f"><label>Objet<input name="objet" maxlength="{MAX_OBJET}" value="{h(objet)}" placeholder="Vide : objet d'origine"></label>
+<label>Votre message<textarea name="message" maxlength="{MAX_MESSAGE}" placeholder="Vide : pas de message en plus">{h(texte)}</textarea></label>
+<p class="n">Mots remplacés pour chaque coureur : <code>{{pseudo}}</code> <code>{{course}}</code> <code>{{depart}}</code> <code>{{dossard}}</code> <code>{{reste}}</code> (temps avant le départ). Votre texte part tel quel, sans traduction, à tous les coureurs.</p>
+<button name="a" value="apercu">Voir l'aperçu</button><button name="a" value="essai">M'envoyer un essai</button><button class="p" name="a" value="garder">Enregistrer</button>{'<button name="a" value="origine">Remettre le texte d’origine</button>' if garde and a != 'origine' else ''}</form>
+<h2>Aperçu{'' if quoi else ' (exemple : e-mail de la veille)'}</h2><div class="m"><b>{h(sujet)}</b><div>{h(corps)}</div></div>
+{'<h2>Textes personnalisés</h2><ul>' + liste + '</ul>' if liste else ''}
+<script>document.getElementById('f').addEventListener('submit',function(){{for(const n of ['objet','message']){{const x=this.elements[n],b=new TextEncoder().encode(x.value);let s='';for(const o of b)s+=String.fromCharCode(o);
+const y=document.createElement('input');y.type='hidden';y.name=n+'64';y.value=btoa(s);this.append(y);x.removeAttribute('name')}}}})</script></html>'''
+
+
 def admin_html(e, jour):
     """Tableau de /cafe-admin : les derniers messages de course."""
-    noms = {'annonce': 'Annonce', 'inscription': 'Inscription', 'veille': 'La veille', 'heure': 'Une heure avant', 'horaire': 'Horaire changé', 'annulee': 'Annulation'}
     L = []
     if os.path.exists(BASE):
         for r in db().execute("""SELECT titre, quoi, MAX(maj) AS maj, COUNT(*) AS n, SUM(COALESCE(courriel, 0)) AS mails, SUM(COALESCE(appareils, 0)) AS app,
                 SUM(etat = 'attente' OR etat = 'envoi') AS reste, MAX(erreur) AS erreur FROM envois WHERE etat NOT IN ('inutile', 'perime')
                 GROUP BY genre, course, quoi, depart ORDER BY maj DESC LIMIT 30""").fetchall():
-            L.append(f'<tr><td>{jour(r["maj"])}</td><td>{e(r["titre"] or "")}</td><td>{noms.get(r["quoi"], "")}</td><td>{r["n"]}</td><td>{r["mails"]}</td><td>{r["app"]}</td>'
+            L.append(f'<tr><td>{jour(r["maj"])}</td><td>{e(r["titre"] or "")}</td><td>{NOMS.get(r["quoi"], "")}</td><td>{r["n"]}</td><td>{r["mails"]}</td><td>{r["app"]}</td>'
                      f'<td>{r["reste"] or ""}</td><td>{e(r["erreur"] or "")}</td></tr>')
     return ('<h2>Messages aux inscrits des courses</h2><table><tr><th>Quand</th><th>Course</th><th>Message</th><th>Inscrits</th><th>E-mails partis</th><th>Appareils prévenus</th>'
             f'<th>En attente</th><th>Problème</th></tr>{"".join(L) or "<tr><td colspan=8>Aucun message.</td></tr>"}</table>')

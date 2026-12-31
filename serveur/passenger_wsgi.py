@@ -7,7 +7,7 @@
 #   POST /api/ouverture       signal anonyme « appli ouverte », une fois par jour et par appareil au plus (stats.py)
 #   /api/synchro…               parcours et réglages du compte sur tous les appareils (voir synchro.py)
 #   /api/courses…, /api/points…  courses en ligne et points (voir courses.py)
-#   /api/rappels…, /rappels     prévenir les inscrits d'une course (voir rappels.py)
+#   /api/rappels…, /rappels     prévenir les inscrits d'une course (voir rappels.py) ; /courses-mails : textes de l'organisateur
 #   /api/logo…                  logos des clubs pour les tenues personnalisées (voir tenues.py)
 #   /api/strava/…               envoi des sorties sur Strava (voir strava.py)
 #   /api/cafe/…, /cafe-admin    Briko-ride café, le compagnon téléphone (voir cafe.py)
@@ -31,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.21.0'
+VERSION = '1.22.0'
+# 1.22.0 : l'organisateur personnalise les e-mails des courses, avec aperçu (/courses-mails, rappels.page_perso) ; contient la 1.21.0
 # 1.21.0 : inscrits d'une course prévenus par e-mail et par notification (rappels.py)
 # 1.20.1 : 1.20.0 + page de confidentialité complétée pour Strava (la 1.20.0 avait repris l'ancienne)
 # 1.20.0 : courses longue distance (raid.py) : parcours ouvert plusieurs mois, balises, traces du jour
@@ -286,7 +287,7 @@ def _api_compte(environ, start, parts, meth):
         if not Q.est_admin(c):
             return _json(start, environ, '403 Forbidden', {'erreur': 'réservé à l\'administrateur'})
         adr = (C.reglages().get('adresse_serveur') or 'https://convertir.briko-bike.com').rstrip('/')
-        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}', 'testeurs': f'{adr}/testeurs?cle={T.cle()}'})
+        return _json(start, environ, '200 OK', {'url': f'{adr}/stats?cle={T.cle()}', 'testeurs': f'{adr}/testeurs?cle={T.cle()}', 'mails': f'{adr}/courses-mails?cle={T.cle()}'})
     if parts[:2] == ['api', 'synchro']:
         return _api_synchro(environ, start, parts, meth, c)
     if parts == ['api', 'achat'] and meth == 'POST':
@@ -802,6 +803,20 @@ def application(environ, start):
             return _envoyer_fichier(environ, start, obj) if code == 'fichier' else _json(start, environ, code, obj)
         if parts[:2] == ['api', 'rappels']:
             return _api_rappels(environ, start, parts, meth)
+        if parts == ['courses-mails']:
+            import rappels, secrets, stats
+            from urllib.parse import parse_qs
+            q = {a: b[0] for a, b in parse_qs(environ.get('QUERY_STRING', '')).items()}
+            if not secrets.compare_digest((q.get('cle') or '').encode(), stats.cle().encode()):
+                return _html(start, '403 Forbidden', '<!doctype html><meta charset="utf-8"><p>Accès refusé.</p>')
+            form = None
+            if meth == 'POST':
+                try:
+                    n = int(environ.get('CONTENT_LENGTH') or 0)
+                except ValueError:
+                    n = 0
+                form = {a: b[0] for a, b in parse_qs(environ['wsgi.input'].read(max(0, min(n, 60000))).decode('utf-8', 'replace')).items()}
+            return _html(start, '200 OK', rappels.page_perso(q['cle'], q, form))
         if parts == ['rappels']:
             import rappels
             from urllib.parse import parse_qs

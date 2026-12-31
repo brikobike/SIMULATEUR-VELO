@@ -93,6 +93,24 @@ K3 = cours('Erreur', dep); req('POST', f'/api/courses/{K3}/annuler', 'patrick');
 from zoneinfo import ZoneInfo; from datetime import datetime
 ok('heure de Paris juste même sans liste des fuseaux', all(rappels._paris(x).strftime('%d %H:%M') == datetime.fromtimestamp(x, ZoneInfo('Europe/Paris')).strftime('%d %H:%M') for x in range(1767222000, 1767222000 + 4 * 366 * 86400, 1800)))
 ok('page de l\'administrateur', 'Grand Prix' in cafe.page_admin('k')[1])
+# 1.22 : textes de l'organisateur
+import base64, re, stats; from urllib.parse import urlencode
+def form(q, **f):
+    b = urlencode(f).encode(); R = {}; env = {'REQUEST_METHOD': 'POST', 'PATH_INFO': '/courses-mails', 'QUERY_STRING': urlencode({'cle': stats.cle(), **q}), 'CONTENT_LENGTH': str(len(b)), 'wsgi.input': io.BytesIO(b), 'REMOTE_ADDR': '1.1.1.1'}
+    return b''.join(W.application(env, lambda c, h, *a: R.update(c=c))).decode()
+ap = lambda h: h.split('<h2>Aperçu')[1].split('<h2>')[0]
+P1 = cours('Perso <1>', dep); P2 = cours('Simple', dep); [req('POST', f'/api/courses/{p}/inscription', 'anne', {'pseudo': '{course}'}) for p in (P1, P2)]; K = {'c': 'course:%s' % P1}; nb = lambda: rappels.db().execute('SELECT COUNT(*) FROM perso').fetchone()[0]
+ok('page de l\'organisateur : refusée sans la clé', req('GET', '/courses-mails')[0] == 403 and req('POST', '/courses-mails?cle=x', None, {})[0] == 403)
+ok('page : courses à venir proposées, textes échappés', 'Perso &lt;1&gt;' in form(K) and 'Perso <1>' not in form(K) and 'courses-mails?cle=' in stats.page(stats.cle())[1])
+h = form(K, a='apercu', objet='Salut {pseudo}', message='Rendez-vous sur {course}\n<b>https://briko-bike.com</b>'); ok('aperçu : mots remplacés, rien d\'enregistré', 'Salut Camille' in ap(h) and 'Rendez-vous sur Perso &lt;1&gt;\n&lt;b&gt;' in ap(h) and '?tab=courses' in ap(h) and nb() == 0, ap(h))
+M.clear(); h = form(K, a='essai', objet='Salut', message='m'); ok('essai : à l\'organisateur seulement, rien d\'enregistré', [(m[0], m[1]) for m in M] == [('patrick', '[Essai] Salut')] and nb() == 0 and 'envoyé à patrick@essai.fr' in h, M)
+B = lambda x: base64.b64encode(x.encode()).decode()
+form(K, a='garder', objet64=B('Bienvenue\nBcc: x@y.fr {pseudo} 🚴'), message64=B('Merci {pseudo}, dossard {dossard} !')); form({'q': 'veille'}, a='garder', objet='', message='À demain, dans {reste}.')
+r = passe(t); x = {s: m for _, s, m, _ in M}; ok('objet et message de cette course seulement, sur une ligne, pseudo jamais réinterprété', set(x) == {'Bienvenue Bcc: x@y.fr {course} 🚴', 'Inscription enregistrée : Simple'} and 'Merci {course}, dossard 1 !' in x['Bienvenue Bcc: x@y.fr {course} 🚴'] and all('/rappels?c=2' in m and 'Départ' in m for m in x.values()), x)
+passe(dep - 86400 + 30); x = {s: m for _, s, m, _ in M if s.startswith('Bienvenue') or 'Simple' in s}; ok('la course d\'abord, sinon toutes les courses ; notification au texte d\'origine', 'Merci' in x['Bienvenue Bcc: x@y.fr {course} 🚴'] and 'À demain, dans 24 h.' in x["C'est bientôt : Simple"], x)
+req('POST', f'/api/courses/{P1}/annuler', 'patrick'); passe(t + 60); ok('annulation : jamais le texte « tous les e-mails »', [(s, 'Merci' in m) for _, s, m, _ in M] == [('Course annulée : Perso <1>', False)], M)
+h = form({'q': 'veille'}, a='origine'); ok('texte d\'origine remis', nb() == 1 and 'À demain' not in h, h)
+ok('un envoi vide n\'enregistre rien', form({}, a='garder', objet=' ', message='') and nb() == 1 and form({}, a='garder', objet64='@@', message64='é') and nb() == 1)
 comptes.supprimer(5); ok('compte supprimé : plus aucune trace', not rappels.db().execute('SELECT 1 FROM envois WHERE compte = 5 UNION SELECT 1 FROM suivi WHERE compte = 5').fetchone())
 import travailleur; travailleur.prevenir(); ok('travailleur : rien dans le journal d\'erreurs', not os.path.exists(travailleur.JOURNAL) or 'Traceback' not in open(travailleur.JOURNAL).read())
 sys.exit(ko > 0)
