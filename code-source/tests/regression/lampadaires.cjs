@@ -17,7 +17,7 @@ const U = process.env.URL0 || 'http://localhost:8765', R = __dirname + '/../../.
     const p = await b.newPage({ viewport: { width: 320, height: 200 } }); p.on('pageerror', e => ok(nom + ' : erreur JavaScript', false, String(e)));
     await p.goto(U + '/?tod=noon&sea=summer&nocafe&noregion&q=basse'); await p.waitForFunction(() => window.__dbg?.lamps && !document.getElementById('menu').hidden, null, { timeout: 180000 });
     if (pack) { const L = await p.evaluate(() => __dbg.route().length); await p.setInputFiles('#gpxfile', pack); await p.waitForFunction(l => Math.abs(__dbg.route().length - l) > 5, L, { timeout: 120000 }); await p.waitForTimeout(1500); }
-    await p.waitForFunction(() => __dbg.terrain()?.real?.bcell, null, { timeout: 60000 }).catch(() => ok(nom + ' : décor réel chargé', false));
+    await p.waitForFunction(() => __dbg.terrain()?.real?.bcell, null, { timeout: 180000 }).catch(() => ok(nom + ' : décor réel chargé', false));
     const r = await p.evaluate(({ piana }) => {
       const W = __dbg.lamps, rt = __dbg.route(), T = __dbg.terrain();
       if (piana) { rt.places = [{ s: 1400, name: 'lieu-dit', imp: 4, typ: 0 }, { s: 1500, name: 'capu', imp: 3, typ: 2 }]; W.setRoute(rt, T); }   // le pack d'essai n'a pas de noms de lieux

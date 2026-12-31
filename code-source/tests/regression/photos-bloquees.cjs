@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 (async () => {
   const port = 8765;
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' });
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, locale: 'fr-FR' });  p.setDefaultTimeout(120000);   // l'appui sur Rouler prend près de 30 s sans vraie carte graphique
   await p.addInitScript(() => { const o = window.createImageBitmap; let n = 0; window.createImageBitmap = function (...a) { if (a[0] instanceof Blob && a[0].type === 'image/webp' && (n++ % 3 === 1)) return new Promise(() => {}); return o.apply(this, a); }; });
   await p.goto(`http://localhost:${port}/?tod=noon&sea=summer`); await p.waitForFunction(() => window.__dbg, null, { timeout: 90000 }); await p.waitForTimeout(4000);
   await p.evaluate(v => { const e = document.getElementById('quality'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, 'ultra');
