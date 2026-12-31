@@ -31,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.22.0'
+VERSION = '1.22.1'
+# 1.22.1 : l'essai et l'aperçu disent quel jour l'e-mail partira (« dans 24 h » semblait faux)
 # 1.22.0 : l'organisateur personnalise les e-mails des courses, avec aperçu (/courses-mails, rappels.page_perso) ; contient la 1.21.0
 # 1.21.0 : inscrits d'une course prévenus par e-mail et par notification (rappels.py)
 # 1.20.1 : 1.20.0 + page de confidentialité complétée pour Strava (la 1.20.0 avait repris l'ancienne)

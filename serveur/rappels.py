@@ -419,7 +419,7 @@ def page_perso(cle, q, form=None):
         c.execute('DELETE FROM perso WHERE genre = ? AND course = ? AND quoi = ?', (genre, course, quoi))
         objet, texte, info = '', '', "Texte d'origine remis."
     # aperçu : comme il partirait, avec un coureur inventé ; un champ vide reprend le réglage plus général, sinon le texte d'origine
-    e = E.get(vise) or {'genre': 'course', 'id': '', 'titre': 'Grand Prix du Cap Corse', 'parcours': 'Cap Corse', 'm': 40000, 'dplus': 520, 'depart': t + 3 * JOUR, 'fin': t + 4 * JOUR}
+    e = E.get(vise) or {'genre': 'course', 'id': '', 'titre': 'Grand Prix du Cap Corse', 'parcours': 'Cap Corse', 'm': 40000, 'dplus': 520, 'depart': t + {'veille': JOUR, 'heure': HEURE}.get(quoi or 'veille', 3 * JOUR), 'fin': t + 4 * JOUR}
     montre = quoi or 'veille'
     c.execute('BEGIN')        # le texte à l'écran, sans l'enregistrer
     try:
@@ -429,6 +429,8 @@ def page_perso(cle, q, form=None):
     finally:
         c.execute('ROLLBACK')
     quand = e['depart'] - {'veille': JOUR, 'heure': HEURE}.get(montre, 2 * JOUR)
+    # vraie course : « dans 24 h » est juste le jour de l'envoi, pas aujourd'hui ; la date d'envoi est donc écrite
+    envoi = 'Tel qu\'il partira le %s.' % _date(TEXTES['fr'], quand, 'Europe/Paris') if vise and montre in ('veille', 'heure') and quand > t + 60 else ''
     i = {'compte': 0, 'pseudo': '' if montre == 'annonce' else 'Camille', 'dossard': 12}
     _, _, corps, sujet = message(montre, e, i, {'langue': 'fr', 'fuseau': 'Europe/Paris'}, quand, p)
     moi = next(iter(C.reglages().get('admins') or []), None)
@@ -437,7 +439,7 @@ def page_perso(cle, q, form=None):
             import courriel
             if not moi:
                 raise RuntimeError("pas d'adresse d'organisateur dans les réglages du serveur")
-            courriel.envoyer(moi, '[Essai] ' + sujet, corps)
+            courriel.envoyer(moi, '[Essai] ' + sujet, ('[Essai] %s\n\n' % envoi if envoi else '') + corps)
             info = "E-mail d'essai envoyé à %s seulement. Rien n'est enregistré : touchez « Enregistrer » pour l'utiliser." % moi
         except Exception as x:
             info = "L'e-mail d'essai n'est pas parti : %s" % x
@@ -465,7 +467,7 @@ button.p{{background:#17242b;color:#fff}}.n{{color:#56616b;font-size:14px}}.i{{b
 <label>Votre message<textarea name="message" maxlength="{MAX_MESSAGE}" placeholder="Vide : pas de message en plus">{h(texte)}</textarea></label>
 <p class="n">Mots remplacés pour chaque coureur : <code>{{pseudo}}</code> <code>{{course}}</code> <code>{{depart}}</code> <code>{{dossard}}</code> <code>{{reste}}</code> (temps avant le départ). Votre texte part tel quel, sans traduction, à tous les coureurs.</p>
 <button name="a" value="apercu">Voir l'aperçu</button><button name="a" value="essai">M'envoyer un essai</button><button class="p" name="a" value="garder">Enregistrer</button>{'<button name="a" value="origine">Remettre le texte d’origine</button>' if garde and a != 'origine' else ''}</form>
-<h2>Aperçu{'' if quoi else ' (exemple : e-mail de la veille)'}</h2><div class="m"><b>{h(sujet)}</b><div>{h(corps)}</div></div>
+<h2>Aperçu{'' if quoi else ' (exemple : e-mail de la veille)'}</h2>{'<p class="n">' + h(envoi) + '</p>' if envoi else ''}<div class="m"><b>{h(sujet)}</b><div>{h(corps)}</div></div>
 {'<h2>Textes personnalisés</h2><ul>' + liste + '</ul>' if liste else ''}
 <script>document.getElementById('f').addEventListener('submit',function(){{for(const n of ['objet','message']){{const x=this.elements[n],b=new TextEncoder().encode(x.value);let s='';for(const o of b)s+=String.fromCharCode(o);
 const y=document.createElement('input');y.type='hidden';y.name=n+'64';y.value=btoa(s);this.append(y);x.removeAttribute('name')}}}})</script></html>'''
