@@ -10,6 +10,7 @@ import { dUnBloc } from './etale.js';
 import { ROAD_HALF } from './road.js';
 import { batiXZ, CABANE } from './batistyle.js';
 import { LAY, SCALE, batiMaterial, O_SHOP, O_BALC, O_SIDE, O_ROOF } from './batitex.js';
+import { facadeDe } from './facades.js';
 import { tidy, offset, rects, convex, rectRoof, convexRoof, skirtRoof, polyArea } from './batiroof.js';
 
 const OLD_BORD = typeof location !== 'undefined' && new URLSearchParams(location.search).has('oldbord');   // essais : distance à la route d'avant
@@ -115,10 +116,12 @@ export function gabarit(terrain, b) {
   const st = hut ? CABANE : s0 || batiXZ(cx, cz, ymin);
   // niveaux : nombre entier, comptés depuis le haut du terrain ; la hauteur IGN est respectée à moins d'un demi-étage près
   let top = plain ? Math.max(ymin + H, (ymin + ymax) / 2 + 3.5) : low ? Math.max(ymin + H, ymax + 0.9, (ymin + ymax) / 2 + 2.8) : Math.max(ymin + H, ymax + 2.6);
-  const av = top - ymax, nF = low || usine ? 1 : Math.max(1, Math.round(av / ETAGE)), eh = low ? Math.min(ETAGE, Math.max(2.5, H)) : usine ? Math.min(av, 4) : clamp(av / nF, 2.6, 3.3);
+  const av = top - ymax; let nF = low || usine ? 1 : Math.max(1, Math.round(av / ETAGE)), eh = low ? Math.min(ETAGE, Math.max(2.5, H)) : usine ? Math.min(av, 4) : clamp(av / nF, 2.6, 3.3);
+  const fac = !plain && !annexe && !usine ? facadeDe(b.pts) : null;   // relevé sur photo : vrai nombre de niveaux
+  if (fac?.n && !low) { nF = fac.n; eh = clamp(av / nF, 2.6, 4.6); }
   if (!low && !usine) top = ymax + nF * eh;
   const base = top - nF * eh, floors = Math.round(H / ETAGE);
-  return { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux };
+  return { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux, fac };
 }
 
 // detail = false (tuiles lointaines) : sans sous-face ni épaisseur de toit, invisibles à cette distance
@@ -128,10 +131,10 @@ export function* buildBuildingsG(terrain, list, photo = null, detail = true) {
   for (const b of list) {
     yield;
     const gab = gabarit(terrain, b); if (!gab) continue;
-    const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux } = gab;
+    const { pts, area, cx, cz, ymin, ymax, W, plain, H, steep, annexe, usine, ferme, low, hut, st, top, av, nF, eh, base, floors, maroc, vieux, fac } = gab;
     const h0 = hashi(b.id + 1), rnd = (k) => (hashi(h0 + k * 7919) % 1000) / 1000, pick = (L, k) => L[Math.min(L.length - 1, rnd(k) * L.length | 0)];
     // genre de bâtiment
-    const tour = !plain && !usine && b.use !== 3 && (floors >= 7 || (floors >= 4 && area > 700)), ville = !tour && !plain && !usine && floors >= 3 && b.use !== 3;
+    const tour = fac?.n ? fac.n >= 7 : !plain && !usine && b.use !== 3 && (floors >= 7 || (floors >= 4 && area > 700)), ville = !tour && !plain && !usine && floors >= 3 && b.use !== 3;
     let mat, tint;
     if (plain) { mat = 'beton'; tint = '#eeece6'; }
     else if (usine) { mat = rnd(1) < 0.6 ? 'tole' : 'beton'; tint = pick(['#d8d9d6', '#c3c8ca', '#e6e3da', '#a9b2b6', '#cfc6b4'], 2); }
@@ -144,16 +147,17 @@ export function* buildBuildingsG(terrain, list, photo = null, detail = true) {
       mat = w[0]; tint = pick(w[1], 2);
       if (b.use === 3) { const p = st.walls.find(w => w[0] !== 'enduit' && w[0] !== 'chalet' && w[0] !== 'colombage'); if (p) { mat = p[0]; tint = pick(p[1], 2); } }
     }
-    const vol = rgb(tour ? '#8f969a' : pick(st.vol, 3)), soubois = st.bois && mat === 'chalet';
+    if (fac?.mur) { tint = fac.mur; mat = SCALE[fac.mat] ? fac.mat : 'enduit'; }
+    const vol = rgb(fac?.vol || (tour ? '#8f969a' : pick(st.vol, 3))), soubois = st.bois && mat === 'chalet';
     const set = maroc && !usine ? (vieux ? 6 : 7) : plain ? 4 : usine || annexe ? 4 : ferme ? 5 : b.use === 3 ? 4 : tour ? 3 : st.ouv === 'volets' ? 1 : 2;
-    const shop = (b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < (maroc ? 0.2 : 0.45));
+    const shop = !fac && ((b.use === 5 && nF >= 2) || (ville && b.use !== 1 && rnd(4) < (maroc ? 0.2 : 0.45)));
     // porte : mur qui regarde la route, au plus près du sol
     let door = null, bs = -1e9;
     for (const w of W) { w.n = w.L < 2.1 ? 0 : Math.max(1, Math.round(w.L / BAIE)); w.g = Math.max(Math.ceil((w.hi - 0.35 - base) / eh), -6); w.gap = base + w.g * eh - w.lo; if (w.n && w.g < nF && w.gap < 0.75) { const s = Math.min(w.L, 9) * 0.5 - Math.min(w.d, 80) * 0.25 - w.gap * 3; if (s > bs) { bs = s; door = w; } } }
     const y0 = ymin - 0.8;
     const front = door ? door.wall : -1;
     // longue façade ancienne : plusieurs maisons mitoyennes de couleurs différentes
-    const mito = !maroc && ville && W.some(w => w.seg > 0) && rnd(6) < 0.7;
+    const mito = !fac?.mur && !maroc && ville && W.some(w => w.seg > 0) && rnd(6) < 0.7;
     W.forEach((w, wi) => {
       let m = mat, t = rgb(tint), v = vol;
       if (mito && w.seg > 0) { const k = st.walls[0]; m = k[0]; t = rgb(k[1][hashi(h0 + w.wall * 31 + w.seg) % k[1].length]); v = rgb(st.vol[hashi(h0 + w.seg * 7) % st.vol.length]); }

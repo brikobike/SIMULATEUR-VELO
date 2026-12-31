@@ -93,6 +93,7 @@ import { fetchRegion, regionV } from './region.js';
 import { fetchWater, WATER_V } from './waterdata.js';
 import { fetchRue, RUE_V } from './ruedata.js';
 import { Rue, dessinGoutte } from './rue.js';
+import { setFacades, avecCommerces } from './facades.js';
 import { CORSE_RUE } from './rueCorse.js';
 import { fetchNationales, surNationale, NAT_V } from './nationales.js';
 import { CORSE_NAT } from './nationalesCorse.js';
@@ -569,6 +570,7 @@ const churches = new Churches(scene);
 const sights = new Sights(scene), rue = new Rue(scene), forts = new Forts(scene);
 const trottoirs = new Trottoirs(scene), passants = new Passants(scene, trottoirs), palmiers = new Palmiers(scene), NO_TROTTOIR = new URLSearchParams(location.search).has('notrottoir');   // essais : ?notrottoir, ?nopassants
 const calanques = new Calanques(scene, SPL);
+let packFacades = null;   // façades relevées sur photos (facades.js) ; window.__facades : essais
 let packLandmarks = null, packPlaces = null;   // repères du pack chargé (sinon ceux du Cap Corse avec le décor d'origine)
 // ---------- état ----------
 let route, terrain, road, q = QUALITY.moyenne;
@@ -849,7 +851,7 @@ function trottoirsReperes() {
   trottoirs.gene = (x, z, type) => type !== 'potelet' && (rue.shops.some(o => Math.hypot(o.x - x, o.z - z) < (o.t ? 9 : 4.5)) || rue.eaux.some(o => Math.hypot(o.x - x, o.z - z) < 3));
   trottoirs.clear(); passants.vider(); palmiers.clear();
 }
-function placeRue() { rue.setRoute(NO_RUE || !realOn ? null : real === defaultReal ? CORSE_RUE : vie, route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
+function placeRue() { rue.setRoute(!realOn ? null : avecCommerces(NO_RUE ? null : real === defaultReal ? CORSE_RUE : vie, route), route, terrain, [...sights.pass.map(p => sights.signAt(p)), ...(towns.list || []).map(b => b.s)]); }
 // 2026-12-29 : balises blanches seulement sur les routes nationales, cherchées et gardées de la même façon. Une réponse tardive
 // pose les balises sans toucher au reste, même en roulant.
 const NO_NAT = NO_REGION || new URLSearchParams(location.search).has('nonat');
@@ -961,7 +963,7 @@ function loadRoute(gpx) {
   sideRoads.colAt = bankColor; sideRoads.groundMat = terrainMat;
   road = new Road(route, scene, { terrain, ground: (x, z) => sideRoads.ground(x, z), clear: (x, z) => sideRoads.clearance(x, z), colAt: bankColor, groundMat: terrainMat }); placeNat();
   { const lm = !realOn ? null : real === defaultReal ? CORSE_LANDMARKS : packLandmarks?.length ? packLandmarks : region?.tw || packLandmarks;
-    placeForts();
+    placeForts(); setFacades(realOn && real !== defaultReal ? packFacades : null, route);
     setBuildingMask([...forts.masque(), ...landmarks.maskFor(lm, route), ...churches.maskFor(!realOn ? null : real === defaultReal ? CORSE_CHURCHES : region?.ch, route, terrain), ...sights.maskFor(forts.sansDouble(!realOn ? null : real === defaultReal ? CORSE_SIGHTS : region?.sights), route)]); churches.build(terrain, q.shadows); landmarks.build(lm, route, terrain, q.shadows); }
   { const lakes = realOn && real !== defaultReal ? lakesFor(packLakes, route) : [];
     if (lakeGroup) { scene.remove(lakeGroup); lakeGroup.traverse(o => o.geometry?.dispose()); }
@@ -4111,6 +4113,7 @@ function installPack(p, r, o, g, w, v, n, f) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = r; ortho = o;
   packLandmarks = Array.isArray(p.header.landmarks) ? p.header.landmarks : null;
+  packFacades = Array.isArray(p.header.facades) ? p.header.facades : window.__facades || null;
   packPlaces = Array.isArray(p.header.places) ? p.header.places : null;
   packLakes = Array.isArray(p.header.lakes) ? p.header.lakes : null;
   packRoads = Array.isArray(p.header.roads) ? p.header.roads : null;
@@ -4126,7 +4129,7 @@ let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
 function backToCorse(load = true) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
-  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = fortsD = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
+  real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = fortsD = null; packFacades = packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
   if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {

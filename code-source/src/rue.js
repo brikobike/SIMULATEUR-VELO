@@ -147,7 +147,7 @@ export class Rue {
     this.villes = (route.places || []).filter(p => p.typ === 0 && p.imp === 1).map(p => { const i = Math.max(0, Math.min(route.n - 1, Math.round(p.s / route.step))); return { x: route.x[i], z: route.z[i] }; });
     const kx = Math.cos(route.lat0 * Math.PI / 180) * 111320, f = kx / (Math.cos(D.la0 * Math.PI / 180) * 111320), ox = (D.lo0 - route.lon0) * kx, oz = -(D.la0 - route.lat0) * 110540;
     const P = (x, z) => [x * f + ox, z + oz], put = (x, z, q, o) => { const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); let c = this.grid.get(k); if (!c) this.grid.set(k, c = { S: [], C: [], W: [] }); c[q].push(o); };
-    D.S.forEach((s, i) => { const [x, z] = P(s[0] / 10, s[1] / 10), o = { x, z, k: KIND[s[2]] ? s[2] : 'boutique', n: s[3], t: s[4], i }; this.shops.push(o); put(x, z, 'S', o); const r = s[4] ? 9 : 5; vide({ x, z, r }, x - r, x + r, z - r, z + r); });
+    D.S.forEach((s, i) => { const [x, z] = P(s[0] / 10, s[1] / 10), o = { x, z, k: KIND[s[2]] ? s[2] : 'boutique', n: s[3], t: s[4], c: s[5], i }; this.shops.push(o); put(x, z, 'S', o); const r = s[4] ? 9 : 5; vide({ x, z, r }, x - r, x + r, z - r, z + r); });
     for (const c of D.C) {
       const R = []; let x = 0, z = 0; for (let i = 1; i + 1 < c.length; i += 2) { x += c[i]; z += c[i + 1]; R.push(P(x / 4, z / 4)); }
       if (R.length > 3 && Math.hypot(R[0][0] - R[R.length - 1][0], R[0][1] - R[R.length - 1][1]) < 0.6) R.pop(); if (R.length < 3) continue;
@@ -230,7 +230,7 @@ export class Rue {
     return s.d > ROAD_HALF + m && roadClear(x, z) > m * 0.6 && !near.some(b => inPoly(b.pts, x, z) || polyDist(b.pts, x, z) < 0.35) ? s.h : null; }
 
   commerce(o, K) {
-    const p = this.place(o); if (!p) return; const T = KIND[o.k], r = (n) => hash(o.i * 977 + n), pick = (L, n) => L[r(n) * L.length | 0], bois = pick(T.b, 1), clair = parseInt(bois.slice(1, 3), 16) > 150;
+    const p = this.place(o); if (!p) return; const T = KIND[o.k], r = (n) => hash(o.i * 977 + n), pick = (L, n) => L[r(n) * L.length | 0], bois = o.c || pick(T.b, 1), clair = parseInt(bois.slice(1, 3), 16) > 150;
     const q = (B, s0, s1, y0, y1, d, uv, n = [p.nx, 0, p.nz]) => {   // panneau vertical vu de la rue : u croît vers la droite de celui qui regarde
       const a = p.X(s1, d), b = p.X(s0, d); B.p.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]); for (let k = 0; k < 6; k++) B.n.push(...n);
       const [u0, v0, u1, v1] = uv; B.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
@@ -242,7 +242,7 @@ export class Rue {
     const cx = T.c % 4, cy = T.c >> 2; q(K.verre, -p.w / 2 + 0.06, p.w / 2 - 0.06, p.y0, yv - 0.02, 0.135, [cx / 4 + 0.001, 1 - (cy + 0.995) / 4, (cx + 1) / 4 - 0.001, 1 - (cy + 0.005) / 4]);
     const nom = o.n || t(T.n), e = K.noms.length; if (e < 64) { K.noms.push({ nom, clair, w: p.w - 0.2, h: bh - 0.12, serif: r(3) < 0.45, fond: bois }); q(K.ens, -p.w / 2 + 0.1, p.w / 2 - 0.1, yv + 0.04, p.y1 - 0.08, 0.135, [e, 0, e, 1]); }
     // store en toile, s'il ne dépasse pas sur la chaussée
-    const store = r(5) < T.s && [-p.w / 2, 0, p.w / 2].every(s => { const c = p.X(s, 1.3); return this.libre(p.near, c[0], c[1], 0.3) != null; });
+    const store = !o.c && r(5) < T.s && [-p.w / 2, 0, p.w / 2].every(s => { const c = p.X(s, 1.3); return this.libre(p.near, c[0], c[1], 0.3) != null; });
     if (store && yv - p.y0 > 2) {
       const n = Math.max(4, Math.round(p.w / 0.42)), c1 = pick(STORE, 6), ray = r(7) < 0.6, y = yv, yb = Math.max(p.y0 + 2, yv - 0.42);
       for (let k = 0; k < n; k++) { const w = p.w / n, x = -p.w / 2 + (k + 0.5) * w, col = ray && k % 2 ? '#efe8d8' : c1, dy = y - yb, a = Math.atan2(dy, 1.15), g = new THREE.PlaneGeometry(w, Math.hypot(1.15, dy)); g.rotateX(-Math.PI / 2 + a); g.translate(x, (y + yb) / 2, 0.14 + 0.575); piece(paint(g, col)); const v = new THREE.PlaneGeometry(w, 0.2); v.translate(x, yb - 0.1, 1.29); piece(paint(v, col)); }
