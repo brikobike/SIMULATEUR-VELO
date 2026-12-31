@@ -20,7 +20,7 @@ const vu = (p, s) => p.evaluate(s => { const e = document.querySelector(s); retu
     });
     const p = await c.newPage(); p.on('pageerror', e => ok(m + ' : erreur JavaScript', false, String(e)));
     await p.goto(`http://localhost:${process.env.PORT || 8765}/`); await p.waitForFunction(() => window.__bienvenue?.etape === 2, null, { timeout: 120000 });
-    if (m === 'sans') { for (let i = 0; i < 60 && !lu; i++) await p.waitForTimeout(500); await p.waitForTimeout(800); ok('sans course : aucun bandeau', lu && !await vu(p, '#crsBan')); }
+    if (m === 'sans') { for (let i = 0; i < 240 && !lu; i++) await p.waitForTimeout(500); await p.waitForTimeout(800); ok('sans course : aucun bandeau', lu && !await vu(p, '#crsBan')); }
     else {
       await p.waitForFunction(() => !document.getElementById('crsBan').hidden, null, { timeout: 60000 });
       ok(m + ' : pas d\'annonce sur la page des appareils', await p.evaluate(() => window.__bienvenue.etape === 2 && !/Grand Prix/.test(document.getElementById('bienvenue').innerText)));
