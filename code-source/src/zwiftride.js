@@ -45,7 +45,7 @@ const ZWIFT_CO = 0x094a, RIDE_LEFT = 0x08;
 const DEV_INFO = '0000180a-0000-1000-8000-00805f9b34fb', FW_REV = '00002a26-0000-1000-8000-00805f9b34fb';
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 export class ZwiftRideCtl {
-  constructor() { this.devs = []; this.onpress = null; this.onrelease = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; this.lastMsg = 0; }
+  constructor() { this.vus = { gauche: false, droite: false }; this.devs = []; this.onpress = null; this.onrelease = null; this.onpaddle = null; this.onchange = null; this.name = ''; this.battery = null; this.lastMsg = 0; }
   get connected() { return this.devs.some(d => d.ok); }
   get count() { return this.devs.length; }
   get retrying() { return this.devs.some(d => d.retrying); }
@@ -130,19 +130,23 @@ export class ZwiftRideCtl {
     d.retrying = true; const t0 = Date.now();
     const again = async () => {
       if (d.manual || !this.devs.includes(d)) { d.retrying = false; return; }
-      try { await this.setup(d, 1); d.retrying = false; this.onchange?.('reconnectée', d); return; } catch (e) { d.ok = false; }
+      try { await this.setup(d, 1); d.retrying = false; d.locked = false; this.onchange?.('reconnectée', d); return; }
+      catch (e) { d.ok = false; if (e && e.message === 'LOCKED' && !d.locked) { d.locked = true; this.onchange?.('verrouillée', d); } }   // service Zwift caché = verrou de Zwift (pas une simple coupure)
       if (Date.now() - t0 > 15 * 60e3) { d.retrying = false; this.devs = this.devs.filter(x => x !== d); this.onchange?.('déconnectée', d); return; }
       setTimeout(again, Date.now() - t0 < 60e3 ? 2000 : 5000);
     };
     setTimeout(again, 700);
   }
-  disconnect() { for (const d of this.devs.splice(0)) { d.manual = true; d.ok = false; this.lacher(d); try { d.dev.gatt.disconnect(); } catch (e) {} } }
+  disconnect() { this.vus = { gauche: false, droite: false }; for (const d of this.devs.splice(0)) { d.manual = true; d.ok = false; this.lacher(d); try { d.dev.gatt.disconnect(); } catch (e) {} } }
   // un message reçu (aussi utilisé par les tests : window.__zr.feed([...]))
   feed(bytes, d = this.devs[0] || (this._t ||= { prev: 0, side: null })) {
     this.lastMsg = performance.now();
     if (!bytes.length || bytes[0] !== 0x23) return;
     const { pressed, paddles } = parseKeypad(bytes.subarray(1));
     const down = pressed & ~d.prev, up = d.prev & ~pressed; d.prev = pressed;
+    // preuve qu'un côté marche : un de ses boutons est vraiment arrivé (la gauche relaie la droite : une connexion ouverte ne prouve rien)
+    const vu = (c) => { if (!this.vus[c]) { this.vus[c] = true; this.onchange?.('vu', d); } };
+    if (down & LEFT_KEYS) vu('gauche'); if (down & RIGHT_KEYS) vu('droite');
     if (down && !d.side) { const side = down & LEFT_KEYS ? 'gauche' : down & RIGHT_KEYS ? 'droite' : null; if (side) { d.side = side; this.onchange?.('côté', d); } }
     for (const k in BTN) if (up & BTN[k]) this.onrelease?.(k);
     for (const k in BTN) if (down & BTN[k]) this.onpress?.(k);
