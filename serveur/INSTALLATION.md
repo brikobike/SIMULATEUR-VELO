@@ -184,5 +184,7 @@ Mise à jour : charger `simvelo-serveur-1.22.1-code-complet.zip` dans `/home/mop
 
 Pages `/stats` et `/testeurs` (même adresse, même clé). Le pays est trouvé sur le serveur (`pays.py`, `pays-ip.bin`) sans garder l'adresse IP ;
 il se remplit à partir de l'installation. Pour refaire les fichiers des pays : `outils/pays.cjs`.
-Mise à jour : charger `simvelo-serveur-1.23.0-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
-`/api/sante` doit indiquer `"version": "1.23.0"`.
+Mise à jour : charger `simvelo-serveur-1.23.1-code-complet.zip` dans `/home/mopa4709`, Extraire, puis Setup Python App > Restart ;
+`/api/sante` doit indiquer `"version": "1.23.1"`.
+1.23.1 : même présentation et mêmes onglets sur Circuits Premium, E-mails des courses et Briko-ride café (visuel seulement : aucune donnée changée).
+Avec l'appli 13.59, un seul bouton « Administration » en bas de Réglages ouvre ces pages.

@@ -400,16 +400,12 @@ def action(form):
 
 
 STYLE = '''
-.cols{display:grid;gap:20px;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);align-items:start}.cols>div{display:grid;gap:20px;min-width:0}
-.on{background:var(--vert2)}.off{background:var(--ocre2)}.c>p{margin:8px 0 12px}
-.h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.h>b{font-size:17px;overflow-wrap:anywhere}.b{display:flex;flex-wrap:wrap;gap:8px}.b form{display:flex;flex-direction:column;gap:6px}form p[role=alert]{font-size:14px;color:var(--rouge);max-width:260px}
-.liste{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}.k{display:flex;flex-direction:column;gap:12px}.k.fini{box-shadow:none;background:none}
+.k{display:flex;flex-direction:column;gap:12px}.k.fini{box-shadow:none;background:none}
 .qui{display:flex;gap:11px;min-width:0}.qui i{width:42px;height:42px;border-radius:50%;background:var(--orange2);color:var(--texte);font:600 16px/42px system-ui,sans-serif;text-align:center;flex:none}.qui b{display:block;font-size:17px;line-height:1.3;overflow-wrap:anywhere}.qui span{font-size:14px;color:var(--doux);overflow-wrap:anywhere;display:block;line-height:1.35}
 .code{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--creux);border-radius:10px;padding:6px 6px 6px 14px}.code b{font:600 18px ui-monospace,Consolas,monospace;letter-spacing:.03em;overflow-wrap:anywhere}.code button{background:var(--carte)}
 .fini .code b{text-decoration:line-through;color:var(--doux);font-weight:500}.jauge{height:8px;border-radius:4px;background:var(--bleu2);margin:6px 0;overflow:hidden}.jauge i{display:block;height:100%;background:var(--bleu);border-radius:4px}.jauge.plein{background:var(--rouge2)}.jauge.plein i{background:var(--rouge)}
 .lt{display:flex;justify-content:space-between;gap:10px;font-size:14px}.k>.b{margin-top:auto}.k .b button,.k .b .bt{font-size:14px;padding:7px 11px}
-.outils{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 14px}.outils input{flex:1 1 180px;width:auto}.filtres{display:flex;flex-wrap:wrap;gap:6px}.filtres button{border-radius:99px;font-size:14px;min-height:38px;padding:6px 13px}.filtres button[aria-pressed=true]{background:var(--texte);color:var(--carte);border-color:var(--texte)}
-@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div{display:contents}#verrou{order:-1}}
+@media(max-width:900px){#verrou{order:-1}}
 '''
 
 SCRIPT = '''<script>document.querySelectorAll('.copier').forEach(b=>b.onclick=async()=>{const x=b.dataset.t||(b.dataset.t=b.textContent);try{await navigator.clipboard.writeText(b.dataset.m)}catch(e){

@@ -4868,17 +4868,17 @@ $('acctSyncBtn').addEventListener('click', () => acctSync(true));
 function statsClose() { const b = $('statsView'); if (b.hidden) return; b.hidden = true; b.querySelector('iframe')?.remove(); }
 $('statsClose').addEventListener('click', () => { const st = history.state?.stats; statsClose(); if (st) history.back(); });
 addEventListener('popstate', () => statsClose());   // bouton Retour du téléphone
-$('statsBtn').addEventListener('click', () => adminPage('url', t('Statistiques'), '1.5.1'));
-$('testeursBtn').addEventListener('click', () => adminPage('testeurs', t('Codes testeurs'), '1.13'));
-async function adminPage(cle, titre, version) {
+// 13.59 : un seul bouton ; on passe d'une page à l'autre (statistiques, codes testeurs, circuits Premium…) par les onglets du serveur
+$('statsBtn').addEventListener('click', adminPage);
+async function adminPage() {
   $('statsMsg').textContent = t('Ouverture…');
   try {
     const r = await fetch(convSrv() + '/api/compte/stats', { headers: { Authorization: 'Bearer ' + jeton() }, cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j[cle]) throw new Error(j.erreur || (r.ok || r.status === 404 ? t('mettez le serveur à jour ({v})', { v: version }) : 'erreur ' + r.status));
+    if (!r.ok || !j.url) throw new Error(j.erreur || (r.ok || r.status === 404 ? t('mettez le serveur à jour ({v})', { v: '1.23' }) : 'erreur ' + r.status));
     // cadre neuf à chaque fois (src posé avant l'insertion : pas d'entrée en plus dans l'historique)
     $('statsView').querySelector('iframe')?.remove();
-    const f = document.createElement('iframe'); f.title = titre; f.allow = 'clipboard-write'; $('statsTitre').textContent = titre; f.style.cssText = 'flex:1;width:100%;border:0;background:#fff'; f.src = j[cle];
+    const f = document.createElement('iframe'); f.title = t('Administration'); f.allow = 'clipboard-write'; f.style.cssText = 'flex:1;width:100%;border:0;background:#fff'; f.src = j.url;
     $('statsView').append(f); $('statsView').hidden = false;
     try { history.pushState({ stats: 1 }, ''); } catch (e) {}
     $('statsMsg').textContent = '';

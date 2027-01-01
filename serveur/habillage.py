@@ -1,4 +1,4 @@
-# Présentation commune des pages de Patrick (/stats et /testeurs) : couleurs, en-tête, onglets. Clair ou sombre selon l'appareil.
+# Présentation commune des pages de Patrick (/stats, /testeurs, /circuits-admin, /courses-mails, /cafe-admin) : couleurs, en-tête, onglets. Clair ou sombre selon l'appareil.
 import html
 
 LOGO = ('<svg viewBox="0 0 512 512" aria-hidden="true"><g transform="translate(-6,-8)"><path d="M-60 440 160 212 262 300 375 160 600 440z" fill="#3f6d4c"/>'
@@ -30,6 +30,12 @@ input[type=text],input[type=email],input[type=number],input[type=search],input:n
 .f{display:grid;gap:14px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.f label{font-size:14px;font-weight:550}.f input{margin-top:4px}
 .info{background:var(--bleu2);border-radius:12px;padding:12px 16px}
 .oui,.non,.att{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;flex:none}.oui{color:var(--vert);background:var(--vert2)}.non{color:var(--rouge);background:var(--rouge2)}.att{color:var(--ocre);background:var(--ocre2)}
+.cols{display:grid;gap:20px;grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr);align-items:start}.cols>div{display:grid;gap:20px;min-width:0}
+.on{background:var(--vert2)}.off{background:var(--ocre2)}.c>p{margin:8px 0 12px}
+.h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.h>b{font-size:17px;overflow-wrap:anywhere}.b{display:flex;flex-wrap:wrap;gap:8px}.b form{display:flex;flex-direction:column;gap:6px}form p[role=alert]{font-size:14px;color:var(--rouge);max-width:260px}
+.outils{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 14px}.outils input{flex:1 1 180px;width:auto}.filtres{display:flex;flex-wrap:wrap;gap:6px}.filtres button{border-radius:99px;font-size:14px;min-height:38px;padding:6px 13px}.filtres button[aria-pressed=true]{background:var(--texte);color:var(--carte);border-color:var(--texte)}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.cols>div{display:contents}}
+.liste{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
 @media(max-width:760px){.tete>div,main{padding-left:14px;padding-right:14px}main{gap:16px}.tuiles{grid-template-columns:1fr 1fr;gap:10px}.t{padding:12px 14px}.t b{font-size:27px}.c{padding:16px 14px}}
 '''
 
@@ -42,4 +48,6 @@ def page(cle, ici, titre, corps, style=''):
     return (f'<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>{titre} – BRIKO-RIDE ULTRA</title><style>{STYLE}{style}</style>'
             f'<header class=tete><div class=marque>{LOGO}<div><span>BRIKO-RIDE ULTRA</span><h1>{titre}</h1></div></div>'
-            f'<div><nav class=onglets aria-label="Pages de gestion">{nav}</nav></div></header><main>{corps}</main></html>')
+            f'<div><nav class=onglets aria-label="Pages de gestion">{nav}</nav></div></header><main>{corps}</main>'
+            # téléphone : l'onglet ouvert reste visible dans la rangée qui défile
+            '<script>{const n=document.querySelector(".onglets"),a=n.querySelector("[aria-current]");if(a)n.scrollLeft=a.offsetLeft-n.offsetLeft-(n.clientWidth-a.offsetWidth)/2}</script></html>')
