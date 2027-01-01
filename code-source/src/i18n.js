@@ -159,6 +159,8 @@ const D = {
   "circuit Premium, jusqu'au {d}": ["Premium route, until {d}", "Premium-Strecke, bis {d}", "percorso Premium, fino al {d}", "recorrido Premium, hasta el {d}"],
   // ---- drapeaux ----
   "Drapeau à côté du nom": ["Flag next to your name", "Flagge neben dem Namen", "Bandiera accanto al nome", "Bandera junto al nombre"],
+  "Automatique": ["Automatic", "Automatisch", "Automatica", "Automática"],
+  "Automatique : pays de votre connexion internet. Si ce n'est pas le vôtre, choisissez-le dans la liste.": ["Automatic: country of your internet connection. If it is not yours, pick it from the list.", "Automatisch: Land Ihrer Internetverbindung. Wenn es nicht Ihres ist, wählen Sie es in der Liste.", "Automatica: paese della tua connessione internet. Se non è il tuo, sceglilo nell'elenco.", "Automática: país de su conexión a internet. Si no es el suyo, elíjalo en la lista."],
   "Aucun drapeau": ["No flag", "Keine Flagge", "Nessuna bandiera", "Sin bandera"],
   // ---- conseils de santé et de sécurité ----
   "Avant de rouler": ["Before you ride", "Vor der Fahrt", "Prima di pedalare", "Antes de rodar"],

@@ -49,7 +49,7 @@ import { forestNear } from './crickets.js';
 import { Daylight, NIGHT, sunEvent } from './daylight.js';
 import { bikeLights, StreetLamps } from './nightlights.js';
 import { Banners } from './banners.js';
-import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, remplirPays, monPays, garderPays, paysDe } from './drapeaux.js';
+import { langueNoms, drapeauHtml, drapeauEl, dessineDrapeau, planchePrete, remplirPays, monPays, garderPays, devinerPays, paysDe } from './drapeaux.js';
 import { MARQUE, BAN_MAX, lireBanderole, pourBanderole, encouragements, MARQUE_ROUTE, ROUTE_MAX, lireRoute, pourRoute } from './banderole.js';
 import { Peinture } from './peinture.js';
 import { Fumee } from './fumee.js';
@@ -3326,11 +3326,16 @@ function raceEnd() {
 try { $('crsName').value = localStorage.getItem('simvelo:name') || ''; } catch (e) {}
 $('crsName').addEventListener('change', () => { const v = $('crsName').value.trim(); $('mpName').value = v; try { localStorage.setItem('simvelo:name', v); } catch (e) {} });
 // drapeau à côté du nom (12.92) : un seul choix, montré près du pseudo de groupe et de celui de course ; suit le compte (sync.js)
-langueNoms(LOCALE); group.pays = monPays();
+langueNoms(LOCALE);
+function drapeauMaj() {
+  for (const id of ['mpPays', 'crsPays']) remplirPays($(id), t('Aucun drapeau'), t('Automatique'));
+  group.pays = monPays(); if (group.course) group.course.pays = monPays();
+}
+const drapeauAuto = () => devinerPays(convSrv()).then(oui => { if (oui) drapeauMaj(); });   // pays de la connexion, si rien n'est choisi
+drapeauMaj(); drapeauAuto();
 for (const id of ['mpPays', 'crsPays']) {
-  remplirPays($(id), t('Aucun drapeau'));
   $(id).addEventListener('change', () => {
-    const v = $(id).value; garderPays(v); $('mpPays').value = $('crsPays').value = v; group.pays = v; if (group.course) group.course.pays = v;
+    const v = $(id).value; garderPays(v); drapeauMaj(); if (v === 'auto') drapeauAuto();
     if (jeton()) cafeApi('/pays', { methode: 'POST', corps: { pays: v } }).catch(() => {});   // serveur < 1.15 : rien
   });
 }

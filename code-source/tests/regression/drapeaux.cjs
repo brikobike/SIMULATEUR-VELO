@@ -1,10 +1,10 @@
-// Drapeaux de nationalité à côté des noms (demande de Patrick, 2026-12-28) : choix du pays (ou aucun, jamais deviné), envoi au groupe,
+// Drapeaux de nationalité à côté des noms (demande de Patrick, 2026-12-28) : choix du pays (ou aucun), pays de connexion tant que rien n'est choisi (2027-01-01), envoi au groupe,
 // affichage au-dessus des cyclistes, dans la liste, dans les courses et au café ; rien ne casse avec une ancienne appli ou un ancien serveur.
 // Serveur simulé. CAPT=dossier : captures.
 const { chromium, devices } = require('playwright');
 const URL0 = `http://localhost:${process.env.PORT || 8765}/`, D = process.env.CAPT;
 let ko = 0; const ok = (n, v, d = '') => { if (!v) ko = 1; console.log((v ? 'OK     ' : 'ÉCHEC  ') + n, v ? '' : JSON.stringify(d)); };
-const envois = [], recu = []; let vieux = false, s0 = 0, pairs = [];
+const envois = [], recu = []; let vieux = false, ici = 'ch', nPays = 0, s0 = 0, pairs = [];
 const T = Date.now() / 1000;
 const seance = { plateforme: 'pc', appareil: 'z', parcours: 'Cap Corse', km: 12.4, km_total: 48, watts: 212, kmh: 31.2, fc: 141, depuis_min: 25, en_cours: true, il_y_a_s: 3, debut: T - 1500, lat: null, lon: null, carte: false, dplus: 180, pente: 2.1 };
 async function mock(ctx) {
@@ -14,6 +14,7 @@ async function mock(ctx) {
     if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT' } });
     const dr = (o) => vieux ? o : { ...o, drapeaux: { Patrick: 'fr', Marco: 'it', Emma: 'be', Jonas: 'de', Luc: '' } };
     if (p === '/api/sante') return J({ ok: true, version: vieux ? '1.14.1' : '1.15.0', cafe: true, put: true });
+    if (p === '/api/pays') { nPays++; return vieux ? J({ erreur: 'introuvable' }, 404) : J({ pays: ici }); }
     if (p.startsWith('/api/groupe/')) { const b = JSON.parse(r.postData()); if (b.m) { envois.push(b.m); s0 = b.m.s; } return J({ intervalle: 1000, pairs: Object.fromEntries(pairs.map(([id, x]) => [id, { age: 0, m: { s: s0 + x.d, v: 7, p: x.p, c: 88, h: 0, j: x.j, x: x.x, z: 0, n: x.n, ...(x.y !== undefined ? { y: x.y } : {}) } }])) }); }
     if (p === '/api/courses') return J({ maintenant: T, admin: false, courses: [], finies: [{ id: 'abababababab', titre: 'Course du dimanche', etat: 'finie', depart: T - 7200, d0: 0, d1: 20000, distance: 20000, inscrits: 3, parcours: 'corse' }] });
     if (p === '/api/courses/abababababab') return J({ id: 'abababababab', etat: 'finie', resultats: [['Marco', 'it', 1800], ['Patrick', 'fr', 1822], ['Luc', undefined, 1900]].map(([pseudo, pays, temps], i) => ({ place: i + 1, dossard: i + 1, pseudo, pays, temps, distance: 20000, statut: 'fini', points: 100 - i * 20, maillot: i })) });
@@ -38,7 +39,9 @@ async function mock(ctx) {
   if (!LOT || LOT === 'route') {
   const p = await page({ viewport: { width: 1280, height: 720 } }, { 'simvelo:name': 'Patrick' });
   await p.goto(URL0 + '?tod=noon'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden);
-  ok('pays jamais deviné : « Aucun drapeau » au départ', await p.evaluate(() => { const s = document.getElementById('mpPays'); return s.value === '' && s.options[0].textContent === 'Aucun drapeau' && s.options.length > 240; }));
+  await p.waitForFunction(() => localStorage.getItem('simvelo:paysAuto'));
+  ok('rien choisi : pays de la connexion, sur les deux listes', await p.evaluate(() => ['mpPays', 'crsPays'].every(i => { const s = document.getElementById(i); return s.value === 'auto' && s.options[0].textContent === 'Automatique (Suisse)' && s.options[1].textContent === 'Aucun drapeau' && s.options.length > 240; }) && localStorage.getItem('simvelo:pays') === null));
+  ok('le drapeau trouvé part au groupe', await p.evaluate(() => window.__dbg.group ? __dbg.group.sv.pays === 'ch' : true));
   ok('pays en français, par ordre alphabétique', await p.evaluate(() => { const L = [...document.getElementById('mpPays').options].map(o => o.textContent); return L.includes('Belgique') && L.includes('États-Unis') && L.indexOf('Espagne') < L.indexOf('États-Unis') && L.indexOf('États-Unis') < L.indexOf('France'); }));
   pairs = [['aaaa1', { n: 'Marco', y: 'it', d: 33, p: 231, j: 2, x: 'm' }], ['aaaa2', { n: 'Emma', y: 'be', d: 36, p: 187, j: 3, x: 'f' }], ['aaaa3', { n: 'Luc', d: 40, p: 204, j: 4, x: 'm' }], ['aaaa4', { n: 'Sofia', y: '<img src=x>', d: 700, p: 150, j: 1, x: 'm' }]];
   await p.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'fr'; s.dispatchEvent(new Event('change')); });
@@ -70,6 +73,18 @@ async function mock(ctx) {
   ok('classement d\'une course', C.join() === 'Italie,France,', C); await q.waitForTimeout(800); await cap(q, 'pc-course');
   await q.context().close();
   }
+  // ---- un choix fait à la main passe devant ; un voyage ne change rien ; retour à « Automatique » ; ancien serveur
+  if (!LOT || LOT === 'menu') for (const [nom, init, pays, v, txt, appels] of [
+    ['« Aucun drapeau » choisi : jamais rempli', { 'simvelo:pays': '' }, 'ch', '', 'Automatique', 0], ['pays choisi : jamais remplacé', { 'simvelo:pays': 'be' }, 'ch', 'be', 'Automatique', 0],
+    ['voyage : le premier pays trouvé reste', { 'simvelo:paysAuto': 'fr' }, 'es', 'auto', 'Automatique (France)', 0], ['connexion inconnue : pas de drapeau', {}, '', 'auto', 'Automatique', 1], ['ancien serveur : pas de drapeau', {}, null, 'auto', 'Automatique', 1]]) {
+    ici = pays; vieux = pays === null; nPays = 0;
+    const m = await page({ viewport: { width: 1280, height: 800 } }, { 'simvelo:name': 'Patrick', ...init }); await m.goto(URL0 + '?tod=noon&tab=groupe'); await m.waitForFunction(() => window.__dbg); await m.waitForTimeout(1500);
+    const e = await m.evaluate(() => { const s = document.getElementById('mpPays'); return [s.value, s.options[0].textContent]; });
+    ok(nom, e[0] === v && e[1] === txt && nPays === appels, [e, nPays]);
+    if (v === 'be') { await m.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'auto'; s.dispatchEvent(new Event('change')); }); await m.waitForTimeout(1500); ok('retour à « Automatique » : pays de la connexion', await m.evaluate(() => { const s = document.getElementById('crsPays'); return s.value === 'auto' && s.options[0].textContent; }) === 'Automatique (Suisse)'); await m.waitForFunction(() => document.getElementById('boot').hidden); await cap(m, 'pc-automatique'); }
+    await m.context().close();
+  }
+  ici = 'ch'; vieux = false;
   // ---- café
   for (vieux of !LOT || LOT === 'cafe' ? [false, true] : []) {
     const k = await page({ ...devices['Pixel 7'] }, { 'simvelo:jeton': 'J1' }), v = vieux ? ' (ancien serveur)' : '';
