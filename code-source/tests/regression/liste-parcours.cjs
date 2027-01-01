@@ -21,7 +21,8 @@ noms.forEach((nom, i) => { const tot = [20, 11, 53, 0, 11, 0, 4][i] || 0, km = 4
     await p.reload(); await pret();
     // décor 3D ralenti derrière le menu (sans carte graphique il occupe tout le processeur en 4K)
     await p.evaluate(() => { window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 1500); document.querySelector('.mnav [data-tab=parcours]').click(); });
-    await p.waitForFunction((n) => document.querySelectorAll('#lib .libname').length === n, noms.length + 1, { timeout: 30000 });
+    // + le Cap Corse, + le Nouvel An jusqu'au 31 janvier 2027
+    await p.waitForFunction((n) => document.querySelectorAll('#lib .libname').length === n, noms.length + 1 + (Date.now() < Date.UTC(2027, 1, 1) ? 1 : 0), { timeout: 30000 });
     for (const [nom, width, height, tel, entier] of ECRANS) {
       if (!!tel !== !!mobile || process.env.LOT && !tel && (width > 2000) !== (process.env.LOT === 'grand')) continue;
       await p.setViewportSize({ width, height });
