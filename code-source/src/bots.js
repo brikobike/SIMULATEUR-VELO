@@ -180,7 +180,7 @@ export function createBots(deps) {
       else {
         want = info.base;
         // quelqu'un devant de 0 à 14 m, plus lent, ou à côté : on passe à gauche (nous compris)
-        const others = [{ s: me.s, v: me.v, lane: me.lane, me: true }, ...actifs.filter(o => o !== b && o.dir > 0)];
+        const others = [{ s: me.s, v: me.v, lane: me.lane, me: true }, ...(me.autres || []), ...actifs.filter(o => o !== b && o.dir > 0)];
         let pass = false;
         for (const o of others) {
           const dd = o.s - b.s;

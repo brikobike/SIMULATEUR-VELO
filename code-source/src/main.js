@@ -21,6 +21,7 @@ import { KeyboardSource, BikePhysics } from './sim.js';
 import { FtmsSource, HeartRate, CadenceSensor, PowerMeter, ClimbMast, btAvailable, btKnown, knownDevices, seen, canAutoConnect } from './bluetooth.js';
 import { makeRider, JERSEYS, SHADOW_ONLY } from './rider.js';
 import { createBots } from './bots.js';
+import * as REP from './repere.js';
 import * as TN from './tenue.js';
 import { loadRider2 } from './riderglb.js';
 import { surveillerImages } from './imagesperdues.js';
@@ -849,7 +850,7 @@ async function vieFor(pts, ms, essai = 0) {
   return Promise.race([job, new Promise(res => setTimeout(() => res(keep), ms))]);
 }
 // ce qu'il y a déjà au bord de la route : ni meuble ni passant dedans
-function velosProches() { const L = [{ s: bike.s, v: bike.v, me: 1 }]; for (const b of bots.list) if (b.active) L.push({ s: b.s, v: b.v }); if (group.active) for (const p of group.peers.values()) L.push({ s: p.shown, v: p.v || 8 }); return L; }   // personne ne traverse devant un cycliste
+function velosProches() { const L = [{ s: bike.s, v: bike.v, me: 1 }]; for (const b of bots.list) if (b.active) L.push({ s: b.s, v: b.v }); if (repVu()) L.push({ s: rep.r.s, v: rep.r.v }); if (group.active) for (const p of group.peers.values()) L.push({ s: p.shown, v: p.v || 8 }); return L; }   // personne ne traverse devant un cycliste
 function trottoirsReperes() {
   trottoirs.obstacles = [...(towns.list || []).map(b => b.s), ...(kmPosts.list || []).map(b => b.s), ...rue.pass.map(p => p.at), ...sights.pass.map(p => sights.signAt(p)), ...(sideRoads.signs || []).filter(p => p.t === 'prio').map(p => p.i * route.step)].filter(s => s != null);
   trottoirs.carrefours = (sideRoads.mouths || []).map(m => ({ s: (m.f.i + m.f.t) * route.step, d: Math.min(20, m.hw / m.sin + m.r) }));   // pas de passage clouté dans une ouverture
@@ -1128,6 +1129,12 @@ function drawProfile(rebuild) {
     pctx.fillStyle = '#8fe3ff'; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
     pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
   }
+  if (repVu()) {   // cycliste repère
+    const s = Math.max(0, Math.min(route.length, rep.r.s)), gx = s / route.length * W, pad = 6 * dpr, span = route.maxE - route.minE || 1;
+    const gy = H - pad - (route.e[Math.min(route.n - 1, Math.round(s / route.step))] - route.minE) / span * (H - 2 * pad);
+    pctx.fillStyle = REP.COULEUR; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
+    pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
+  }
   if (profDrag != null) {   // curseur que l'on déplace
     const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
     const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · ${dplusProf(profDrag)}` + (near ? ' · ' + placeLabel(near) : '');
@@ -1201,7 +1208,7 @@ async function jumpTo(s, friend) {
   const j = jump = { was: jump ? jump.was : paused }; paused = true;
   try {
   { const d = sampleAt(route, s).up - sampleAt(route, bike.s).up; startUp += d; upSaute += d; }   // D+ : on garde ce qui a été grimpé
-  fanFin(); rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false; fanDepart();
+  fanFin(); rec.jump(s - bike.s); bike.s = s; bike.v = Math.min(bike.v, 8); finished = false; fanDepart(); repDepart();
   const st = sampleAt(route, s);
   placeRider(st); placeCamera(0, true); road.update(bike.s, q.radius + 300, 600);
   $('loadbar').style.width = '0%'; $('loading').hidden = false;
@@ -1559,6 +1566,7 @@ function simStep(dt, at = Date.now()) {
     bike.wind = trainer.wind = liveHeadwind(st0.head);
     if (vgOn) vgStep(dt, st0.grade);
     else bike.step(dt, src.power, st0.grade);
+    repPas(dt);
     elapsed = race ? Math.max(0, race.live.now() - race.c.depart) : elapsed + dt;   // course : chrono officiel depuis le départ groupé
     rec.tick(dt, sampleAt(route, bike.s), bike.s, bike.v, src.power, src.cadence, hrm.value || (src === trainer ? trainer.hr : 0), realPower(), at);
     fan.tr?.pas(dt, bike.s, elapsed, realPower(), src.power);
@@ -1602,7 +1610,7 @@ const MOTS_MAX = 60; let motsRecus = [];   // encouragements reçus pendant la s
 function saveSession() {
   if (!running || tvMode || !route || finished || race || visite) return;
   try {
-    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: longBase(), ...(route.ar ? { ar: Math.round(route.length) } : {}), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
+    localStorage.setItem(SESS, JSON.stringify({ cur: curLib, h: curLib ? libHash(curLib) : null, dev: DEV_ID, rid: rec.id, rn: route.name, len: longBase(), ...(route.ar ? { ar: Math.round(route.length) } : {}), ...(rep.parti && repOn() ? { rep: [Math.round(rep.r.s), Math.round(rep.r.dette)] } : {}), s: Math.round(bike.s), km0: parseFloat($('startkm').value) || 0,
       el: Math.round(elapsed), md: Math.round(moy.d), mt: Math.round(moy.t), up: startUp, ud: Math.round(upSaute), t: Date.now(), wk: wk && !wk.done ? { id: wk.w.id, t: wk.t, i: wk.i, ts: wk.testSum, tn: wk.testN, b: wkBias } : null, ...(motsRecus.length ? { mots: motsRecus } : {}), ...(raids?.en ? { raid: raids.en.id, raidn: raids.en.n } : {}) }));
     raids?.garder();
   } catch (e) { jlog('SAUVEGARDE', 'sortie en cours non mémorisée : ' + e.message); }
@@ -1736,8 +1744,8 @@ function frame(now) {
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
-  if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, t: elapsed, night: NIGHT.value > 0.5, rain: ((w) => w.rain > 0.05 || w.snow > 0.05)(meteoIci(st)) });
-  fanUpdate(dt, dash);
+  if (!dash) bots.update(dt, { rdt, s: bike.s, v: bike.v, grade: st.grade, lane, running: running && !finished, paused, autres: repVu() ? [{ s: rep.r.s, v: rep.r.v, lane: rep.lane ?? LANE, id: 0 }] : [], t: elapsed, night: NIGHT.value > 0.5, rain: ((w) => w.rain > 0.05 || w.snow > 0.05)(meteoIci(st)) });
+  repUpdate(dt, dash); fanUpdate(dt, dash);
   if (race) raceHud();
   updateWorkoutHud(dt);
   clouds.update(paused ? 0 : dt, camera);
@@ -1769,7 +1777,7 @@ async function prepareAndStart(resume = null) {
   bike.s = km * 1000; bike.v = 0; elapsed = 0; moy.d = moy.t = 0; finished = false; paused = false; jump = null; rideClock0 = null; daylight.lastEnv = null; liveSuivre();
   const garde = resume && (!resume.dev || resume.dev === DEV_ID) && await rec.reprendre(resume, route, bike.s);
   rec.vieille = false; if (!garde) rec.start(route);   // sortie commencée sur un autre appareil : ses points sont restés là-bas, on enregistre la suite à neuf ici
-  fanDepart(garde);
+  fanDepart(garde); repDepart(resume?.rep);
   coachE.depart();
   startWorkout();
   startUp = sampleAt(route, bike.s).up; upSaute = resume ? resume.ud ?? 0 : upAvant(bike.s);
@@ -2050,7 +2058,7 @@ async function redescendre() {
     const up0 = sampleAt(route, bike.s).up, s0 = bike.s, clock = rideClock0;
     const s = Math.max(0, redescenteTrace() - 20); rideClock0 = clock;   // juste avant le rond-point
     const d = sampleAt(route, s).up - up0; startUp += d; upSaute += d;   // D+ : celui de la montée, ni plus ni moins
-    bike.s = s; bike.v = 4; rec.setRoute(route); rec.jump(s - s0);
+    bike.s = s; bike.v = 4; rep.r.decaler(s - s0); rec.setRoute(route); rec.jump(s - s0);
     boars.reset(s); nomades.reset(s); boats.clear(); birds.clear(); bots.reset(); passants.reset(s);
     const st = sampleAt(route, s); lane = laneFor(); placeRider(st); placeCamera(0, true); road.update(s, q.radius + 300, 600);
     const t0 = performance.now();
@@ -3199,9 +3207,58 @@ function updateGroup(dt, bgOnly = false) {
   if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
   const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
   el.classList.remove('seul');
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${drapeauHtml(r.y)}${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + fanLigne();
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${drapeauHtml(r.y)}${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + repLigne() + fanLigne();
   el.hidden = false;
   // sa place (sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
+}
+
+// ---------- cycliste repère à W/kg constants (voir repere.js) ----------
+// Part à côté de nous au premier tour de roue, puis roule sa vie. Un saut le remet à côté ; « Reprendre » le retrouve où il était.
+const rep = window.__rep = { r: new REP.Repere(), corps: 75, parti: false, obj: null, cle: '', etq: null, etqW: 0, lane: null };
+const repOn = () => $('repOn').checked && !race && !tvMode;
+const repVu = () => repOn() && running && !finished && !!route;
+const repW = () => REP.borne($('repW').value);
+const repNom = () => t('{w} W/kg', { w: fmt(repW(), 1) });
+function repTexte() { $('repVal').textContent = repNom(); $('repInfo').textContent = t('{p} W pour vos {k} kg', { p: fmt(repW() * rep.corps), k: fmt(rep.corps, rep.corps % 1 ? 1 : 0) }); }
+function repDepart(garde) {
+  rep.lane = null;
+  if (garde && Number.isFinite(garde[0])) { rep.r.placer(garde[0], 0, garde[1] || 0); rep.parti = true; } else { rep.r.placer(bike.s, bike.v); rep.parti = false; }
+}
+function repPas(dt) {
+  if (!repOn()) { rep.parti = false; return; }
+  if (!rep.parti) { if (bike.v < 0.1) { rep.r.placer(bike.s); return; } rep.r.placer(bike.s, bike.v); rep.parti = true; return; }
+  rep.r.pas(dt, { wkg: repW(), corps: rep.corps, masse: bike.mass, cda: bike.cda, longueur: route.length, sampleAt: (s) => sampleAt(route, s), crr: (c) => CRR[c] || CRR[0], vent: liveHeadwind });
+}
+function repLigne() {
+  if (!repVu()) return '';
+  const d = Math.round(rep.r.s - bike.s), a = Math.abs(d), m = a >= 1000 ? fmt(a / 1000, 1) + '\u00a0km' : a + '\u00a0m';
+  const txt = rep.r.dette > 1 ? t('arrivé') : a < 3 ? t('à côté de vous') : t(d > 0 ? '{d} devant' : '{d} derrière', { d: m });
+  return `<div class="rep" title="${t('Cycliste repère')}"><span><i style="background:${REP.COULEUR}"></i>${repNom()}</span><b>${txt}</b>${a >= 3 ? `<button type="button" class="repR" aria-label="${t('Ramener le repère à côté de moi')}" title="${t('Ramener le repère à côté de moi')}">↺</button>` : ''}</div>`;
+}
+// dès l'appui (et non au relâcher) : la ligne est réécrite deux fois par seconde
+$('mplist').addEventListener('pointerdown', (e) => { if (!e.target.closest('.repR')) return; e.preventDefault(); e.stopImmediatePropagation(); rep.r.placer(bike.s, bike.v); rep.lane = null; fan.hud = 0; listT = 1; }, true);
+$('mplist').addEventListener('click', (e) => { if (e.target.closest('.rep')) e.stopImmediatePropagation(); }, true);
+$('repW').addEventListener('input', repTexte); $('repW').addEventListener('change', repTexte);
+function repUpdate(dt, dash) {
+  const d = rep.r.s - bike.s;
+  if (!repVu() || dash || rep.r.s < 0 || Math.abs(d) > 750) { if (rep.obj) rep.obj.visible = false; rep.lane = null; return; }
+  const sx = $('sex').value === 'f' ? 'f' : 'm';
+  if (!rep.obj || rep.cle !== sx) {
+    if (rep.obj) scene.remove(rep.obj);
+    rep.obj = makeRider(0, { sex: sx, tenue: REP.TENUE, shadowProxy: true }); rep.obj.userData.setAero?.(false); rep.cle = sx; rep.etq = null; scene.add(rep.obj);
+  }
+  if (!rep.etq || rep.etqW !== repW()) {
+    if (rep.etq) { rep.obj.remove(rep.etq); rep.etq.material.map.dispose(); rep.etq.material.dispose(); }
+    rep.etqW = repW(); rep.etq = nameLabel(repNom(), REP.COULEUR); rep.obj.add(rep.etq);
+  }
+  // voie habituelle ; à côté de nous ou pour doubler un cycliste virtuel, il passe à gauche
+  const s = Math.min(route.length, rep.r.s), v = rep.r.v, st = sampleAt(route, s);
+  const gene = Math.abs(d) < 8 || bots.list.some(b => b.active && b.dir > 0 && b.s - s > -2.5 && b.s - s < 14 && v > b.v + 0.2);
+  const want = laneAt(s, gene ? (group.active ? group.peers.size + 1 : 1) : 0);
+  rep.lane = rep.lane == null ? want : rep.lane + Math.max(-0.9 * dt, Math.min(0.9 * dt, want - rep.lane));
+  seatOnRoad(rep.obj, st, s, rep.lane, v);
+  rep.obj.visible = camera.position.distanceTo(rep.obj.position) > 1.7 && botInView(rep.obj);   // jamais collé à la caméra
+  if (rep.obj.visible) rep.obj.userData.animate(paused ? 0 : dt, paused ? 0 : v, paused || v < 0.3 ? 0 : 85, st.grade, rep.r.w);
 }
 
 // ---------- fantôme du meilleur chrono (12.84, voir fantome.js) ----------
@@ -3245,7 +3302,8 @@ function fanUpdate(dt, dash) {
   const vu = fanVu();
   if (performance.now() - fan.hud >= 500) {   // en temps réel : à l'heure aussi sur un appareil lent
     fan.hud = performance.now(); const el = $('mplist');
-    if (!group.active) { if (vu) { el.classList.add('seul'); el.innerHTML = fanLigne(); el.hidden = false; } else if (el.classList.contains('seul')) { el.classList.remove('seul'); el.hidden = true; } }
+    const l = group.active ? '' : repLigne() + fanLigne();
+    if (!group.active) { if (l) { el.classList.add('seul'); el.innerHTML = l; el.hidden = false; } else if (el.classList.contains('seul')) { el.classList.remove('seul'); el.hidden = true; } }
   }
   const d = vu ? fan.ici - bike.s : 1e9;
   if (dash || Math.abs(d) > 450) { if (fan.obj) fan.obj.visible = false; return; }
@@ -3256,7 +3314,7 @@ function fanUpdate(dt, dash) {
   }
   const s = Math.max(0, Math.min(route.length, fan.ici)), st = sampleAt(route, s), c = fan.tr.chrono(elapsed);
   const v = c > 0 && !paused ? Math.max(0, FAN.position(fan.r, fan.T0 + c + 1) - fan.ici) : 0;
-  seatOnRoad(fan.obj, st, s, laneAt(s, group.active ? group.peers.size + 1 : 1), v);
+  seatOnRoad(fan.obj, st, s, laneAt(s, (group.active ? group.peers.size + 1 : 1) + (repVu() ? 1 : 0)), v);
   // tout près de la caméra il s'efface, pour ne jamais boucher la vue
   const loin = camera.position.distanceTo(fan.obj.position); fan.mat.userData.op.value = Math.max(0, Math.min(1, (loin - 1.6) / 2));
   fan.obj.visible = loin > 1.7 && botInView(fan.obj);
@@ -3879,6 +3937,7 @@ function bagsKg() { const v = parseFloat($('bags')?.value); return v > 0 ? Math.
 function applyMass() {
   // poids du cycliste et du vélo séparés (avant la 10.18, un seul champ « cycliste + vélo »)
   const r = Math.max(30, Math.min(170, parseFloat($('mass').value) || 75)), v = Math.max(5, Math.min(40, parseFloat($('bmass').value) || 8.5)), m = r + v, b = bagsKg() + (kit.camel ? CAMEL_KG : 0);
+  rep.corps = r; repTexte();
   bike.mass = m + b; trainer.load = (m + b) / m; trainer.sentGrade = null;
   rider.userData.setKit?.(kit);
   rider.userData.setAero?.($('aero').checked);
@@ -4110,7 +4169,7 @@ async function chainSwap() {
   rideClock0 = clock;
   const ns = nearestS(route, lat, lon, 0, Math.min(route.length, 4000));
   bike.s = ns; { const up = sampleAt(route, ns).up; upSaute = up - fait; startUp = up - climbed; }   // D+ fait : continue d'un tronçon à l'autre, comme les km roulés (Patrick, 2026-12-30)
-  rec.setRoute(route); rec.jump(ns - oldS); fanDepart();
+  rec.setRoute(route); rec.jump(ns - oldS); fanDepart(); rep.r.decaler(ns - oldS);
   setCur(id); libTouch(id); if (raids?.en) raids.change(raids.en.n + 1); else garderRepere(ns); savePos(true); boars.reset(bike.s); nomades.reset(bike.s); boats.clear(); birds.clear();
   const st = sampleAt(route, bike.s); lane = laneFor(); placeRider(st); placeCamera(0, true);
   road.update(bike.s, q.radius + 300, 600);
@@ -5174,7 +5233,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['passOn', 'feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'capAuto', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['passOn', 'feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'capAuto', 'boarsOn', 'lifeOn', 'botsN', 'repOn', 'repW', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = o.kmRoules = 1;
