@@ -54,36 +54,48 @@ function lire() {
 }
 function garder() { try { localStorage.setItem(CLE, JSON.stringify(choix)); } catch (e) {} }   // « {} » après une remise d'usine : la synchro l'emporte aussi
 
-// Dessin (Patrick, 01/2027 : « la forme complète de la manette comme une manette SRAM à droite et à gauche », puis photos
-// de leviers de route) : chaque manette vue de côté comme une cocotte de route, dessin fait pour l'appli : corps allongé
-// vers l'arrière (où sont la croix ou Y Z A B), tête arrondie vers le milieu, long levier de frein courbé qui descend,
-// et les deux commandes de vitesses derrière le levier, côté intérieur. Centre de la croix / des boutons : x = 100 (gauche)
-// et x = 300 (droite), y = 100 ; v > 0 = vers l'extérieur (tête de la cocotte).
-const INCL = 6;                           // inclinaison des commandes de vitesses (degrés)
-const POS = { up: [100, 73], left: [73, 100], right: [127, 100], down: [100, 127], y: [300, 71], z: [271, 100], a: [329, 100], b: [300, 129],
-  shiftUpL: [100 + 32, 208], shiftDnL: [100 + 32, 260], shiftUpR: [300 - 32, 208], shiftDnR: [300 - 32, 260] };
+// Dessin (Patrick, 01/2027 : « les deux manettes complètes telles que sur la photo », « la croix et les boutons séparés »,
+// « deux petits boutons ronds dessinés sur la palette noire un au-dessus de l'autre ») : en haut, les deux cocottes de route
+// en miroir (corps en caoutchouc grainé, tête arrondie vers le milieu, long levier brillant, palette noire derrière le levier
+// avec les 2 boutons de vitesses) ; en dessous, à part, la croix (gauche) et Y Z A B (droite). Dessin fait pour l'appli, sans marque.
+// La manette gauche est dessinée dans un repère « photo » (≈ 500 px), mis à l'échelle ; la droite en est le miroir.
+const DY = 290;   // décalage vertical de la croix et des boutons de couleur (sous les manettes)
+const POS = { up: [100, 73 + DY], left: [73, 100 + DY], right: [127, 100 + DY], down: [100, 127 + DY], y: [300, 71 + DY], z: [271, 100 + DY], a: [329, 100 + DY], b: [300, 129 + DY],
+  shiftUpL: [113.4, 187], shiftDnL: [109.1, 247.6], shiftUpR: [286.6, 187], shiftDnR: [290.9, 247.6] };
 const TRI = { up: 'M0-7 7 5H-7Z', down: 'M0 7 7-5H-7Z', left: 'M-7 0 5-7V7Z', right: 'M7 0-5-7V7Z' };
-function manette(cx, s) {   // s = −1 à gauche, 1 à droite : têtes des cocottes vers le milieu, corps vers l'extérieur (comme deux manettes posées face à face)
-  const P = (d) => d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (m, v, y) => ` ${Math.round((cx - s * 0.8 * v) * 10) / 10} ${y}`);
-  return `<path d="${P('M112 92C128 160 104 220 108 270C110 300 96 322 80 322C66 322 62 298 64 272C66 228 70 178 44 134Z')}" fill="#161f24" stroke="#5d727c" stroke-width="2.5"/>
-  <path d="${P('M58 166C36 176 18 206 16 244C14 274 26 296 46 300L66 284C64 236 70 196 58 166Z')}" fill="#0e1417" stroke="#3f525b" stroke-width="1.5"/>
-  <path class="mncorps" d="${P('M-66 62C-40 52 10 50 44 48C52 26 82 18 106 28C118 34 122 68 112 92C100 118 74 138 52 144C14 154-30 160-56 158C-80 156-84 76-66 62Z')}" fill="url(#mnCorps)" stroke="#50646e" stroke-width="2.5"/>
-  <path d="${P('M48 46C56 28 82 22 104 30C114 36 117 60 109 82C92 76 70 64 48 46Z')}" fill="#1b262c" stroke="#33444c" stroke-width="1.5"/>
-  <rect x="${cx - 46}" y="54" width="92" height="92" rx="32" fill="#1b262c" stroke="#33444c" stroke-width="1.5"/>`;
-}
-const GUIDON = '';
-const CROIX = '<path d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>';
-// un bouton du dessin ; les commandes de vitesses suivent l'inclinaison du levier
-const bouton = (k, x, y, attr) => `<g class="mnb mnb-${k}" ${attr} transform="translate(${x} ${y})${VITESSES.includes(k) ? ` rotate(${k.endsWith('L') ? -INCL : INCL})` : ''}">${TRI[k]
+const LEVIER = 'M150 140C158 190 160 250 152 300C145 350 138 400 140 440C142 458 152 466 162 462C176 456 180 440 182 410C186 360 200 300 208 240C214 190 216 160 212 140Z';
+const CORPS = 'M210 142C190 150 170 168 140 188C110 196 70 192 45 184C25 176 18 140 24 112C30 92 50 88 80 88C110 88 140 84 160 76C170 60 190 52 208 56C226 62 234 90 230 118C228 130 220 138 210 142Z';
+const TETE = 'M160 76C170 60 190 52 208 56C226 62 234 90 230 118C224 124 214 124 204 118C190 104 174 90 160 76Z';
+const PALETTE = 'M152 226C120 234 94 262 86 296C80 322 82 356 90 390C98 416 118 436 142 446C139 400 142 350 150 300C154 276 154 250 152 226Z';
+const DEFS = `<defs>
+<linearGradient id="mnCorps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient>
+<linearGradient id="mnCaou" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5257"/><stop offset=".45" stop-color="#2a2f33"/><stop offset="1" stop-color="#121517"/></linearGradient>
+<radialGradient id="mnTete" cx=".45" cy=".3" r=".8"><stop offset="0" stop-color="#5a6268"/><stop offset=".6" stop-color="#25292c"/><stop offset="1" stop-color="#0f1113"/></radialGradient>
+<linearGradient id="mnLev" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0d0f"/><stop offset=".35" stop-color="#2b3136"/><stop offset=".55" stop-color="#8c969d"/><stop offset=".7" stop-color="#2a3035"/><stop offset="1" stop-color="#0c0e10"/></linearGradient>
+<linearGradient id="mnPal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c3236"/><stop offset="1" stop-color="#0d0f11"/></linearGradient>
+<pattern id="mnGrain" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="2" cy="2" r="1.1" fill="#000" fill-opacity=".35"/><circle cx="5.5" cy="5.5" r=".8" fill="#fff" fill-opacity=".06"/></pattern>
+<pattern id="mnLos" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1"/></pattern>
+</defs>`;
+// une cocotte entière (repère photo) ; attr(k) = attributs du bouton k (data-mn pour le réglage, data-st pour l'état)
+const cocotte = (c, attr) => `<path class="mnpal" ${attr('pal' + c)} d="${LEVIER}" fill="url(#mnLev)" stroke="#5d6a72" stroke-width="2"/>
+<path d="M176 150C184 220 176 330 168 440" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+<path d="${PALETTE}" fill="url(#mnPal)" stroke="#3b444a" stroke-width="2"/><path d="${PALETTE}" fill="url(#mnLos)"/>
+<path class="mncorps" d="${CORPS}" fill="url(#mnCaou)" stroke="#5a656c" stroke-width="3"/><path d="${CORPS}" fill="url(#mnGrain)"/>
+<path d="M36 118C60 104 110 102 160 92" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="5" stroke-linecap="round"/>
+<path d="${TETE}" fill="url(#mnTete)" stroke="#5a656c" stroke-width="2"/><ellipse cx="200" cy="74" rx="14" ry="7" fill="#fff" fill-opacity=".14" transform="rotate(-20 200 74)"/>
+${[['shiftUp', 122, 296, '+'], ['shiftDn', 116, 380, '−']].map(([k, x, y, n]) => `<g class="mnb mnrond mnb-${k}${c}" ${attr(k + c)}><circle cx="${x}" cy="${y}" r="17"/></g>`).join('')}`;
+const MANETTES = (attr) => `<g transform="translate(40 10) scale(.72) translate(-20 -50)">${cocotte('L', attr)}</g>
+<g transform="translate(400 0) scale(-1 1) translate(40 10) scale(.72) translate(-20 -50)">${cocotte('R', attr)}</g>
+${['shiftUpL', 'shiftDnL', 'shiftUpR', 'shiftDnR'].map((k) => `<text x="${POS[k][0]}" y="${POS[k][1] + 4}" class="mnrt">${k.includes('Up') ? '+' : '−'}</text>`).join('')}`;
+const PAVES = `${[100, 300].map((cx) => `<rect x="${cx - 58}" y="${30 + DY}" width="116" height="140" rx="50" fill="url(#mnCorps)" stroke="#50646e" stroke-width="2.5"/><rect x="${cx - 47}" y="${50 + DY}" width="94" height="100" rx="42" fill="#1b262c" stroke="#33444c" stroke-width="1.5"/>`).join('')}
+<path transform="translate(0 ${DY})" d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>`;
+const bouton = (k, x, y, attr) => `<g class="mnb mnb-${k}" ${attr} transform="translate(${x} ${y})">${TRI[k]
     ? `<rect x="-15" y="-15" width="30" height="30" rx="6" fill="transparent"/><path d="${TRI[k]}"/>`
-    : VITESSES.includes(k) ? `<path class="mnpv" d="M-11-24H11Q15-24 15-20V20Q15 26 9 26H-9Q-15 26-15 20V-20Q-15-24-11-24Z"/><text y="7">${NOMS[k].slice(1)}</text>`
-    : k.startsWith('power') ? `<circle r="8"/>`
     : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`;
-const DESSIN = () => `<svg viewBox="-26 0 452 334" role="group" aria-label="${t('Boutons des manettes')}">
-<defs><linearGradient id="mnCorps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>
-${GUIDON}${manette(100, -1)}${manette(300, 1)}${CROIX}
+const CROIX_BOUTONS = (attr) => Object.entries(POS).filter(([k]) => !VITESSES.includes(k)).map(([k, [x, y]]) => bouton(k, x, y, attr(k))).join('');
+const DESSIN = () => `<svg viewBox="0 0 400 470" role="group" aria-label="${t('Boutons des manettes')}">${DEFS}
 <text x="100" y="12" class="mncote">${t('Manette gauche')}</text><text x="300" y="12" class="mncote">${t('Manette droite')}</text>
-${Object.entries(POS).map(([k, [x, y]]) => bouton(k, x, y, `data-mn="${k}"`)).join('')}
+${MANETTES((k) => VITESSES.includes(k) ? `data-mn="${k}"` : '')}${PAVES}${CROIX_BOUTONS((k) => `data-mn="${k}"`)}
 </svg>`;
 
 export function installer(boite) {
@@ -118,17 +130,17 @@ export function installer(boite) {
 }
 
 // État des manettes dans Matériel (Patrick : « les manettes dessinées totalement avec les boutons qui changent de couleur ») :
-// les deux manettes en entier, tous les boutons gris au repos ; un bouton prend sa couleur tant qu'on appuie dessus.
-// Le contour et le mot sous chaque manette disent si ce côté a déjà répondu : vert = un de ses boutons est arrivé,
-// orange = connectée mais pas encore de preuve (la gauche relaie la droite), gris = rien.
-const POS_ETAT = { ...POS, powerL: [100 + 64, 44], powerR: [300 - 64, 44] };
+// même dessin ; un bouton (ou le levier de frein) s'allume tant qu'on appuie dessus. Le contour de chaque cocotte et le mot
+// dessous disent si ce côté a déjà répondu : vert = un de ses boutons est arrivé, orange = connectée sans preuve, gris = rien.
 export function etatManettes(boite, st) {   // st = { gauche: 'off'|'att'|'ok'|'perdu', droite: … }
   const mot = { off: t('non connectée'), att: t('appuyez sur un bouton'), ok: t('répond'), perdu: t('reconnexion…') };
   const cle = JSON.stringify(st);
   if (boite.dataset.st === cle) return; boite.dataset.st = cle;   // pas de dessin refait à chaque message (les boutons allumés s'éteindraient)
-  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}">${manette(cx, s).replace('<path ', `<path class="mnpal" data-st="pal${c === 'gauche' ? 'L' : 'R'}" `)}<text x="${cx}" y="12" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="354" class="mnetx">${mot[st[c]]}</text></g>`;
-  const btn = Object.entries(POS_ETAT).map(([k, [x, y]]) => bouton(k, x, y, `data-st="${k}"`).replace('class="mnb ', 'class="mnb mns ')).join('');
-  boite.innerHTML = `<svg viewBox="-26 0 452 364" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${GUIDON}${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}${CROIX}${btn}</svg>`;
+  const at = (k) => `data-st="${k}"`;
+  boite.innerHTML = `<svg viewBox="0 0 400 494" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}">${DEFS.replaceAll('id="mn', 'id="mne').replaceAll('url(#mn', 'url(#mne')}
+<text x="100" y="12" class="mncote">${t('Manette gauche')}</text><text x="300" y="12" class="mncote">${t('Manette droite')}</text>
+${(MANETTES(at).replace('<g transform', `<g class="mnet mnet-${st.gauche}" transform`).replace(/<g transform="translate\(400/, `<g class="mnet mnet-${st.droite}" transform="translate(400`) + PAVES + CROIX_BOUTONS(at)).replaceAll('url(#mn', 'url(#mne').replaceAll('class="mnb ', 'class="mnb mns ')}
+<text x="100" y="486" class="mnetx mnet-${st.gauche}">${mot[st.gauche]}</text><text x="300" y="486" class="mnetx mnet-${st.droite}">${mot[st.droite]}</text></svg>`;
 }
 // un bouton appuyé (ou lâché) s'allume sur le dessin de l'état
 export function allumer(boite, k, on) { boite?.querySelector(`[data-st="${k}"]`)?.classList.toggle('on', on); }
