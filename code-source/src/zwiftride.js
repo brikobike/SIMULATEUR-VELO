@@ -59,7 +59,10 @@ export class ZwiftRideCtl {
     // iPhone / iPad (Bluefy) : le filtre « données fabricant » n'y est pas fiable (liste vide constatée chez un testeur iPad) → recherche par nom
     // ou par le service annoncé FC82 (iOS ne donne pas toujours le nom de l'appareil avant connexion)
     const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (IOS) {
+    // appli iPhone / iPad BRIKO-RIDE (pont natif simvelo-native.js) : elle lit les données fabricant → filtre « manette gauche » comme sur Android
+    // (sans ça, les deux « Zwift Ride » étaient proposés et on tombait sur la droite : boutons de gauche et plateaux muets, 01/2027)
+    const NATIF = !!window.SIMVELO_APP && !!navigator.bluetooth?.remembers;
+    if (IOS && !NATIF) {
       const opt = [SVC16, SVC, BATT, DEV_INFO];
       let dev;
       try { dev = await navigator.bluetooth.requestDevice(broad ? { filters: [{ namePrefix: 'Zwift' }, { services: [SVC16] }], optionalServices: opt }
