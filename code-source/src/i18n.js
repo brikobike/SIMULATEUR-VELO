@@ -910,7 +910,7 @@ const D = {
   'Oui': ['Yes', 'Ja', 'Sì', 'Sí'],
   'Non, repartir du début': ['No, start from the beginning', 'Nein, von vorne beginnen', 'No, ripartire dall\'inizio', 'No, empezar desde el principio'],
   'Endroit mémorisé : la prochaine sortie repartira de là.': ['Spot saved: the next ride will start from here.', 'Stelle gespeichert: Die nächste Fahrt beginnt hier.', 'Punto memorizzato: la prossima uscita ripartirà da qui.', 'Punto guardado: la próxima salida empezará aquí.'],
-  '© 2026 BRIKO-RIDE ULTRA. Tous droits réservés.': ['© 2026 BRIKO-RIDE ULTRA. All rights reserved.', '© 2026 BRIKO-RIDE ULTRA. Alle Rechte vorbehalten.', '© 2026 BRIKO-RIDE ULTRA. Tutti i diritti riservati.', '© 2026 BRIKO-RIDE ULTRA. Todos los derechos reservados.'],
+  '© 2026-2027 BRIKO-RIDE ULTRA. Tous droits réservés.': ['© 2026-2027 BRIKO-RIDE ULTRA. All rights reserved.', '© 2026-2027 BRIKO-RIDE ULTRA. Alle Rechte vorbehalten.', '© 2026-2027 BRIKO-RIDE ULTRA. Tutti i diritti riservati.', '© 2026-2027 BRIKO-RIDE ULTRA. Todos los derechos reservados.'],
   'Réalisé par': ['Made by', 'Erstellt von', 'Realizzato da', 'Realizado por'],
   'Crédits et sources': ['Credits and sources', 'Danksagungen und Quellen', 'Crediti e fonti', 'Créditos y fuentes'],
   'Ce parcours :': ['This route:', 'Diese Strecke:', 'Questo percorso:', 'Este recorrido:'],
