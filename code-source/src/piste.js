@@ -217,7 +217,8 @@ function demarrer() {
   // ---------- caméra : photos et vidéos ----------
   const enveloppe = { filme: false, liste: [], partie: 0 }, NATIF = !!window.Capacitor?.isNativePlatform?.(), PARTIE = NATIF ? 180 : 600;   // une longue séance est rangée en plusieurs vidéos : 3 min dans l'appli Android, 10 min ailleurs
   const capInfo = () => ({ km: Math.round(Math.max(0, phys.D) / 10) / 100, route: 'Vélodrome · ' + ep.nom });
-  const garde = (c) => { if (c) enveloppe.liste.push(c); if (etat === 'fin') montrerCaptures(); };
+  // même réglage que l'appli (Affichage) : enregistrée dès la prise quand l'appareil le permet, sinon à la fin
+  const garde = async (c) => { if (c) enveloppe.liste.push(c); if (etat === 'fin') montrerCaptures(); const m = c && ui.capAuto !== false ? await captures.autoSave(c) : ''; if (m && etat === 'fin') montrerCaptures(); return m; };
   function filmUi() { const r = captures.rec, s = enveloppe.t0 ? Math.floor((Date.now() - enveloppe.t0) / 1000) : 0; $('film').setAttribute('aria-pressed', String(!!r)); $('film').textContent = enveloppe.filme ? 'Arrêter ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'Filmer'; }
   async function filmer1() {   // une partie de vidéo ; la suivante s'enchaîne toute seule
     try { const q = await navigator.storage?.estimate?.(); if (q?.quota && q.quota - q.usage < 400e6) { enveloppe.filme = false; filmUi(); message("Plus assez de place dans l'appareil pour filmer", 4); return; } } catch (e) {}
@@ -227,7 +228,7 @@ function demarrer() {
     if (!ok) { enveloppe.filme = false; message('Vidéo impossible sur cet appareil', 3); } filmUi();
   }
   function filmerOn(on) { if (on === enveloppe.filme) return; enveloppe.filme = on; if (on) { enveloppe.t0 = Date.now(); filmer1(); message('Vidéo en cours', 1.4); } else { captures.stopVideo(); if (etat !== 'fin') message('Vidéo gardée', 1.6); } filmUi(); }
-  const photo = async () => { try { garde(await captures.photo(capInfo())); message('Photo gardée', 1.2); } catch (e) { message('Photo impossible', 2); } };
+  const photo = async () => { try { const m = await garde(await captures.photo(capInfo())); message(m ? 'Photo enregistrée' : 'Photo gardée', 1.2); } catch (e) { message('Photo impossible', 2); } };
   $('film').onclick = () => filmerOn(!enveloppe.filme); $('photo').onclick = photo; setInterval(() => { if (enveloppe.filme) filmUi(); }, 1000);
   $('filmer').checked = !!reg.filmer; $('filmer').onchange = () => { reg.filmer = $('filmer').checked; garder(); };
   const filmable = !APERCU && !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream); $('film').hidden = $('filmerBox').hidden = !filmable; $('photo').hidden = APERCU;
@@ -236,8 +237,10 @@ function demarrer() {
     for (const m of $('capG').querySelectorAll('img,video')) URL.revokeObjectURL(m.dataset.u);
     $('capG').replaceChildren(...L.map((c) => { const m = document.createElement(c.kind === 'photo' ? 'img' : 'video'); m.dataset.u = URL.createObjectURL(c.blob); m.src = m.dataset.u + (c.kind === 'video' ? '#t=0.5' : ''); if (c.kind === 'video') { m.controls = m.playsInline = true; m.preload = 'metadata'; } else m.alt = 'Photo de la séance'; return m; }));
     $('capPart').hidden = !navigator.share && !captures.native;
+    const deja = L.filter((c) => c.auto); $('capEnr').hidden = deja.length === L.length;
+    if (deja.length) $('capSt').textContent = deja[0].auto === 'galerie' ? 'Déjà enregistré dans la galerie (album BRIKO-RIDE ULTRA)' : 'Déjà enregistré dans tes téléchargements';
   }
-  $('capEnr').onclick = async () => { const s = $('capSt'); s.textContent = 'Enregistrement…'; try { const r = await captures.saveAll(enveloppe.liste); s.textContent = r.gallery ? 'Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)' : r.shared ? '' : 'Enregistré dans tes téléchargements'; } catch (e) { s.textContent = 'Enregistrement impossible : ' + (e?.message || e); } };
+  $('capEnr').onclick = async () => { const s = $('capSt'); s.textContent = 'Enregistrement…'; try { const r = await captures.saveAll(enveloppe.liste.filter((c) => !c.auto)); s.textContent = r.gallery ? 'Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)' : r.shared ? '' : 'Enregistré dans tes téléchargements'; } catch (e) { s.textContent = 'Enregistrement impossible : ' + (e?.message || e); } };
   $('capPart').onclick = async () => { try { if (!(await captures.share(enveloppe.liste))) $('capSt').textContent = 'Partage impossible ici, utilise Enregistrer'; } catch (e) { $('capSt').textContent = 'Partage impossible : ' + (e?.message || e); } };
   // compteurs dessinés dans l'image (les vrais sont en HTML, hors de la 3D) ; même réglage que l'appli : Affichage > « Écrire les compteurs »
   captures.overlay = (g, W, H) => {

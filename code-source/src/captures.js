@@ -133,6 +133,28 @@ export const captures = {
     return {};
   },
   download(c) { return this.saveAll([c]); },
+  // ---------- enregistrement automatique, dès la prise (Patrick : « sans avoir à cliquer sur Enregistrer ») ----------
+  // 'galerie' : appli Android 1.4+ ; 'dossier' : navigateur, dossier Téléchargements ; '' : impossible sans une question
+  // à chaque fois (iPhone/iPad, appli installée PC/Mac, vieille appli Android) : les captures attendent la fin de la sortie.
+  get autoMode() {
+    if (this.native) return this.gallery ? 'galerie' : '';
+    if (window.SIMVELO_APP || /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)) return '';
+    return 'dossier';
+  },
+  attente: Promise.resolve(),   // une capture à la fois (deux photos dans la même seconde ont le même nom)
+  // renvoie le mode utilisé, ou '' si rien n'a été enregistré (la capture reste dans l'appli dans tous les cas)
+  autoSave(c) {
+    const mode = this.autoMode; if (!mode || !c) return Promise.resolve('');
+    const p = this.attente.then(async () => {
+      if (mode === 'galerie') { if (!(await this.saveGallery([c]))) return ''; } else this.webDownload(c);
+      await this.marquer([c], mode); return mode;
+    }).catch(() => '');
+    this.attente = p; return p;
+  },
+  // retenu avec la capture : « déjà enregistrée », pour ne pas la proposer une deuxième fois
+  async marquer(list, mode) {
+    for (const c of list) { c.auto = mode; try { await tx('readwrite', (s) => { const r = s.get(c.id); r.onsuccess = () => { if (r.result) s.put({ ...r.result, auto: mode }); }; }); } catch (e) {} }
+  },
   webDownload(c) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(c.blob); a.download = this.fileName(c);
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
