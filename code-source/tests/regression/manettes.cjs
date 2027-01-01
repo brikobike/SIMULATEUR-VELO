@@ -14,7 +14,7 @@ const BTN = { left: 1, up: 2, right: 4, down: 8, a: 0x10, b: 0x20, y: 0x40, z: 0
   const regle = (p, k, a) => p.selectOption(`[data-mns=${k}]`, a);
   const ouvre = async (p) => { await p.evaluate(() => { document.querySelector('.mnav [data-tab=appareils]').click(); document.querySelector('[data-aller=manettes]').click(); }); await p.waitForTimeout(400); };
   const val = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-mns]')].map(e => [e.dataset.mns, e.value])));
-  const USINE = JSON.stringify({ up: 'plus', left: 'camPrev', right: 'cam', down: 'moins', y: 'cam', z: 'etape', a: 'pause', b: 'menu' });
+  const USINE = JSON.stringify({ up: 'plus', left: 'camPrev', right: 'cam', down: 'moins', y: 'cam', z: 'etape', a: 'pause', b: 'menu', shiftUpL: 'auto', shiftDnL: 'auto', shiftUpR: 'auto', shiftDnR: 'auto' });   // boutons de vitesses : « auto » = comme avant
 
   for (const [nom, o] of [['telephone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }], ['paysage', { viewport: { width: 780, height: 360 }, isMobile: true, hasTouch: true }], ['petit', { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }], ['pc', { viewport: { width: 1366, height: 768 } }]].filter(([n]) => !process.env.LOT || process.env.LOT === n)) {
     const p = await page(o); await ouvre(p);
