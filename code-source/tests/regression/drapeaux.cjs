@@ -41,7 +41,6 @@ async function mock(ctx) {
   await p.goto(URL0 + '?tod=noon'); await p.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden);
   await p.waitForFunction(() => localStorage.getItem('simvelo:paysAuto'));
   ok('rien choisi : pays de la connexion, sur les deux listes', await p.evaluate(() => ['mpPays', 'crsPays'].every(i => { const s = document.getElementById(i); return s.value === 'auto' && s.options[0].textContent === 'Automatique (Suisse)' && s.options[1].textContent === 'Aucun drapeau' && s.options.length > 240; }) && localStorage.getItem('simvelo:pays') === null));
-  ok('le drapeau trouvé part au groupe', await p.evaluate(() => window.__dbg.group ? __dbg.group.sv.pays === 'ch' : true));
   ok('pays en français, par ordre alphabétique', await p.evaluate(() => { const L = [...document.getElementById('mpPays').options].map(o => o.textContent); return L.includes('Belgique') && L.includes('États-Unis') && L.indexOf('Espagne') < L.indexOf('États-Unis') && L.indexOf('États-Unis') < L.indexOf('France'); }));
   pairs = [['aaaa1', { n: 'Marco', y: 'it', d: 33, p: 231, j: 2, x: 'm' }], ['aaaa2', { n: 'Emma', y: 'be', d: 36, p: 187, j: 3, x: 'f' }], ['aaaa3', { n: 'Luc', d: 40, p: 204, j: 4, x: 'm' }], ['aaaa4', { n: 'Sofia', y: '<img src=x>', d: 700, p: 150, j: 1, x: 'm' }]];
   await p.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'fr'; s.dispatchEvent(new Event('change')); });
@@ -61,6 +60,8 @@ async function mock(ctx) {
   await p.evaluate(() => { const s = document.getElementById('mpPays'); s.value = ''; s.dispatchEvent(new Event('change')); }); for (let i = 0; i < 60 && 'y' in envois.at(-1); i++) await p.waitForTimeout(500);
   await p.waitForTimeout(2500);
   ok('« Aucun drapeau » : plus rien d\'envoyé ni d\'affiché', !('y' in envois.at(-1)) && await p.evaluate(() => !document.querySelector('#mplist .me .drap')), envois.at(-1));
+  await p.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'auto'; s.dispatchEvent(new Event('change')); }); for (let i = 0; i < 60 && envois.at(-1).y !== 'ch'; i++) await p.waitForTimeout(500);
+  ok('« Automatique » : le pays de la connexion part au groupe', envois.at(-1).y === 'ch', envois.at(-1));
   await p.context().close();
   }
   // ---- menu : choix du drapeau et classement d'une course
@@ -81,7 +82,7 @@ async function mock(ctx) {
     const m = await page({ viewport: { width: 1280, height: 800 } }, { 'simvelo:name': 'Patrick', ...init }); await m.goto(URL0 + '?tod=noon&tab=groupe'); await m.waitForFunction(() => window.__dbg); await m.waitForTimeout(1500);
     const e = await m.evaluate(() => { const s = document.getElementById('mpPays'); return [s.value, s.options[0].textContent]; });
     ok(nom, e[0] === v && e[1] === txt && nPays === appels, [e, nPays]);
-    if (v === 'be') { await m.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'auto'; s.dispatchEvent(new Event('change')); }); await m.waitForTimeout(1500); ok('retour à « Automatique » : pays de la connexion', await m.evaluate(() => { const s = document.getElementById('crsPays'); return s.value === 'auto' && s.options[0].textContent; }) === 'Automatique (Suisse)'); await m.waitForFunction(() => document.getElementById('boot').hidden); await cap(m, 'pc-automatique'); }
+    if (v === 'be') { await m.evaluate(() => { const s = document.getElementById('mpPays'); s.value = 'auto'; s.dispatchEvent(new Event('change')); }); await m.waitForFunction(() => document.getElementById('crsPays').options[0].textContent === 'Automatique (Suisse)', null, { timeout: 30000 }).catch(() => {}); ok('retour à « Automatique » : pays de la connexion', await m.evaluate(() => { const s = document.getElementById('crsPays'); return s.value === 'auto' && s.options[0].textContent; }) === 'Automatique (Suisse)', await m.evaluate(() => [Object.entries(localStorage).filter(e => /pays/.test(e[0])), crsPays.value, crsPays.options[0].textContent])); await m.waitForFunction(() => document.getElementById('boot').hidden); await cap(m, 'pc-automatique'); }
     await m.context().close();
   }
   ici = 'ch'; vieux = false;
