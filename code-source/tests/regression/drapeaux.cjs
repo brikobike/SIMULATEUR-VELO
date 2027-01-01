@@ -68,6 +68,9 @@ async function mock(ctx) {
   if (!LOT || LOT === 'menu') {
   const q = await page({ viewport: { width: 1280, height: 800 } }, { 'simvelo:name': 'Patrick', 'simvelo:pays': 'fr' });
   await q.goto(URL0 + '?tod=noon&tab=groupe'); await q.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden); await q.waitForTimeout(1500); await cap(q, 'pc-choix');
+  for (const width of [360, 412, 800, 1280]) { await q.setViewportSize({ width, height: 900 }); await q.waitForTimeout(600);
+    const e = await q.evaluate(() => { const s = document.getElementById('mpPays'), a = s.getBoundingClientRect(), b = s.closest('div').querySelector('.st').getBoundingClientRect(), n = document.getElementById('mpName').getBoundingClientRect(); return { ecart: b.top - a.bottom, dx: Math.abs(b.left - a.left), large: b.right - a.right, aligne: Math.abs(a.left - n.left) < 2 || Math.abs(a.top - n.top) < 3 }; });
+    ok('aide juste sous la liste du drapeau, ' + width + ' px', e.ecart >= 0 && e.ecart < 16 && e.dx < 4 && e.large < 4 && e.aligne, e); if (width === 412 || width === 1280) await cap(q, 'aide-' + width); }
   await q.goto(URL0 + '?tod=noon&tab=courses'); await q.waitForFunction(() => window.__dbg && document.getElementById('boot').hidden);
   await q.waitForSelector('[data-det]', { state: 'attached' }); await q.evaluate(() => document.querySelector('[data-det]').click()); await q.waitForSelector('.crtab', { state: 'attached' });
   const C = await q.evaluate(() => [...document.querySelectorAll('.crtab tr')].slice(1).map(r => r.querySelector('.drap')?.title || ''));
