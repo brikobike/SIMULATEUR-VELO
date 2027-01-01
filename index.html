@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.55">
+<link rel="icon" href="icon-192.png?v=13.56">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -452,7 +452,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.55</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.56</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -667,7 +667,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <p class="note">Choisi tout seul quand le home-trainer se connecte : vitesses virtuelles avec un Zwift Ride, vraies vitesses avec un autre vélo. Pignon unique sans Zwift Ride (Zwift Cog) : choisissez-le ici, l'appli le retient pour ce home-trainer.</p>
       <div id="vgRealRow" hidden><label>Votre VRAI vélo sur le home-trainer<select id="vgRealKind"><option value="zr">Zwift Ride (42 × 14) : rien à régler</option><option value="cog">Zwift Cog 14 dents : choisir le plateau</option><option value="bike">Vélo à dérailleur : où est la chaîne</option></select></label><div class="row"><label id="vgRealFL">Vrai plateau (dents)<select id="vgRealF"></select></label><label id="vgRealCL">Vrai pignon (dents)<select id="vgRealC"></select></label></div><p class="note">Ce n'est pas la vitesse virtuelle : c'est la vraie chaîne, qui ne bouge plus pendant la sortie. Si elle est fausse, les vitesses virtuelles se sentent mal.</p></div>
       <div class="row" id="vgCassRow" hidden><label>Plateaux<select id="vgFront"></select></label><label>Cassette<select id="vgCass"></select></label></div>
-      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : vitesse = cadence × développement, et le home-trainer donne la résistance de la route à cette vitesse. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
+      <p class="note" id="vgNote" hidden>Mettez la chaîne sur un pignon du milieu et n'y touchez plus : l'appli change les vitesses (manettes Zwift Ride, ou boutons Vitesse − / + à l'écran). Comme sur un vrai vélo à roues de 700 : un plus grand rapport rend le home-trainer plus dur et fait baisser votre cadence ; votre vitesse vient de votre puissance. Indiquez le plateau et le pignon où est vraiment votre chaîne sur le home-trainer. Fonctionne avec le home-trainer connecté.</p>
       </div>
       <div class="devs"><b class="mptitle">Sensations sur le home-trainer</b>
       <div class="row"><label>Pentes ressenties<select id="difficulty"><option value="1" selected>100 % (réel)</option><option value="0.75">75 %</option><option value="0.5">50 % (plus doux)</option><option value="0.25">25 %</option></select></label><label>Vibrations (gravel, pavés)<select id="feel"><option value="0">Aucune</option><option value="0.6">Légères</option><option value="1" selected>Normales</option><option value="1.25">Fortes</option></select></label></div>
@@ -1003,7 +1003,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.55', K = 'simvelo:majvue';
+  var V = '13.56', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1059,7 +1059,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
-// 13.55 (Patrick : « Oui ajout par mail, ou popup telephone ») : prévenir les inscrits d'une course (rappels.js, serveur ≥ 1.22) : e-mail d'office, notification au choix, autorisation demandée à l'inscription ; annonces des nouvelles courses seulement si la case est cochée.
+// 13.56 (Patrick : « Oui ajout par mail, ou popup telephone ») : prévenir les inscrits d'une course (rappels.js, serveur ≥ 1.22) : e-mail d'office, notification au choix, autorisation demandée à l'inscription ; annonces des nouvelles courses seulement si la case est cochée.
 // 13.54 (Patrick : bandeau de course « en couleur voyante », orange, seulement dans Rouler pour ne pas oublier d'appairer le home-trainer) : .crsban, courses.js ; bouton « Voir » du bandeau réparé.
 // 13.53 (Patrick : « certains accès aux cols possèdent des belles routes à 2 voies, comme la montée du Ventoux ») : la vraie largeur de la route décide (IGN, OpenStreetMap), le relief seulement quand rien n'est connu
 // 13.52 (Patrick : « une petite bulle qui s'affiche lorsque l'on s'approche d'un point d'eau pour bien le repérer ») : bulleeau.js, tous les parcours ; « Eau potable » ou « Fontaine » et distance, de 150 m avant jusqu'au passage.
@@ -1213,8 +1213,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.55"></script>
-<script src="data-ortho.js?v=13.55"></script>
-<script src="app.js?v=13.55"></script>
+<script src="data.js?v=13.56"></script>
+<script src="data-ortho.js?v=13.56"></script>
+<script src="app.js?v=13.56"></script>
 </body>
 </html>

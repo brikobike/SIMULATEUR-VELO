@@ -501,7 +501,7 @@ function monParcours(p, s) {
   const km = (e) => !s.km_total || !e.km || Math.abs(e.km - s.km_total) < Math.max(0.5, s.km_total * 0.02);
   const e = (t0 && BIB.find(e => e.p0 && proche(e.p0, t0) && km(e))) || BIB.find(e => (e.nom0 || e.name) === s.parcours && km(e));
   if (e) return e.id;
-  if (s.parcours === 'Nouvel An 2027 · Cap Corse' && Date.now() < Date.UTC(2027, 1, 1)) return 'nouvelan';   // 13.56, intégré aussi
+  if (s.parcours === 'Nouvel An 2027 · Cap Corse' && Date.now() < Date.UTC(2027, 1, 1)) return 'nouvelan';   // 13.57, intégré aussi
   // Cap Corse intégré à l'appli (tout le monde l'a)
   if ((/corse/i.test(s.parcours) || s.parcours === '1-BMC_2026_start_CP1') && s.km_total > 150) return 'corse';
   return null;

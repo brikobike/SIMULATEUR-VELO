@@ -22,6 +22,7 @@ export function naTrace(g) {
   return { name: NA_NOM, pts };
 }
 
+const LOIN = 950;   // m : distance du message
 const SEA = 0.35, MONTE = 1.7, PAS = 0.45, CYCLE = 45, TXT_A = 25, TXT_D = 8.5;   // s : montée, pas de tir, durée du cycle, début et durée du message
 const PALETTE = [[0xff3b2e, 0xffb04a], [0x3f8bff, 0xbfe0ff], [0x35e07a, 0xe8ffb0], [0xffc24a, 0xff7a1e], [0xd45bff, 0xff9ad8], [0xffffff, 0x9ec8ff], [0xff4f9a, 0xffe08a], [0x22dcd6, 0xffffff]];
 const hasard = (k, n) => { const s = Math.sin(k * 127.1 + n * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -92,7 +93,7 @@ void main() {
   vec3 p = uC + (uDr * aP.x + vec3(0.0, aP.y, 0.0)) * uR * e;
   p += vec3(h1(g) - 0.5, h1(g + 2.0) - 0.5, h1(g + 4.0) - 0.5) * uR * (0.05 * exp(-2.0 * t) + 0.05 * fin); p.y -= uR * 0.035 * fin * fin;
   float a = t < 0.0 ? 0.0 : clamp(1.0 - fin / 1.8, 0.0, 1.0), sc = h1(g + floor(uHor * 10.0 + r * 10.0));
-  vC = (aP.w > 0.5 ? vec3(1.0, 0.62, 0.2) : vec3(1.0, 0.9, 0.72)) * (1.9 + 1.5 * sc) + vec3(4.0) * exp(-t * 5.0);
+  vC = (aP.w > 0.5 ? vec3(1.0, 0.42, 0.1) : vec3(1.0, 0.6, 0.22)) * (1.1 + 0.9 * sc) + vec3(3.0, 2.4, 1.6) * exp(-t * 4.0);
   poser(p, uR * 0.0135, a * (0.75 + 0.25 * sc), g);
 }`;
 
@@ -157,13 +158,19 @@ export class FeuArtifice {
   message(s, t0, cam) {
     const T = this.txt, debout = cam.aspect < 1, cle = debout ? 'd' : 'l', [l1, l2] = TEXTES[this.langue] || TEXTES.fr;
     if (this.cle !== cle) { this.cle = cle; T.pts[0].geometry.dispose(); const g = geoTexte(debout ? [l1, ...l2.split(' '), '2027'] : [l1 + ' ' + l2, '2027'], this.mobile ? 1100 : 2400); for (const p of T.pts) p.geometry = g; }
-    // dans le ciel, devant nous et un peu du côté de la mer, toujours face au cycliste ; taille réglée sur la largeur de l'écran
-    const a = sampleAt(this.route, s), dir = cam.getWorldDirection(new THREE.Vector3()); dir.y = 0; dir.normalize();
-    const mer = this.place(s, 800, 250); const dr = new THREE.Vector3(-dir.z, 0, dir.x); let cote = 0;
-    if (mer) cote = Math.sign((mer.x - a.x) * dr.x + (mer.z - a.z) * dr.z);
-    const D = 950, demi = Math.tan(cam.fov * Math.PI / 360) * cam.aspect, W = D * Math.min(debout ? 1.5 : 0.78, demi * 2 * 0.68), dec = cote * D * demi * (debout ? 0.08 : 0.16);
-    T.u.uR.value = W; T.u.uDr.value.copy(dr); T.u.uC.value.set(cam.position.x + dir.x * D + dr.x * dec, Math.max(95 + W * T.pts[0].geometry.userData.ratio / 2, D * 0.25), cam.position.z + dir.z * D + dr.z * dec);
+    // taille réglée sur la largeur de l'écran ; bas du message juste au-dessus de l'horizon
+    const mer = this.place(s, 800, 250), v = this.cap(cam), dem = Math.tan(cam.fov * Math.PI / 360) * cam.aspect;
+    this.cote = mer ? Math.sign((mer.x - cam.position.x) * -v.z + (mer.z - cam.position.z) * v.x) * Math.atan(dem) * (debout ? 0.05 : 0.14) : 0;
+    this.az = null; T.u.uR.value = LOIN * Math.min(0.56, dem * (debout ? 1.15 : 1.2));
     T.t0 = t0; T.vif = true; this.messages++;
+  }
+  cap(cam) { const v = cam.getWorldDirection(this.v ||= new THREE.Vector3()); v.y = 0; return v.normalize(); }
+  // devant nous et un peu du côté de la mer ; il glisse doucement dans le ciel pour rester lisible dans les virages
+  suivre(dt, cam) {
+    const T = this.txt, v = this.cap(cam), but = Math.atan2(v.x, -v.z) + this.cote, W = T.u.uR.value;
+    if (this.az == null) this.az = but; else { const e = Math.atan2(Math.sin(but - this.az), Math.cos(but - this.az)); this.az += e * (1 - Math.exp(-dt * 1.3)); }
+    const sx = Math.sin(this.az), sz = -Math.cos(this.az);
+    T.u.uC.value.set(cam.position.x + sx * LOIN, Math.max(0, cam.position.y * 0.6) + 48 + W * T.pts[0].geometry.userData.ratio / 2, cam.position.z + sz * LOIN); T.u.uDr.value.set(-sz, 0, sx);
   }
   // t : horloge (s) ; s : position sur le parcours ; haut : hauteur de l'image en points
   update(t, s, cam, haut) {
@@ -173,7 +180,7 @@ export class FeuArtifice {
     if (this.slot == null || k - this.slot > 12 || k < this.slot) this.slot = k - 1;
     while (this.slot < k) {
       const n = ++this.slot, c = (n * PAS) % CYCLE, phase = c < TXT_A - 2 ? 'feu' : c < TXT_A + TXT_D - 2 ? 'texte' : c < CYCLE - 5 ? 'bouquet' : 'calme';
-      if (hasard(n, 21) < { feu: 0.5, texte: 0.22, bouquet: 0.95, calme: 0 }[phase]) this.tirer(n, s, phase);
+      if (hasard(n, 21) < { feu: 0.66, texte: 0.22, bouquet: 0.95, calme: 0 }[phase]) this.tirer(n, s, phase);
       if (c >= TXT_A && c < TXT_A + PAS) this.message(s, n * PAS, cam);
     }
     this.lueur = 0; this.teinte.setRGB(0, 0, 0);
@@ -186,6 +193,7 @@ export class FeuArtifice {
         if (!o.parti && q > d / 343) { o.parti = true; const e = cam.matrixWorld.elements, c = ((o.u.uC.value.x - cam.position.x) * e[0] + (o.u.uC.value.z - cam.position.z) * e[2]) / d; if (q < d / 343 + 0.5) this.son(Math.min(1, 600 / d), c); }   // le bruit arrive après la lumière
       }
     }
-    if (this.txt.vif) { const q = t - this.txt.t0; if (q > TXT_D || q < -1) this.cacher(this.txt); else { this.txt.u.uT.value = q; for (const p of this.txt.pts) p.visible = true; this.lueur += 0.25 * Math.min(1, Math.max(0, TXT_D - q)); this.teinte.r += 0.25; this.teinte.g += 0.18; this.teinte.b += 0.1; } }
+    if (this.txt.vif) { const q = t - this.txt.t0; if (q > TXT_D || q < -1) this.cacher(this.txt); else { this.txt.u.uT.value = q; this.suivre(Math.min(0.1, Math.max(0, t - (this.tA ?? t))), cam); for (const p of this.txt.pts) p.visible = true; this.lueur += 0.25 * Math.min(1, Math.max(0, TXT_D - q)); this.teinte.r += 0.25; this.teinte.g += 0.18; this.teinte.b += 0.1; } }
+    this.tA = t;
   }
 }
