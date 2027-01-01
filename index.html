@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.56">
+<link rel="icon" href="icon-192.png?v=13.59">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -452,7 +452,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.56</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.59</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -540,7 +540,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       <label class="mrow mlang"><i>🌐</i><span class="mt"><b>Langue</b></span><select id="lang"></select></label>
       <button type="button" class="mrow" data-aller="aide"><i>❓</i><span class="mt"><b>Aide</b><small>Clavier, journal, confidentialité</small></span><em>›</em></button>
       </div>
-      <div id="statsBox" class="mrows" style="margin-top:10px" hidden><button id="statsBtn" class="mrow act" type="button"><i>📊</i><span class="mt"><b>Cyclistes en ligne (statistiques)</b></span></button><button id="testeursBtn" class="mrow act" type="button"><i>🔑</i><span class="mt"><b>Codes testeurs</b></span></button><span id="statsMsg" class="note"></span></div>
+      <div id="statsBox" class="mrows" style="margin-top:10px" hidden><button id="statsBtn" class="mrow act" type="button"><i>🛠️</i><span class="mt"><b>Administration</b><small>Statistiques, codes testeurs, circuits Premium</small></span></button><span id="statsMsg" class="note"></span></div>
     </section>
     <section class="tab sous" data-tab="entrainement" data-titre="Séance" data-parent="rouler" hidden>
       <div class="devs wkbox">
@@ -774,12 +774,12 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
         </ul>
       </details>
       <details class="more"><summary>Confidentialité</summary>
-        <span class="st">Mesure de fréquentation anonyme : l'appli signale au serveur BRIKO-RIDE qu'elle a été ouverte (une fois par jour au plus) et, pendant une sortie, une fois par minute qu'un cycliste roule (numéro tiré au hasard, type d'appareil et version). Ni nom, ni position, ni réglages.</span>
+        <span class="st">Mesure de fréquentation anonyme : l'appli signale au serveur BRIKO-RIDE qu'elle a été ouverte (une fois par jour au plus) et, pendant une sortie, une fois par minute qu'un cycliste roule (numéro tiré au hasard, type d'appareil, version et pays de connexion). Ni nom, ni position, ni réglages.</span>
       </details>
       <details class="more"><summary>Diagnostic Bluetooth</summary><span id="btDiag" class="st" style="white-space:pre-wrap"></span><pre id="btErr" class="st err" hidden style="white-space:pre-wrap"></pre></details>
       <p class="aidel"><a class="site" href="https://www.briko-bike.com" target="_blank" rel="noopener">🌐 www.briko-bike.com</a></p>
     </section>
-    <p class="copy"><span>© 2026 BRIKO-RIDE ULTRA. Tous droits réservés.</span> · <span class="nb"><span>Réalisé par</span> <a href="https://ohmygrowth.fr/" target="_blank" rel="noopener">Oh My Growth</a></span></p>
+    <p class="copy"><span>© 2026-2027 BRIKO-RIDE ULTRA. Tous droits réservés.</span> · <span class="nb"><span>Réalisé par</span> <a href="https://ohmygrowth.fr/" target="_blank" rel="noopener">Oh My Growth</a></span></p>
     </div>
     <div class="mfoot">
     <p id="musBack" class="musback" hidden>🎵 Musique lancée. Appuyez sur « Rouler » pour partir.</p>
@@ -858,7 +858,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <li>Météo du jour : Open-Meteo.com (CC BY 4.0).</li>
     <li>Corps du cycliste : MakeHuman (CC0). Moteur 3D : three.js (MIT).</li>
   </ul>
-  <p class="copy"><span>© 2026 BRIKO-RIDE ULTRA. Tous droits réservés.</span> · <span class="nb"><span>Réalisé par</span> <a href="https://ohmygrowth.fr/" target="_blank" rel="noopener">Oh My Growth</a></span></p>
+  <p class="copy"><span>© 2026-2027 BRIKO-RIDE ULTRA. Tous droits réservés.</span> · <span class="nb"><span>Réalisé par</span> <a href="https://ohmygrowth.fr/" target="_blank" rel="noopener">Oh My Growth</a></span></p>
   <div class="sosrow"><button id="credClose" type="button" class="sosno">Fermer</button></div>
 </div></div>
 <!-- 11.86 : première connexion guidée (bienvenue.js) -->
@@ -945,7 +945,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 </div></div>
 <div id="cafeVue" hidden></div>
 <div id="statsView" class="panel" hidden style="z-index:40;padding:0;display:flex;flex-direction:column;background:#0c1418">
-  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><b id="statsTitre">📊 Cyclistes en ligne</b><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px"><button id="statsClose" type="button" style="margin:0">✕ Fermer</button></div>
 </div>
 <div id="bdoPanel" class="panel fen" hidden style="z-index:25"><div class="card glass">
   <div class="fenhaut"><h1><small>Bandeau</small>Choisir les données</h1><button id="bdoX" class="dev fenx" type="button">✕</button></div>
@@ -1003,7 +1003,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.56', K = 'simvelo:majvue';
+  var V = '13.59', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1059,6 +1059,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
+// 13.59 (Patrick : « enlever le mot statistique en haut qui ne sert à rien et qui est sous le bouton fermé ») : barre des pages de gestion réduite au bouton « Fermer », la page porte déjà son titre ; « laisser un seul bouton » : Administration, en bas de Réglages, puis les onglets de la page.
 // 13.56 (Patrick : « Oui ajout par mail, ou popup telephone ») : prévenir les inscrits d'une course (rappels.js, serveur ≥ 1.22) : e-mail d'office, notification au choix, autorisation demandée à l'inscription ; annonces des nouvelles courses seulement si la case est cochée.
 // 13.54 (Patrick : bandeau de course « en couleur voyante », orange, seulement dans Rouler pour ne pas oublier d'appairer le home-trainer) : .crsban, courses.js ; bouton « Voir » du bandeau réparé.
 // 13.53 (Patrick : « certains accès aux cols possèdent des belles routes à 2 voies, comme la montée du Ventoux ») : la vraie largeur de la route décide (IGN, OpenStreetMap), le relief seulement quand rien n'est connu
@@ -1213,8 +1214,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.56"></script>
-<script src="data-ortho.js?v=13.56"></script>
-<script src="app.js?v=13.56"></script>
+<script src="data.js?v=13.59"></script>
+<script src="data-ortho.js?v=13.59"></script>
+<script src="app.js?v=13.59"></script>
 </body>
 </html>
