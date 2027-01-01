@@ -94,6 +94,7 @@ echo "== vue hélicoptère"; node tests/regression/helico.cjs || ok=1
 echo "== cycliste penché dans les virages"; node tests/regression/penche.cjs || ok=1
 echo "== envois au serveur (protection de l'hébergeur)"; node tests/regression/envoi-serveur.cjs || ok=1
 echo "== statistiques, pays et codes testeurs (serveur)"; python3 -B tests/regression/stats-serveur.py || ok=1
+echo "== drapeau d'après le pays de connexion (serveur)"; python3 -B tests/regression/drapeaux-serveur.py || ok=1
 echo "== appareils qui ouvrent l'appli"; node tests/regression/ouverture.cjs || ok=1
 echo "== démarrage en une seule fois (PC, web)"; for G in "compte appli" "lent version" "tardive plein direct"; do P=(); for l in $G; do LOT=$l node tests/regression/demarrage.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; done
 echo "== première connexion guidée"; node tests/regression/bienvenue.cjs || ok=1
