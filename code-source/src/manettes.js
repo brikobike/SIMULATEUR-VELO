@@ -32,7 +32,7 @@ export const ACTIONS = [
 ];
 // boutons de vitesses (2026-01-01, Patrick : « choisir soi-même monter vitesse ou descendre vitesse ») : mêmes actions, plus celles des rapports
 export const ACTIONS_V = [
-  ['auto', 'Comme d\'usine (gauche plus facile, droite plus dur)'],
+  ['auto', 'D\'usine'],
   ['dur', 'Rapport plus dur'],
   ['facile', 'Rapport plus facile'],
   ['platDur', 'Plateau plus grand'],
@@ -80,7 +80,7 @@ export function installer(boite) {
   const ligne = (k) => `<div class="mnl" data-mnl="${k}"><b class="mnp mnp-${k}">${NOMS[k]}</b><select data-mns="${k}" aria-label="${t('Bouton {b}', { b: NOMS[k] })}">${(VITESSES.includes(k) ? ACTIONS_V : ACTIONS).map(([a, n]) => `<option value="${a}">${t(n)}</option>`).join('')}</select></div>`;
   boite.innerHTML = `<div class="mndes">${DESSIN()}</div><p class="note mnaide">${t('Touchez un bouton du dessin, ou appuyez dessus sur vos manettes, puis choisissez ce qu\'il fait.')}</p>
     <div class="mncols"><div>${['up', 'left', 'right', 'down'].map(ligne).join('')}</div><div>${['y', 'z', 'a', 'b'].map(ligne).join('')}</div></div>
-    <b class="mnvt">${t('Boutons de vitesses')}</b><div class="mncols"><div>${['shiftUpL', 'shiftDnL'].map(ligne).join('')}</div><div>${['shiftUpR', 'shiftDnR'].map(ligne).join('')}</div></div>
+    <b class="mnvt">${t('Boutons de vitesses')}</b><p class="mnnote">${t('D\'usine : gauche plus facile, droite plus dur.')}</p><div class="mncols"><div>${['shiftUpL', 'shiftDnL'].map(ligne).join('')}</div><div>${['shiftUpR', 'shiftDnR'].map(ligne).join('')}</div></div>
     <div class="mnpre"><button type="button" class="dev" data-mnpre="sram">${t('Façon SRAM AXS : droite plus dur, gauche plus facile')}</button><button type="button" class="dev" data-mnpre="shimano">${t('Façon Shimano Di2 : droite pignons, gauche plateaux')}</button></div>
     <button type="button" class="dev" data-mnusine>${t('Remettre les réglages d\'usine')}</button>`;
   const Q = (s) => boite.querySelector(s);
