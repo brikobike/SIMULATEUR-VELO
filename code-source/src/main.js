@@ -118,7 +118,7 @@ import { CoachEffort } from './coach-effort.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
 import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
-import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS, VITESSES as ZR_VITESSES, etatManettes as manettesEtat } from './manettes.js';
+import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS, VITESSES as ZR_VITESSES, etatManettes as manettesEtat, allumer as manetteAllumer } from './manettes.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
 // Patrick (10.79) : le Cap Corse intégré démarre après Bastia et Pietranera (ancien km 14,5), centre-ville évité
@@ -3674,6 +3674,7 @@ function shift(d, front = false) {
   toast(t('Vitesse {g} / {n}', { g: gear, n: GEARS }));
 }
 zr.onpress = (k) => {
+  manetteAllumer($('zrEtat'), k, true);   // dessin de l'état (Matériel) : le bouton prend sa couleur
   if (tvMode || cafeOuvert()) return;
   if (bienvenue.ouvert) { if (k === 'a' && bienvenue.etape === 2 && bienvenue.pret) bienvenue.fermer(); return; }   // l'appui qui réveille les manettes ne lance pas la sortie
   if (!$('menu').hidden && pageCur === 'manettes') { manettes.montrer(k); return; }   // page de réglage : le bouton appuyé s'éclaire, rien ne démarre
@@ -3692,7 +3693,7 @@ zr.onpress = (k) => {
 // 12.86 : fonctions attribuables ; celles qui durent tant que le bouton est tenu sont arrêtées par onrelease
 const zrTenu = {};   // bouton tenu → action en cours
 function zrTient(a, on) { if (a === 'regG') regard.left = on; else if (a === 'regD') regard.right = on; else if (a === 'frein') bike.brake = on; }
-zr.onrelease = (k) => { const a = zrTenu[k]; if (!a) return; delete zrTenu[k]; if (!Object.values(zrTenu).includes(a)) zrTient(a, false); };
+zr.onrelease = (k) => { manetteAllumer($('zrEtat'), k, false); const a = zrTenu[k]; if (!a) return; delete zrTenu[k]; if (!Object.values(zrTenu).includes(a)) zrTient(a, false); };
 function zrAction(a, k) {
   switch (a) {
     case 'pause': ACT.pause(); break;
@@ -3720,7 +3721,7 @@ function zrAction(a, k) {
 }
 const manettes = manettesInstaller($('mnBox'));
 const zrPad = {};   // dernière valeur de chaque palette (les deux manettes peuvent l'envoyer séparément)
-zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const on = Object.values(zrPad).filter(v => Math.abs(v) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
+zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const pal = Object.values(zrPad).some(v => Math.abs(v) >= 25); manetteAllumer($('zrEtat'), 'palL', pal); manetteAllumer($('zrEtat'), 'palR', pal); const on = Object.values(zrPad).filter(v => Math.abs(v) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
 // manettes : la gauche et la droite peuvent être deux appareils Bluetooth séparés → on les connecte l'une après l'autre
 function zrEtat() {   // dessin des deux manettes (Matériel) : vert seulement si un bouton de ce côté est arrivé
   const n = zr.count, c = (x) => !n ? 'off' : !zr.connected ? 'perdu' : zr.vus[x] ? 'ok' : 'att';

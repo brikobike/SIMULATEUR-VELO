@@ -106,10 +106,23 @@ export function installer(boite) {
   return { montrer: (k) => { if (k in USINE) montrer(k); }, relire() { lire(); maj(); } };
 }
 
-// État des manettes dans Matériel (idée de Patrick) : les deux manettes dessinées, chaque côté s'allume en vert
-// seulement quand un de SES boutons est arrivé ; orange = connectées mais pas encore de preuve ; gris = rien.
+// État des manettes dans Matériel (Patrick : « les manettes dessinées totalement avec les boutons qui changent de couleur ») :
+// les deux manettes en entier, tous les boutons gris au repos ; un bouton prend sa couleur tant qu'on appuie dessus.
+// Le contour et le mot sous chaque manette disent si ce côté a déjà répondu : vert = un de ses boutons est arrivé,
+// orange = connectée mais pas encore de preuve (la gauche relaie la droite), gris = rien.
+const POS_ETAT = { ...POS, powerL: [100, 41], powerR: [300, 41] };
 export function etatManettes(boite, st) {   // st = { gauche: 'off'|'att'|'ok'|'perdu', droite: … }
   const mot = { off: t('non connectée'), att: t('appuyez sur un bouton'), ok: t('répond'), perdu: t('reconnexion…') };
-  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}">${manette(cx, s)}<circle cx="${cx}" cy="100" r="22" class="mnvoy"/><text x="${cx}" y="19" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="206" class="mnetx">${mot[st[c]]}</text></g>`;
-  boite.innerHTML = `<svg viewBox="0 0 400 232" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}</svg>`;
+  const cle = JSON.stringify(st);
+  if (boite.dataset.st === cle) return; boite.dataset.st = cle;   // pas de dessin refait à chaque message (les boutons allumés resteraient éteints)
+  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}" data-mnc="${c}">${manette(cx, s).replace('<path ', `<path class="mnpal" data-st="pal${c === 'gauche' ? 'L' : 'R'}" `)}<text x="${cx}" y="19" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="250" class="mnetx">${mot[st[c]]}</text></g>`;
+  const btn = Object.entries(POS_ETAT).map(([k, [x, y]]) => `<g class="mnb mns mnb-${k}" data-st="${k}" transform="translate(${x} ${y})">${TRI[k]
+    ? `<path d="${TRI[k]}"/>`
+    : VITESSES.includes(k) ? `<rect x="-14" y="-20" width="28" height="40" rx="7"/><text y="6">${NOMS[k].slice(1)}</text>`
+    : k.startsWith('power') ? `<circle r="8"/>`
+    : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`).join('');
+  boite.innerHTML = `<svg viewBox="0 0 400 262" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}
+<path d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>${btn}</svg>`;
 }
+// un bouton appuyé (ou lâché) s'allume sur le dessin de l'état
+export function allumer(boite, k, on) { boite?.querySelector(`[data-st="${k}"]`)?.classList.toggle('on', on); }
