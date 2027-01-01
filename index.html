@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.61">
+<link rel="icon" href="icon-192.png?v=13.62">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -453,7 +453,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.61</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.62</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -1006,7 +1006,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.61', K = 'simvelo:majvue';
+  var V = '13.62', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1062,7 +1062,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
-// 13.61 (Patrick : « un parcours dans le Cap Corse au bord de mer avec un feu d'artifice bonne année 2027 ») : parcours intégré « Nouvel An 2027 » (nouvelan.js), 20,27 km, toujours de nuit, feu d'artifice sur la mer et message dans le ciel ; bandeau sur Rouler, lien ?parcours=nouvelan, proposé jusqu'au 31 janvier 2027.
+// 13.62 (Patrick : « un parcours dans le Cap Corse au bord de mer avec un feu d'artifice bonne année 2027 ») : parcours intégré « Nouvel An 2027 » (nouvelan.js), 20,27 km, toujours de nuit, feu d'artifice sur la mer et message dans le ciel ; bandeau sur Rouler, lien ?parcours=nouvelan, proposé jusqu'au 31 janvier 2027.
 // 13.58 (Patrick, « un enregistrement automatique des captures photos et vidéos sans avoir à cliquer sur Enregistrer ») : photo et vidéo enregistrées dès la prise (captures.js autoSave) : galerie dans l'appli Android, Téléchargements dans un navigateur ; case dans Affichage. iPhone et applis installées PC/Mac : comme avant.
 // 13.59 (Patrick : « enlever le mot statistique en haut qui ne sert à rien et qui est sous le bouton fermé ») : barre des pages de gestion réduite au bouton « Fermer », la page porte déjà son titre ; « laisser un seul bouton » : Administration, en bas de Réglages, puis les onglets de la page.
 // 13.56 (Patrick : « Oui ajout par mail, ou popup telephone ») : prévenir les inscrits d'une course (rappels.js, serveur ≥ 1.22) : e-mail d'office, notification au choix, autorisation demandée à l'inscription ; annonces des nouvelles courses seulement si la case est cochée.
@@ -1219,8 +1219,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.61"></script>
-<script src="data-ortho.js?v=13.61"></script>
-<script src="app.js?v=13.61"></script>
+<script src="data.js?v=13.62"></script>
+<script src="data-ortho.js?v=13.62"></script>
+<script src="app.js?v=13.62"></script>
 </body>
 </html>
