@@ -3595,7 +3595,13 @@ function powerAt(v, grade) {
 let vgK = 1, vgCadT = 0, vgLogT = 0;
 // vrai rapport de la chaîne sur le home-trainer (réglage) : on ne se fie PLUS à la vitesse annoncée par le home-trainer,
 // qui chez certains (essai Patrick 11.40) suit déjà la sortie et annulait l'effet des vitesses
-const VG_GAIN = 2;   // rapport^2 : passer de 46 à 30 = pente envoyée −58 % au lieu de −35 % (essai Patrick 11.47 sur KICKR CORE)
+// Essai « façon Zwift » (adresse d'essai ?vgzwift=1, retenue dans l'appareil ; ?vgzwift=0 pour revenir) : effet proportionnel au rapport,
+// dureté à la vitesse cadence × rapport, vitesse d'après la puissance, descentes divisées par deux. Avec l'effet proportionnel,
+// la puissance mesurée vaut celle de la route à cadence × rapport : vitesse et effort coïncident (pas de vitesse gratuite).
+const VG_ZWIFT = (() => { try { const q = new URLSearchParams(location.search).get('vgzwift'); if (q === '1') localStorage.setItem('simvelo:vgzwift', '1'); else if (q === '0') localStorage.removeItem('simvelo:vgzwift'); return localStorage.getItem('simvelo:vgzwift') === '1'; } catch (e) { return false; } })();
+const VG_GAIN = VG_ZWIFT ? 1 : 2;
+trainer.descMoitie = VG_ZWIFT;   // essai façon Zwift : descentes à moitié aussi sans vitesses virtuelles (tout home-trainer)
+// VG_GAIN hors essai : rapport^2 : passer de 46 à 30 = pente envoyée −58 % au lieu de −35 % (essai Patrick 11.47 sur KICKR CORE)
 const vgReal = () => (parseFloat($('vgRealF').value) || 50) / (parseFloat($('vgRealC').value) || 17);
 function vgStep(dt, grade) {
   // Comme sur un vrai vélo à roues de 700 (2,105 m) : vitesse = cadence × développement du rapport choisi.
@@ -3607,10 +3613,10 @@ function vgStep(dt, grade) {
   bike.step(dt, src.power || 0, grade);
   const pedal = vgCad > 20, vCad = vgCad / 60 * vg.dev();
   // on pédale : le vélo suit cadence × développement (roue libre seulement si on descend plus vite que le rapport)
-  if (pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
-  const v = pedal ? vCad : bike.v;
+  if (!VG_ZWIFT && pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
+  const v = pedal ? vCad : bike.v;   // dureté toujours calculée à cadence × rapport (en roue libre : vitesse du vélo)
   vgK = Math.max(0.1, Math.min(5, Math.pow(vg.ratio() / vgReal(), VG_GAIN)));   // effet très marqué (choix Patrick) : le home-trainer a une résistance minimale qui écrase les petits rapports
-  const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
+  const g = (VG_ZWIFT && grade < 0 ? grade / 2 : grade) * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);   // façon Zwift : descentes à moitié
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
   const F = m * (crr * Math.cos(th) + Math.sin(th)) + 0.5 * bike.rho * bike.cda * w * Math.abs(w);   // force de la route virtuelle à la vitesse v
   // vitesses virtuelles arrivées en pleine sortie : on part de la dureté de la route (k = 1) et on va en douceur vers celle du rapport
@@ -3619,7 +3625,7 @@ function vgStep(dt, grade) {
   vgNeed = 0;
   if (now - vgLogT > 15000 || (vgShiftAt && vgShiftAt > vgLogT && now - vgShiftAt > 2500)) {   // journal : 15 s et 2,5 s après chaque changement
     vgLogT = now;
-    jlog('VITESSES', `${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · cadence × développement ${fmt(vCad * 3.6, 1)} km/h · vélo ${fmt(bike.v * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} (effet ×${VG_GAIN}) · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
+    jlog('VITESSES', `${VG_ZWIFT ? 'essai façon Zwift · ' : ''}${vg.label(fmt, t)} · cadence ${Math.round(vgCad)} · cadence × développement ${fmt(vCad * 3.6, 1)} km/h · vélo ${fmt(bike.v * 3.6, 1)} km/h · home-trainer ${fmt(trainer.speedKmh || 0, 1)} km/h · k ${fmt(vgK, 2)} (effet ×${VG_GAIN}) · pente route ${fmt(grade * 100, 1)} % · envoyée ${fmt((trainer.vgEff || 0) * 100, 1)} % · ${Math.round(src.power || 0)} W · ${trainer.mode} · écriture ${Math.round(trainer.wLag || 0)} ms, ${trainer.wq?.size || 0} en attente`);
   }
 }
 let vgShiftAt = 0, vgDouxT = 0; const VG_DOUX = 12000;
