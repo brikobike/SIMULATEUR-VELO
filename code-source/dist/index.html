@@ -619,13 +619,12 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
       
       
       <b class="mptitle">Même nom de groupe, même parcours</b>
-      <div class="row">
+      <div class="row" style="align-items:start">
         <label>Votre pseudo<input id="mpName" maxlength="20" placeholder="Patrick"></label>
-        <label>Drapeau à côté du nom<select id="mpPays"></select></label>
+        <div><label>Drapeau à côté du nom<select id="mpPays"></select></label><p class="st" style="margin:6px 0 0">Automatique : pays de votre connexion internet. Si ce n'est pas le vôtre, choisissez-le dans la liste.</p></div>
         <label>Nom du groupe<input id="mpGroup" maxlength="40" placeholder="corse-samedi"></label>
         <label>Code secret du groupe<input id="mpCode" maxlength="30" placeholder="facultatif" autocomplete="off"></label>
       </div>
-      <p class="st">Automatique : pays de votre connexion internet. Si ce n'est pas le vôtre, choisissez-le dans la liste.</p>
       <div class="row">
         <label>Couleur du maillot<select id="mpJersey"><option value="0">Bleu et jaune</option><option value="1">Rouge</option><option value="2">Vert</option><option value="3">Orange</option><option value="4">Violet</option><option value="5">Noir</option><option value="6">Blanc</option></select></label>
         <div class="devrow" style="align-self:end"><button id="mpJoin" class="dev gros" type="button">Rejoindre le groupe</button></div>
@@ -639,8 +638,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
     <section class="tab sous" data-tab="courses" data-titre="Courses en ligne" data-parent="ensemble" hidden>
       <div class="devs crs">
       
-      <div class="row"><label>Votre pseudo de course<input id="crsName" maxlength="20" placeholder="Patrick"></label><label>Drapeau à côté du nom<select id="crsPays"></select></label></div>
-      <p class="st">Automatique : pays de votre connexion internet. Si ce n'est pas le vôtre, choisissez-le dans la liste.</p>
+      <div class="row" style="align-items:start"><label>Votre pseudo de course<input id="crsName" maxlength="20" placeholder="Patrick"></label><div><label>Drapeau à côté du nom<select id="crsPays"></select></label><p class="st" style="margin:6px 0 0">Automatique : pays de votre connexion internet. Si ce n'est pas le vôtre, choisissez-le dans la liste.</p></div></div>
       <div id="rapBox" class="crcard" hidden></div>
       <div id="raidBox" hidden></div>
       <div id="crsBox"><p class="st">Chargement…</p></div>
