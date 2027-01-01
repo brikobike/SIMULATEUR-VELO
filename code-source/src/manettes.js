@@ -1,11 +1,13 @@
 // 12.86 (Patrick : « un menu pour attribuer la fonction des petits boutons colorés à droite et la croix à gauche sur Zwift Ride »,
 // « si tu peux afficher l'image des manettes c'est encore mieux ») : page Matériel > Boutons des manettes.
-// Dessin fait pour l'appli (pas la photo de Zwift). Les boutons de vitesses, les « power-up » (pause) et les palettes (frein) ne se règlent pas.
+// Dessin fait pour l'appli (pas la photo de Zwift). Les « power-up » (pause) et les palettes (frein) ne se règlent pas ; les boutons de vitesses se règlent depuis le 1er janvier 2027.
 import { t } from './i18n.js';
 
 // réglages d'usine = ce que faisaient les boutons avant ce menu
-export const USINE = { up: 'plus', left: 'camPrev', right: 'cam', down: 'moins', y: 'cam', z: 'etape', a: 'pause', b: 'menu' };
-export const NOMS = { up: '▲', left: '◀', right: '▶', down: '▼', y: 'Y', z: 'Z', a: 'A', b: 'B' };
+export const USINE = { up: 'plus', left: 'camPrev', right: 'cam', down: 'moins', y: 'cam', z: 'etape', a: 'pause', b: 'menu',
+  shiftUpL: 'auto', shiftDnL: 'auto', shiftUpR: 'auto', shiftDnR: 'auto' };   // 'auto' = boutons de vitesses comme avant (gauche plus facile, droite plus dur)
+export const VITESSES = ['shiftUpL', 'shiftDnL', 'shiftUpR', 'shiftDnR'];
+export const NOMS = { up: '▲', left: '◀', right: '▶', down: '▼', y: 'Y', z: 'Z', a: 'A', b: 'B', shiftUpL: 'G+', shiftDnL: 'G−', shiftUpR: 'D+', shiftDnR: 'D−' };
 // [clé, texte] ; les actions « maintenir » durent tant que le bouton est tenu
 export const ACTIONS = [
   ['pause', 'Pause / reprendre'],
@@ -28,7 +30,22 @@ export const ACTIONS = [
   ['frein', 'Freiner (tenir)'],
   ['rien', 'Ne rien faire'],
 ];
-const CLE = 'simvelo:zrBtn', connue = (a) => ACTIONS.some(([k]) => k === a);
+// boutons de vitesses (2026-01-01, Patrick : « choisir soi-même monter vitesse ou descendre vitesse ») : mêmes actions, plus celles des rapports
+export const ACTIONS_V = [
+  ['auto', 'Comme d\'usine (gauche plus facile, droite plus dur)'],
+  ['dur', 'Rapport plus dur'],
+  ['facile', 'Rapport plus facile'],
+  ['platDur', 'Plateau plus grand'],
+  ['platFacile', 'Plateau plus petit'],
+  ...ACTIONS,
+];
+// SRAM AXS : palette droite = pignon plus petit (plus dur), gauche = plus grand (plus facile).
+// Shimano Di2 : levier droit = les deux sens du dérailleur arrière, levier gauche = plateaux (sans plateaux : gauche = comme le droit).
+export const PRESETS = {
+  sram: { shiftUpR: 'dur', shiftDnR: 'dur', shiftUpL: 'facile', shiftDnL: 'facile' },
+  shimano: { shiftUpR: 'dur', shiftDnR: 'facile', shiftUpL: 'platDur', shiftDnL: 'platFacile' },
+};
+const CLE = 'simvelo:zrBtn', connue = (a) => ACTIONS_V.some(([k]) => k === a);
 let choix = {};
 export const actionDe = (k) => choix[k] || USINE[k];
 function lire() {
@@ -38,7 +55,8 @@ function lire() {
 function garder() { try { localStorage.setItem(CLE, JSON.stringify(choix)); } catch (e) {} }   // « {} » après une remise d'usine : la synchro l'emporte aussi
 
 // position des 8 boutons sur le dessin (manette gauche centrée en x = 100, droite en x = 300)
-const POS = { up: [100, 73], left: [73, 100], right: [127, 100], down: [100, 127], y: [300, 71], z: [271, 100], a: [329, 100], b: [300, 129] };
+const POS = { up: [100, 73], left: [73, 100], right: [127, 100], down: [100, 127], y: [300, 71], z: [271, 100], a: [329, 100], b: [300, 129],
+  shiftUpL: [172, 74], shiftDnL: [172, 126], shiftUpR: [228, 74], shiftDnR: [228, 126] };
 const TRI = { up: 'M0-7 7 5H-7Z', down: 'M0 7 7-5H-7Z', left: 'M-7 0 5-7V7Z', right: 'M7 0-5-7V7Z' };
 function manette(cx, s) {   // s = −1 à gauche, 1 à droite : le bord extérieur est du côté s
   const x = (v) => cx + s * v;
@@ -53,14 +71,17 @@ ${manette(100, -1)}${manette(300, 1)}
 <text x="100" y="19" class="mncote">${t('Manette gauche')}</text><text x="300" y="19" class="mncote">${t('Manette droite')}</text>
 ${Object.entries(POS).map(([k, [x, y]]) => `<g class="mnb mnb-${k}" data-mn="${k}" transform="translate(${x} ${y})">${TRI[k]
     ? `<rect x="-15" y="-15" width="30" height="30" rx="6" fill="transparent"/><path d="${TRI[k]}"/>`
+    : VITESSES.includes(k) ? `<rect x="-14" y="-20" width="28" height="40" rx="7"/><text y="6">${NOMS[k].slice(1)}</text>`
     : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`).join('')}
 </svg>`;
 
 export function installer(boite) {
   lire();
-  const ligne = (k) => `<div class="mnl" data-mnl="${k}"><b class="mnp mnp-${k}">${NOMS[k]}</b><select data-mns="${k}" aria-label="${t('Bouton {b}', { b: NOMS[k] })}">${ACTIONS.map(([a, n]) => `<option value="${a}">${t(n)}</option>`).join('')}</select></div>`;
+  const ligne = (k) => `<div class="mnl" data-mnl="${k}"><b class="mnp mnp-${k}">${NOMS[k]}</b><select data-mns="${k}" aria-label="${t('Bouton {b}', { b: NOMS[k] })}">${(VITESSES.includes(k) ? ACTIONS_V : ACTIONS).map(([a, n]) => `<option value="${a}">${t(n)}</option>`).join('')}</select></div>`;
   boite.innerHTML = `<div class="mndes">${DESSIN()}</div><p class="note mnaide">${t('Touchez un bouton du dessin, ou appuyez dessus sur vos manettes, puis choisissez ce qu\'il fait.')}</p>
     <div class="mncols"><div>${['up', 'left', 'right', 'down'].map(ligne).join('')}</div><div>${['y', 'z', 'a', 'b'].map(ligne).join('')}</div></div>
+    <b class="mnvt">${t('Boutons de vitesses')}</b><div class="mncols"><div>${['shiftUpL', 'shiftDnL'].map(ligne).join('')}</div><div>${['shiftUpR', 'shiftDnR'].map(ligne).join('')}</div></div>
+    <div class="mnpre"><button type="button" class="dev" data-mnpre="sram">${t('Façon SRAM AXS : droite plus dur, gauche plus facile')}</button><button type="button" class="dev" data-mnpre="shimano">${t('Façon Shimano Di2 : droite pignons, gauche plateaux')}</button></div>
     <button type="button" class="dev" data-mnusine>${t('Remettre les réglages d\'usine')}</button>`;
   const Q = (s) => boite.querySelector(s);
   const maj = () => { for (const k in USINE) Q(`[data-mns=${k}]`).value = actionDe(k); Q('[data-mnusine]').disabled = !Object.keys(choix).length; };
@@ -78,7 +99,17 @@ export function installer(boite) {
     const g = e.target.closest('[data-mn]');
     if (g) { const s = Q(`[data-mns=${g.dataset.mn}]`); s.focus({ preventScroll: true }); try { s.showPicker(); } catch (er) {} }
     if (e.target.closest('[data-mnusine]')) { choix = {}; garder(); maj(); }
+    const pre = e.target.closest('[data-mnpre]')?.dataset.mnpre;   // réglages tout prêts des 4 boutons de vitesses (modifiables ensuite un par un)
+    if (pre) { Object.assign(choix, PRESETS[pre]); garder(); maj(); }
   });
   maj();
   return { montrer: (k) => { if (k in USINE) montrer(k); }, relire() { lire(); maj(); } };
+}
+
+// État des manettes dans Matériel (idée de Patrick) : les deux manettes dessinées, chaque côté s'allume en vert
+// seulement quand un de SES boutons est arrivé ; orange = connectées mais pas encore de preuve ; gris = rien.
+export function etatManettes(boite, st) {   // st = { gauche: 'off'|'att'|'ok'|'perdu', droite: … }
+  const mot = { off: t('non connectée'), att: t('appuyez sur un bouton'), ok: t('répond'), perdu: t('reconnexion…') };
+  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}">${manette(cx, s)}<circle cx="${cx}" cy="100" r="22" class="mnvoy"/><text x="${cx}" y="19" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="206" class="mnetx">${mot[st[c]]}</text></g>`;
+  boite.innerHTML = `<svg viewBox="0 0 400 232" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}</svg>`;
 }

@@ -118,7 +118,7 @@ import { CoachEffort } from './coach-effort.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
 import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
-import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS } from './manettes.js';
+import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS, VITESSES as ZR_VITESSES, etatManettes as manettesEtat } from './manettes.js';
 import { openStravaHelp } from './stravahelp.js';
 import { DEFAULT_GPX as CORSE_FULL } from './defaultRoute.js';
 // Patrick (10.79) : le Cap Corse intégré démarre après Bastia et Pietranera (ancien km 14,5), centre-ville évité
@@ -3678,6 +3678,8 @@ zr.onpress = (k) => {
   if (bienvenue.ouvert) { if (k === 'a' && bienvenue.etape === 2 && bienvenue.pret) bienvenue.fermer(); return; }   // l'appui qui réveille les manettes ne lance pas la sortie
   if (!$('menu').hidden && pageCur === 'manettes') { manettes.montrer(k); return; }   // page de réglage : le bouton appuyé s'éclaire, rien ne démarre
   if (!running || !$('menu').hidden) { if (k === 'a') ($('grpStart').hidden ? $('go') : $('grpStartBtns').firstChild).click(); return; }
+  const av = ZR_VITESSES.includes(k) ? actionDe(k) : 'auto';   // boutons de vitesses réglés dans « Boutons des manettes »
+  if (av !== 'auto') { zrAction(av, k); return; }
   switch (k) {
     case 'shiftUpR': shift(+1); break;
     case 'shiftDnR': shift(vg.mode === 'cass' ? -1 : +1); break;
@@ -3694,6 +3696,10 @@ zr.onrelease = (k) => { const a = zrTenu[k]; if (!a) return; delete zrTenu[k]; i
 function zrAction(a, k) {
   switch (a) {
     case 'pause': ACT.pause(); break;
+    case 'dur': shift(+1); break;
+    case 'facile': shift(-1); break;
+    case 'platDur': shift(+1, vg.mode === 'cass'); break;   // sans plateaux (Zwift Cog, vraies vitesses) : comme un pignon
+    case 'platFacile': shift(-1, vg.mode === 'cass'); break;
     case 'menu':   // un seul appui par mégarde ne coupe pas la sortie
       if (performance.now() - (zr.menuAt || 0) < 3000) { zr.menuAt = 0; ACT.menu(); } else { zr.menuAt = performance.now(); toast(t('Appuyez encore sur {b} pour revenir au menu', { b: ZR_NOMS[k] }), 3); } break;
     case 'cam': ACT.cam(); break;
@@ -3716,7 +3722,12 @@ const manettes = manettesInstaller($('mnBox'));
 const zrPad = {};   // dernière valeur de chaque palette (les deux manettes peuvent l'envoyer séparément)
 zr.onpaddle = (ps) => { for (const p of ps) zrPad[p.loc] = p.val; const on = Object.values(zrPad).filter(v => Math.abs(v) >= 25).length >= 2; if (on !== !!zr.braking) { zr.braking = on; bike.brake = on; } };
 // manettes : la gauche et la droite peuvent être deux appareils Bluetooth séparés → on les connecte l'une après l'autre
+function zrEtat() {   // dessin des deux manettes (Matériel) : vert seulement si un bouton de ce côté est arrivé
+  const n = zr.count, c = (x) => !n ? 'off' : !zr.connected ? 'perdu' : zr.vus[x] ? 'ok' : 'att';
+  $('zrEtat').hidden = !n; if (n) manettesEtat($('zrEtat'), { gauche: c('gauche'), droite: c('droite') });
+}
 function zrUI(err) {
+  zrEtat();
   const n = zr.count, sides = zr.sides(), bat = zr.devs.map(d => d.battery).filter(b => b != null);
   $('btZr').hidden = n >= 1; $('btZrOff').hidden = n === 0; $('btZrAll').hidden = n >= 2;
   $('btZrAll').textContent = n === 0 ? t('Recherche élargie (si « Zwift Ride » n\'apparaît pas)') : t('Ajouter l\'autre manette (seulement si ses boutons ne répondent pas)');
@@ -3752,7 +3763,9 @@ $('btZr').addEventListener('click', () => zrConnect(false));
 $('btZrAll').addEventListener('click', () => zrConnect(true));
 $('btZrOff').addEventListener('click', () => { zr.disconnect(); btKnown.forget('zr'); zrUI(); });
 zr.onchange = (s) => {
-  if (s === 'reconnexion' || s === 'reconnectée' || s === 'déconnectée') jlog('BLUETOOTH', `manettes Zwift Ride : ${s}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  if (s === 'reconnexion' || s === 'reconnectée' || s === 'déconnectée' || s === 'verrouillée') jlog('BLUETOOTH', `manettes Zwift Ride : ${s}${zr.devs[0]?.fw ? ' · micrologiciel ' + zr.devs[0].fw : ''}${running ? ' (en sortie, km ' + fmt(bike.s / 1000, 1) + ')' : ''}`);
+  // seulement quand la manette répond mais cache son service Zwift (verrou des Zwift Ride 1.3 et plus), jamais pour une simple coupure Bluetooth
+  if (s === 'verrouillée') { toast(t('Manettes Zwift Ride verrouillées par Zwift : ouvrez Zwift une fois aujourd\'hui et connectez-y le Ride, puis revenez'), 12); zrUI(true); setSt('stZr', t('Manettes Zwift Ride verrouillées par Zwift : ouvrez Zwift une fois aujourd\'hui et connectez-y le Ride (le déblocage dure environ 24 h), puis revenez ici'), 'err'); return; }
   if (s === 'reconnexion' && running) toast(t('Manettes Zwift Ride déconnectées : reconnexion automatique…'), 6);
   if (s === 'reconnectée' && running) toast(t('Manettes Zwift Ride reconnectées'), 3);
   if (s === 'déconnectée') { zrUI(true); setSt('stZr', t('Liaison perdue avec une manette'), 'err'); } else zrUI();
