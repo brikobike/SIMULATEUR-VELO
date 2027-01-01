@@ -15,6 +15,11 @@ export const LOCALE = LOCALES[LANG];
 export function setLang(l) { try { localStorage.setItem('simvelo:lang', l); } catch (e) {} }
 
 const D = {
+  // ---- Nouvel An 2027 (nouvelan.js) ----
+  "Essayer": ["Try it", "Ausprobieren", "Prova", "Probar"],
+  "Nouvel An 2027 · Cap Corse, feu d'artifice": ["New Year 2027 · Cap Corse, fireworks", "Neujahr 2027 · Cap Corse, Feuerwerk", "Capodanno 2027 · Cap Corse, fuochi d'artificio", "Año Nuevo 2027 · Cap Corse, fuegos artificiales"],
+  "Bonne année 2027 !": ["Happy New Year 2027!", "Frohes neues Jahr 2027!", "Buon anno 2027!", "¡Feliz año 2027!"],
+  "Roulez au bord de la mer, au Cap Corse, sous le feu d'artifice.": ["Ride along the sea in Cap Corse, under the fireworks.", "Fahren Sie am Cap Corse am Meer entlang, unter dem Feuerwerk.", "Pedala lungo il mare, a Cap Corse, sotto i fuochi d'artificio.", "Pedalea junto al mar, en Cap Corse, bajo los fuegos artificiales."],
   // ---- rappels de course (rappels.js) ----
   "M'annoncer les nouvelles courses par e-mail": ["E-mail me when a new race is announced", "Neue Rennen per E-Mail ankündigen", "Annunciami le nuove gare via e-mail", "Anunciarme las nuevas carreras por correo"],
   "Vous prévenir sur cet appareil avant le départ ?": ["Notify you on this device before the start?", "Vor dem Start auf diesem Gerät benachrichtigen?", "Avvisarti su questo dispositivo prima della partenza?", "¿Avisarte en este dispositivo antes de la salida?"],

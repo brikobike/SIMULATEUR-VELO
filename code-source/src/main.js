@@ -127,6 +127,8 @@ const DEFAULT_GPX = ((g, cut) => {
   for (; i < g.pts.length && d < cut; i++) { const [a, b] = g.pts[i - 1], [c, e] = g.pts[i]; d += 2 * R * Math.asin(Math.sqrt(Math.sin((c - a) * rad / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin((e - b) * rad / 2) ** 2)); }
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
+import { NA_ID, NA_NOM, NA_MINUIT, naOffert, naTrace, FeuArtifice } from './nouvelan.js';
+const NA_GPX = naTrace(DEFAULT_GPX), estNA = () => !!route && route.name === NA_NOM;   // 13.56 : parcours du Nouvel An
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 import { KIT_ICONS, BAG_ICON } from './kiticons.js';
 import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts, routeMapJournal, routeMapRefaire } from './routemap.js';
@@ -421,6 +423,7 @@ const banners = new Banners(scene); banners.sansPlace = (m) => cafeBulle({ de: m
 const vuePeinture = { cam: camera, get h() { return canvas.height; }, sol: (x, z) => terrain.sample(x, z).h };
 const fumee = new URLSearchParams(location.search).has('nofumee') ? null : new Fumee(scene, /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 60 : 130);   // fumée des cheminées en hiver
 const peinture = new Peinture(scene); peinture.sansPlace = (m) => banners.encourage(m.txt, m.de);   // 13.05 : pas de bout de goudron assez droit devant → banderole
+const feu = new FeuArtifice(scene, { mobile: IS_MOB || IOS, langue: LANG, son: (f, c) => { if (running && !tvMode) amb.boom(f, c); } });   // Nouvel An
 const towns = new TownSigns(scene); let curTown = null;
 const kmPosts = new KmPosts(scene);
 const rain = new Rain(scene, IS_MOB ? 2500 : 7000), snow = new Snow(scene, IS_MOB ? 7000 : 16000);
@@ -461,6 +464,7 @@ function todBase() {
 // heure de la sortie : heure de départ (réelle ou choisie) + temps roulé
 function simDate() {
   if (tvMode && remoteClock) return new Date(remoteClock);
+  if (estNA()) return new Date(NA_MINUIT + (running ? elapsed : 0) * 1000);   // toujours la nuit du 31 décembre
   if ($('tod').value === 'real') return new Date();
   if (!rideClock0) rideClock0 = todBase();
   return new Date(rideClock0.getTime() + (running ? elapsed : 0) * 1000);
@@ -500,7 +504,7 @@ function liveHeadwind(head) {
 }
 // ---------- saisons : selon la date (et l'hémisphère du parcours) ou au choix ----------
 const SEA_NAME = { spring: 'printemps', summer: 'été', autumn: 'automne', winter: 'hiver' };
-const meteoCle = () => (tvMode && remoteWx) || wxKey;
+const meteoCle = () => estNA() ? 'sun' : (tvMode && remoteWx) || wxKey;   // Nouvel An : ciel dégagé, sinon on ne verrait rien
 // altitude à partir de laquelle il neige au lieu de pleuvoir : celle du sol enneigé ; météo du jour : pas s'il fait trop doux là-haut (−6,5 °C par 1 000 m)
 function ligneNeige() {
   if (tvMode && remoteLigne != null) return remoteLigne;
@@ -549,6 +553,7 @@ function applyDayWeather(st, dt) {
   renderer.toneMappingExposure = 0.5 + 0.4 * d.night + 0.08 * W.grey;
   for (const m of road.mats) { m.roughness = 0.88 - 0.62 * W.wet; m.color.setScalar(1 - 0.38 * W.wet); m.envMapIntensity = 1 + 1.5 * W.wet; }
   if (landmarks.mats?.[3]) landmarks.mats[3].emissiveIntensity = 1 + 6 * d.night;
+  if (feu.on && feu.lueur > 0.01) { hemi.color.lerp(feu.teinte.clone().multiplyScalar(1 / feu.lueur), Math.min(0.75, feu.lueur)); hemi.intensity += Math.min(0.9, feu.lueur * 0.45); }   // le feu d'artifice éclaire le décor
   // orage : éclairs et tonnerre
   if (W.thunder) { thunderT -= dt; if (thunderT < 0) { thunderT = 15 + Math.random() * 40; flash = 0.35; setTimeout(() => amb.thunder?.(), 600 + Math.random() * 2500); } }
   if (flash > 0) { flash -= dt; hemi.intensity += (Math.sin(flash * 60) > 0 ? 3 : 0.5) * (flash / 0.35); }
@@ -977,7 +982,7 @@ function loadRoute(gpx) {
     lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); birds.clear(); }
   route.places = placesOnRoute(packPlaces && real !== defaultReal ? packPlaces : CORSE_PLACES); placeSights();
   trottoirs.setRoute(route, terrain, realOn && !NO_TROTTOIR, road);
-  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); nomades.setRoute(route, terrain, towns.towns); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
+  lamps.setRoute(route, terrain); banners.setRoute(route, terrain); peinture.setRoute(route); towns.setRoute(route, terrain); placeRue(); boars.towns = towns.towns; kmPosts.setRoute(route, terrain); trottoirsReperes(); nomades.setRoute(route, terrain, towns.towns); palmiers.setRoute(route, terrain, trottoirs, lamps); passants.setRoute(route, terrain); feu.setRoute(estNA(), route, terrain); drawTurns(); curTown = null; rideClock0 = null; daylight.lastEnv = null;
   for (const t of tiles.values()) disposeTile(t); tiles.clear(); chantier = null;
   for (const t of farTiles.values()) disposeTile(t); farTiles.clear();
   cover.clear();
@@ -1712,7 +1717,7 @@ function frame(now) {
     { const ev = rails.tick(going ? dt : 0, st.x, st.z, $('lifeOn').checked); if (ev === 'klaxon' && amb.ctx && amb.natureOn) amb.train(); }
   }
   { const st1 = sampleAt(route, bike.s);
-    if ((dayT -= dt) < 0 || flash > 0) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
+    if ((dayT -= dt) < 0 || flash > 0 || feu.lueur > 0.01) { dayT = 0.2; const r = applyDayWeather(st1, Math.max(dt, 0.2)); window.__night = r.night; }
     const night = NIGHT.value, W = meteoIci(st1);
     if (!bikeLightFn) bikeLightFn = bikeLights(rider, true);
     bikeLightFn(night, performance.now() / 1000, $('frontal').checked, kit.light, camMode === 1 ? regard.yaw : 0, tvMode || feuxAuto() ? null : feuxOn);
@@ -1727,6 +1732,7 @@ function frame(now) {
     }
     amb.rain = W.rain;
   }
+  if (!dash) feu.update(Date.now() / 1000 % 86400, bike.s, camera, canvas.height);
   amb.update(dt, { v: bike.v, sea: seaNear, night: NIGHT.value, winter: SEASON_U.uSea.value.z, alt: st.e, forest: forestK, going, nature: !dash });
   if (group.active) updateGroup(dt); else myRank = 0;
   cafeCopUpdate(dt);
@@ -2924,7 +2930,7 @@ async function acceptInvite(raw) {
     setSt('mpInvSt', t('Recherche de l\'invitation…'));
     const r = await fetch(convSrv() + '/api/pret/' + code, { cache: 'no-store' }), inf = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(inf.erreur || 'erreur ' + r.status);
-    if (inf.corse) await openLib('corse');
+    if (inf.corse) await openLib(inf.nom === NA_NOM ? NA_ID : 'corse');
     else {
       let id = (await pretList()).find(e => e.src === 'groupe' && e.ref === code)?.id;
       if (!id) {
@@ -3323,6 +3329,7 @@ coursesUI = new CoursesUI({
   parcoursActuel: () => {
     if (!route) return null;
     if (curLib === 'corse') return { kind: 'corse', nom: t('Cap Corse (parcours de départ)'), km: route.length / 1000, longueur: route.length };
+    if (curLib === NA_ID) return { kind: 'corse', nom: NA_NOM, km: route.length / 1000, longueur: route.length };
     if (isPret(curLib)) { const e = pretCache.find(x => x.id === curLib); return e ? { kind: 'pret', nom: e.name, km: route.length / 1000, longueur: route.length, libId: curLib, data: () => pretGet(curLib) } : null; }
     const e = libCache.find(x => x.id === curLib); if (!e) return null;
     return { kind: e.kind, nom: e.serie ? (e.serie.nom || e.name) + ' · ' + t('tronçon {n}', { n: e.serie.n }) : e.name, km: route.length / 1000, longueur: route.length, libId: curLib, data: () => libGet(curLib) };
@@ -3331,7 +3338,7 @@ coursesUI = new CoursesUI({
     if (!route || !(d0 >= 0) || !(d1 - d0 >= 500) || d1 > route.length + 1) return null;
     return { dist: d1 - d0, dplus: Math.max(0, sampleAt(route, Math.min(d1, route.length)).up - sampleAt(route, d0).up) };
   },
-  libExiste: async (id) => id === 'corse' || !!(await (isPret(id) ? pretList() : libList())).find(e => e.id === id),
+  libExiste: async (id) => id === 'corse' || id === NA_ID || !!(await (isPret(id) ? pretList() : libList())).find(e => e.id === id),
   pretAjout: async (buf, c) => { const p = parsePack(await unwrapPack(buf)); return pretAdd(c.parcours || p.header.name || 'Course', buf, packKm(p), 'course', c.id, c.depart + (c.limite_min || 240) * 60 + 3600, packMeta(p)); },
   libAjout: async (buf, c) => { const p = parsePack(await unwrapPack(buf)); const id = await libAdd(c.parcours || p.header.name || 'Course', 'pack', buf, packKm(p), packMeta(p)); drawLib(); return id; },
   courir: async (c, live, libId) => {
@@ -4134,13 +4141,15 @@ const packMeta = (p) => ({ ...packDplus(p), serie: p.header.serie && p.header.se
 let pretCache = [];
 let curLib = (() => { try { return localStorage.getItem('simvelo:cur') || 'corse'; } catch (e) { return 'corse'; } })();
 function setCur(id) { curLib = id; try { localStorage.setItem('simvelo:cur', id); } catch (e) {} }
-function backToCorse(load = true) {
+function backToCorse(load = true, gpx = DEFAULT_GPX) {
   if (ortho && ortho !== defaultOrtho) ortho.release(new Set());
   real = defaultReal; ortho = defaultOrtho; region = regPts = eau = vie = nat = fortsD = null; packLandmarks = packPlaces = packLakes = packRoads = packRails = null;
-  if (load) loadRoute(DEFAULT_GPX); $('packRow').hidden = true;
+  if (load) loadRoute(gpx); $('packRow').hidden = true;
 }
 async function openLib(id, auto = false) {
+  if (id === NA_ID && auto && !naOffert()) id = 'corse';   // après janvier : retour au Cap Corse
   if (id === 'corse') { backToCorse(); forgetPack(); }
+  else if (id === NA_ID) backToCorse(true, NA_GPX);
   else if (isPret(id)) {   // parcours prêté (course ou invitation de groupe) : hors « Mes parcours »
     const e = (await pretList()).find(x => x.id === id), data = await pretGet(id);
     if (!e || !data) throw new Error(t('parcours prêté expiré'));
@@ -4155,7 +4164,15 @@ async function openLib(id, auto = false) {
   }
   setCur(id); $('err').textContent = ''; restorePos(); drawLib(); chainInit(); preparerTraces();
 }
-let drawGen = 0;
+let drawGen = 0, naDplus = null;
+// Nouvel An : proposé sur la page Rouler tant qu'on ne l'a ni choisi ni écarté
+function naBandeau() {
+  let vu = false; try { vu = !!localStorage.getItem('simvelo:na2027'); } catch (e) {}
+  $('naBan').hidden = vu || !naOffert() || curLib === NA_ID;
+}
+const naVu = () => { try { localStorage.setItem('simvelo:na2027', '1'); } catch (e) {} naBandeau(); };
+$('naNon').addEventListener('click', naVu);
+$('naGo').addEventListener('click', async () => { if (running) return; try { await openLib(NA_ID); naVu(); parcoursChoisi(); } catch (e) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: e.message }); } });
 async function retirerLib(ids) {
   const envoi = jeter(convSrv(), ids);   // corbeille (13.10) : l'appareil tout de suite, le compte ensuite
   await corbPrete(ids); if (ids.includes(curLib)) await openLib('corse'); else drawLib();
@@ -4186,11 +4203,13 @@ async function drawLib() {
     g.ids = ids;
   }
   if (corseDplus == null) try { const r = buildRoute(DEFAULT_GPX); corseDplus = Math.round(sampleAt(r, r.length).up); } catch (e) { corseDplus = 0; }
+  if (naDplus == null && (naOffert() || curLib === NA_ID)) try { const r = buildRoute(NA_GPX); naDplus = Math.round(sampleAt(r, r.length).up); } catch (e) { naDplus = 0; }
   for (const g of groups.values()) {
     const f = g.members.find(m => m.serie.n === m.serie.total), u = f && f.dplus != null ? dplusAvant(f.serie, g.members) : null;   // même total que la fin du graphique
     g.dplus = u != null ? Math.round(u + f.dplus) : g.members.every(m => m.dplus != null) ? g.members.reduce((a, m) => a + (m.dplus || 0), 0) : null;
   }
   const rows = [{ id: 'corse', name: t('Cap Corse (parcours de départ)'), km: 190.1, kind: 'pack', dplus: corseDplus }, ...flat];
+  if (naOffert() || curLib === NA_ID) rows.unshift({ id: NA_ID, name: '🎆 ' + t('Nouvel An 2027 · Cap Corse, feu d\'artifice'), km: 20.27, kind: 'pack', dplus: naDplus }); naBandeau();
   if (list.some(dplusManque)) setTimeout(libFillDplus, 1500);
   const pr = isPret(curLib) && pretCache.find(x => x.id === curLib);
   if (pr) rows.unshift({ id: pr.id, name: pr.name, km: pr.km, kind: 'pack', pret: true, curName: t(pr.src !== 'groupe' ? 'prêté pour la course' : 'prêté pour le groupe') });
@@ -4211,7 +4230,7 @@ async function drawLib() {
       go.onclick = () => libMap(e, go);   // Patrick (10.93) : d'abord la carte du parcours en plein écran, on valide ensuite
       row.append(go);
     }
-    if (e.id !== 'corse' && !e.pret) {
+    if (e.id !== 'corse' && e.id !== NA_ID && !e.pret) {
       const ren = document.createElement('button'); ren.type = 'button'; ren.className = 'dev libdel'; ren.textContent = '✏️'; ren.title = t('Renommer');
       ren.onclick = async () => {
         const old = e.serie ? (e.serie.nom || e.name.split(' · ')[0]) : e.name;
@@ -4232,7 +4251,7 @@ async function drawLib() {
       row.append(del);
     }
     const item = document.createElement('div'); item.className = 'libitem' + (e.id === curLib ? ' cur' : ''); item.append(row);   // une carte par parcours (12.95)
-    if (e.id !== 'corse' && !e.pret && e.kind === 'pack' && !e.pretFin && !e.members?.some(m => m.pretFin)) circuits.glissable(item, row, e);   // vers un dossier Premium (13.17, administrateur)
+    if (e.id !== 'corse' && e.id !== NA_ID && !e.pret && e.kind === 'pack' && !e.pretFin && !e.members?.some(m => m.pretFin)) circuits.glissable(item, row, e);   // vers un dossier Premium (13.17, administrateur)
     if (e.members && e.serie.total > 1) { item.append(ligneTroncons(e)); if (troncOuvert === e.serie.id) item.classList.add('ouvert'); }
     box.append(item);
   }
@@ -4342,6 +4361,7 @@ async function libMapPts(e) {
   const key = (e.ids || [e.id]).join(','); if (mapPts.has(key)) return mapPts.get(key);
   let pts;
   if (e.id === 'corse') pts = DEFAULT_GPX.pts;
+  else if (e.id === NA_ID) pts = NA_GPX.pts;
   else if (e.pret) { const b = await pretGet(e.id); if (!b) throw new Error(t('parcours prêté expiré')); pts = parsePack(await unwrapPack(b)).route.pts; }
   else {
     const all = await libList(), ids = e.ids || [e.id];
@@ -4445,7 +4465,7 @@ async function rideMapCharge(ouvrir) {
   }
   if (ouvrir) {
     if (!running || finished) return;
-    const [pts, ride] = rideMapInfos(), sg = curLib === 'corse' ? CORSE_SIGHTS : region?.sights;
+    const [pts, ride] = rideMapInfos(), sg = curLib === 'corse' || curLib === NA_ID ? CORSE_SIGHTS : region?.sights;
     jlog('CARTE', `grande carte ouverte au km ${fmt(bike.s / 1000, 1)}${S ? ` · tronçon ${S.n}/${S.total}` : ''}`);
     const vue = showRouteMap(pts, { name: $('rname').textContent || route.name, km: ride.total / 1000, sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: eauCarte(), fontaines: eauxCarte(), current: true, ride });
     if (vue === false) { toast(t('Carte impossible à afficher pour le moment. Votre sortie continue et reste enregistrée.'), 6); return; }
@@ -4464,7 +4484,7 @@ async function libMap(e, btn) {
   if (btn.tagName === 'BUTTON') btn.textContent = '…';
   try {
     const pts = await libMapPts(e), cur = e.id === curLib || (e.ids || []).includes(curLib);
-    const sg = e.id === 'corse' ? CORSE_SIGHTS : e.id === curLib ? region?.sights : e.km < 250 ? (await regionFor(pts, 2500))?.sights : region?.sights;
+    const sg = e.id === 'corse' || e.id === NA_ID ? CORSE_SIGHTS : e.id === curLib ? region?.sights : e.km < 250 ? (await regionFor(pts, 2500))?.sights : region?.sights;
     showRouteMap(pts, { sights: (sg || []).filter(x => x.n && x.sc >= 40).slice(0, 60), eau: cur ? eauCarte() : null, fontaines: cur ? eauxCarte() : null, name: e.name, km: e.km, dplus: e.dplus, current: cur, onGo: async () => { await openLib(e.id); if ((e.ids || [e.id]).includes(curLib)) parcoursChoisi(); } });
   } catch (err) { $('err').textContent = t('Impossible de lire ce fichier : {m}', { m: err.message }); }
   btn.textContent = old; delete btn.dataset.busy;
@@ -5187,7 +5207,7 @@ function devoiler() {
 }
 routeMapJournal((m) => jlog('CARTE', m));
 ctrlImages = surveillerImages(canvas, () => { profCache = mapCache = null; routeMapRefaire(); daylight.lastEnv = null; dayT = 0; ortho?.recharger?.(); }, (m) => jlog('3D', m));   // 12.58
-window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
+window.__rec = rec; window.__stopUi = stopUi; window.__captures = captures; window.__strava = strava; window.__stvDone = (r) => stvDone(r); window.__scene = scene; window.__cam = camera; window.__THREE = THREE; window.__renderer = renderer; window.__dbg = { feu, ouvrirNA: () => openLib(NA_ID), helico, proches, forts, fortsData: (d) => { fortsD = d; loadRoute(curGpx); }, set heliH(h) { HELI_H = h; placeCamera(0, true); }, fumee, trottoirs, palmiers, passants, deplacer: (f) => loadRoute(f(curGpx)), heure: () => ({ fuseau, sim: simDate().getTime(), wx: wxKey, live: liveWx, ligne: ligneNeige(), ici: meteoIci(sampleAt(route, bike.s)), alt: daylight.alt }), liveSuivre, lamps, coachE, sights, rue, bulleEau, calanques, bulle: cafeBulle, coachDire, conseils, get srcNow() { return src; }, post: () => post, get rider() { return rider; }, penche: (s, v, lane, dir = 1) => anglePour(route, s, v, lane, dir, sampleAt), regard, dynRes, bati: buildBuildings, ortho: () => ortho, tiles: () => tiles, farTiles: () => farTiles, wanted: (x, z) => wantedTiles(x, z), towns, kmPosts, boats, birds, amb, banners, peinture, trainer, useTrainer: () => { src = trainer; }, vgNeed: () => vgNeed, setLakes: (l) => { packLakes = l; const lakes = lakesFor(l, route); if (lakeGroup) scene.remove(lakeGroup); lakeGroup = lakeMeshes(lakes, water); scene.add(lakeGroup); boats.setLakes(lakes); }, boars, nomades, bike, src, rec, sideRoads, rails, rivers, bridges, eau: () => eau, route: () => route, get sommet() { return sommet; }, terrain: () => terrain, group, bots, landmarks, churches, road: () => road };
 (async () => {
 try { real = await loadRealData(); } catch (e) { console.warn('décor réel indisponible', e); real = null; }
 try { ortho = Ortho.load(renderer.capabilities.getMaxAnisotropy()); } catch (e) { console.warn('photo aérienne indisponible', e); ortho = null; }
@@ -5208,6 +5228,7 @@ if (!new URLSearchParams(location.search).has('test')) {
   circuits.prolonger(); drawLib(); convResume(); acctInit(); coursesUI.charger(); raids.charger();
   { const b = new URLSearchParams(location.search).get('balises'); if (/^[0-9a-f]{12}$/.test(b || '')) raids.voir(b); }   // lien direct vers la carte d'une course
   cafeRejoindreBoot();
+  if (new URLSearchParams(location.search).get('parcours') === NA_ID && naOffert()) { await openLib(NA_ID); naVu(); history.replaceState(null, '', location.pathname); }   // lien à partager : ?parcours=nouvelan
   const inv = new URLSearchParams(location.search).get('invit');
   const ami = new URLSearchParams(location.search).get('ami');
   if (ami) { showTab('parcours'); $('amiBox').open = true; $('amiIn').value = cleanCode(ami); amiReceive(ami); history.replaceState(null, '', location.pathname); }

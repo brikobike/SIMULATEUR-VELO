@@ -319,7 +319,7 @@ async function inscrire(S, id, h) {
 
 // parcours de la course : téléchargé une fois, prêté le temps de la course (10.70)
 async function prepPack(S, c, h, onProg) {
-  if (c.pack === 'corse') return 'corse';
+  if (c.pack === 'corse') return c.parcours === 'Nouvel An 2027 · Cap Corse' ? 'nouvelan' : 'corse';
   const known = ls.get(PACK(c.id));
   if (known && await h.libExiste(known)) return known;
   const r = await fetch(`${S}/api/courses/${c.id}/pack`, { headers: jeton() ? { Authorization: 'Bearer ' + jeton() } : {}, cache: 'no-store' });

@@ -155,6 +155,14 @@ export class Ambience {
     g.gain.linearRampToValueAtTime(0.9, t + 1.1); g.gain.exponentialRampToValueAtTime(0.001, t + 4.5);
     s.connect(f).connect(g).connect(this.pan(Math.random() - 0.5)); s.start(t, Math.random() * 3); s.stop(t + 4.6);
   }
+  boom(force = 1, cote = 0) {   // feu d'artifice : détonation sourde au loin, puis crépitement
+    if (!this.ctx || !this.natureOn) return;
+    const c = this.ctx, t = c.currentTime + 0.02, out = this.pan(Math.max(-1, Math.min(1, cote))), s = c.createBufferSource(); s.buffer = this.brown; s.playbackRate.value = 0.5 + Math.random() * 0.25;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.5);
+    const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9 * force, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+    s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 3); s.stop(t + 1.6);
+    if (Math.random() < 0.4) for (let k = 0; k < 9; k++) { const a = t + 0.5 + Math.random() * 1.1, b = c.createBufferSource(), h = c.createBiquadFilter(), v = c.createGain(); b.buffer = this.white; h.type = 'highpass'; h.frequency.value = 2500; v.gain.setValueAtTime(0.035 * force, a); v.gain.exponentialRampToValueAtTime(0.0005, a + 0.04); b.connect(h).connect(v).connect(out); b.start(a, Math.random()); b.stop(a + 0.05); }
+  }
   // train : avertisseur deux tons + roulement
   train() {
     if (!this.ctx || !this.natureOn) return;
