@@ -94,7 +94,7 @@ void main() {
   vec3 p = uC + (uDr * aP.x + vec3(0.0, aP.y, 0.0)) * uR * e;
   p += vec3(h1(g) - 0.5, h1(g + 2.0) - 0.5, h1(g + 4.0) - 0.5) * uR * (0.05 * exp(-2.0 * t) + 0.05 * fin); p.y -= uR * 0.035 * fin * fin;
   float a = t < 0.0 ? 0.0 : clamp(1.0 - fin / 1.8, 0.0, 1.0), sc = h1(g + floor(uHor * 10.0 + r * 10.0));
-  vC = (aP.w > 0.5 ? vec3(1.0, 0.42, 0.1) : vec3(1.0, 0.6, 0.22)) * (1.9 + 1.3 * sc) + vec3(3.0, 2.4, 1.6) * exp(-t * 4.0);
+  vC = (aP.w > 0.5 ? vec3(1.0, 0.42, 0.1) : vec3(1.0, 0.6, 0.22)) * (1.9 + 1.3 * sc) + vec3(3.0, 2.4, 1.6) * exp(-t * 4.0); vC *= mix(0.03, 1.0, smoothstep(0.0, 0.3, t));
   poser(p, uR * uPas, a * (0.75 + 0.25 * sc), g);
 }`;
 
