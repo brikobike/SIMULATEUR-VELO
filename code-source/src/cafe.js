@@ -15,7 +15,7 @@ import { CafeMap } from './cafe-map.js';
 import { boutonDictee } from './dictee.js';
 import { carteAlertes, entretenirAlertes } from './cafe-alertes.js';
 import { MARQUE, BAN_MAX, BAN_W, BAN_H, pourBanderole, dessineBanderole, encouragements, MARQUE_ROUTE, ROUTE_MAX, pourRoute, apercuRoute } from './banderole.js';
-import { drapeauEl, paysDe, paysChoisi, garderPays, remplirPays } from './drapeaux.js';
+import { drapeauEl, paysDe, monPays, paysChoisi, garderPays, garderAuto, devinerPays, remplirPays } from './drapeaux.js';
 import { presence } from './presence.js';
 import { initComptoir, vueComptoir, chargerComptoir, comptoirCache } from './cafe-comptoir.js';
 import { sosVisible, sosNumero, sosProche, sosAdresse, sosEmail, sosPosition, sosTexte, lienSms, sosEnvoyerEmail } from './sos-commun.js';
@@ -34,7 +34,8 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const nom = (p) => [drapeauEl(paysDe(p)), p];   // 12.92 : pseudo précédé de son drapeau, s'il en a choisi un
-const choixPays = () => { const s = h('select', { class: 'pays', 'aria-label': 'Drapeau à côté du pseudo' }); remplirPays(s); return s; };
+const choixPays = () => { const s = h('select', { class: 'pays', 'aria-label': 'Drapeau à côté du pseudo' }); remplirPays(s);
+  devinerPays(serveur()).then(oui => { if (oui && s.value === 'auto') remplirPays(s); }); return s; };   // pays de la connexion, si rien n'est choisi
 const fmt = (v, d = 0) => (v ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm = (s) => { s = Math.round(s || 0); const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60; return hh ? `${hh} h ${String(mm).padStart(2, '0')}` : `${mm} min`; };
 function quand(ep) {
@@ -141,7 +142,9 @@ function horsLigne(oui) {
 async function rafraichir() {
   D = await api('/direct?appareil=' + appareil());
   horsLigne(false);
-  if (D.pays != null && !paysChoisi()) garderPays(D.pays);   // choisi sur un autre appareil du compte
+  if (D.pays != null && !paysChoisi()) garderPays(D.pays); else if (D.pays_auto) garderAuto(D.pays_auto);
+  if (D.pseudo && D.pays === null && 'pays_auto' in D && paysChoisi()) api('/pays', { methode: 'POST', corps: { pays: monPays() } }).catch(() => {});   // choisi ici avant la connexion au compte
+  // D.pays : choisi sur un autre appareil du compte ; D.pays_auto : pays de la connexion (serveur ≥ 1.24)
   $('me').hidden = !D.pseudo; $('me').replaceChildren(...nom(D.pseudo || '').filter(Boolean));
   const live = D.ma_seance && D.ma_seance.en_cours && !D.ma_seance.ici;
   const potes = D.copains.filter(c => c.seance?.en_cours).length;
@@ -641,7 +644,7 @@ function vueMoi() {
   const ps = h('input', { maxlength: 20, value: D.pseudo }), err = h('div', { class: 'err' }), pays = choixPays();
   pays.addEventListener('change', async () => {
     garderPays(pays.value);
-    try { await api('/pays', { methode: 'POST', corps: { pays: pays.value } }); toast(pays.value ? 'Drapeau changé' : 'Drapeau retiré'); await rafraichir(); }
+    try { await api('/pays', { methode: 'POST', corps: { pays: pays.value } }); toast(pays.value ? 'Drapeau changé' : 'Drapeau retiré'); await rafraichir(); if (pays.value === 'auto') remplirPays(pays); }
     catch (e) { toast(e.status === 404 ? 'Drapeau gardé sur cet appareil. Il s\'affichera au café après la mise à jour du serveur.' : e.message, 5); }
   });
   let mail = ''; try { mail = localStorage.getItem('simvelo:acctMail') || ''; } catch (e) {}

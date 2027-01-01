@@ -31,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.23.1'
+VERSION = '1.24.0'
+# 1.24.0 : drapeau rempli tout seul d'après le pays de connexion, tant que le cycliste n'a rien choisi (/api/pays, cafe.deviner_pays) ; adresse IP jamais gardée
 # 1.23.1 : page Circuits Premium au même style que Statistiques et Codes testeurs (visuel seulement) ; onglets aussi sur Circuits Premium, E-mails des courses et Briko-ride café
 # 1.23.0 : pages Statistiques et Codes testeurs refaites (habillage.py), pays de connexion dans les statistiques (pays.py, sans garder l'adresse IP)
 # 1.22.1 : tous les e-mails viennent de « BRIKO-RIDE ULTRA » (même adresse) ; l'essai et l'aperçu disent quel jour l'e-mail partira (« dans 24 h » semblait faux)
@@ -564,6 +565,8 @@ def _api_cafe(environ, start, parts, meth):
         except ValueError:
             pid = None
     if r == ['direct'] and meth == 'GET':
+        if not q.get('leger'):
+            F.deviner_pays(c, _ip(environ))
         code, obj = F.direct(c, q, admin)
     elif r == ['comptoir'] and meth == 'GET':
         code, obj = S.comptoir(c, q, admin)
@@ -595,8 +598,10 @@ def _api_cafe(environ, start, parts, meth):
         code, obj = S.recevoir_photo(c, corps)
     elif r == ['pseudo'] and meth == 'POST':
         code, obj = F.choisir_pseudo(c, _corps_json(environ, 2000))
+        F.deviner_pays(c, _ip(environ))
     elif r == ['pays'] and meth == 'POST':
         code, obj = F.choisir_pays(c, _corps_json(environ, 2000))
+        F.deviner_pays(c, _ip(environ))
     elif r[:1] == ['alertes']:   # 1.14.0 : alertes « un copain part rouler »
         import alertes as A
         cx = F.db()
@@ -614,6 +619,7 @@ def _api_cafe(environ, start, parts, meth):
             code, obj = '404 Not Found', {'erreur': 'inconnu'}
     elif r == ['statut'] and meth == 'POST':
         code, obj = F.statut(c, _corps_json(environ, 40000))
+        F.deviner_pays(c, _ip(environ))
     elif len(r) == 2 and r[0] == 'trace' and meth == 'GET':
         code, obj = F.lire_trace(c, unquote(r[1]))
     elif r == ['fin'] and meth == 'POST':
@@ -741,6 +747,10 @@ def application(environ, start):
         if parts in (['mentions-legales'], ['confidentialite'], ['cgv']):
             import pages
             return _html(start, '200 OK', {'mentions-legales': pages.mentions, 'confidentialite': pages.confidentialite, 'cgv': pages.cgv}[parts[0]]())
+        if parts == ['api', 'pays'] and meth == 'GET':   # 1.24.0 : pays de la connexion, pour le drapeau ; rien n'est enregistré
+            import pays
+            cc = pays.de_ip(_ip(environ))
+            return _json(start, environ, '200 OK', {'pays': '' if cc == pays.INCONNU else cc.lower()})
         if parts == ['api', 'presence'] and meth == 'POST':
             import stats
             code, obj = stats.presence(_corps_json(environ, 1000), _ip(environ))
