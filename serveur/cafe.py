@@ -489,6 +489,10 @@ def moderer(form):
         cafe_social.moderer(c, a, x, form)
 
 
+STYLE_ADMIN = '''.tab{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--trait);padding:9px 10px 9px 0;text-align:left;vertical-align:top}th{color:var(--doux);font-weight:600;font-size:13px;white-space:nowrap}
+.mod h2{margin:28px 0 8px}.mod button{font-size:14px;min-height:36px;padding:5px 11px;margin:2px 4px 2px 0}'''
+
+
 def page_admin(cle):
     c, t = db(), time.time()
     e = html.escape
@@ -531,12 +535,8 @@ def page_admin(cle):
         etat = ' (roule)' if _en_cours(dict(r), t) else ''
         recues.append(f'<tr><td>{jour(r["debut"])}</td><td>{e(r["pseudo"] or "sans pseudo")}{etat}</td><td>{jour(r["vu"])}</td>'
                       f'<td>{e(r["plateforme"] or "?")}</td><td>{round(r["km"] or 0, 1)}</td></tr>')
-    corps = f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Modération – Briko-ride café</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:1000px;margin:20px auto;padding:0 12px;color:#222}}table{{border-collapse:collapse;width:100%;font-size:14px}}
-td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top}}button{{margin:2px;padding:4px 8px}}h2{{margin-top:28px}}</style>
-<h1>☕ Briko-ride café – modération</h1>
-<p>{n_p} pseudos · {n_r} en train de rouler · <a href="stats?cle={e(cle)}">statistiques</a></p>
+    import habillage, re
+    corps = f'''<p class=n>{n_p} pseudos · {n_r} en train de rouler</p>
 <h2>Signalements à traiter ({len(sig)})</h2>
 <table><tr><th>Quand</th><th>Signalé par</th><th>Visé</th><th>Message</th><th>Motif</th><th></th></tr>{"".join(sig) or "<tr><td colspan=6>Aucun signalement.</td></tr>"}</table>
 <h2>Derniers messages</h2>
@@ -547,5 +547,6 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:t
 {rappels.admin_html(e, jour)}
 {cafe_social.admin_html(c, bouton, e, jour)}
 <h2>Comptes suspendus du café</h2><ul>{bannis}</ul>
-<p style="color:#888">Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p></html>'''
-    return '200 OK', corps
+<p class=n>Suspendre : la personne ne peut plus écrire ni ajouter de copains, et disparaît des listes. Les messages sont effacés au bout de 30 jours.</p>'''
+    corps = re.sub(r'(<table.*?</table>)', r'<div class=tab>\1</div>', corps, flags=re.S)
+    return '200 OK', habillage.page(cle, 'cafe-admin', 'Briko-ride café', '<section class="c mod">' + corps + '</section>', STYLE_ADMIN)

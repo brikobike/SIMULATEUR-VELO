@@ -31,7 +31,8 @@ import json, math, os, sys, time, traceback
 import commun as C
 import comptes as K
 
-VERSION = '1.23.0'
+VERSION = '1.23.1'
+# 1.23.1 : page Circuits Premium au même style que Statistiques et Codes testeurs (visuel seulement) ; onglets aussi sur Circuits Premium, E-mails des courses et Briko-ride café
 # 1.23.0 : pages Statistiques et Codes testeurs refaites (habillage.py), pays de connexion dans les statistiques (pays.py, sans garder l'adresse IP)
 # 1.22.1 : tous les e-mails viennent de « BRIKO-RIDE ULTRA » (même adresse) ; l'essai et l'aperçu disent quel jour l'e-mail partira (« dans 24 h » semblait faux)
 # 1.22.0 : l'organisateur personnalise les e-mails des courses, avec aperçu (/courses-mails, rappels.page_perso) ; contient la 1.21.0

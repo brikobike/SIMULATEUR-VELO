@@ -427,13 +427,31 @@ def _svg(profil):
     return f'<svg viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,60 {pts} 300,60"/></svg>'
 
 
+STYLE = '''
+#info{position:sticky;top:8px;z-index:5;box-shadow:var(--ombre)}.c>p{overflow-wrap:anywhere}.c.x{display:flex;flex-direction:column;gap:12px}.c.x>p{margin:0}.h span{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.h .gra{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;color:var(--lien);background:var(--bleu2)}
+.chif{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--doux)}.chif b{color:var(--texte);font-size:16px}
+.c.x>svg{width:100%;height:56px;display:block;background:var(--creux);border-radius:8px}.c.x polygon{fill:#4d8a5f}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}figure{margin:0;min-width:0}.ph img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px;display:block;background:var(--creux)}
+figcaption{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:14px}figcaption button{font-size:13px;min-height:36px;padding:5px 10px}
+textarea,select{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--doux);border-radius:9px;background:var(--carte);color:var(--texte);min-height:42px}input[type=file]{display:block;width:100%;margin-top:6px;padding:10px;border:1px dashed var(--doux);border-radius:9px;font:inherit;font-size:14px;background:var(--creux);color:var(--texte)}input[type=checkbox]{width:20px;height:20px;margin:0;flex:none;accent-color:var(--orange)}
+.f textarea{margin-top:4px;display:block}.f .l{grid-column:1/-1}.f .k{display:flex;align-items:center;gap:10px}.cl label,.lab{font-size:14px;font-weight:550;display:block}.cl select,.lab select{margin-top:4px}
+.x .b button,.x .b .bt{font-size:14px;padding:7px 11px}.bas{margin-top:auto;flex-wrap:nowrap}.bas .cl{flex:1;min-width:0}.bas select{min-height:40px;margin:0;padding:6px 8px;font-size:14px}.bas button{white-space:nowrap}.couv{width:100%;aspect-ratio:2/1;object-fit:cover;border-radius:9px;display:block;background:var(--creux)}.gere .ph{margin:16px 0}.gere>.n{margin:12px 0 8px}.x:has(.gere[open]){grid-column:1/-1}.x:has(.gere[open])>.couv{display:none}details .f{margin-top:14px}summary{cursor:pointer}.gere>summary,.plus>summary{font-weight:600;color:var(--lien);padding:4px 0}.gere[open]>summary,.plus[open]>summary{margin-bottom:10px}
+.grp{margin-bottom:18px}.grp>summary{font-size:17px;font-weight:650;padding:10px 0;overflow-wrap:anywhere}.grp>summary small{font-weight:400;color:var(--doux);font-size:14px}
+.dos,.acc{list-style:none;margin:14px 0;padding:0}.dos li,.acc li{padding:12px 0;border-top:1px solid var(--trait)}.acc li{display:flex;justify-content:space-between;align-items:center;gap:10px;overflow-wrap:anywhere}.dos li>span{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;overflow-wrap:anywhere}.dos small{color:var(--doux);font-size:14px;white-space:nowrap;padding-top:2px}
+.dos button,.dos .bt,.acc button{font-size:14px;min-height:38px;padding:6px 11px}.dos summary{list-style:none}.dos summary::-webkit-details-marker{display:none}.dos details[open]{flex-basis:100%;order:9}.dos details .b{margin-top:8px}.dos details form{flex-direction:row}.dos details input,.neuf input{flex:1 1 150px;width:auto;min-width:0}form.neuf{flex-direction:row}
+@media(max-width:900px){#etat{order:-1}#dossiers{order:-1}}
+'''
+
+
 def page(cle, info=''):
+    import habillage as H
     e, t = html.escape, time.time()
     ouvert, d = _tout()
     act = f'action="circuits-admin?cle={e(cle)}"'
     bt = lambda a, txt, cid='', cl='', conf='', plus='': (f'<form method=post {act}' + (f' data-sur="{e(conf)}"' if conf else '') +
         f'><input type=hidden name=action value={a}><input type=hidden name=id value="{e(cid)}">{plus}<button class="{cl}">{txt}</button></form>')
     D = _dossiers()
+    pl = lambda n, mot: f'{n} {mot}{"s" if n > 1 else ""}'
     choix = lambda x: '<option value="">Sans dossier</option>' + ''.join(f'<option value={y["id"]} {"selected" if y["id"] == x else ""}>{e(y["nom"])}</option>' for y in D)
     champs = lambda v: (f'<label>Nom<input name=nom maxlength=80 value="{e(v.get("nom", ""))}" placeholder="Celui du fichier si vide"></label>'
         f'<label>Région<input name=region maxlength=60 value="{e(v.get("region", ""))}" placeholder="Corse"></label>'
@@ -443,60 +461,58 @@ def page(cle, info=''):
         f'<figure><img src="api/circuits/{k}/image/{x["id"]}" alt="" loading=lazy><figcaption>'
         + ('<b>Couverture</b>' if not i else bt('photo-premiere', 'En premier', k, plus=f'<input type=hidden name=photo value={x["id"]}>'))
         + bt('photo-supprimer', 'Supprimer', k, 'rouge', 'Supprimer cette photo ?', f'<input type=hidden name=photo value={x["id"]}>') + '</figcaption></figure>'
-        for i, x in enumerate(v['images'])) + '</div>'
+        for i, x in enumerate(v['images'])) + '</div>' if v['images'] else ''
     # rangés comme dans l'appli : dossier par dossier, puis les circuits sans dossier
-    rang = {y['id']: i for i, y in enumerate(D)}
-    L, dernier = [], None
+    rang, groupes, nb = {y['id']: i for i, y in enumerate(D)}, {}, {'publie': 0, 'brouillon': 0, 'manque': 0}
     for k, v in sorted(d.items(), key=lambda x: (rang.get(x[1].get('dossier'), len(D)), -x[1]['ajoute'])):
-        titre = next((y['nom'] for y in D if y['id'] == v.get('dossier')), 'Sans dossier')
-        if D and titre != dernier:
-            L.append(f'<h3>📁 {e(titre)}</h3>' if v.get('dossier') in rang else '<h3>Sans dossier</h3>')
-            dernier = titre
         ok = _complet(v)
-        st = '<span class=oui>publié</span>' if v['publie'] else '<span class=att>brouillon</span>' if ok else f'<span class=non>envoi incomplet ({len(v["troncons"])} sur {v["n"] or "?"})</span>'
-        L.append(f'<div class=c><div class=h><b>{e(v["nom"] or "Sans nom")}</b> <span>{"Gratuit · " if v["gratuit"] else ""}{st}</span></div>'
-                 + photos(k, v) + _svg(v['profil'])
-                 + f'<p>{e(v["region"])}{" · " if v["region"] else ""}{str(v["km"]).replace(".", ",")} km · {v["dplus"]} m D+ · {v["n"]} fichier(s), {math.ceil(sum(x["octets"] for x in v["troncons"].values()) / 1e6)} Mo</p>'
-                 + f'<p>{e(v["texte"])}</p>' + (f'<form method=post {act} class=cl><input type=hidden name=action value=classer><input type=hidden name=id value={k}><label>📁 Dossier <select name=dossier data-auto>{choix(v.get("dossier"))}</select></label></form>' if D else '') + '<div class=b>' + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '')
-                 + f'<label class="bt photo">📷 Ajouter des photos<input type=file multiple hidden data-id={k} accept="image/*"></label>'
-                 + f'<label class=bt>Ajouter ou remplacer les fichiers .simvelo<input type=file multiple hidden data-id={k}></label>'
-                 + bt('supprimer', 'Supprimer', k, 'rouge', 'Supprimer ce circuit du serveur ? Cette action est définitive.') + '</div>'
-                 + f'<details><summary>Modifier</summary><form method=post {act} class=f><input type=hidden name=action value=modifier><input type=hidden name=id value={k}>{champs(v)}<button>Enregistrer</button></form></details></div>')
-    combien = lambda x: sum(v.get('dossier') == x for v in d.values())
-    DO = ''.join(f'<li><span>📁 <b>{e(y["nom"])}</b> · {combien(y["id"])} circuit(s)</span><div class=b>' + (bt('dossier-monter', '↑ Monter', y['id']) if i else '')
+        genre = 'publie' if v['publie'] else 'brouillon' if ok else 'manque'
+        nb[genre] += 1
+        st = {'publie': '<span class=oui>publié</span>', 'brouillon': '<span class=att>brouillon</span>'}.get(genre) or f'<span class=non>envoi incomplet ({len(v["troncons"])} sur {v["n"] or "?"})</span>'
+        km, mo = str(v['km']).replace('.', ','), math.ceil(sum(x['octets'] for x in v['troncons'].values()) / 1e6)
+        groupes.setdefault(v.get('dossier') if v.get('dossier') in rang else '', []).append(
+            f'<article class="c x" data-e={genre} data-q="{e((v["nom"] + " " + v["region"]).lower())}"><div class=h><b>{e(v["nom"] or "Sans nom")}</b><span>{"<i class=gra style=font-style:normal>gratuit</i>" if v["gratuit"] else ""}{st}</span></div>'
+            + (f'<img class=couv src="api/circuits/{k}/image/{v["images"][0]["id"]}" alt="" loading=lazy>' if v['images'] else '') + _svg(v['profil'])
+            + f'<div class=chif><span><b>{km}</b> km</span><span><b>{v["dplus"]}</b> m D+</span>' + (f'<span>{e(v["region"])}</span>' if v['region'] else '') + '</div>'
+            + (f'<p class=n>{e(v["texte"])}</p>' if v['texte'] else '')
+            + '<div class="b bas">' + (f'<form method=post {act} class=cl><input type=hidden name=action value=classer><input type=hidden name=id value={k}><select name=dossier data-auto aria-label="Dossier">{choix(v.get("dossier"))}</select></form>' if D else '')
+            + (bt('brouillon', 'Retirer de la liste', k) if v['publie'] else bt('publier', 'Publier', k, 'vert') if ok else '') + '</div>'
+            # tout le reste est replié : une fiche courte par circuit, même avec des dizaines de cols
+            + f'<details class=gere><summary>Modifier, photos, fichiers</summary><form method=post {act} class=f><input type=hidden name=action value=modifier><input type=hidden name=id value={k}>{champs(v)}<button>Enregistrer</button></form>'
+            + photos(k, v) + f'<p class=n>{pl(v["n"], "fichier")} .simvelo, {mo} Mo</p><div class=b><label class="bt photo">Ajouter des photos<input type=file multiple hidden data-id={k} accept="image/*"></label>'
+            + f'<label class=bt>Ajouter ou remplacer les fichiers .simvelo<input type=file multiple hidden data-id={k}></label>'
+            + bt('supprimer', 'Supprimer le circuit', k, 'rouge', 'Supprimer ce circuit du serveur ? Cette action est définitive.') + '</div></details></article>')
+    nom_dossier = {y['id']: y['nom'] for y in D}
+    liste_c = ''.join((f'<details class=grp open data-g="{g}"><summary>{"📁 " + e(nom_dossier[g]) if g else "Sans dossier"} <small>{pl(len(L), "circuit")}</small></summary>' if D else '<div class=grp>')
+                      + f'<div class=liste>{"".join(L)}</div>' + ('</details>' if D else '</div>') for g, L in groupes.items())
+    DO = ''.join(f'<li><span><span>📁 <b>{e(y["nom"])}</b></span><small>{pl(len(groupes.get(y["id"], [])), "circuit")}</small></span><div class=b>' + (bt('dossier-monter', '↑ Monter', y['id']) if i else '')
                  + f'<details><summary class=bt>Renommer</summary><form method=post {act} class=b><input type=hidden name=action value=dossier-renommer><input type=hidden name=id value={y["id"]}><input name=nom maxlength=40 required aria-label="Nouveau nom" value="{e(y["nom"])}"><button>Enregistrer</button></form></details>'
                  + bt('dossier-supprimer', 'Supprimer', y['id'], 'rouge', 'Supprimer ce dossier ? Ses circuits sont gardés, sans dossier.') + '</div></li>' for i, y in enumerate(D))
     abo = sorted(_lire(ABONNES).items(), key=lambda x: -x[1]['fin'])
     from droits import _jour
-    A = ''.join(f'<li><span>{e(m)} · ' + (f'jusqu\'au {_jour(a["fin"])}' if a['fin'] > t else '<span class=non>terminé</span>') + '</span>'
+    A = ''.join(f'<li><span>{e(m)}<br><small class=n>' + (f'jusqu\'au {_jour(a["fin"])}' if a['fin'] > t else 'terminé') + '</small></span>'
                 + bt('retirer-acces', 'Retirer', '', 'rouge', 'Retirer l\'accès de ce compte ?', f'<input type=hidden name=email value="{e(m)}">') + '</li>' for m, a in abo)
-    etat = ('<div class="c on"><b>Rubrique ouverte</b><p>Tout le monde voit les circuits publiés dans l\'appli. Seuls les abonnés peuvent rouler ceux qui ne sont pas gratuits.</p>'
+    etat = ('<section id=etat class="c on"><h2>Rubrique ouverte</h2><p>Tout le monde voit les circuits publiés dans l\'appli. Seuls les abonnés peuvent rouler ceux qui ne sont pas gratuits.</p>'
             + bt('fermer', 'Fermer la rubrique', conf='Fermer ? Plus personne ne verra les circuits, abonnés compris.') if ouvert else
-            '<div class="c off"><b>Rubrique fermée</b><p>Vous seul voyez les circuits. Vous pouvez les préparer tranquillement.</p>'
-            + bt('ouvrir', 'Ouvrir la rubrique', conf='Ouvrir ? Tout le monde verra les circuits publiés.')) + '</div>'
-    return f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Circuits Premium – BRIKO-RIDE ULTRA</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:20px auto;padding:0 12px 40px;color:#222;line-height:1.45}}
-.c{{border:1px solid #ddd;border-radius:10px;padding:12px 16px;margin:12px 0}}.on{{background:#eaf6ec}}.off{{background:#fff4e5}}.c p{{margin:6px 0 10px}}
-.h{{display:flex;justify-content:space-between;gap:8px}}.b{{display:flex;flex-wrap:wrap;gap:8px}}form{{margin:0}}[hidden]{{display:none!important}}
-button,.bt{{font:inherit;font-size:15px;padding:9px 14px;border-radius:8px;border:1px solid #bbb;background:#f6f6f6;color:#222;cursor:pointer;display:inline-block}}
-.vert{{background:#1f7a3a;color:#fff;border-color:#1f7a3a}}.rouge{{color:#a61b1b}}.oui{{color:#1f7a3a}}.non{{color:#a61b1b}}.att{{color:#8a5a00}}
-.f{{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px}}.f label{{font-size:14px}}.f .l{{grid-column:1/-1}}.f input:not([type=checkbox]),.f textarea{{font:inherit;width:100%;box-sizing:border-box;padding:8px;border:1px solid #bbb;border-radius:8px;margin-top:3px}}
-.ph{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}}figure{{margin:0}}.ph img{{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block}}figcaption{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}}figcaption button{{font-size:14px;padding:7px 10px}}.c>label{{display:block}}.photo{{background:#1f4f7a;color:#fff;border-color:#1f4f7a}}svg{{width:100%;height:60px;display:block;margin-top:8px}}polygon{{fill:#c9d8c4}}details{{margin-top:10px}}summary{{cursor:pointer}}
-select,.b>input{{font:inherit;padding:8px;border:1px solid #bbb;border-radius:8px;background:#fff;color:#222;max-width:100%;box-sizing:border-box}}.cl{{margin:0 0 10px}}h3{{margin:22px 0 0}}.dos li{{flex-wrap:wrap}}.dos details{{margin:0}}.dos summary{{list-style:none}}.dos details .b{{margin-top:8px}}
-ul{{padding:0}}li{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}}.info{{background:#e8f0fe;border-radius:10px;padding:12px 16px}}</style>
-<p><a href="testeurs?cle={e(cle)}">← Codes testeurs</a></p><h1>Circuits Premium</h1>
-<p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p>{etat}
-<h2>Mes dossiers ({len(D)})</h2><div class=c><p>Pour classer vos circuits, par région ou par pays par exemple. L'appli les montre dans cet ordre. Un dossier vide n'y apparaît que pour vous. Vous pouvez aussi glisser vos fichiers .simvelo sur un dossier directement dans l'appli.</p>
-<ul class=dos>{DO}</ul><form method=post {act} class=b><input type=hidden name=action value=dossier-creer><input name=nom maxlength=40 required placeholder="Nom du dossier" aria-label="Nom du dossier"><button class=vert>Créer le dossier</button></form></div>
-<h2>Ajouter un circuit</h2><form id=nouveau class="c"><input type=hidden name=action value=creer>
-<label>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<br><input type=file id=fic multiple required style="margin:8px 0"></label>
-<label>Vos captures d'écran ou photos ({IMAGES_MAX} au plus, vous pourrez en ajouter plus tard)<br><input type=file id=pho multiple accept="image/*" style="margin:8px 0"></label>
-{'<p><label>📁 Dossier <select name=dossier>' + choix(None) + '</select></label></p>' if D else ''}<div class=f>{champs({})}</div><p><button class=vert>Ajouter en brouillon</button></p></form>
-<h2>Mes circuits ({len(d)})</h2>{"".join(L) or "<p>Aucun circuit pour le moment.</p>"}
-<h2>Comptes qui ont l'accès ({len(abo)})</h2><div class=c><p>Pour essayer ou offrir l'accès, avec l'e-mail du compte BRIKO-RIDE.</p><form method=post {act} class=f><input type=hidden name=action value=acces>
-<label>E-mail<input name=email type=email required></label><label>Durée en jours<input name=jours type=number min=1 max=3650 value=30></label><button>Donner l'accès</button></form><ul>{A}</ul></div>
-<script>const U='circuits-admin?cle='+encodeURIComponent({json.dumps(cle).replace("<", chr(92) + "u003c")}),I=document.getElementById('info');
+            '<section id=etat class="c off"><h2>🔒 Rubrique fermée</h2><p>Vous seul voyez les circuits. Vous pouvez les préparer tranquillement.</p>'
+            + bt('ouvrir', 'Ouvrir la rubrique', conf='Ouvrir ? Tout le monde verra les circuits publiés.')) + '</section>'
+    n = len(d)
+    tuiles = ''.join(f'<div class=t><b>{x}</b><small>{y}</small></div>' for x, y in (
+        (n, 'circuits' if n > 1 else 'circuit'), (nb['publie'], 'publiés' if nb['publie'] > 1 else 'publié'), (nb['brouillon'], 'brouillons' if nb['brouillon'] > 1 else 'brouillon'), (len(D), 'dossiers' if len(D) > 1 else 'dossier')))
+    filtres = ''.join(f'<button type=button data-f={f} aria-pressed={"true" if f == "tous" else "false"}>{x} ({y})</button>'
+                      for f, x, y in (('tous', 'Tous', n), ('publie', 'Publiés', nb['publie']), ('brouillon', 'Brouillons', nb['brouillon']), ('manque', 'Incomplets', nb['manque'])) if y or f != 'manque')
+    corps = f'''<p class=info id=info role=status {"" if info else "hidden"}>{e(info)}</p><div class=tuiles>{tuiles}</div><div class=cols><div>
+<details class="c plus"><summary>Ajouter un circuit</summary><form id=nouveau><input type=hidden name=action value=creer><div class=f>
+<label class=l>Fichiers .simvelo du convertisseur (tous les tronçons ensemble)<input type=file id=fic multiple required></label>
+<label class=l>Vos captures d'écran ou photos ({IMAGES_MAX} au plus, vous pourrez en ajouter plus tard)<input type=file id=pho multiple accept="image/*"></label>
+{'<label class="l lab">Dossier <select name=dossier>' + choix(None) + '</select></label>' if D else ''}{champs({})}</div><p style="margin-top:14px"><button class=vert>Ajouter en brouillon</button></p></form></details>
+<section><h2>Mes circuits</h2>{f"""<div class=outils><input type=search id=cherche placeholder="Chercher un nom, une région" aria-label="Chercher un circuit"><div class=filtres role=group aria-label="Afficher">{filtres}</div></div>{liste_c}<p id=rien class=n hidden>Aucun circuit ne correspond.</p>""" if n else "<p class=n>Aucun circuit pour le moment.</p>"}</section></div>
+<div>{etat}<section id=dossiers class=c><h2>Mes dossiers</h2><p class=n>L'appli les montre dans cet ordre. Un dossier vide n'y apparaît que pour vous. Vous pouvez aussi glisser vos fichiers .simvelo sur un dossier directement dans l'appli.</p>
+<ul class=dos>{DO}</ul><form method=post {act} class="b neuf"><input type=hidden name=action value=dossier-creer><input name=nom maxlength=40 required placeholder="Nom du dossier" aria-label="Nom du dossier"><button class=vert>Créer le dossier</button></form></section>
+<section class=c><h2>Comptes qui ont l'accès ({len(abo)})</h2><p class=n>Pour essayer ou offrir l'accès, avec l'e-mail du compte BRIKO-RIDE.</p><form method=post {act} class=f><input type=hidden name=action value=acces>
+<label>E-mail<input name=email type=email required></label><label>Durée en jours<input name=jours type=number min=1 max=3650 value=30></label><button>Donner l'accès</button></form><ul class=acc>{A}</ul></section></div></div>
+'''
+    script = f'''<script>const U='circuits-admin?cle='+encodeURIComponent({json.dumps(cle).replace("<", chr(92) + "u003c")}),I=document.getElementById('info');
 const dire=(m)=>{{I.hidden=false;I.textContent=m;I.scrollIntoView({{block:'nearest'}})}};
 const envoi=(a,id,f,p)=>new Promise((ok,ko)=>{{const x=new XMLHttpRequest();x.open('PUT',U+'&a='+a+'&id='+id);x.setRequestHeader('Content-Type','application/octet-stream');
 x.upload.onprogress=e=>p(e.loaded/e.total);x.onerror=()=>ko(Error('connexion coupée'));x.onload=()=>{{let j={{}};try{{j=JSON.parse(x.responseText)}}catch(e){{}}x.status===200?ok(j):ko(Error(j.erreur||'erreur '+x.status))}};x.send(f)}});
@@ -520,4 +536,11 @@ document.querySelectorAll('select[data-auto]').forEach(n=>n.onchange=()=>partir(
 // confirmation en deux appuis (la page s'ouvre dans l'appli, où le navigateur bloque confirm())
 document.querySelectorAll('form[method=post]').forEach(f=>f.onsubmit=e=>{{e.preventDefault();if(!f.dataset.sur||f.dataset.ok)return partir(f);f.dataset.ok=1;const b=f.querySelector('button'),x=b.textContent;
 b.textContent='Confirmer : '+x.toLowerCase();const p=document.createElement('p');p.textContent=f.dataset.sur;p.setAttribute('role','alert');f.prepend(p);
-setTimeout(()=>{{delete f.dataset.ok;b.textContent=x;p.remove()}},15000)}})</script></html>'''
+setTimeout(()=>{{delete f.dataset.ok;b.textContent=x;p.remove()}},15000)}})
+// recherche, filtres, dossiers repliés (retenus : la page se recharge après chaque bouton)
+document.querySelectorAll('.grp[data-g]').forEach(g=>{{const k='circuits-replie-'+g.dataset.g;try{{if(sessionStorage.getItem(k))g.open=false}}catch(x){{}}
+g.querySelector('summary').addEventListener('click',()=>{{try{{g.open?sessionStorage.setItem(k,'1'):sessionStorage.removeItem(k)}}catch(x){{}}}})}});
+(()=>{{const q=document.getElementById('cherche'),F=[...document.querySelectorAll('[data-f]')],r=document.getElementById('rien');if(!q)return;let f='tous';
+const m=()=>{{const s=q.value.trim().toLowerCase();let n=0;document.querySelectorAll('.grp').forEach(g=>{{let k=0;g.querySelectorAll('.x').forEach(l=>{{const v=(f==='tous'||l.dataset.e===f)&&l.dataset.q.includes(s);l.hidden=!v;k+=v}});g.hidden=!k;n+=k;if(k&&s)g.open=true}});
+r.hidden=!!n;F.forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f))}};q.oninput=m;F.forEach(b=>b.onclick=()=>{{f=b.dataset.f;m()}})}})()</script>'''
+    return H.page(cle, 'circuits-admin', 'Circuits Premium', corps + script, STYLE)

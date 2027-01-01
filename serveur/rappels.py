@@ -450,14 +450,11 @@ def page_perso(cle, q, form=None):
     liste = ''.join('<li><a href="%s">%s · %s</a></li>' % (h(lien(r)), h(nom(r)), NOMS.get(r['quoi'], 'Tous les e-mails')) for r in faits if nom(r))
     opt = lambda v, n, s: '<option value="%s"%s>%s</option>' % (h(v), ' selected' if v == s else '', h(n))
     jour = lambda ep: _date(TEXTES['fr'], ep, 'Europe/Paris', False)
-    return f'''<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>E-mails des courses</title>
-<style>*{{box-sizing:border-box}}body{{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:16px auto;padding:0 14px;color:#1d2530}}h1{{font-size:24px;margin:0 0 6px}}h2{{font-size:18px;margin:26px 0 8px}}
-label{{display:block;font-weight:600;margin:12px 0}}select,input,textarea{{display:block;width:100%;font:inherit;padding:10px;margin-top:4px;border:1px solid #9aa5af;border-radius:8px;background:#fff;color:inherit}}
-textarea{{min-height:150px;resize:vertical}}button{{font:inherit;font-weight:600;padding:10px 16px;margin:4px 6px 4px 0;border:1px solid #17242b;border-radius:8px;background:#fff;color:#17242b}}
-button.p{{background:#17242b;color:#fff}}.n{{color:#56616b;font-size:14px}}.i{{background:#e3f4e8;border-radius:8px;padding:10px 12px}}.m{{border:1px solid #c9d1d8;border-radius:10px;overflow:hidden}}
-.m b{{display:block;padding:10px 14px;background:#f1f4f6;overflow-wrap:anywhere}}.m div{{padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}}code{{background:#eef1f4;padding:1px 5px;border-radius:4px}}</style>
-<h1>✉️ E-mails des courses</h1><p class="n">Écrivez l'objet et votre message. La date, le parcours, le lien de l'appli et le lien pour arrêter les e-mails sont toujours ajoutés.</p>
+    import habillage
+    style = '''label{display:block;font-weight:600;margin:12px 0}select,textarea,input{font-weight:400!important}select,textarea{font:inherit;padding:10px;border:1px solid var(--doux);border-radius:9px;background:var(--carte);color:var(--texte);min-height:42px}select,input,textarea{display:block;width:100%;margin-top:4px}
+textarea{min-height:150px;resize:vertical}.ml{max-width:800px}.ml h2{margin:26px 0 8px}.ml button{margin:4px 6px 4px 0}button.p{background:#17713a;border-color:#17713a;color:#fff}.i{background:var(--vert2);border-radius:9px;padding:10px 12px;margin:10px 0}.m{border:1px solid var(--trait);border-radius:10px;overflow:hidden;margin-top:8px}
+.m b{display:block;padding:10px 14px;background:var(--creux);overflow-wrap:anywhere}.m div{padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}code{background:var(--creux);padding:1px 5px;border-radius:4px}'''
+    corps = f'''<section class="c ml"><p class="n">Écrivez l'objet et votre message. La date, le parcours, le lien de l'appli et le lien pour arrêter les e-mails sont toujours ajoutés.</p>
 {'<p class="i" role="status">' + h(info) + '</p>' if info else ''}
 <form method="get"><input type="hidden" name="cle" value="{h(cle)}">
 <label>Course<select name="c" onchange="this.form.submit()">{opt('', 'Toutes les courses', vise)}{''.join(opt(k, x['titre'] + ' (' + jour(x['depart']) + ')', vise) for k, x in sorted(E.items(), key=lambda y: y[1]['depart']))}</select></label>
@@ -470,7 +467,8 @@ button.p{{background:#17242b;color:#fff}}.n{{color:#56616b;font-size:14px}}.i{{b
 <h2>Aperçu{'' if quoi else ' (exemple : e-mail de la veille)'}</h2>{'<p class="n">' + h(envoi) + '</p>' if envoi else ''}<div class="m"><b>{h(sujet)}</b><div>{h(corps)}</div></div>
 {'<h2>Textes personnalisés</h2><ul>' + liste + '</ul>' if liste else ''}
 <script>document.getElementById('f').addEventListener('submit',function(){{for(const n of ['objet','message']){{const x=this.elements[n],b=new TextEncoder().encode(x.value);let s='';for(const o of b)s+=String.fromCharCode(o);
-const y=document.createElement('input');y.type='hidden';y.name=n+'64';y.value=btoa(s);this.append(y);x.removeAttribute('name')}}}})</script></html>'''
+const y=document.createElement('input');y.type='hidden';y.name=n+'64';y.value=btoa(s);this.append(y);x.removeAttribute('name')}}}})</script></section>'''
+    return habillage.page(cle, 'courses-mails', 'E-mails des courses', corps, style)
 
 
 def admin_html(e, jour):

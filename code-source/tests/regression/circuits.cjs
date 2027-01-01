@@ -35,6 +35,7 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     const U = S + '/circuits-admin?cle=' + cle, info = () => p.textContent('#info');
     await p.goto(U); ok('fermé au départ', /Rubrique fermée/.test(await p.textContent('body')));
     const ajouter = async (nom, region, texte, fichiers, gratuit) => {
+      await p.click('.plus > summary');   // formulaire replié depuis le serveur 1.23.1
       await p.fill('#nouveau [name=nom]', nom); await p.fill('#nouveau [name=region]', region); await p.fill('#nouveau [name=texte]', texte);
       if (gratuit) await p.check('#nouveau [name=gratuit]'); await p.setInputFiles('#fic', fichiers.filter(f => f && /simvelo$/.test(f))); await p.setInputFiles('#pho', fichiers.filter(f => f && !/simvelo$/.test(f)));
       await Promise.all([p.waitForNavigation(), p.click('#nouveau button')]);
@@ -51,8 +52,8 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     await Promise.all([p.waitForNavigation(), carte.locator('input[type=file]:not([accept])').setInputFiles([T[1]])]);
     const faux = path.join(D, 'faux.simvelo'); fs.writeFileSync(faux, 'SIMVELO2' + 'x'.repeat(500));
     await ajouter('Faux', '', '', [faux]); ok('fichier abîmé refusé', /illisible/.test(await info()), await info());
-    await p.locator('.c', { has: p.locator('.h b', { hasText: 'Faux' }) }).locator('button', { hasText: 'Supprimer' }).click(); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : supprimer")')]); ok('circuit supprimé', /supprimé/.test(await info()));
-    await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('summary').click(); await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('[name=nom]').fill('Calanques de Piana'); await Promise.all([p.waitForNavigation(), p.click('details[open] button')]);
+    await p.locator('.x', { has: p.locator('.h b', { hasText: 'Faux' }) }).locator('summary').click(); await p.locator('.c', { has: p.locator('.h b', { hasText: 'Faux' }) }).locator('button', { hasText: 'Supprimer' }).click(); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : supprimer")')]); ok('circuit supprimé', /supprimé/.test(await info()));
+    await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('summary').click(); await p.locator('.c', { hasText: '<b>Calanques</b>' }).locator('[name=nom]').fill('Calanques de Piana'); await Promise.all([p.waitForNavigation(), p.click('.gere[open] button')]);
     for (let n = 0; n < 3; n++) await Promise.all([p.waitForNavigation(), p.locator('button.vert', { hasText: 'Publier' }).first().click()]);
     // dossiers : créés, renommés, ordonnés, circuits classés, un dossier supprimé garde ses circuits
     const creerD = async (n) => { await p.fill('[placeholder="Nom du dossier"]', n); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Créer le dossier")')]); };
@@ -75,8 +76,8 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     await Promise.all([pt.waitForNavigation(), ct.locator('input[accept]').setInputFiles([grosse, ...(PHOTOS.length ? PHOTOS : [grosse])])]);
     const srcs = () => ct.locator('figure img').evaluateAll(l => l.map(x => x.src)), av = await srcs();
     ok('téléphone : photos ajoutées', av.length === nph + 1 + (PHOTOS.length || 1), av); ok('grosse capture réduite', fs.readdirSync(D + '/circuits-premium', { recursive: true }).filter(f => /photo-/.test(f)).every(f => fs.statSync(D + '/circuits-premium/' + f).size < 4e6) && fs.statSync(grosse).size > 9e6);
-    await Promise.all([pt.waitForNavigation(), ct.locator('figure').nth(1).locator('button', { hasText: 'En premier' }).click()]); ok('photo mise en premier', (await srcs())[0] === av[1]);
-    const bruit = (await srcs()).indexOf(av[nph]); await ct.locator('figure').nth(bruit).locator('button', { hasText: 'Supprimer' }).click();
+    await ct.locator('.gere > summary').click(); await Promise.all([pt.waitForNavigation(), ct.locator('figure').nth(1).locator('button', { hasText: 'En premier' }).click()]); ok('photo mise en premier', (await srcs())[0] === av[1]);
+    const bruit = (await srcs()).indexOf(av[nph]); await ct.locator('.gere > summary').click(); await ct.locator('figure').nth(bruit).locator('button', { hasText: 'Supprimer' }).click();
     await Promise.all([pt.waitForNavigation(), pt.click('button:has-text("Confirmer : supprimer")')]); ok('photo supprimée', !(await srcs()).includes(av[nph]) && (await fetch(av[nph])).status === 404);
     if (CAPT) { await ct.scrollIntoViewIfNeeded(); await pt.screenshot({ path: CAPT + '/page-patrick-tel.png', fullPage: true }); } await tel.close(); await p.reload();
     ok('3 circuits publiés', await p.locator('.oui', { hasText: 'publié' }).count() === 3);
@@ -89,7 +90,7 @@ for n,(a,z,km0) in enumerate([(0,4600,0),(4500,len(pts),d)],1):
     if (CAPT) await p.screenshot({ path: CAPT + '/page-patrick.png', fullPage: true });
     await p.click('button:has-text("Ouvrir la rubrique")'); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Confirmer : ouvrir")')]);
     await p.fill('[name=email]', 'Abonne@essai.fr'); await Promise.all([p.waitForNavigation(), p.click('button:has-text("Donner l\'accès")')]);
-    ok('accès donné', /abonne@essai\.fr · jusqu'au/.test(await p.textContent('ul:not(.dos)')));
+    ok('accès donné', /abonne@essai\.fr\s*jusqu'au/.test(await p.textContent('.acc')));
 
     const pub = (await get('/api/circuits')).j; ok('ouvert : tout le monde voit la liste, dossiers gardés', pub.dossiers.length === 2 && pub.circuits.length === 3 && pub.circuits.filter(x => x.acces).length === 1, pub);
     const taille = fs.statSync(path.join(P, 'ventoux-ar.simvelo')).size;

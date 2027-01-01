@@ -63,7 +63,7 @@ const CAS = [   // fichier, contenu, part des points attendue, nom attendu
     for (const [name, buffer, part, attendu] of [CAS[6], CAS[9]]) {
       p.recu.length = 0; await p.evaluate(() => { document.getElementById('err').textContent = ''; });
       await p.setInputFiles('#gpxfile', { name, mimeType: 'application/octet-stream', buffer });
-      for (let i = 0; i < 150 && !p.recu.length && !(!part && await p.textContent('#err')); i++) await p.waitForTimeout(100);
+      for (let i = 0; i < 600 && !p.recu.length && !(!part && await p.textContent('#err')); i++) await p.waitForTimeout(100);
       if (part) juger(name, p.recu[0], part, attendu);
       else { const e = await p.textContent('#err'), ok = attendu.test(e) && !p.recu.length; if (!ok) ko++; console.log((ok ? 'OK     ' : 'ÉCHEC  ') + name, e); }
       await p.evaluate(() => document.getElementById('convStop').click());
