@@ -128,7 +128,7 @@ const DEFAULT_GPX = ((g, cut) => {
   return new URLSearchParams(location.search).has('corse0') ? g : { name: g.name, pts: g.pts.slice(i - 1) };
 })(CORSE_FULL, 14500);
 import { NA_ID, NA_NOM, NA_MINUIT, naOffert, naTrace, FeuArtifice } from './nouvelan.js';
-const NA_GPX = naTrace(DEFAULT_GPX), estNA = () => !!route && route.name === NA_NOM;   // 13.57 : parcours du Nouvel An
+const NA_GPX = naTrace(DEFAULT_GPX), estNA = () => !!route && route.name === NA_NOM;   // 13.60 : parcours du Nouvel An
 import { t, tl, translateDom, LANG, LANGS, LOCALE, setLang } from './i18n.js';
 import { KIT_ICONS, BAG_ICON } from './kiticons.js';
 import { showRouteMap, routeMapOpen, closeRouteMap, rideMapOpen, rideMapTick, rideMapPts, routeMapJournal, routeMapRefaire } from './routemap.js';
@@ -2330,9 +2330,18 @@ function capBtnsUi() {
   $('ctrls').querySelector('[data-act=photo]').hidden = !on; $('vidbtn').hidden = !on && !captures.rec;
 }
 $('capBtns').addEventListener('change', capBtnsUi);
+$('capAuto').closest('label').hidden = !captures.autoMode;
+// capture prise : enregistrée tout de suite dans l'appareil quand c'est possible, sinon gardée pour la fin de la sortie
+async function capGarde(c) {
+  const ph = c.kind === 'photo', mode = $('capAuto').checked ? await captures.autoSave(c) : '';
+  toast(t(mode === 'galerie' ? (ph ? '📷 Photo enregistrée dans la galerie' : '🎥 Vidéo enregistrée dans la galerie')
+    : mode ? (ph ? '📷 Photo enregistrée dans les téléchargements' : '🎥 Vidéo enregistrée dans les téléchargements')
+    : ph ? '📷 Photo gardée pour la fin de la sortie' : '🎥 Vidéo gardée pour la fin de la sortie'), 2);
+  if (!running || finished) capShow();   // film fini après l'arrivée : la liste de fin est déjà à l'écran
+}
 async function capPhoto() {
   const fl = $('capFlash'); fl.hidden = false; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); setTimeout(() => { fl.hidden = true; }, 450);
-  try { await captures.photo(capInfo()); toast(t('📷 Photo gardée pour la fin de la sortie'), 2); }
+  try { capGarde(await captures.photo(capInfo())); }
   catch (e) { toast(t('Photo impossible : {m}', { m: e.message }), 3); }
 }
 let capVidT = 0;
@@ -2346,7 +2355,7 @@ function capVidUi() {
 function capVideo() {
   if (captures.filming) { captures.stopVideo(); return; }
   let son = null; try { son = amb.recTrack(); } catch (e) {}
-  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) toast(t('🎥 Vidéo gardée pour la fin de la sortie'), 2); }, son);
+  const ok = captures.startVideo(canvas, capInfo(), (c) => { capVidUi(); if (c) capGarde(c); }, son);
   if (!ok) { toast(t('Vidéo impossible sur cet appareil'), 3); return; }
   toast(t('🎥 Film en cours (30 s au plus) : appuyez encore pour arrêter'), 3); capVidUi();
   $('ctrls').classList.add('open'); clearTimeout(ctrlT);   // garder le bouton d'arrêt visible
@@ -2359,6 +2368,7 @@ async function capSave(list, box) {
   if (captures.gallery) say(t('Enregistrement…'));
   try {
     const r = await captures.saveAll(list);
+    if (r.gallery) await captures.marquer(list, 'galerie');
     say(r.gallery ? (r.gallery > 1 ? t('✅ {n} fichiers enregistrés dans la galerie du téléphone (album BRIKO-RIDE ULTRA)', { n: r.gallery }) : t('✅ Enregistré dans la galerie du téléphone (album BRIKO-RIDE ULTRA)')) : '');
   } catch (e) { say(''); alert(t('Enregistrement impossible : {m}', { m: e.message || e })); }
 }
@@ -2391,7 +2401,11 @@ async function capShow() {
     sh.hidden = !navigator.share && !captures.native;
     const err = (e) => alert(t('Enregistrement impossible : {m}', { m: e.message || e }));
     sh.onclick = async () => { try { if (!(await captures.share(list))) await captures.saveAll(list); } catch (e) { err(e); } };
-    box.querySelector('.capall').onclick = () => capSave(list, box);
+    // déjà enregistrées automatiquement : on le dit, et « Tout enregistrer » ne propose que le reste (⤓ reste sur chaque vignette)
+    const reste = list.filter((c) => !c.auto), deja = list.filter((c) => c.auto), all = box.querySelector('.capall'), au = box.querySelector('.capauto');
+    au.hidden = !deja.length;
+    au.textContent = !deja.length ? '' : t(deja.some((c) => c.auto === 'galerie') ? '✅ Déjà enregistrées dans la galerie, album BRIKO-RIDE ULTRA ({n})' : '✅ Déjà enregistrées dans le dossier Téléchargements ({n})', { n: deja.length });
+    all.hidden = !reste.length; all.onclick = () => capSave(reste, box);
   }
 }
 const ACT = {
@@ -5161,7 +5175,7 @@ async function acctInit() {
 }
 
 // ---------- réglages retenus d'une sortie à l'autre ----------
-const KEEP = ['passOn', 'feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
+const KEEP = ['passOn', 'feuxAuto', 'sosBtn', 'conseilsOn', 'autoRes', 'zoneBar', 'hudStyle', 'bdoCases', 'fcMax', 'nohud', 'capBtns', 'capHud', 'capAuto', 'boarsOn', 'lifeOn', 'botsN', 'ghostOn', 'difficulty', 'feel', 'mass', 'bmass', 'aero', 'quality', 'vgFront', 'vgCass', 'vgMode', 'vgRealKind', 'vgRealF', 'vgRealC'];
 function saveUI() {
   const o = {}; for (const id of KEEP) { const el = $(id); if (el) o[id] = el.type === 'checkbox' ? el.checked : el.value; }
   o.cam = camMode; o.bandeauOffice = o.kmRoules = 1;

@@ -80,6 +80,7 @@ echo "== texte agrandi et téléphones étroits"; node tests/regression/texte-ag
 echo "== encouragements sur les banderoles"; node tests/regression/banderoles.cjs || ok=1
 echo "== message peint sur la route"; P=(); for l in route bilan gravier; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for l in ordinateur telephone cafe; do LOT=$l node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done; P=(); for k in 3,30,120 170,178,60 172,90; do LOT=decouvre KM=$k node tests/regression/peinture.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== boutons photo et vidéo masquables"; node tests/regression/boutons-photo.cjs || ok=1
+echo "== photos et vidéos enregistrées automatiquement"; node tests/regression/captures-auto.cjs || ok=1
 echo "== conseils de santé (avant de rouler, bulles)"; node tests/regression/conseils.cjs || ok=1
 echo "== bouton SOS masquable"; node tests/regression/bouton-sos.cjs || ok=1
 echo "== lampe frontale et feu avant (feux automatiques)"; node tests/regression/feux.cjs || ok=1
