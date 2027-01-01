@@ -54,25 +54,34 @@ function lire() {
 }
 function garder() { try { localStorage.setItem(CLE, JSON.stringify(choix)); } catch (e) {} }   // « {} » après une remise d'usine : la synchro l'emporte aussi
 
-// position des 8 boutons sur le dessin (manette gauche centrée en x = 100, droite en x = 300)
+// Dessin (Patrick, 01/2027 : « la forme complète de la manette comme une manette SRAM à droite et à gauche ») :
+// chaque manette vue de face comme une cocotte de route : corps avec la croix ou Y Z A B, levier de frein qui descend
+// (palette), et les deux commandes de vitesses posées côté intérieur du levier, là où on les actionne du bout des doigts.
+// Le guidon passe derrière. Manette gauche centrée en x = 100, droite en x = 300 ; v > 0 = vers l'extérieur.
+const INCL = 22;                          // inclinaison du levier (degrés)
 const POS = { up: [100, 73], left: [73, 100], right: [127, 100], down: [100, 127], y: [300, 71], z: [271, 100], a: [329, 100], b: [300, 129],
-  shiftUpL: [172, 74], shiftDnL: [172, 126], shiftUpR: [228, 74], shiftDnR: [228, 126] };
+  shiftUpL: [100 + 8, 200], shiftDnL: [100 - 10, 248], shiftUpR: [300 - 8, 200], shiftDnR: [300 + 10, 248] };
 const TRI = { up: 'M0-7 7 5H-7Z', down: 'M0 7 7-5H-7Z', left: 'M-7 0 5-7V7Z', right: 'M7 0-5-7V7Z' };
 function manette(cx, s) {   // s = −1 à gauche, 1 à droite : le bord extérieur est du côté s
   const x = (v) => cx + s * v;
-  return `<path d="M${x(-14)} 160C${x(-14)} 190 ${x(-2)} 206 ${x(14)} 224L${x(46)} 214C${x(38)} 196 ${x(36)} 180 ${x(38)} 158Z" fill="#11181c" stroke="#3a4c55" stroke-width="2"/>
+  return `<path d="M${x(-34)} 150C${x(-34)} 200 ${x(-8)} 250 ${x(34)} 298Q${x(48)} 306 ${x(60)} 296C${x(40)} 250 ${x(34)} 200 ${x(40)} 150Z" fill="#11181c" stroke="#50646e" stroke-width="2.5"/>
+  <path d="M${cx - 24} 38C${cx - 24} 14 ${cx + 24} 14 ${cx + 24} 38Z" fill="#33444c" stroke="#50646e" stroke-width="2"/>
   <rect x="${cx - 58}" y="30" width="116" height="140" rx="50" fill="url(#mnCorps)" stroke="#50646e" stroke-width="2.5"/>
   <rect x="${cx - 47}" y="50" width="94" height="100" rx="42" fill="#1b262c" stroke="#33444c" stroke-width="1.5"/>`;
 }
-const DESSIN = () => `<svg viewBox="0 0 400 232" role="group" aria-label="${t('Boutons des manettes')}">
-<defs><linearGradient id="mnCorps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>
-${manette(100, -1)}${manette(300, 1)}
-<path d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>
-<text x="100" y="19" class="mncote">${t('Manette gauche')}</text><text x="300" y="19" class="mncote">${t('Manette droite')}</text>
-${Object.entries(POS).map(([k, [x, y]]) => `<g class="mnb mnb-${k}" data-mn="${k}" transform="translate(${x} ${y})">${TRI[k]
+const GUIDON = '<path d="M-10 104H410" stroke="#222d33" stroke-width="20" stroke-linecap="round"/><path d="M-10 97H410" stroke="#34434b" stroke-width="3"/>';
+const CROIX = '<path d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>';
+// un bouton du dessin ; les commandes de vitesses suivent l'inclinaison du levier
+const bouton = (k, x, y, attr) => `<g class="mnb mnb-${k}" ${attr} transform="translate(${x} ${y})${VITESSES.includes(k) ? ` rotate(${k.endsWith('L') ? INCL : -INCL})` : ''}">${TRI[k]
     ? `<rect x="-15" y="-15" width="30" height="30" rx="6" fill="transparent"/><path d="${TRI[k]}"/>`
-    : VITESSES.includes(k) ? `<rect x="-14" y="-20" width="28" height="40" rx="7"/><text y="6">${NOMS[k].slice(1)}</text>`
-    : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`).join('')}
+    : VITESSES.includes(k) ? `<path class="mnpv" d="M-11-24H11Q15-24 15-20V20Q15 26 9 26H-9Q-15 26-15 20V-20Q-15-24-11-24Z"/><text y="7">${NOMS[k].slice(1)}</text>`
+    : k.startsWith('power') ? `<circle r="8"/>`
+    : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`;
+const DESSIN = () => `<svg viewBox="0 0 400 312" role="group" aria-label="${t('Boutons des manettes')}">
+<defs><linearGradient id="mnCorps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>
+${GUIDON}${manette(100, -1)}${manette(300, 1)}${CROIX}
+<text x="100" y="12" class="mncote">${t('Manette gauche')}</text><text x="300" y="12" class="mncote">${t('Manette droite')}</text>
+${Object.entries(POS).map(([k, [x, y]]) => bouton(k, x, y, `data-mn="${k}"`)).join('')}
 </svg>`;
 
 export function installer(boite) {
@@ -114,15 +123,10 @@ const POS_ETAT = { ...POS, powerL: [100, 41], powerR: [300, 41] };
 export function etatManettes(boite, st) {   // st = { gauche: 'off'|'att'|'ok'|'perdu', droite: … }
   const mot = { off: t('non connectée'), att: t('appuyez sur un bouton'), ok: t('répond'), perdu: t('reconnexion…') };
   const cle = JSON.stringify(st);
-  if (boite.dataset.st === cle) return; boite.dataset.st = cle;   // pas de dessin refait à chaque message (les boutons allumés resteraient éteints)
-  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}" data-mnc="${c}">${manette(cx, s).replace('<path ', `<path class="mnpal" data-st="pal${c === 'gauche' ? 'L' : 'R'}" `)}<text x="${cx}" y="19" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="250" class="mnetx">${mot[st[c]]}</text></g>`;
-  const btn = Object.entries(POS_ETAT).map(([k, [x, y]]) => `<g class="mnb mns mnb-${k}" data-st="${k}" transform="translate(${x} ${y})">${TRI[k]
-    ? `<path d="${TRI[k]}"/>`
-    : VITESSES.includes(k) ? `<rect x="-14" y="-20" width="28" height="40" rx="7"/><text y="6">${NOMS[k].slice(1)}</text>`
-    : k.startsWith('power') ? `<circle r="8"/>`
-    : `<circle r="16"/><text y="6">${NOMS[k]}</text>`}</g>`).join('');
-  boite.innerHTML = `<svg viewBox="0 0 400 262" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}
-<path d="M88 62h24a5 5 0 0 1 5 5v16h16a5 5 0 0 1 5 5v24a5 5 0 0 1-5 5h-16v16a5 5 0 0 1-5 5H88a5 5 0 0 1-5-5v-16H67a5 5 0 0 1-5-5V88a5 5 0 0 1 5-5h16V67a5 5 0 0 1 5-5Z" fill="#0c1215" stroke="#5d727c" stroke-width="1.5"/>${btn}</svg>`;
+  if (boite.dataset.st === cle) return; boite.dataset.st = cle;   // pas de dessin refait à chaque message (les boutons allumés s'éteindraient)
+  const cote = (cx, s, c) => `<g class="mnet mnet-${st[c]}">${manette(cx, s).replace('<path ', `<path class="mnpal" data-st="pal${c === 'gauche' ? 'L' : 'R'}" `)}<text x="${cx}" y="12" class="mncote">${t(c === 'gauche' ? 'Manette gauche' : 'Manette droite')}</text><text x="${cx}" y="334" class="mnetx">${mot[st[c]]}</text></g>`;
+  const btn = Object.entries(POS_ETAT).map(([k, [x, y]]) => bouton(k, x, y, `data-st="${k}"`).replace('class="mnb ', 'class="mnb mns ')).join('');
+  boite.innerHTML = `<svg viewBox="0 0 400 344" role="img" aria-label="${t('Manette gauche')} : ${mot[st.gauche]} · ${t('Manette droite')} : ${mot[st.droite]}"><defs><linearGradient id="mnCorps2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#44565f"/><stop offset="1" stop-color="#26343b"/></linearGradient></defs>${GUIDON}${(cote(100, -1, 'gauche') + cote(300, 1, 'droite')).replaceAll('url(#mnCorps)', 'url(#mnCorps2)')}${CROIX}${btn}</svg>`;
 }
 // un bouton appuyé (ou lâché) s'allume sur le dessin de l'état
 export function allumer(boite, k, on) { boite?.querySelector(`[data-st="${k}"]`)?.classList.toggle('on', on); }
