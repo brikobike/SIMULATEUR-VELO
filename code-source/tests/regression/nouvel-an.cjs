@@ -33,6 +33,7 @@ let ko = 0; const ok = (n, v, d = '') => { if (!v) ko++; console.log((v ? 'OK   
     async () => {
       const p = await ouvrir('2027-01-02T12:00:00Z', '&parcours=nouvelan'); await p.waitForFunction(() => __dbg.route().name.startsWith('Nouvel An')); ok('lien à partager : parcours chargé, adresse nettoyée', !/parcours=/.test(p.url()), p.url());
       await p.reload(); await p.waitForFunction(() => __dbg.route()?.name.startsWith('Nouvel An')); ok('retrouvé à la réouverture', true);
+      await p.waitForFunction(() => [...document.querySelectorAll('#lib .librow')].some(e => /parcours de départ/.test(e.textContent) && e.querySelector('button')));
       await p.evaluate(() => { const r = [...document.querySelectorAll('#lib .librow')].find(e => /parcours de départ/.test(e.textContent)); r.querySelector('button').click(); }); await p.waitForTimeout(1500);
       await p.evaluate(() => __dbg.ouvrirNA()); const a = await p.evaluate(() => __dbg.feu.on); ok('feu allumé sur ce parcours', a); await p.context().close();
     },
