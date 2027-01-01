@@ -80,6 +80,7 @@ void main() {
     a *= mix(1.0, sc, smoothstep(0.45, 0.7, u));                         // scintille avant de s'éteindre
     if (uType > 3.5) a *= mix(1.0, sc * 1.6, smoothstep(0.15, 0.3, u));  // crépitant
     vC = mix(uC1, uC2, smoothstep(0.25, 0.75, u)) * 2.4 + vec3(5.0) * exp(-t * 9.0);
+    vC *= mix(0.03, 1.0, smoothstep(0.0, 0.3, t));   // à l'éclatement tous les points sont au même endroit : sans cela, halo carré blanc
   }
   poser(p, sz, a, g);
 }`;

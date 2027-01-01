@@ -5293,6 +5293,7 @@ void main() {
     a *= mix(1.0, sc, smoothstep(0.45, 0.7, u));                         // scintille avant de s'\xE9teindre
     if (uType > 3.5) a *= mix(1.0, sc * 1.6, smoothstep(0.15, 0.3, u));  // cr\xE9pitant
     vC = mix(uC1, uC2, smoothstep(0.25, 0.75, u)) * 2.4 + vec3(5.0) * exp(-t * 9.0);
+    vC *= mix(0.03, 1.0, smoothstep(0.0, 0.3, t));   // \xE0 l'\xE9clatement tous les points sont au m\xEAme endroit : sans cela, halo carr\xE9 blanc
   }
   poser(p, sz, a, g);
 }`,w5e=`
