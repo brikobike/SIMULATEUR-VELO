@@ -3598,18 +3598,17 @@ let vgK = 1, vgCadT = 0, vgLogT = 0;
 const VG_GAIN = 2;   // rapport^2 : passer de 46 à 30 = pente envoyée −58 % au lieu de −35 % (essai Patrick 11.47 sur KICKR CORE)
 const vgReal = () => (parseFloat($('vgRealF').value) || 50) / (parseFloat($('vgRealC').value) || 17);
 function vgStep(dt, grade) {
-  // Vitesses virtuelles en mode pente : la vitesse vient de la puissance mesurée ; le rapport choisi règle la dureté.
+  // Comme sur un vrai vélo à roues de 700 (2,105 m) : vitesse = cadence × développement du rapport choisi.
   // La résistance envoyée est celle de la route virtuelle À CETTE VITESSE, ramenée au vrai rapport de la chaîne :
   // force au home-trainer = force de la route × (rapport choisi / vrai rapport) → même effort aux pédales que dehors.
   const now = performance.now(), c = src.cadence || 0;
   if (c > 0) { vgCadT = now; vgCad += (c - vgCad) * Math.min(1, dt * 3); }
   else if (now - vgCadT > 2500) vgCad = 0;                  // trous de cadence < 2,5 s ignorés (trames perdues)
-  // La vitesse vient TOUJOURS de la puissance mesurée (pente, poids, air), comme sans vitesses virtuelles.
-  // Avant (11.40 à 13.52) elle suivait cadence × développement : en passant un plus grand rapport, la cadence restait
-  // quelques secondes la même (le home-trainer durcit avec retard) et le vélo prenait +35 % de vitesse sans un watt de plus
-  // (vidéo d'un utilisateur au Ventoux, 17 → 23 km/h). Le rapport agit sur la dureté du home-trainer, donc sur la cadence.
   bike.step(dt, src.power || 0, grade);
-  const vCad = vgCad / 60 * vg.dev(), v = bike.v;
+  const pedal = vgCad > 20, vCad = vgCad / 60 * vg.dev();
+  // on pédale : le vélo suit cadence × développement (roue libre seulement si on descend plus vite que le rapport)
+  if (pedal && vCad > bike.v) bike.v += (vCad - bike.v) * Math.min(1, dt * 3);
+  const v = pedal ? vCad : bike.v;
   vgK = Math.max(0.1, Math.min(5, Math.pow(vg.ratio() / vgReal(), VG_GAIN)));   // effet très marqué (choix Patrick) : le home-trainer a une résistance minimale qui écrase les petits rapports
   const g = grade * trainer.difficulty * (trainer.load || 1), th = Math.atan(g), w = v + (bike.wind || 0);
   const m = bike.mass * 9.81, crr = trainer.crr || 0.004;
