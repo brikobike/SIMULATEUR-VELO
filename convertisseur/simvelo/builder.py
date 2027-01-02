@@ -8,8 +8,8 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
-from .sources import (photo_sources, SwissAlti, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
-from . import VERSION
+from .sources import (photo_sources, SwissAlti, UsgsDEM, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
+from . import VERSION, altiroute
 from .lakes import simplify, area as poly_area, stitch
 from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
@@ -75,13 +75,15 @@ def _num(s):
 class Builder:
     def __init__(self, name, pts, net=None, progress=None, log=print, ortho=True, workers=6, photo_key=None):
         self.name, self.pts = name, pts
-        self.net = net or Net(log=log)
+        self.net = Net(log=log) if net is None else net
         self.progress = progress or (lambda f, t='': None)
         self.log = log
         self.want_ortho = ortho
         self.workers = workers
         self.cop = CopDEM(self.net)
         self.swiss = SwissAlti(self.net)
+        self.usgs = UsgsDEM(self.net)
+        self.manque = set()         # ce qui manque faute de serveur (photo, relief, osm) : le tronçon sera refait
         self.photos = photo_sources(photo_key)
         self.fail_lock = threading.Lock()
         self.osm_ok = None          # None : pas encore essayé
@@ -195,7 +197,14 @@ class Builder:
                 dem[m] = v
                 if np.isfinite(v).any(): self.sources.add('alti:ch')
         if np.isnan(dem).any() and intersects(USA, bll):
-            d = self.try_source('alti:us', 'USGS 3DEP', lambda: usgs_dem(self.net, bll, w, h))
+            LAT, LON = pixel_grid(bll, w, h)
+            d = self.try_source('alti:us', 'USGS 3DEP', lambda: self.usgs.sample(LAT, LON, 2 * cop_level))
+            if d is None or (bll[2] > 50 and np.isnan(d).any()):      # service calculé à la demande, lent : secours et Alaska
+                e = self.try_source('alti:us2', 'USGS 3DEP (service)', lambda: usgs_dem(self.net, bll, w, h))
+                if e is None:
+                    self.manque.add('relief')
+                elif e.shape == dem.shape:
+                    d = e if d is None else np.where(np.isnan(d), e, d)
             if d is not None and d.shape == dem.shape:
                 m = np.isnan(dem) & np.isfinite(d)
                 dem[m] = d[m]
@@ -231,7 +240,7 @@ class Builder:
                  f'nwr["man_made"~"^(mast|tower)$"]["tower:type"="communication"]({b});'
                  f'way["natural"="water"]({b});relation["natural"="water"]({b});node["place"~"^(city|town|village|hamlet)$"]({b});node["mountain_pass"="yes"]({b});node["natural"="cape"]({b}););out geom;')
             try:
-                raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=2, timeout=90)
+                raw = self.net.get(OVERPASS, method='POST', data={'data': q}, binary=False, tries=4 if self.osm_ok else 2, timeout=90)
                 self.osm_ok = True
                 self.sources.add('osm')
                 return json.loads(raw).get('elements', [])
@@ -240,7 +249,10 @@ class Builder:
             except Exception as e:
                 if self.osm_ok is None:
                     self.log('OpenStreetMap injoignable, bâtiments hors de France ignorés (%s)' % str(e)[:120])
+                else:
+                    self.log('ATTENTION : OpenStreetMap ne répond plus, bâtiments et routes voisines incomplets sur cette partie (%s)' % str(e)[:120])
                 self.osm_ok = False
+                self.manque.add('osm')
                 return None
 
     # ------------------------------------------------------------------ tuiles fines
@@ -259,6 +271,7 @@ class Builder:
         marks = []
         places = []
         lakes = []   # (clé, anneau lat/lon, liste d'altitudes de l'eau)
+        zroads = []  # [(x, z, altitude relevée)…], position : pour l'altitude du tracé (altiroute.py)
         roads = []   # (clé, type, largeur, [(lat, lon)…]) : routes voisines (croisements, ronds-points)
         if not outside.all():
             feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
@@ -275,7 +288,10 @@ class Builder:
                 pr = f['properties']
                 w = pr.get('largeur_de_chaussee') or None
                 rt = ROAD_TYPE_IGN.get(pr.get('nature'))
+                try: posi = int(pr.get('position_par_rapport_au_sol') or 0)
+                except ValueError: posi = 0
                 for k, part in enumerate(parts):
+                    zroads.append(((pr.get('cleabs'), k), [(*F.xz(p[1], p[0]), *p[2:3]) for p in part], posi))
                     lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
                     if rt is not None and str(pr.get('position_par_rapport_au_sol') or '0') == '0':
                         roads.append(((pr.get('cleabs'), k), rt, w or 0, [(p[1], p[0]) for p in part]))
@@ -450,7 +466,7 @@ class Builder:
             cx = sum(p[0] for p in ring) / len(ring); cz = sum(p[1] for p in ring) / len(ring)
             if not (x0 + 60 <= cx < x1 - 60 and z0 + 60 <= cz < z1 - 60): continue  # évite les doublons entre blocs
             res.append((cx, cz, hgt, use, ring))
-        return key, out, res, lines, marks, places, lake_out, roads
+        return key, out, res, lines, marks, places, lake_out, roads, zroads
 
     def near_roads(self, roads):
         """Tronçons voisins du parcours, coupés à 450 m (220 m pour les chemins), simplifiés à ~1 m."""
@@ -504,7 +520,7 @@ class Builder:
                     out.append(f.result())
                     self.progress(p0 + (p1 - p0) * (k + 1) / max(1, n), f'{label} {k + 1}/{n}')
             except BaseException:
-                self.net.cancel.set()  # arrête aussi les téléchargements en cours
+                self.net.stop.set()  # arrête aussi les téléchargements en cours
                 for f in futs: f.cancel()
                 raise
         return out
@@ -524,12 +540,13 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
-        fine, buildings, lines, marks, places, lakes, roads = {}, [], [], {}, {}, {}, {}
-        for key, out, blds, lns, mks, pls, lks, rds in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+        fine, buildings, lines, marks, places, lakes, roads, zroads = {}, [], [], {}, {}, {}, {}, {}
+        for key, out, blds, lns, mks, pls, lks, rds, zrd in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
             fine.update(out); buildings += blds; lines += lns
             for m in mks: marks[(m[0], m[1], m[2])] = m  # doublons entre blocs voisins
             for p in pls: places[(p[2], p[4], round(p[0], 3), round(p[1], 3))] = p
             for r in rds: roads[r[0]] = r
+            for c, ll, posi in zrd: zroads[c] = (ll, posi)
             for kl, ring, xy, hs in lks:
                 L = lakes.setdefault(kl, [ring, xy, []]); L[2].append(hs)
         self.lakes = []
@@ -603,18 +620,26 @@ class Builder:
             return e.tolist()
 
         eles = [e for r in self.run_pool(alti, chunks, 0.68, 0.72, 'Altitude du tracé :') for e in r]
+
+        def sol(x, z):
+            t = (int(math.floor(x / FT)), int(math.floor(z / FT)))
+            if t not in fine: return None
+            hgrid = fine[t][0]
+            u = (x - t[0] * FT) / FS; v = (z - t[1] * FT) / FS
+            i = min(FN - 2, int(u)); j = min(FN - 2, int(v)); fu = u - i; fv = v - j
+            return float((hgrid[j, i] * (1 - fu) + hgrid[j, i + 1] * fu) * (1 - fv) + (hgrid[j + 1, i] * (1 - fu) + hgrid[j + 1, i + 1] * fu) * fv)
         for k, p in enumerate(pts):
             if eles[k] < -1000:
-                x, z = F.xz(p[0], p[1])
-                t = (int(math.floor(x / FT)), int(math.floor(z / FT)))
-                if t in fine:
-                    hgrid = fine[t][0]
-                    u = (x - t[0] * FT) / FS; v = (z - t[1] * FT) / FS
-                    i = min(FN - 2, int(u)); j = min(FN - 2, int(v)); fu = u - i; fv = v - j
-                    eles[k] = float((hgrid[j, i] * (1 - fu) + hgrid[j, i + 1] * fu) * (1 - fv) + (hgrid[j + 1, i] * (1 - fu) + hgrid[j + 1, i + 1] * fu) * fv)
-                else:
-                    eles[k] = float(self.cop.sample(np.array([p[0]]), np.array([p[1]]), 0)[0])
+                e = sol(*F.xz(p[0], p[1]))
+                eles[k] = float(self.cop.sample(np.array([p[0]]), np.array([p[1]]), 0)[0]) if e is None else e
         eles = [e if e > -50 else 0.0 for e in eles]
+        # altitude relevée de la route (France) : le tracé et le terrain autour la suivent
+        self.alti_route = 0.0
+        if zroads and not getattr(self, 'sans_alti_route', False):
+            e, part, maxi = altiroute.corriger([F.xz(p[0], p[1]) for p in pts], eles, list(zroads.values()), sol, {t: v[0] for t, v in fine.items()}, FT, FS, FN)
+            if part > 0:
+                eles, self.alti_route = e.tolist(), round(part, 3)
+                self.log(f'Altitude relevée de la route : {part * 100:.0f} % du parcours (jusqu\'à {maxi:.0f} m d\'écart avec le relief)')
         newpts = [[round(p[0], 6), round(p[1], 6), round(e, 1)] for p, e in zip(pts, eles)]
         self.surface = assign_surface(np.array([F.xz(p[0], p[1]) for p in pts]), lines)
         if self.surface:
@@ -651,16 +676,19 @@ class Builder:
         self.progress(0.73, 'Compression du décor…')
         return gzip.compress(raw, 9), newpts
 
-    def build_ortho(self, res=2.0, cor=420):
-        PX = int(OT / res)
-        F = self.F
+    def ortho_tiles(self, cor=420):
         tiles = set()
         for x, z in self.dens:
             for i in range(int((x - cor) // OT), int((x + cor) // OT) + 1):
                 for j in range(int((z - cor) // OT), int((z + cor) // OT) + 1):
                     dx = max(i * OT - x, 0, x - (i + 1) * OT); dz = max(j * OT - z, 0, z - (j + 1) * OT)
                     if dx * dx + dz * dz < cor * cor: tiles.add((i, j))
-        tiles = sorted(tiles)
+        return sorted(tiles)
+
+    def build_ortho(self, res=2.0, cor=420):
+        PX = int(OT / res)
+        F = self.F
+        tiles = self.ortho_tiles(cor)
         self.log(f'Photo aérienne fine : {len(tiles)} dalles')
 
         def fetch(t):
@@ -686,6 +714,7 @@ class Builder:
             got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.94, 0.98, 'Photo aérienne (2e essai) :') if d]
             if self.errors > e0:
                 self.ortho_warn = True
+                self.manque.add('photo')
                 self.log('ATTENTION : le serveur de photos a mal répondu, certaines dalles détaillées manquent. '
                          'Relancez la conversion plus tard : ce qui est déjà téléchargé est gardé, seul le manquant est redemandé.')
             got.sort()
@@ -722,8 +751,10 @@ class Builder:
         ortho = self.build_ortho() if self.want_ortho else None
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), alti_route=self.alti_route, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
+        if self.manque:
+            extra['incomplet'] = sorted(self.manque)
         extra.update(getattr(self, 'extra_header', None) or {})
         return make_pack(route, terrain, ortho, self.name, self.source_text(), extra)
 
