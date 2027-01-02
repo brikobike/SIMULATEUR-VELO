@@ -1030,12 +1030,33 @@ function placesOnRoute(list) {
 }
 const placeLabel = (p) => (p.typ === 1 || p.auto ? '▲ ' : p.typ === 4 ? '★ ' : '') + p.name;
 let profDrag = null, profFriend = null;   // position visée en glissant le doigt / la souris sur le profil (m)
+// 13.69 (Patrick) : le curseur lâché ne déplace plus le cycliste, il reste posé avec un bouton « Rouler ici ».
+// { s, f : copain visé, route, fin : heure où le curseur s'efface tout seul }
+let profPick = null;
+const PICK_MS = 20000, pickBox = $('profIci');
+function pickSuit() {   // curseur posé : suit le copain visé, disparaît s'il n'a plus de sens
+  const k = profPick; if (!k) return;
+  if (!running || tvMode || k.route !== route || performance.now() > k.fin) { profPick = null; return; }
+  if (k.f && ![...group.peers.values()].includes(k.f)) k.f = null;   // copain parti : reste l'endroit
+  if (k.f) k.s = Math.max(0, Math.min(route.length - 1, k.f.shown - 12));
+}
+function pickPlace() {   // bouton dans le graphique, à côté du curseur (à gauche quand la place manque à droite)
+  const k = profDrag == null ? profPick : null;
+  if (pickBox.hidden !== !k) pickBox.hidden = !k;
+  if (!k) return;
+  const txt = t(k.f ? 'Le rejoindre' : 'Rouler ici'); if ($('profGo').textContent !== txt) $('profGo').textContent = txt;
+  const w = pickBox.offsetWidth, W = prof.clientWidth, x = k.s / route.length * W, g = 7;
+  pickBox.style.left = prof.offsetLeft + Math.max(0, x + g + w <= W ? x + g : x - g - w) + 'px';
+  pickBox.style.top = prof.offsetTop + PROF_BAND + 'px';
+}
 const PROF_BAND = 20;   // hauteur de la bande (px), comprise dans la hauteur de #profile (index.html)
 function drawProfile(rebuild) {
   // bande réservée aux étiquettes au-dessus du relief : elles ne cachent plus ni la position ni les noms de lieux (Patrick, 11.93)
   const band = Math.round(PROF_BAND * devicePixelRatio);
   const W = Math.round(prof.clientWidth * devicePixelRatio), H = Math.round(prof.clientHeight * devicePixelRatio) - band;
   if (!W || H <= 0 || !route) return;
+  pickSuit(); pickPlace();
+  const vise = profDrag ?? profPick?.s ?? null, viseF = profDrag != null ? profFriend : profPick?.f;
   // (le cache garde le parcours dessiné : changé pendant que le profil était caché, il faut le refaire)
   if (rebuild || !profCache || profCache.width !== W || profCache.height !== H || profCache.route !== route) {
     prof.width = W; prof.height = H + band;
@@ -1095,7 +1116,7 @@ function drawProfile(rebuild) {
     pctx.fillStyle = '#f4d35e'; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
     pctx.beginPath(); pctx.arc(px, py, 4 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
   }
-  if (profDrag == null) {
+  if (vise == null) {
     pctx.font = `600 ${12 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'middle';
     const tw = pctx.measureText(txt).width + 10 * dpr, tx = Math.min(W - tw, Math.max(0, x - tw / 2)), px = Math.min(W - 4 * dpr, Math.max(4 * dpr, x));
     pctx.fillStyle = '#f4d35e'; pctx.fillRect(tx, -band, tw, 16 * dpr);
@@ -1135,9 +1156,9 @@ function drawProfile(rebuild) {
     pctx.fillStyle = REP.COULEUR; pctx.strokeStyle = '#0c1418'; pctx.lineWidth = 1.5 * dpr;
     pctx.beginPath(); pctx.arc(gx, gy, 4.5 * dpr, 0, Math.PI * 2); pctx.fill(); pctx.stroke();
   }
-  if (profDrag != null) {   // curseur que l'on déplace
-    const dx = profDrag / route.length * W, near = nearestPlace(profDrag, 1500);
-    const lab = profFriend ? t('Rejoindre {n}', { n: profFriend.name }) : `km ${fmt(K0() + profDrag / 1000, 1)} · ${dplusProf(profDrag)}` + (near ? ' · ' + placeLabel(near) : '');
+  if (vise != null) {   // curseur que l'on déplace, ou posé en attendant « Rouler ici »
+    const dx = vise / route.length * W, near = nearestPlace(vise, 1500);
+    const lab = viseF ? t('Rejoindre {n}', { n: viseF.name }) : `km ${fmt(K0() + vise / 1000, 1)} · ${dplusProf(vise)}` + (near ? ' · ' + placeLabel(near) : '');
     pctx.fillStyle = '#5fb4ff'; pctx.fillRect(dx - 1.5 * dpr, 0, 3 * dpr, H);
     pctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; pctx.textBaseline = 'top';
     const w2 = pctx.measureText(lab).width + 12 * dpr, x2 = Math.min(W - w2, Math.max(0, dx - w2 / 2));
@@ -1145,6 +1166,7 @@ function drawProfile(rebuild) {
     pctx.fillStyle = '#fff'; pctx.fillText(lab, x2 + 6 * dpr, 3 * dpr - band);
   }
 }
+function pickFin() { if (profPick) { profPick = null; drawProfile(false); drawMap(false); } }
 function nearestPlace(s, maxD) { let b = null; for (const p of route.places || []) if (Math.abs(p.s - s) < maxD && (!b || Math.abs(p.s - s) < Math.abs(b.s - s))) b = p; return b; }
 // carrefours : annonce du prochain changement de direction
 const SHOW_TURNS = new URLSearchParams(location.search).has('turns');
@@ -1179,29 +1201,31 @@ function turnHint() {
   box.style.top = !$('wk').hidden && innerWidth > 1100 ? '175px' : '';
 }
 function nextPlace(s) { for (const p of route.places || []) if (p.s > s + 50 && p.imp <= 4) return p; return null; }
-// glisser sur le profil pour aller ailleurs sur le parcours (souris, doigt)
+// glisser ou toucher le profil pour viser un endroit du parcours (souris, doigt), puis « Rouler ici » pour y aller
 {
   let down = null;
   const sAt = (e) => { const r = prof.getBoundingClientRect(); return Math.max(0, Math.min(route.length - 1, (e.clientX - r.left) / r.width * route.length)); };
-  prof.addEventListener('pointerdown', (e) => { if (!running || tvMode || !e.isPrimary) return; down = { x: e.clientX, t: performance.now() }; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
+  prof.addEventListener('pointerdown', (e) => { if (!running || tvMode || !e.isPrimary) return; down = true; profDrag = snap(sAt(e)); prof.setPointerCapture(e.pointerId); drawProfile(false); e.preventDefault(); });
   const snap = (s) => { if (!group.active) return s; const tol = route.length * 0.015; let b = null; for (const p of group.peers.values()) if (!(p.r && p.r !== routeTag()) && Math.abs(p.shown - s) < tol && (!b || Math.abs(p.shown - s) < Math.abs(b.shown - s))) b = p; profFriend = b; return b ? Math.max(0, b.shown - 12) : s; };
   prof.addEventListener('pointermove', (e) => { if (down && e.isPrimary) { profDrag = snap(sAt(e)); drawProfile(false); } });
   const end = (e, cancel) => {
     if (!down || !e.isPrimary) return;
-    const moved = Math.abs(e.clientX - down.x) > 8 || performance.now() - down.t > 350, target = profDrag;
-    const fr = profFriend; down = null; profDrag = null; profFriend = null; drawProfile(false);
-    if (cancel) return;
-    if (!moved) { toast(t('Glissez le curseur sur le profil pour changer d\'endroit.'), 3); return; }
-    jumpTo(target, fr);
+    const s = profDrag, f = profFriend; down = null; profDrag = null; profFriend = null;
+    if (!cancel && (race || raids?.en)) toast(t('Pas de saut pendant une course'), 3);
+    else if (!cancel) profPick = { s, f, route, fin: performance.now() + PICK_MS };
+    drawProfile(false); drawMap(false);
   };
   prof.addEventListener('pointerup', (e) => end(e, false));
   prof.addEventListener('pointercancel', (e) => end(e, true));
   prof.addEventListener('lostpointercapture', (e) => end(e, true));   // doigt perdu par le système : le curseur bleu ne reste pas affiché
+  $('profGo').addEventListener('click', () => { pickSuit(); const k = profPick; pickFin(); if (k) jumpTo(k.s, k.f); });
+  $('profNon').addEventListener('click', () => pickFin());
 }
 // saut en cours : un second glissement pendant « Préparation du décor » remplace le premier. Avant la 12.04, il prenait la pause
 // du chargement pour celle du cycliste : la sortie restait figée, sans rien afficher (Patrick : « le curseur du graph est bloqué »)
 let jump = null;
 async function jumpTo(s, friend) {
+  pickFin();
   if (race || raids?.en) { toast(t('Pas de saut pendant une course'), 3); return; }
   if (!running || Math.abs(s - bike.s) < 20) return;
   sommetFerme();
@@ -1286,6 +1310,10 @@ function drawMap(rebuild) {
   const st = sampleAt(route, bike.s), [u, v] = P(st.x, st.z);
   mctx.fillStyle = '#ff4f6d'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2 * devicePixelRatio;
   mctx.beginPath(); mctx.arc(u, v, 5 * devicePixelRatio, 0, 7); mctx.fill(); mctx.stroke();
+  if (profPick && profPick.route === route) {   // endroit visé sur le graphique
+    const p = sampleAt(route, profPick.s), [a, b] = P(p.x, p.z);
+    mctx.fillStyle = '#5fb4ff'; mctx.beginPath(); mctx.arc(a, b, 5 * devicePixelRatio, 0, 7); mctx.fill(); mctx.stroke();
+  }
 }
 function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = Math.floor(t) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; }
 let hudT = 0, startUp = 0;

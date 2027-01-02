@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => {
     const q = document.getElementById('profile'); q.setPointerCapture = () => {};
     const e = (t, f) => { const r = q.getBoundingClientRect(); q.dispatchEvent(new PointerEvent(t, { clientX: r.left + r.width * f, clientY: r.top + 45, pointerId: 1, isPrimary: true, bubbles: true })); };   // isPrimary : vrai doigt
-    window.E = e; window.G = (a, z) => { e('pointerdown', a); e('pointermove', z); e('pointerup', z); };
+    window.E = e; window.V = (a, z) => { e('pointerdown', a); e('pointermove', z); e('pointerup', z); }; window.G = (a, z) => { V(a, z); document.getElementById('profGo').click(); };
   });
   const lire = () => p.evaluate(() => { const t = document.getElementById('hud').innerText.replace(/\s+/g, ' '), [h, m, s] = t.match(/Temps (\d+):(\d+):(\d+)/).slice(1).map(Number); return { km: __dbg.bike.s / 1000, t: h * 3600 + m * 60 + s, pause: !document.getElementById('pause').hidden }; });
   const pret = async () => { await p.waitForTimeout(300); await p.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 90000 }); await p.waitForTimeout(7000); };   // 7 s : les deux chargements doivent être finis
@@ -30,5 +30,15 @@ const { chromium } = require('playwright');
   await p.evaluate(() => { E('pointerdown', .2); E('pointermove', .7); }); const n1 = await bleu();
   await p.evaluate(() => E('lostpointercapture', .7)); await p.waitForTimeout(800); const n2 = await bleu();
   dit('doigt perdu : curseur bleu retiré, pas de saut', n1 > 50 && n2 === 0 && (await lire()).km < 45, `${n1} → ${n2}`);
+  // 13.69 (Patrick) : viser ne déplace pas le cycliste, « Rouler ici » l'y emmène, ✕ / départ du délai annulent
+  const ici = () => p.evaluate(() => { const r = document.getElementById('profIci').getBoundingClientRect(), g = document.getElementById('profGo').getBoundingClientRect(); return { vu: r.width > 0, txt: document.getElementById('profGo').textContent, dedans: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, dessus: document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2)?.id, h: g.height }; });
+  for (const f of [.02, .5, .98]) {
+    const a = await lire(); await p.evaluate((f) => V(.4, f), f); await p.waitForTimeout(1500); const k = await ici(), z2 = await lire();
+    dit(`viser ${f * 100} % : rien ne bouge, bouton visible et touchable`, Math.abs(z2.km - a.km) < 0.3 && k.vu && k.dedans && k.dessus === 'profGo' && k.txt === 'Rouler ici' && k.h >= 36 && await bleu() > 20, JSON.stringify([a.km, z2.km, k]));
+  }
+  await p.tap('#profNon'); dit('✕ : curseur retiré', !(await ici()).vu && await bleu() === 0);
+  await p.evaluate(() => { E('pointerdown', .5); E('pointerup', .5); }); dit('simple toucher : curseur posé', (await ici()).vu);
+  await p.tap('#profGo'); await pret(); z = await lire(); dit('« Rouler ici » : on y est', Math.abs(z.km - 95) < 2 && !z.pause && !(await ici()).vu, JSON.stringify(z));
+  await p.evaluate(() => V(.4, .2)); await p.waitForFunction(() => document.getElementById('profIci').hidden, null, { timeout: 60000 }); z = await lire(); dit('sans réponse : curseur effacé, pas de saut', z.km > 90 && await bleu() === 0, JSON.stringify(z));
   await b.close(); process.exit(ko ? 1 : 0);
 })();

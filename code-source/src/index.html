@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.68">
+<link rel="icon" href="icon-192.png?v=13.69">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -56,6 +56,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0c1418;color:var(--in
 #hud .bottom{position:fixed;left:14px;right:14px;bottom:14px;padding:8px 12px 10px;pointer-events:none}
 .brow{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-bottom:6px;flex-wrap:wrap}
 .brow strong{color:var(--ink);font-weight:600}
+#profIci{position:absolute;z-index:1;display:flex;gap:4px;height:44px;pointer-events:auto;white-space:nowrap}#profIci[hidden]{display:none}
+#profIci button{height:100%;min-height:0;width:auto;margin:0;border:0;border-radius:9px;cursor:pointer;color:#fff;font:700 calc(15px*var(--te,1)) system-ui,sans-serif;box-shadow:0 1px 6px rgba(0,0,0,.5);touch-action:manipulation}
+#profGo{padding:0 14px;background:#1668b8}#profIci #profNon{width:38px;padding:0;background:rgba(12,20,24,.85)}
+@media(max-height:500px){#profIci{height:34px}}
 #profile{width:100%;height:104px;display:block;border-radius:8px;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .hint{position:fixed;left:50%;transform:translateX(-50%);bottom:142px;width:max-content;font-size:13px;color:var(--mute);padding:5px;white-space:nowrap;display:flex;gap:5px;pointer-events:auto;z-index:5}
 .hint button{width:auto;flex:none;margin:0;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:#1d2e35;border:1px solid #34474f;border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
@@ -454,7 +458,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.68</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.69</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -851,6 +855,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   <div class="glass bottom">
     <div class="brow"><span><strong id="next"></strong></span><span class="ptitle">Profil du parcours</span></div>
     <canvas id="profile"></canvas>
+    <div id="profIci" hidden><button id="profGo" type="button">Rouler ici</button><button id="profNon" type="button" aria-label="Annuler" title="Annuler">✕</button></div>
   </div>
 </div>
 <button id="sos" type="button" hidden aria-label="URGENCE" title="URGENCE (glissez pour déplacer)">SOS<small>URGENCE</small></button>
@@ -1010,7 +1015,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.68', K = 'simvelo:majvue';
+  var V = '13.69', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1066,6 +1071,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // 12.63 (Patrick : « rajouter les cours d'eau et les ponts que l'on traverse en vélo ») : cours d'eau dans le décor et sur les deux cartes, ponts traversés construits (rivers.js, bridges.js), cherchés à l'ouverture du parcours (waterdata.js). Essai : ?norivers.
 // 13.41 (Patrick, remarque d’utilisateurs : « des vaches dans la neige a plus de 2000 métres ») : plus aucun troupeau sur un sol enneigé, mais des renards, des écureuils et des belettes (boars.js, regions.js, animals.js, montagne.bin). Essai : ?oldfaune
 // 13.35 (Patrick : « Allez courage » signé « Patrick » se lisait « Allez courage Patrick ») : banderole et peinture au sol portent le message seul ; à la fin de la sortie, « Vos encouragements » : chaque message avec le nom de celui qui l’a envoyé
+// 13.69 (Patrick : « le curseur ne déplace pas le cycliste directement il déplace et ensuite un bouton rouler ici ») : sur le graphique du bas, le curseur reste posé à l'endroit visé (point bleu sur la mini-carte) et le bouton « Rouler ici » y emmène ; ✕ ou 20 s sans rien faire l'effacent (profPick, main.js)
 // 13.68 (Patrick, photos de leviers de route : « les deux manettes complètes telles que sur la photo », « la croix et les boutons séparés », « deux petits boutons ronds sur la palette noire ») : dessin des manettes refait ; + texte d'aide du drapeau automatique juste sous sa liste
 // 13.67 (Patrick : « un cycliste bien défini par une couleur différente des autres qui servirait d'étalonnage », « il doit rester tout le temps à 3 watts de kg quel que soit le pourcentage de la pente », « réglage avec curseur ») : cycliste repère jaune fluo à W/kg constants, écart affiché, éteint d'office (repere.js).
 // 13.66 (Patrick : « Concernant les drapeaux, détecter automatiquement par rapport à l'adresse IP du téléphone ») : tant que rien n'est choisi, drapeau du pays de connexion (serveur ≥ 1.24, /api/pays) ; un choix à la main, même « Aucun drapeau », passe toujours devant (drapeaux.js, simvelo:paysAuto)
@@ -1228,8 +1234,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.68"></script>
-<script src="data-ortho.js?v=13.68"></script>
-<script src="app.js?v=13.68"></script>
+<script src="data.js?v=13.69"></script>
+<script src="data-ortho.js?v=13.69"></script>
+<script src="app.js?v=13.69"></script>
 </body>
 </html>

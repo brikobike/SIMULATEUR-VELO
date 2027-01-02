@@ -26,7 +26,7 @@ const isBtns = (el) => el.id === 'ctrls';
 const TOP = ['meter', 'stats', 'map', 'band'];
 const GAP = 6;
 // endroits où l'on ne commence pas un déplacement : la courbe du profil, la liste du groupe qui défile
-const NODRAG = '#profile, #mplist .mpb';
+const NODRAG = '#profile, #profIci, #mplist .mpb';
 
 const orient = () => (innerWidth >= innerHeight ? 'land' : 'port');
 const load = () => {
