@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c1418">
-<link rel="icon" href="icon-192.png?v=13.68">
+<link rel="icon" href="icon-192.png?v=13.70">
 <title>BRIKO-RIDE ULTRA</title>
 <meta name="apple-mobile-web-app-title" content="BRIKO-RIDE"><meta name="application-name" content="BRIKO-RIDE ULTRA">
 <meta name="claude:search" content="Simulateur de vélo en 3D dans le navigateur. On roule sur un parcours GPX dans un décor réel reconstruit à partir du relief, de la photo aérienne, des forêts et des bâtiments, en réglant sa puissance au clavier ; un cycliste animé pédale au rythme de la cadence. Vitesse, pente, profil d'altitude et mini-carte satellite à l'écran. Ressemble à un simulateur d'entraînement sur home-trainer.">
@@ -99,10 +99,16 @@ kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;color:var(-
 .resume{margin:10px 0 0;padding:8px 12px;border-radius:8px;background:rgba(244,211,94,.12);color:#f4d35e;font-size:14px}
 @media(max-width:520px){.hint{width:calc(100% - 12px);flex-wrap:wrap;justify-content:center;white-space:normal}.hint button{font-size:13px;padding:8px 9px}.stats{padding:8px 10px;gap:0 8px}.stats .lab{white-space:nowrap}.meter{padding:10px 12px}}
 .mp .mptitle{display:block;margin-bottom:6px}
-#mplist{position:fixed;left:14px;top:200px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer;min-width:230px;max-width:300px}#mplist .mpw{min-width:50px;text-align:right;color:#ffd36b}#mplist .mpb>div>span:nth-child(2){margin-left:auto;opacity:.85}#mplist .mph{font-weight:700;opacity:.85;border-bottom:1px solid var(--line);margin-bottom:2px}#mplist .mpb{display:block;max-height:38vh;overflow:auto}#mplist .mpb>div>span:first-child{flex:1 1 auto;min-width:0}#mplist span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mplist div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;line-height:1.6}#mplist span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mplist .mph span:first-child{max-width:none}
-#mplist .rep{align-items:center;justify-content:flex-start;gap:9px}#mplist .rep b,#mplist .rep span{flex:none;white-space:nowrap}#mplist .repR{flex:none;width:40px;min-width:40px;min-height:34px;margin:0 0 0 auto;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;font-size:17px;cursor:pointer}#mplist.seul{min-width:0;cursor:default}#mplist .fan{justify-content:flex-start;gap:7px}#mplist .fan b{white-space:nowrap}#mplist .fan.av b{color:#7fe08f}#mplist .fan.ret b{color:#ffab8f}#mplist .me{color:#f4d35e}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-@media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist .mpb{max-height:30vh}}
+#mplist{position:fixed;left:14px;top:200px;padding:6px 10px;font-size:13px;pointer-events:auto;cursor:pointer}
+/* participants (13.70, Patrick : « la fenêtre sur la droite lorsque l'on est plusieurs, avec chaque nom et sa puissance W/kg ») : à droite, sa propre ligne en clair */
+#mplist:not(.seul){width:318px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:6px 0;font-size:calc(14px*var(--te,1))}#mplist:not(.seul):not(.fl){left:auto;right:14px}
+#mplist div{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums;line-height:1.7}#mplist span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mplist:not(.seul)>div:not(.mpb){padding:0 10px}#mplist .mph{font-weight:700;opacity:.85;border-bottom:1px solid var(--line);margin-bottom:2px}#mplist .mpb{display:block;max-height:var(--mpm,38vh);overflow:auto}
+#mplist .mpb>div{padding:0 10px;align-items:baseline}#mplist .mpb>div>span:first-child{flex:1 1 0;min-width:0}#mplist .mpb b{flex:none;white-space:nowrap;text-align:right}#mplist .mpk{min-width:4.3em;color:#ffd36b}#mplist .mpk small{font-size:.72em;font-weight:600;margin-left:.25em;opacity:.8}#mplist .mpw{min-width:3.3em;font-weight:500;opacity:.9}#mplist .mpd{flex:none;min-width:3.7em;max-width:7em;text-align:right;opacity:.85}
+#mplist .mpb>.me{background:rgba(255,255,255,.93);color:#10191d;font-weight:700}#mplist .me .mpk{color:#10191d}
+#mplist .rep{align-items:center;justify-content:flex-start;gap:9px}#mplist .rep b,#mplist .rep span{flex:none;white-space:nowrap}#mplist .repR{flex:none;width:40px;min-width:40px;min-height:34px;margin:0 0 0 auto;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;font-size:17px;cursor:pointer}#mplist.seul{min-width:0;cursor:default}#mplist .fan{justify-content:flex-start;gap:7px}#mplist .fan b{white-space:nowrap}#mplist .fan.av b{color:#7fe08f}#mplist .fan.ret b{color:#ffab8f}#mplist i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+@media(max-width:560px),(max-height:500px){#mplist:not(.seul){width:236px;font-size:calc(13px*var(--te,1))}#mplist:not(.seul):not(.fl){right:8px}#mplist .mpb>div{gap:7px}#mplist .mpb>div:not(.sk)>.mpw,#mplist .sk>.mpk{display:none}}
+@media(max-height:500px){#mplist{transform:scale(.8);transform-origin:top left}#mplist:not(.seul):not(.fl){transform-origin:top right}#mplist .mpb{max-height:var(--mpm,30vh)}}
 #progChart{width:100%;height:60px;display:block;margin:6px 0;border-radius:6px;background:#0e171b}
 #trainBox{margin-top:8px}.trainbest{outline:1px solid #3d8fd1;border-radius:6px}
 #wk{position:fixed;left:50%;transform:translateX(-50%);top:14px;padding:10px 16px;min-width:300px;pointer-events:none}
@@ -454,7 +460,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
        Une sous-page = <section class="tab sous" data-parent="…"> : bouton « Retour » en haut (showTab dans main.js). -->
   <div class="card glass">
     <div class="mhead"><button type="button" id="mRetour" class="mretour" hidden>‹ Retour</button>
-      <h1><small>BRIKO-RIDE ULTRA · version 13.68</small><span id="mTitre">Prêt à rouler ?</span></h1>
+      <h1><small>BRIKO-RIDE ULTRA · version 13.70</small><span id="mTitre">Prêt à rouler ?</span></h1>
       <button type="button" class="msos" title="Urgence">SOS</button></div>
     <div class="mbody">
     <section class="tab" data-tab="rouler" data-titre="Prêt à rouler ?">
@@ -1010,7 +1016,7 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
 // page gardée en cache (appli Android, écran d'accueil) : si une version plus récente est en ligne, on recharge une fois
 // 13.37 : seulement avant que l'appli démarre (entree.js attend window.__maj) ; réponse trop tardive : version retenue, prise d'office à l'ouverture suivante
 (function () {
-  var V = '13.68', K = 'simvelo:majvue';
+  var V = '13.70', K = 'simvelo:majvue';
   var neuve = function (a) { a = String(a || '').split('.'); var b = V.split('.'); for (var i = 0; i < 3; i++) { var d = (+a[i] || 0) - (+b[i] || 0); if (d) return d > 0; } return false; };
   var aller = function (v) {   // vrai si la page se recharge
     var k = 'simvelo:maj:' + v; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, '1');
@@ -1228,8 +1234,8 @@ section.tab.sous{max-width:980px}section.tab[data-tab=ambiance]{max-width:none!i
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) on=true; });
 }catch(e){}})();
 </script>
-<script src="data.js?v=13.68"></script>
-<script src="data-ortho.js?v=13.68"></script>
-<script src="app.js?v=13.68"></script>
+<script src="data.js?v=13.70"></script>
+<script src="data-ortho.js?v=13.70"></script>
+<script src="app.js?v=13.70"></script>
 </body>
 </html>

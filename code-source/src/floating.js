@@ -32,7 +32,9 @@ const orient = () => (innerWidth >= innerHeight ? 'land' : 'port');
 const load = () => {
   let all; try { all = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { all = {}; }
   // avant la 11.65, déplacer une fenêtre figeait aussi le graphique et les boutons : on les remet une fois en bas en portrait
-  if (all.v !== 2) { if (all.port) { delete all.port.profile; delete all.port.btns; } all.v = 2; }
+  if (!(all.v >= 2)) { if (all.port) { delete all.port.profile; delete all.port.btns; } all.v = 2; }
+  // 13.70 (Patrick) : la liste des participants passe à droite ; une place choisie avant est oubliée une fois
+  if (all.v < 3) { for (const o of ['land', 'port']) if (all[o]) delete all[o].group; all.v = 3; }
   return all;
 };
 const save = (all) => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) {} };
@@ -83,15 +85,39 @@ export function placeBulles() {
   for (const d of L.slice(0, -1)) { if (m.offsetHeight <= b - a) break; d.style.display = 'none'; }
   m.style.top = Math.max(a, Math.min(innerHeight * .2, b - m.offsetHeight)) + 'px';
 }
-// liste du groupe : sous les compteurs ou le bandeau ; déplacée, elle reste où on l'a posée, mais jamais sous l'un d'eux (place retenue inchangée)
+// liste du groupe : à droite, sous les compteurs, le bandeau et la mini-carte, au-dessus des boutons et du SOS (voir coin) ; déplacée, elle reste où on l'a posée, mais jamais sous l'un d'eux (place retenue inchangée)
+export function placeGroupe() { degageGroupe(); }
 function degageGroupe() {
   const g = $('mplist'); if (!g || !shown(g) || g.classList.contains('fldrag')) return;
   const fl = g.classList.contains('fl'), q = ['#hud .meter', '#hud .stats', '#bdo', '#zbar']; if (!fl) q.push('#hud .mapbox', '#wk');
   const L = q.map(k => document.querySelector(k)).filter(e => e && shown(e) && !e.classList.contains('fldrag')).map(box).sort((a, b) => a.top - b.top);
+  if (!fl && !g.classList.contains('seul')) { coin(g, L); return; }
+  g.style.removeProperty('--mpm'); g._n = 5;
   const h = g.getBoundingClientRect().height, x = box(g);
   let y = fl ? Math.max(0, Math.min(innerHeight - 40, g._fy)) : 14;
   for (const r of L) if (x.left < r.right && x.right > r.left && y < r.bottom && y + h > r.top) y = r.bottom + GAP;
   g.style.top = Math.max(0, Math.min(innerHeight - h, y)) - (parseFloat(getComputedStyle(g).marginTop) || 0) + 'px';
+}
+// participants à droite : la place libre fixe le nombre de lignes (3 à 5 repliée) ; trop peu de place au-dessus du SOS (téléphone en paysage) : à gauche du SOS
+function coin(g, L) {
+  const ech = g.getBoundingClientRect().width / g.offsetWidth || 1, mini = 100 * ech;
+  const vus = ['#sos', '#ctrls', '#hud .bottom'].map(k => document.querySelector(k)).filter(e => e && shown(e)).map(box);
+  const essai = () => {
+    const x = box(g), croise = (r) => x.left < r.right && x.right > r.left;
+    let y = 14; for (const r of L) if (croise(r) && y < r.bottom && y + mini > r.top) y = r.bottom + GAP;
+    return [y, Math.min(innerHeight, ...vus.filter(r => croise(r) && r.bottom > y).map(r => r.top)) - GAP - y];
+  };
+  g.style.removeProperty('right');
+  let [y, place] = essai();
+  const s = $('sos'), voulu = innerWidth > 900 ? Math.max(mini, (44 + 24 * Math.min(5, g._total || 3)) * ech) : mini;   // grand écran : assez de place pour 5 lignes
+  if (place < voulu && s && shown(s) && innerWidth > 600) {
+    const b = box(s), d = box(g).right - b.left + GAP;
+    if (d > 0) { g.style.right = parseFloat(getComputedStyle(g).right) + d + 'px'; const e = essai(); if (e[1] > place) [y, place] = e; else g.style.removeProperty('right'); }
+  }
+  const m = g.querySelector('.mpb'), reste = place / ech - (m ? g.offsetHeight - m.offsetHeight : 0), ligne = m?.firstElementChild?.offsetHeight || 24;
+  g._n = Math.max(3, Math.min(5, Math.floor(reste / ligne)));
+  g.style.setProperty('--mpm', Math.max(3 * ligne, Math.min(reste, innerHeight * .5)) + 'px');
+  g.style.top = y - (parseFloat(getComputedStyle(g).marginTop) || 0) + 'px';
 }
 function placeHaut() {
   const z = $('zbar'), hud = $('hud'), bd = $('bdo'), S = hud.style; if (!z) return;

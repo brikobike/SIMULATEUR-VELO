@@ -120,10 +120,10 @@ const { chromium } = require('playwright');
     let B = await place('#bdo'); ok('Patrick : bandeau à peine déplacé, recentré en haut', Math.abs(B.x - B.d) < 2 && B.y < 8, JSON.stringify(B));
     const glisse = async (s, dx, dy) => { const { x, y } = await place(s), px = x + 40, py = y + 14; await p.mouse.move(px, py); await p.mouse.down(); for (let i = 1; i <= 6; i++) { await p.mouse.move(px + dx * i / 6, py + dy * i / 6); await p.waitForTimeout(130); } await p.mouse.up(); await p.waitForTimeout(1500); };
     if (D) await p.screenshot({ path: D + '/patrick.png' });
-    const G = await place('#mplist'); await glisse('#mplist', 20, 180); let G2 = await place('#mplist'); ok('Patrick : la liste du groupe se déplace et y reste', Math.abs(G2.y - G.y - 180) < 4 && Math.abs(G2.x - G.x - 20) < 4, JSON.stringify([G, G2]));
+    const G = await place('#mplist'); await glisse('#mplist', -20, 180); let G2 = await place('#mplist'); ok('Patrick : la liste du groupe se déplace et y reste', Math.abs(G2.y - G.y - 180) < 4 && Math.abs(G2.x - G.x + 20) < 4, JSON.stringify([G, G2]));
     await glisse('#mplist', 0, -400); r = await libre(); ok('Patrick : lâchée sur le bandeau, elle se remet dessous', !r, r);
     await glisse('#bdo', 0, 120); r = await libre(); ok('Patrick : bandeau descendu, la liste se dégage', !r && (await place('#bdo')).y > 100, r); await p.evaluate(() => document.getElementById('flReset').click()); await p.waitForTimeout(1200);
-    r = await libre(); G2 = await place('#mplist'); ok('Patrick : tout remis en place, liste sous le bandeau', !r && G2.y < 220, r + JSON.stringify(G2));
+    r = await libre(); G2 = await place('#mplist'); ok('Patrick : tout remis en place, liste à droite sous le bandeau et la carte', !r && G2.y < 260 && G2.d < 12, r + JSON.stringify(G2));
     await p.evaluate(() => { const e = document.getElementById('hudStyle'); e.value = 'classique'; e.dispatchEvent(new Event('change')); }); await p.waitForTimeout(1500); r = await libre(); ok('Patrick : liste dégagée avec les compteurs habituels', !r, r);
     await c.close();
   }

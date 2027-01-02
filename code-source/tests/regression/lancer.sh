@@ -44,6 +44,7 @@ echo "== annonce de course sur Rouler"; node tests/regression/bandeau-course.cjs
 echo "== course longue distance : serveur, puis inscription, reprise au même endroit, trace totale, carte des balises"; python3 tests/regression/raid-serveur.py || ok=1; node tests/regression/raid.cjs || ok=1
 echo "== prévenir les inscrits avant une course : e-mails et notifications"; python3 tests/regression/rappels-serveur.py || ok=1; node tests/regression/rappels.cjs || ok=1
 echo "== drapeaux à côté des noms"; P=(); for l in route menu cafe; do LOT=$l node tests/regression/drapeaux.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
+echo "== liste des participants à droite, W/kg de chacun"; P=(); for l in pc telephone paysage; do LOT=$l node tests/regression/liste-participants.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== carte noire (mémoire graphique reprise) et sorties précédentes"; node tests/regression/carte-noire.cjs || ok=1
 echo "== bouton Strava dans la barre du bas"; P=(); for l in pc tel paysage; do ECRAN=$l node tests/regression/bouton-strava.cjs & P+=($!); done; for q in "${P[@]}"; do wait $q || ok=1; done
 echo "== éléments de la page"; node tests/regression/ids-page.mjs || ok=1

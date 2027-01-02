@@ -117,7 +117,7 @@ import { captures } from './captures.js';
 import { zoneBar } from './zonebar.js';
 import { CoachEffort } from './coach-effort.js';
 import { Bandeau, Choix, Moyennes, lirePlaces, dessiner, DEPART, EXEMPLE } from './bandeau.js';
-import { initPanels, resetPanels, applyPanels, placeBulles } from './floating.js';
+import { initPanels, resetPanels, applyPanels, placeBulles, placeGroupe } from './floating.js';
 import { ZwiftRideCtl } from './zwiftride.js';
 import { installer as manettesInstaller, actionDe, NOMS as ZR_NOMS, VITESSES as ZR_VITESSES, etatManettes as manettesEtat, allumer as manetteAllumer } from './manettes.js';
 import { openStravaHelp } from './stravahelp.js';
@@ -3157,7 +3157,7 @@ let listT = 0;
 function updateGroup(dt, bgOnly = false) {
   const hrNow = hrm.value || (src === trainer ? trainer.hr : 0);
   const myR = routeTag();
-  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, hr: hrNow, paused: paused || !running, ht: realPower(), r: myR, rn: route?.name || '' });
+  group.tick(dt, { s: bike.s, v: running && !paused ? bike.v : 0, power: src.power, cad: src.cadence, kg: rep.corps, hr: hrNow, paused: paused || !running, ht: realPower(), r: myR, rn: route?.name || '' });
   if (bgOnly) return;
   let k = 0;
   // course : jusqu'à 100 coureurs, on ne dessine que les plus proches ; sur la ligne, ils sont rangés en grille derrière soi
@@ -3197,19 +3197,25 @@ function updateGroup(dt, bgOnly = false) {
   const el = $('mplist');
   if (!running) { el.hidden = true; return; }
   if (!el.dataset.on) { el.dataset.on = 1; el.addEventListener('click', () => { mpOpen = !mpOpen; listT = 1; }); }
-  const rows = [{ me: true, name: group.name, y: group.pays, d: 0, w: src.power, j: group.jersey, k: TN.encode(tenue) }];
-  for (const p of group.peers.values()) rows.push({ name: p.name, y: p.pays, d: p.r && myR && p.r !== myR ? -1e9 : p.shown - bike.s, other: !!(p.r && myR && p.r !== myR), w: p.power, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
+  const rows = [{ me: true, name: group.name, y: group.pays, d: 0, w: src.power, kg: src.power / rep.corps, j: group.jersey, k: TN.encode(tenue) }];
+  for (const p of group.peers.values()) rows.push({ name: p.name, y: p.pays, d: p.r && myR && p.r !== myR ? -1e9 : p.shown - bike.s, other: !!(p.r && myR && p.r !== myR), w: p.power, kg: p.wkg, j: p.jersey, k: p.k, paused: p.paused, fin: p.fin != null });
   rows.sort((a, b) => b.d - a.d);
   const esc = (t) => t.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   const dist = (d) => Math.abs(d) >= 1000 ? `${d > 0 ? '+' : '−'}${fmt(Math.abs(d) / 1000, 1)} km` : `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))} m`;
-  // liste compacte : replié = soi + les 2 plus proches ; un appui sur l'en-tête déroule tout (défile au-delà)
+  // liste compacte : replié = soi + les plus proches (5 lignes en tout, moins si l'écran est petit : _n, floating.js) ; un appui sur l'en-tête déroule tout (défile au-delà)
+  el._total = rows.length;
+  const max = el._n || 5, plus = rows.length > max || mpOpen && rows.length > 3;
   let shown = rows;
-  if (!mpOpen && rows.length > 3) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
-  const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${rows.length > 3 ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
+  if (!mpOpen && rows.length > max) { const mi = rows.findIndex(r => r.me); const keep = rows.map((r, i) => [Math.abs(r.d), i]).sort((a, b) => a[0] - b[0]).slice(0, max).map(x => x[1]); shown = rows.filter((r, i) => keep.includes(i) || i === mi); }
+  const head = crs ? `<div class="mph"><span>🏁 ${t('Course')} · ${!wait && raceRank() ? placeTxt(raceRank()) : '–'} / ${Math.max(crs.total, rows.length)}</span><span>${plus ? (mpOpen ? '▴' : '▾') : ''}</span></div>` : `<div class="mph"><span>👥 ${t('Groupe')} (${rows.length})</span><span>${plus ? (mpOpen ? '▴' : '▾') : ''}</span></div>`;
+  const defile = el.querySelector('.mpb')?.scrollTop || 0;   // la liste est réécrite deux fois par seconde : on reste où l'on a fait défiler
   el.classList.remove('seul');
-  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => `<div class="${r.me ? 'me' : ''}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${drapeauHtml(r.y)}${esc(r.name)}</span><span>${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}${r.paused && !r.fin && !wait ? ' · ' + t('pause') : ''}</span><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b></div>`).join('') + '</div>' + repLigne() + fanLigne();
-  el.hidden = false;
-  // sa place (sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
+  el.innerHTML = head + (group.connected ? '' : `<div>${t('relais déconnecté…')}</div>`) + '<div class="mpb">' + shown.map(r => {
+    const arret = r.paused && !r.fin && !wait, su = r.kg != null && Number.isFinite(r.kg);   // W/kg inconnus (course, ancienne version de l'appli) : watts seuls
+    return `<div class="${r.me ? 'me' : ''}${su || arret ? '' : ' sk'}"><span><i style="background:${couleurDe(r.j, r.k)}"></i>${drapeauHtml(r.y)}${esc(r.name)}</span><b class="mpk">${arret ? t('pause') : su ? fmt(r.kg, 1) + '<small>W/kg</small>' : ''}</b><b class="mpw">${r.paused ? '–' : Math.round(r.w || 0) + ' W'}</b><span class="mpd">${r.me ? t('vous') : r.other ? t('autre parcours') : r.fin ? t('arrivé') : dist(r.d)}</span></div>`;
+  }).join('') + '</div>' + repLigne() + fanLigne();
+  el.hidden = false; placeGroupe(); if (defile) el.querySelector('.mpb').scrollTop = defile;
+  // sa place (à droite, sous les compteurs ou le bandeau, ou là où on l'a posée) : degageGroupe, floating.js
 }
 
 // ---------- cycliste repère à W/kg constants (voir repere.js) ----------
