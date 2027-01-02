@@ -5,6 +5,7 @@ import locale, os, queue, re, shutil, subprocess, sys, threading, time, tracebac
 from simvelo import VERSION
 from simvelo.gpxread import read_track
 from simvelo.builder import Builder
+from simvelo.frontiere import relief_faux
 from simvelo.sources import intersects, USA
 from simvelo.net import Net, Cancelled, Injoignable, default_cache_dir
 from simvelo.packcrypt import encrypt_pack, decrypt_pack
@@ -249,6 +250,11 @@ def split_legs(pts):
     return legs
 
 
+def _version(h):
+    try: return tuple(int(x) for x in h['generator'].split()[-1].split('.')[:2])
+    except Exception: return (0, 0)
+
+
 def leg_done(path, sid, k, n):
     """Tronçon déjà fabriqué par une conversion précédente du même GPX (reprise après arrêt) ?"""
     import json, struct
@@ -265,6 +271,9 @@ def leg_done(path, sid, k, n):
         so = (h.get('sections') or {}).get('ortho')
         if so:
             p = so['offset']; h['_dalles'] = json.loads(b[p + 4:p + 4 + struct.unpack('<I', b[p:p + 4])[0]])['n']
+        if _version(h) < (1, 21):               # relief faux juste après la frontière avant la 1.21 : à refaire
+            P = [p[:2] for p in h['route']['pts']]
+            if relief_faux([p[0] for p in P], [p[1] for p in P]): return False, None
         return se.get('id') == sid and se.get('n') == k and se.get('total') == n, h
     except Exception:
         return False, None

@@ -24,6 +24,14 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
+## Nouveautés de la 1.21.0
+
+- **Pentes justes de l'autre côté de la frontière.** Jusqu'à une trentaine de kilomètres en Espagne, en Italie, en Suisse, en Allemagne ou en
+  Belgique, le relief de l'IGN donne une altitude grossière : un col à 7 % passait de 20 % à 0 %, puis à 20 %. Il n'est plus utilisé qu'en France.
+- **À l'étranger, la pente suit le GPX** quand le fichier a sa propre altitude et qu'elle est crédible, plus régulière que le relief
+  mondial (30 m). Le terrain autour suit la route. En France, rien ne change : altitude relevée de la route (BD TOPO).
+- Il faut reconvertir les parcours concernés. Relancer le même GPX refait les tronçons faux, sans nouvel import.
+
 ## Nouveautés de la 1.20.0
 
 - Conversion bien plus rapide en France : un tronçon de 50 km du Cap Corse passe de 12 min 52 s à 1 min 46 s (mesuré le

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
 from .sources import (photo_sources, ign_relief, SwissAlti, UsgsDEM, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
-from . import VERSION, altiroute
+from . import VERSION, altiroute, frontiere
 from .lakes import simplify, area as poly_area, stitch
 from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
 
@@ -184,7 +184,8 @@ class Builder:
 
     def elevation(self, bll, w, h, cop_level):
         dem = np.full((h, w), np.nan, np.float32)
-        if intersects(FRANCE, bll):
+        ign = None; fr = frontiere.poids_grille(bll, w, h) if intersects(FRANCE, bll) else np.zeros((h, w))
+        if fr.any():
             try:
                 d = ign_relief(self.net, bll, w, h)
             except Cancelled:
@@ -193,8 +194,9 @@ class Builder:
                 d = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
                                                *bll, w, h), '<f4').reshape(h, w).copy()
             ok = d > -1000
-            dem[ok] = d[ok]
-            if ok.any(): self.sources.add('alti:ign')
+            ign = ok & (fr > 0); d_ign = d
+            dem[ok & (fr == 1)] = d[ok & (fr == 1)]
+            if ign.any(): self.sources.add('alti:ign')
         LAT = LON = None
         if np.isnan(dem).any() and cop_level == 0 and intersects(SWITZERLAND, bll):  # 4 m : seulement près du tracé
             LAT, LON = pixel_grid(bll, w, h)
@@ -229,6 +231,9 @@ class Builder:
             c = self.cop.sample(LAT[nod], LON[nod], cop_level)
             dem[nod] = np.where(c <= 0.0, -12.0, c)
             if (c > 0).any(): self.sources.add('alti:cop')
+        if ign is not None:                      # 300 derniers mètres avant la frontière : passage en douceur au relief du voisin
+            ign &= fr < 1
+            dem[ign] = np.where(dem[ign] > 0, fr[ign] * d_ign[ign] + (1 - fr[ign]) * dem[ign], d_ign[ign])
         dem[dem < -50] = -12  # mer
         return dem
 
@@ -583,6 +588,7 @@ class Builder:
             try:
                 d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
                 e = np.array(d['elevations'], np.float64)
+                e[frontiere.poids(la, lo) < 1] = -99999.0      # à l'étranger, l'altitude de l'IGN est fausse : celle du décor, plus bas
             except Cancelled:
                 raise
             except Exception:
@@ -672,13 +678,18 @@ class Builder:
                 e = sol(*F.xz(p[0], p[1]))
                 eles[k] = float(self.cop.sample(np.array([p[0]]), np.array([p[1]]), 0)[0]) if e is None else e
         eles = [e if e > -50 else 0.0 for e in eles]
-        # altitude relevée de la route (France) : le tracé et le terrain autour la suivent
-        self.alti_route = 0.0
-        if zroads and not getattr(self, 'sans_alti_route', False):
-            e, part, maxi = altiroute.corriger([F.xz(p[0], p[1]) for p in pts], eles, list(zroads.values()), sol, {t: v[0] for t, v in fine.items()}, FT, FS, FN)
+        # altitude relevée de la route (France), ou celle du GPX à l'étranger : le tracé et le terrain autour la suivent
+        self.alti_route = self.alti_gpx = 0.0
+        if not getattr(self, 'sans_alti_route', False):
+            loin = frontiere.poids([p[0] for p in pts], [p[1] for p in pts]) < 1 if intersects(FRANCE, (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))) else np.ones(len(pts), bool)
+            gpx = [np.nan if len(p) < 3 or p[2] is None else p[2] for p in pts]
+            e, part, maxi, guide = altiroute.corriger([F.xz(p[0], p[1]) for p in pts], eles, list(zroads.values()), sol, {t: v[0] for t, v in fine.items()}, FT, FS, FN, gpx, loin)
+            if part > 0 or guide > 0:
+                eles, self.alti_route, self.alti_gpx = e.tolist(), round(part, 3), round(guide, 3)
             if part > 0:
-                eles, self.alti_route = e.tolist(), round(part, 3)
                 self.log(f'Altitude relevée de la route : {part * 100:.0f} % du parcours (jusqu\'à {maxi:.0f} m d\'écart avec le relief)')
+            if guide > 0:
+                self.log(f'Altitude du GPX, plus régulière que le relief à l\'étranger : {guide * 100:.0f} % du parcours')
         newpts = [[round(p[0], 6), round(p[1], 6), round(e, 1)] for p, e in zip(pts, eles)]
         self.surface = assign_surface(np.array([F.xz(p[0], p[1]) for p in pts]), lines)
         if self.surface:
@@ -802,7 +813,7 @@ class Builder:
         self.arreter()
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
-        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), alti_route=self.alti_route, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
+        extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), alti_route=self.alti_route, alti_gpx=self.alti_gpx, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),
                      generator='Convertisseur GPX Simulateur vélo ' + VERSION)
         if self.manque:
             extra['incomplet'] = sorted(self.manque)

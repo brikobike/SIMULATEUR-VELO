@@ -22,11 +22,11 @@ def sol(x, z, T=avant):
     t = (int(x // FT), int(z // FT)); return float(T[t][int(round((z - t[1] * FT) / FS)), int(round((x - t[0] * FT) / FS))])
 
 
-e, part, maxi = corriger(P, alt, R, sol, T, FT, FS, FN)
+e, part, maxi, _ = corriger(P, alt, R, sol, T, FT, FS, FN)
 ici = x < 2690
 assert np.abs(e - vraie)[ici].max() < 0.6, np.abs(e - vraie)[ici].max()
 print(f'bosse, pont et route du dessus : écart avec la vraie route {np.abs(e - vraie)[ici].max():.2f} m')
 assert np.abs(e - alt)[x > 2900].max() < 0.5; print('tunnel : altitude du terrain gardée')
 assert abs(sol(1500, 0, T) - (500 + 0.07 * 1500)) < 1.5 and T[(1, 0)][30, 25] == avant[(1, 0)][30, 25]; print('le terrain suit la route, et ne bouge plus à 600 m')
 assert np.allclose(T[(1, 0)][:, 0], T[(0, 0)][:, 50]) and np.allclose(T[(1, 0)][0], T[(1, -1)][50]); print('pas de marche entre deux dalles')
-e, part, _ = corriger(P, alt, [], sol, T, FT, FS, FN); assert part == 0 and (e == alt).all(); print('sans route connue : rien ne change')
+e, part, _, _ = corriger(P, alt, [], sol, T, FT, FS, FN); assert part == 0 and (e == alt).all(); print('sans route connue : rien ne change')

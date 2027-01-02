@@ -90,20 +90,53 @@ def lisser(A, sigma):
     return np.convolve(np.pad(A, r, mode='edge'), k, mode='valid')
 
 
-def corriger(pts_xz, alt, routes, terrain, tuiles, FT, FS, FN):
+def rugosite(A):
+    """À-coups de la pente (points de %) : pente sur 80 m comparée à la pente sur 500 m environ."""
+    g = lambda B: (B[8:] - B[:-8]) / (8 * PAS) * 100
+    return float(np.sqrt(np.mean((g(lisser(A, 2.0)) - g(lisser(A, 20.0))) ** 2)))
+
+
+def guider(s, base, cum, gpx, loin):
+    """À l'étranger, pas d'altitude relevée de la route, et le relief mondial (30 m, arbres et talus compris) fait des bosses de
+    plusieurs mètres. Si le GPX a sa propre altitude et qu'elle est crédible, on prend SA pente ; le niveau moyen (1 km alentour)
+    reste celui du relief, ce qui efface la dérive d'un compteur. Crédible : présente partout, elle suit le relief, sans
+    plus d'à-coups que lui. Rend l'altitude par point, nan là où on ne s'en sert pas."""
+    Z = np.full(len(s), np.nan); gpx = np.asarray(gpx, float); loin = np.asarray(loin, bool); ok = np.isfinite(gpx)
+    if ok.sum() < 20 or not loin.any(): return Z
+    G = np.interp(s, cum[ok], gpx[ok]); E = np.interp(s, cum, loin.astype(float)) > 0.5
+    b = np.flatnonzero(np.diff(np.r_[0, E.astype(int), 0]))
+    for i, j in zip(b[::2], b[1::2]):
+        d = (cum >= s[i]) & (cum <= s[j - 1])
+        if j - i < 50 or d.sum() < 20 or ok[d].mean() < 0.98: continue
+        for u in range(i, j, 500):                                # par morceaux de 5 km : un défaut local ne condamne pas tout
+            v = min(j, u + 500); a, c = max(i, u - 300), min(j, v + 300)
+            if c - a < 50 or np.ptp(G[a:c]) < 1: continue
+            g, t = G[a:c], base[a:c]; ecart = lisser(t - g, min(100.0, (c - a) / 6)); z = g + ecart
+            if np.ptp(t) > 15 and np.corrcoef(lisser(g, 15.0), lisser(t, 15.0))[0, 1] < 0.9: continue
+            if np.std(t - z) > 12 or np.abs(ecart - np.median(ecart)).max() > 60 or np.ptp(g) < 0.5 * np.ptp(lisser(t, 15.0)): continue
+            if rugosite(z) >= rugosite(t): continue
+            Z[u:v] = z[u - a:v - a]
+    return Z
+
+
+def corriger(pts_xz, alt, routes, terrain, tuiles, FT, FS, FN, gpx=None, loin=None):
     """pts_xz, alt : tracé et son altitude lue dans le terrain ; terrain(x, z) : relief du décor ; tuiles : {(i, j): grille}, décalées sur place.
-    Rend (altitudes corrigées, part du tracé prise sur la route, écart le plus grand)."""
+    gpx : altitudes du fichier, nan si absentes ; loin : points à l'étranger, où elles peuvent servir de guide.
+    Rend (altitudes corrigées, part du tracé prise sur la route, écart le plus grand, part prise dans le GPX)."""
     xz = np.asarray(pts_xz, float); alt = np.asarray(alt, float)
     cum = np.r_[0, np.cumsum(np.hypot(*np.diff(xz, axis=0).T))]
-    if cum[-1] < 2 * PAS: return alt, 0.0, 0.0
+    if cum[-1] < 2 * PAS: return alt, 0.0, 0.0, 0.0
     s = np.linspace(0, cum[-1], int(cum[-1] / PAS) + 1)
     P = np.c_[np.interp(s, cum, xz[:, 0]), np.interp(s, cum, xz[:, 1])]
     Z, Q = suivre(P, routes)
     base = np.interp(s, cum, alt)
     Z[(Q < 0) | (np.abs(Z - base) > ECART) & (Q == 0)] = np.nan
     Z[aberrants(Z, Z - base)] = np.nan
+    route = np.isfinite(Z)
+    if gpx is not None:
+        g = guider(s, base, cum, gpx, loin); g[route | (Q < 0)] = np.nan; Z = np.where(route, Z, g); Q[~route & np.isfinite(g)] = 0
     ok = np.isfinite(Z)
-    if not ok.any(): return alt, 0.0, 0.0
+    if not ok.any(): return alt, 0.0, 0.0, 0.0
     # la route : altitude relevée, raccordée au terrain dans les trous
     neuf = base + combler(Z - base, s)
     out = np.interp(cum, s, neuf)
@@ -112,7 +145,7 @@ def corriger(pts_xz, alt, routes, terrain, tuiles, FT, FS, FN):
     D = np.where(ok & (Q == 0), Z - sol, np.nan)
     D = lisser(combler(D, s), 2.0)
     decaler(P, D, tuiles, FT, FS, FN)
-    return out, float(ok.mean()), float(np.abs((neuf - base)[ok]).max())
+    return out, float(route.mean()), float(np.abs((neuf - base)[route]).max()) if route.any() else 0.0, float((ok & ~route).mean())
 
 
 def decaler(P, D, tuiles, FT, FS, FN):
