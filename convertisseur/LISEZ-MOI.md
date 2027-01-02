@@ -24,7 +24,7 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
-## Nouveautés de la 1.20.0
+## Nouveautés de la 1.20.0 (2 janvier 2027)
 
 - Conversion bien plus rapide en France : un tronçon de 50 km du Cap Corse passe de 12 min 52 s à 1 min 46 s (mesuré le
   2 janvier 2027 ; la durée dépend toujours des serveurs et de la connexion).
