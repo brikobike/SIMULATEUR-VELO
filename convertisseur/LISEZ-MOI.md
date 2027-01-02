@@ -32,7 +32,7 @@ Applications. Réglages, cache et journal : `~/Library/Application Support/Simul
   mondial (30 m). Le terrain autour suit la route. En France, rien ne change : altitude relevée de la route (BD TOPO).
 - Il faut reconvertir les parcours concernés. Relancer le même GPX refait les tronçons faux, sans nouvel import.
 
-## Nouveautés de la 1.20.0
+## Nouveautés de la 1.20.0 (2 janvier 2027)
 
 - Conversion bien plus rapide en France : un tronçon de 50 km du Cap Corse passe de 12 min 52 s à 1 min 46 s (mesuré le
   2 janvier 2027 ; la durée dépend toujours des serveurs et de la connexion).
