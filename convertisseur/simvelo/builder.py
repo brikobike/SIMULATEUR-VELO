@@ -2,13 +2,13 @@
 # France : IGN Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO). Ailleurs : relief Copernicus DEM 30 m,
 # photo satellite basse résolution de la Géoplateforme, bâtiments et forêts OpenStreetMap si joignable.
 import collections, datetime, gzip, io, json, math, struct, threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from .net import Net, ALTI, Cancelled
 from .copdem import CopDEM
-from .sources import (photo_sources, SwissAlti, UsgsDEM, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
+from .sources import (photo_sources, ign_relief, SwissAlti, UsgsDEM, usgs_dem, intersects, pixel_grid, FRANCE, SWITZERLAND, USA)
 from . import VERSION, altiroute
 from .lakes import simplify, area as poly_area, stitch
 from .surface import ROAD_TYPE_IGN, osm_road_type, IGN_NATURE, osm_class, osm_width, assign as assign_surface
@@ -32,6 +32,12 @@ OSM_USE = {'house': 1, 'residential': 1, 'apartments': 1, 'detached': 1, 'semide
            'supermarket': 5, 'hotel': 5, 'school': 5, 'garage': 6, 'garages': 6, 'shed': 6, 'roof': 6, 'hut': 6}
 OSM_VEG = {('landuse', 'forest'): 3, ('natural', 'wood'): 1, ('natural', 'scrub'): 5, ('natural', 'heath'): 5,
            ('landuse', 'orchard'): 6, ('landuse', 'vineyard'): 6}
+BDTOPO = dict(zone_de_vegetation='nature,geometrie',
+              troncon_de_route='cleabs,nature,largeur_de_chaussee,position_par_rapport_au_sol,geometrie',
+              troncon_de_voie_ferree='cleabs,nature,etat_de_l_objet,position_par_rapport_au_sol,geometrie',
+              construction_ponctuelle='nature,hauteur,geometrie', plan_d_eau='cleabs,nature,geometrie',
+              zone_d_habitation='nature,toponyme,importance,geometrie', detail_orographique='nature,toponyme,importance,geometrie',
+              batiment='hauteur,nombre_d_etages,usage_1,construction_legere,nature,geometrie')
 OVERPASS = 'https://overpass-api.de/api/interpreter'
 
 
@@ -93,6 +99,8 @@ class Builder:
         self.skips = {}
         self.errors = 0
         self.ortho_warn = False
+        self.files, self.futs = [], []     # fils de travail, travaux lancés
+        self.prevu = self.fait = self.vu = 0.0
         self.F = Frame(pts[0][0], pts[0][1])
         P = np.array([self.F.xz(a, b) for a, b, _ in pts])
         dens = [P[0]]
@@ -177,8 +185,13 @@ class Builder:
     def elevation(self, bll, w, h, cop_level):
         dem = np.full((h, w), np.nan, np.float32)
         if intersects(FRANCE, bll):
-            d = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
-                                           *bll, w, h), '<f4').reshape(h, w).copy()
+            try:
+                d = ign_relief(self.net, bll, w, h)
+            except Cancelled:
+                raise
+            except Exception:                  # carreaux indisponibles : relief calculé à la demande, comme avant la 1.20
+                d = np.frombuffer(self.net.wms('ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', 'image/x-bil;bits=32',
+                                               *bll, w, h), '<f4').reshape(h, w).copy()
             ok = d > -1000
             dem[ok] = d[ok]
             if ok.any(): self.sources.add('alti:ign')
@@ -274,14 +287,15 @@ class Builder:
         zroads = []  # [(x, z, altitude relevée)…], position : pour l'altitude du tracé (altiroute.py)
         roads = []   # (clé, type, largeur, [(lat, lon)…]) : routes voisines (croisements, ronds-points)
         if not outside.all():
-            feats = self.net.wfs_all('BDTOPO_V3:zone_de_vegetation', bll[1], bll[0], bll[3], bll[2], 'nature,geometrie')
+            wfs = dict(zip(BDTOPO, self.net.plusieurs(lambda c: self.net.wfs_all('BDTOPO_V3:' + c, bll[1], bll[0], bll[3], bll[2], BDTOPO[c]), BDTOPO)))
+            feats = wfs['zone_de_vegetation']
             for f in feats:
                 cls = VEG.get(f['properties'].get('nature'), 0)
                 if not cls or not f.get('geometry'): continue
                 for poly in poly_rings(f['geometry']):
                     dr.polygon(toxy(poly[0]), fill=cls)
                     for hole in poly[1:]: dr.polygon(toxy(hole), fill=0)
-            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_route', bll[1], bll[0], bll[3], bll[2], 'cleabs,nature,largeur_de_chaussee,position_par_rapport_au_sol,geometrie'):
+            for f in wfs['troncon_de_route']:
                 g = f.get('geometry')
                 if not g: continue
                 parts = [g['coordinates']] if g['type'] == 'LineString' else (g['coordinates'] if g['type'] == 'MultiLineString' else [])
@@ -295,8 +309,7 @@ class Builder:
                     lines.append(([F.xz(p[1], p[0]) for p in part], IGN_NATURE.get(pr.get('nature'), 0), w))
                     if rt is not None and str(pr.get('position_par_rapport_au_sol') or '0') == '0':
                         roads.append(((pr.get('cleabs'), k), rt, w or 0, [(p[1], p[0]) for p in part]))
-            for f in self.net.wfs_all('BDTOPO_V3:troncon_de_voie_ferree', bll[1], bll[0], bll[3], bll[2],
-                                      'cleabs,nature,etat_de_l_objet,position_par_rapport_au_sol,geometrie'):
+            for f in wfs['troncon_de_voie_ferree']:
                 pr = f['properties']; g = f.get('geometry')
                 sv = RAIL_IGN.get(pr.get('nature'))
                 if g is None or sv is None or (pr.get('etat_de_l_objet') or 'En service') != 'En service':
@@ -306,7 +319,7 @@ class Builder:
                 parts = g['coordinates'] if g['type'] == 'MultiLineString' else [g['coordinates']]
                 for k, part in enumerate(parts):
                     roads.append((('rail', pr.get('cleabs'), k), 'R', (pos, sv), [(p[1], p[0]) for p in part]))
-            for f in self.net.wfs_all('BDTOPO_V3:construction_ponctuelle', bll[1], bll[0], bll[3], bll[2], 'nature,hauteur,geometrie'):
+            for f in wfs['construction_ponctuelle']:
                 g = f.get('geometry')
                 nat = f['properties'].get('nature')
                 if nat in ('Phare', 'Antenne') and g:
@@ -317,12 +330,12 @@ class Builder:
                         marks.append([round(c[1], 6), round(c[0], 6), 2, round(h, 1), 3.0])
                     elif h >= 25:   # grands pylônes et émetteurs (mont Ventoux, Pic du Midi…), pas les petites antennes
                         marks.append([round(c[1], 6), round(c[0], 6), 5, round(min(h, 250.0), 1), 1.5])
-            for f in self.net.wfs_all('BDTOPO_V3:plan_d_eau', bll[1], bll[0], bll[3], bll[2], 'cleabs,nature,geometrie'):
+            for f in wfs['plan_d_eau']:
                 g = f.get('geometry')
                 if not g or f['properties'].get('nature') in ('Marais', 'Lagune'): continue
                 for k, poly in enumerate(poly_rings(g)):
                     lakes.append(((f['properties'].get('cleabs'), k), [(p[1], p[0]) for p in poly[0]]))
-            for f in self.net.wfs_all('BDTOPO_V3:zone_d_habitation', bll[1], bll[0], bll[3], bll[2], 'nature,toponyme,importance,geometrie'):
+            for f in wfs['zone_d_habitation']:
                 pr = f['properties']; g = f.get('geometry')
                 try: imp = int(pr.get('importance') or 9)
                 except ValueError: imp = 9
@@ -331,7 +344,7 @@ class Builder:
                     if rings:
                         r0 = rings[0][0]
                         places.append([round(sum(p[1] for p in r0) / len(r0), 6), round(sum(p[0] for p in r0) / len(r0), 6), pr['toponyme'], imp, 0])
-            for f in self.net.wfs_all('BDTOPO_V3:detail_orographique', bll[1], bll[0], bll[3], bll[2], 'nature,toponyme,importance,geometrie'):
+            for f in wfs['detail_orographique']:
                 pr = f['properties']; g = f.get('geometry')
                 typ = {'Col': 1, 'Cap': 2, 'Pointe': 2}.get(pr.get('nature'))
                 if typ and pr.get('toponyme') and g:
@@ -340,9 +353,7 @@ class Builder:
                     try: imp = int(pr.get('importance') or 4)
                     except ValueError: imp = 4
                     places.append([round(c[1], 6), round(c[0], 6), pr['toponyme'], min(6, imp), typ])
-            bfe = self.net.wfs_all('BDTOPO_V3:batiment', bll[1], bll[0], bll[3], bll[2],
-                                   'hauteur,nombre_d_etages,usage_1,construction_legere,nature,geometrie')
-            for f in bfe:
+            for f in wfs['batiment']:
                 if not f.get('geometry'): continue
                 pr = f['properties']
                 if pr.get('nature') == 'Tour, donjon':
@@ -510,20 +521,73 @@ class Builder:
         return out
 
     # ------------------------------------------------------------------ étapes
-    def run_pool(self, fn, items, p0, p1, label):
+    def lancer(self, fn, items, poids, file=0):
+        """Met des travaux en route sans attendre (à lire ensuite avec recolter). Deux files de fils : le décor détaillé d'un
+        côté, le reste de l'autre, pour qu'un serveur lent (OpenStreetMap) ne retienne pas les photos."""
+        if not self.files:
+            self.files = [ThreadPoolExecutor(self.workers) for _ in range(2)]
+        futs = [self.files[file].submit(fn, it) for it in items]
+        with self.fail_lock:
+            self.prevu += poids * len(futs)
+        for f in futs:
+            f.add_done_callback(lambda _, p=poids: self._fini(p))
+            self.futs.append(f)
+        return futs
+
+    def _fini(self, poids):
+        with self.fail_lock:
+            self.fait += poids
+
+    def recolter(self, futs, label):
+        """Résultats dans l'ordre ; l'avancement compte aussi ce qui se télécharge en parallèle."""
         out = []
-        n = len(items)
-        with ThreadPoolExecutor(self.workers) as ex:
-            futs = [ex.submit(fn, it) for it in items]
-            try:
-                for k, f in enumerate(futs):
-                    out.append(f.result())
-                    self.progress(p0 + (p1 - p0) * (k + 1) / max(1, n), f'{label} {k + 1}/{n}')
-            except BaseException:
-                self.net.stop.set()  # arrête aussi les téléchargements en cours
-                for f in futs: f.cancel()
-                raise
+        for k, f in enumerate(futs):
+            while True:
+                self.vu = max(self.vu, 0.02 + 0.95 * self.fait / max(1e-9, self.prevu))
+                self.progress(self.vu, f'{label} {k + 1}/{len(futs)}')
+                if wait([f], timeout=1).done:
+                    out.append(f.result()); break
         return out
+
+    def arreter(self, echec=False):
+        if echec:
+            self.net.stop.set()                 # arrête aussi les téléchargements en cours
+        for f in self.futs: f.cancel()
+        for p in self.files: p.shutdown(wait=True)
+        self.files, self.futs = [], []
+        self.net.fermer()
+
+    def lancer_lointain(self):
+        """Grille grossière du paysage lointain."""
+        dens = self.dens
+        mnx, mnz = dens.min(0) - CMARGIN; mxx, mxz = dens.max(0) + CMARGIN
+        cx0, cz0 = math.floor(mnx / 1000) * 1000, math.floor(mnz / 1000) * 1000
+        cnx = int((mxx - cx0) // CS) + 2; cnz = int((mxz - cz0) // CS) + 2
+        CB = 16000
+        cblocks = [(bi, bj) for bi in range(int(cx0 // CB), int((cx0 + cnx * CS) // CB) + 1)
+                   for bj in range(int(cz0 // CB), int((cz0 + cnz * CS) // CB) + 1)]
+
+        def do_cblock(key):
+            bxz, bll = self.block_bounds(key[0], key[1], CB, 300)
+            dem, col, _ = self.fetch_raster(bxz, bll, 25, 1)
+            col = np.asarray(Image.fromarray(col.astype(np.uint8)).filter(ImageFilter.BoxBlur(2))).astype(np.float32)
+            return key, bxz, dem, col
+
+        return cx0, cz0, cnx, cnz, CB, self.lancer(do_cblock, cblocks, 2.0, 1)
+
+    def alti(self, chunk):
+        e = np.full(len(chunk), -99999.0)
+        la = [p[0] for p in chunk]; lo = [p[1] for p in chunk]
+        if intersects(FRANCE, (min(la), min(lo), max(la), max(lo))):
+            lats = '|'.join(f'{v:.6f}' for v in la); lons = '|'.join(f'{v:.6f}' for v in lo)
+            try:
+                d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
+                e = np.array(d['elevations'], np.float64)
+            except Cancelled:
+                raise
+            except Exception:
+                pass
+        return e.tolist()
 
     def build_terrain(self):
         F, dens = self.F, self.dens
@@ -540,8 +604,12 @@ class Builder:
         for i, j in sorted(tiles):
             blocks[(i // BT, j // BT)].append((i, j))
         self.log(f'Décor détaillé : {len(tiles)} km² en {len(blocks)} blocs')
+        f_fins = self.lancer(lambda k: self.do_block(k, blocks, BT), list(blocks), 3.0)
+        loin = self.lancer_lointain()
+        chunks = [self.pts[k:k + 150] for k in range(0, len(self.pts), 150)]
+        f_alti = self.lancer(self.alti, chunks, 0.1, 1)
         fine, buildings, lines, marks, places, lakes, roads, zroads = {}, [], [], {}, {}, {}, {}, {}
-        for key, out, blds, lns, mks, pls, lks, rds, zrd in self.run_pool(lambda k: self.do_block(k, blocks, BT), list(blocks), 0.02, 0.55, 'Relief, photo et bâtiments :'):
+        for key, out, blds, lns, mks, pls, lks, rds, zrd in self.recolter(f_fins, 'Relief, photo et bâtiments :'):
             fine.update(out); buildings += blds; lines += lns
             for m in mks: marks[(m[0], m[1], m[2])] = m  # doublons entre blocs voisins
             for p in pls: places[(p[2], p[4], round(p[0], 3), round(p[1], 3))] = p
@@ -575,22 +643,9 @@ class Builder:
         buildings = [b for b in buildings if self.dist_route(b[0], b[1], 700) < 700]
         self.log(f'Bâtiments gardés : {len(buildings)}')
 
-        # grille grossière
-        mnx, mnz = dens.min(0) - CMARGIN; mxx, mxz = dens.max(0) + CMARGIN
-        cx0, cz0 = math.floor(mnx / 1000) * 1000, math.floor(mnz / 1000) * 1000
-        cnx = int((mxx - cx0) // CS) + 2; cnz = int((mxz - cz0) // CS) + 2
+        cx0, cz0, cnx, cnz, CB, f_loin = loin
         CH = np.zeros((cnz, cnx), np.float32); CC = np.zeros((cnz, cnx, 3), np.float32)
-        CB = 16000
-        cblocks = [(bi, bj) for bi in range(int(cx0 // CB), int((cx0 + cnx * CS) // CB) + 1)
-                   for bj in range(int(cz0 // CB), int((cz0 + cnz * CS) // CB) + 1)]
-
-        def do_cblock(key):
-            bxz, bll = self.block_bounds(key[0], key[1], CB, 300)
-            dem, col, _ = self.fetch_raster(bxz, bll, 25, 1)
-            col = np.asarray(Image.fromarray(col.astype(np.uint8)).filter(ImageFilter.BoxBlur(2))).astype(np.float32)
-            return key, bxz, dem, col
-
-        for key, bxz, dem, col in self.run_pool(do_cblock, cblocks, 0.55, 0.68, 'Paysage lointain :'):
+        for key, bxz, dem, col in self.recolter(f_loin, 'Paysage lointain :'):
             x0, z0 = bxz[0], bxz[1]
             xs = cx0 + np.arange(cnx) * CS; zs = cz0 + np.arange(cnz) * CS
             ii = np.where((xs >= key[0] * CB) & (xs < (key[0] + 1) * CB))[0]
@@ -603,23 +658,7 @@ class Builder:
 
         # altitude le long du tracé : API altimétrique IGN (France), sinon relief détaillé déjà calculé
         pts = self.pts
-        chunks = [pts[k:k + 150] for k in range(0, len(pts), 150)]
-
-        def alti(chunk):
-            e = np.full(len(chunk), -99999.0)
-            la = [p[0] for p in chunk]; lo = [p[1] for p in chunk]
-            if intersects(FRANCE, (min(la), min(lo), max(la), max(lo))):
-                lats = '|'.join(f'{v:.6f}' for v in la); lons = '|'.join(f'{v:.6f}' for v in lo)
-                try:
-                    d = json.loads(self.net.get(ALTI, dict(lon=lons, lat=lats, resource='ign_rge_alti_wld', zonly='true'), binary=False, tries=4))
-                    e = np.array(d['elevations'], np.float64)
-                except Cancelled:
-                    raise
-                except Exception:
-                    pass
-            return e.tolist()
-
-        eles = [e for r in self.run_pool(alti, chunks, 0.68, 0.72, 'Altitude du tracé :') for e in r]
+        eles = [e for r in self.recolter(f_alti, 'Altitude du tracé :') for e in r]
 
         def sol(x, z):
             t = (int(math.floor(x / FT)), int(math.floor(z / FT)))
@@ -673,7 +712,7 @@ class Builder:
         hb = json.dumps(header, ensure_ascii=False).encode()
         hb += b' ' * ((4 - len(hb) % 4) % 4)
         raw = struct.pack('<I', len(hb)) + hb + buf.getvalue()
-        self.progress(0.73, 'Compression du décor…')
+        self.progress(self.vu, 'Compression du décor…')
         return gzip.compress(raw, 9), newpts
 
     def ortho_tiles(self, cor=420):
@@ -685,7 +724,7 @@ class Builder:
                     if dx * dx + dz * dz < cor * cor: tiles.add((i, j))
         return sorted(tiles)
 
-    def build_ortho(self, res=2.0, cor=420):
+    def lancer_ortho(self, res=2.0, cor=420):
         PX = int(OT / res)
         F = self.F
         tiles = self.ortho_tiles(cor)
@@ -697,12 +736,16 @@ class Builder:
             col, filled, _ = self.photo((lat_min, lon_min, lat_max, lon_max), PX * 2, PX * 2, res / 2, min_res=2.5)
             if filled.mean() < 0.98:
                 return t, None  # pas de photo détaillée ici (Sentinel-2 trop flou pour le sol proche)
-            im = Image.fromarray(col.astype(np.uint8))
+            im = Image.fromarray(np.clip(np.round(col), 0, 255).astype(np.uint8))
             im = im.resize((PX, PX), Image.LANCZOS)
             b = io.BytesIO(); im.save(b, 'WEBP', quality=72, method=5)
             return t, b.getvalue()
+        return tiles, fetch, self.lancer(fetch, tiles, 0.4, 1)
 
-        res_ = self.run_pool(fetch, tiles, 0.74, 0.94, 'Photo aérienne :')
+    def build_ortho(self, lance=None, res=2.0):
+        PX = int(OT / res); F = self.F
+        tiles, fetch, futs = lance or self.lancer_ortho(res)
+        res_ = self.recolter(futs, 'Photo aérienne :')
         got = [(t, d) for t, d in res_ if d]
         miss = [t for t, d in res_ if not d]
         if miss:
@@ -711,7 +754,7 @@ class Builder:
             with self.fail_lock:
                 self.failures.clear(); self.skips.clear(); e0 = self.errors
             self.log(f'Photo aérienne : nouvel essai pour {len(miss)} dalles manquantes')
-            got += [(t, d) for t, d in self.run_pool(fetch, miss, 0.94, 0.98, 'Photo aérienne (2e essai) :') if d]
+            got += [(t, d) for t, d in self.recolter(self.lancer(fetch, miss, 0.4), 'Photo aérienne (2e essai) :') if d]
             if self.errors > e0:
                 self.ortho_warn = True
                 self.manque.add('photo')
@@ -747,8 +790,16 @@ class Builder:
 
     def build(self):
         self.progress(0.01, 'Préparation…')
-        terrain, newpts = self.build_terrain()
-        ortho = self.build_ortho() if self.want_ortho else None
+        # tout se télécharge en même temps : l'IGN rend des carreaux, des objets et des altitudes par des services différents
+        self.net.ouvrir(16 if self.workers > 3 else self.workers)     # 3 fils ou moins : serveur partagé, on reste discret
+        try:
+            photos = self.lancer_ortho() if self.want_ortho else None
+            terrain, newpts = self.build_terrain()
+            ortho = self.build_ortho(photos) if self.want_ortho else None
+        except BaseException:
+            self.arreter(echec=True)
+            raise
+        self.arreter()
         self.progress(0.99, 'Écriture du pack…')
         route = {'name': self.name, 'pts': newpts}
         extra = dict(surface=self.surface or [[0, 0]], landmarks=self.landmarks, places=self.places, lakes=self.lakes, roads=self.roads, rails=getattr(self, 'rails', []), alti_route=self.alti_route, km=round(self.km, 1), dplus=round(self.dplus), created=datetime.datetime.now().isoformat(timespec='seconds'),

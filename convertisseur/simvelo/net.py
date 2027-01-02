@@ -1,10 +1,12 @@
 # Accès réseau avec cache disque, nouvelles tentatives et annulation.
 import hashlib, json, os, sys, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 import requests
 
 USER_AGENT = 'SimulateurVelo-Convertisseur/1.0'
 WMS = 'https://data.geopf.fr/wms-r'
+WMTS = 'https://data.geopf.fr/wmts'
 WFS = 'https://data.geopf.fr/wfs/ows'
 ALTI = 'https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json'
 
@@ -42,11 +44,57 @@ class Net:
         self.hrates = {}           # essais ratés pendant la panne en cours
         self.pace = {}             # hôte -> [intervalle entre requêtes (s), prochaine requête, pause jusqu'à]
         self.plog = {}
+        self.pool = None           # fils de téléchargement (voir ouvrir / plusieurs)
+        self.places = {}           # serveur -> demandes en même temps
+        self.encours = {}          # fichier du cache -> [verrou, nombre de demandeurs]
 
     # cadence de départ par serveur (requêtes par seconde, tous fils confondus) ; s'adapte ensuite tout seul
-    RATE0 = {'data.geopf.fr': 8.0}
+    # (l'IGN limite ses objets à 30 par seconde et ses altitudes à 5, par adresse ; on reste nettement en dessous)
+    RATE0 = {'data.geopf.fr': 8.0, 'data.geopf.fr/wmts': 30.0, 'data.geopf.fr/wfs': 15.0, 'data.geopf.fr/altimetrie': 4.0}
+    SIMULT = {'data.geopf.fr/wmts': 16}     # demandes en même temps vers un service
+    SIMULT0 = 6
     MIN_INTERVAL = 0.05
     MAX_INTERVAL = 4.0
+
+    def ouvrir(self, fils):
+        """Fils de téléchargement de plusieurs(). Sans eux, les demandes se font l'une après l'autre."""
+        self.pool = ThreadPoolExecutor(fils)
+
+    def fermer(self):
+        p, self.pool = self.pool, None
+        if p: p.shutdown(wait=True, cancel_futures=True)
+
+    def plusieurs(self, fn, items):
+        """[fn(x)] avec les téléchargements en même temps. fn ne doit faire que des demandes (jamais plusieurs(), sinon blocage)."""
+        items = list(items)
+        if self.pool is None or len(items) < 2:
+            return [fn(x) for x in items]
+        futs = [self.pool.submit(fn, x) for x in items]
+        try:
+            return [f.result() for f in futs]
+        except BaseException:
+            for f in futs: f.cancel()
+            raise
+
+    @staticmethod
+    def service(url):
+        """Serveur, et service pour l'IGN : ses images peuvent être en panne alors que ses carreaux répondent."""
+        u = urlsplit(url)
+        return u.netloc + '/' + u.path.split('/')[1] if u.netloc == 'data.geopf.fr' else u.netloc
+
+    def _rate0(self, host):
+        return self.RATE0.get(host) or self.RATE0.get(host.split('/')[0])
+
+    def _prendre(self, verrou):
+        while not verrou.acquire(timeout=0.3):
+            self.check()
+
+    def _place(self, host):
+        with self.hlock:
+            s = self.places.get(host)
+            if s is None:
+                s = self.places[host] = threading.BoundedSemaphore(self.SIMULT.get(host, self.SIMULT0))
+        return s
 
     def _pace_wait(self, host):
         """Espace les requêtes vers un serveur et respecte ses demandes de pause (429 / Retry-After)."""
@@ -55,7 +103,7 @@ class Net:
             with self.hlock:
                 pc = self.pace.get(host)
                 if pc is None:
-                    r0 = self.RATE0.get(host)
+                    r0 = self._rate0(host)
                     pc = self.pace[host] = [1.0 / r0 if r0 else 0.0, 0.0, 0.0]
                 now = time.time()
                 w = max(pc[1], pc[2]) - now
@@ -79,15 +127,15 @@ class Net:
         with self.hlock:
             pc = self.pace.get(host)
             if pc and pc[0] > 0:
-                r0 = self.RATE0.get(host)
+                r0 = self._rate0(host)
                 pc[0] = max(1.0 / r0 if r0 else self.MIN_INTERVAL, pc[0] * 0.97)
 
     OUTAGE_FAILS = 10          # échecs de suite (tous fils confondus) = serveur en panne
-    OUTAGE_PROBE = 120         # pendant une panne : un seul essai toutes les 2 min
+    OUTAGE_PROBE = 120         # pendant une panne : un seul essai à la fois, après 5 s, 10 s, 20 s… puis toutes les 2 min
     OUTAGE_ESSAIS = 30         # après 30 essais ratés (environ 1 h) : erreur claire, sans attendre ; on compte les essais et non
                                # l'heure, car le PC a pu dormir. Un essai toutes les 2 min continue : le serveur peut revenir.
 
-    def _wait_host(self, host):
+    def _wait_host(self, host, attendre=True):
         """Pendant une panne d'un serveur, les fils attendent au lieu d'enchaîner les délais d'attente ;
         un seul fil réessaie de temps en temps. Lève une erreur claire si la panne dure trop."""
         while True:
@@ -97,7 +145,9 @@ class Net:
                 if t0 is None:
                     return
                 now = time.time()
-                if now - self.hprobe.get(host, 0) >= self.OUTAGE_PROBE:
+                if not attendre and now - self.hprobe.get(host, 0) < self.OUTAGE_PROBE:
+                    raise Injoignable(f'Le serveur {host} ne répond pas en ce moment.')
+                if now - self.hprobe.get(host, 0) >= min(self.OUTAGE_PROBE, 5 * 2 ** min(self.hrates.get(host, 0), 6)):
                     self.hprobe[host] = now
                     return
                 if self.hrates.get(host, 0) >= self.OUTAGE_ESSAIS:
@@ -105,7 +155,7 @@ class Net:
                                       'Ce qui est fait est gardé : relancez la conversion plus tard, elle reprendra où elle s\'est arrêtée.')
             time.sleep(1)
 
-    def _host_result(self, host, ok):
+    def _host_result(self, host, ok, debut=None):
         with self.hlock:
             if ok:
                 if host in self.hdown:
@@ -113,11 +163,11 @@ class Net:
                 self.hfail[host] = 0; self.hdown.pop(host, None); self.hrates.pop(host, None)
                 return
             n = self.hfail[host] = self.hfail.get(host, 0) + 1
-            if host in self.hdown:
+            if host in self.hdown and (debut is None or debut >= self.hdown[host]):     # pas celles parties avant la panne
                 self.hrates[host] = self.hrates.get(host, 0) + 1
             if n >= self.OUTAGE_FAILS and host not in self.hdown:
                 self.hdown[host] = self.hprobe[host] = time.time()
-                self.log(f'Le serveur {host} ne répond plus. Nouvel essai toutes les 2 minutes (pendant 1 h au plus).')
+                self.log(f'Le serveur {host} ne répond plus. Nouveaux essais de plus en plus espacés (pendant 1 h au plus).')
 
     def session(self):
         s = getattr(self.local, 's', None)
@@ -200,28 +250,57 @@ class Net:
             pass
 
     def get(self, url, params=None, binary=True, tries=6, headers=None, method='GET', data=None,
-            ok404=False, timeout=(15, 60), cache=True):
+            ok404=False, timeout=(15, 60), cache=True, attendre=True):
         """Télécharge (avec cache). binary=True refuse une réponse XML (erreur WMS).
-        ok404=True : renvoie None si la ressource n'existe pas (ex. tuile d'océan)."""
+        ok404=True : renvoie None si la ressource n'existe pas (ex. tuile d'océan) ; ou la liste des codes qui le disent.
+        attendre=False : si le serveur est en panne, échoue tout de suite (il y a une autre source)."""
         self.check()
+        if ok404 is True: ok404 = (403, 404)
         key = json.dumps([url, params, headers, data], sort_keys=True)
         p = self._path(key)
         if cache and os.path.exists(p):
             b = self._read_cache(p)
             if b is not None:
                 return None if b == b'\0404' else b
+        if not cache:
+            return self._telecharger(p, url, params, binary, tries, headers, method, data, ok404, timeout, cache, attendre)
+        # deux fils veulent souvent le même carreau : le second attend le premier au lieu de le redemander
+        with self.hlock:
+            v = self.encours.setdefault(p, [threading.Lock(), 0]); v[1] += 1
+        try:
+            self._prendre(v[0])
+            try:
+                if os.path.exists(p):
+                    b = self._read_cache(p)
+                    if b is not None:
+                        return None if b == b'\0404' else b
+                return self._telecharger(p, url, params, binary, tries, headers, method, data, ok404, timeout, cache, attendre)
+            finally:
+                v[0].release()
+        finally:
+            with self.hlock:
+                v[1] -= 1
+                if not v[1]: self.encours.pop(p, None)
+
+    def _telecharger(self, p, url, params, binary, tries, headers, method, data, ok404, timeout, cache, attendre):
         err = ''
-        host = urlsplit(url).netloc
+        host = self.service(url)
+        place = self._place(host)
         t = busy = 0
         passager = dit = False
         while t < tries:
             self.check()
-            self._wait_host(host)
-            self._pace_wait(host)
+            self._wait_host(host, attendre)
             try:
-                r = self._demande(method, url, timeout, params=params, headers=headers, data=data)
+                self._prendre(place)
+                try:
+                    self._pace_wait(host)
+                    debut = time.time()
+                    r = self._demande(method, url, timeout, params=params, headers=headers, data=data)
+                finally:
+                    place.release()
                 ct = r.headers.get('content-type', '')
-                if r.status_code in (429, 503) and busy < 40:
+                if r.status_code in (429, 503) and busy < (40 if attendre else 4):
                     # serveur saturé : il demande d'attendre. Ce n'est pas une panne, on ne compte pas l'essai.
                     busy += 1
                     try:
@@ -234,7 +313,7 @@ class Net:
                     self._host_result(host, True)
                 if r.status_code in (200, 206):
                     self._pace_ok(host)
-                if ok404 and r.status_code in (403, 404):
+                if ok404 and r.status_code in ok404:
                     if cache:
                         self._store(p, b'\0404')
                     return None
@@ -251,7 +330,7 @@ class Net:
                 err = type(e).__name__ + ' : ' + str(e)[:120]
             passager = not err.startswith('4') or err.startswith('429')
             if passager:
-                self._host_result(host, False)
+                self._host_result(host, False, debut)
                 if host in self.hdown:
                     continue        # panne générale : c'est _wait_host qui décide d'attendre ou d'abandonner
             if t == 1 and not dit:

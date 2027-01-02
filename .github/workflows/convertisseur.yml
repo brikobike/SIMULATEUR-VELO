@@ -30,7 +30,7 @@ jobs:
         run: python tests\essai_blocage.py
       - name: Essai de la liste d'attente, de l'altitude de la route et de la fenêtre (faux serveur)
         run: |
-          foreach ($t in 'essai_lot.py', 'essai_reprise.py', 'essai_altiroute.py', 'essai_fenetre.py') {
+          foreach ($t in 'essai_lot.py', 'essai_reprise.py', 'essai_altiroute.py', 'essai_carreaux.py', 'essai_fenetre.py') {
             python "tests\$t"; if ($LASTEXITCODE -ne 0) { throw "$t a échoué" }
           }
       - name: Programme (PyInstaller)

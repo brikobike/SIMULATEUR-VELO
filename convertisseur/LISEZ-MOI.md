@@ -24,6 +24,16 @@ Sans installation : `ConvertisseurGPX-portable.zip` (à décompresser, puis lanc
 Tout le reste est identique à Windows. Mise à jour : le bouton ouvre le téléchargement, puis on remplace l'appli dans
 Applications. Réglages, cache et journal : `~/Library/Application Support/SimulateurVelo`.
 
+## Nouveautés de la 1.20.0
+
+- Conversion bien plus rapide en France : un tronçon de 50 km du Cap Corse passe de 12 min 52 s à 1 min 46 s (mesuré le
+  2 janvier 2027 ; la durée dépend toujours des serveurs et de la connexion).
+- Les photos et le relief de l'IGN sont lus en carreaux déjà préparés (WMTS) au lieu d'images calculées à la demande (WMS).
+  Mêmes photos, même définition ; le relief est un peu plus fidèle. Si les carreaux sont en panne, l'ancienne voie reprend.
+- Tout se télécharge en même temps (relief, photos, bâtiments, paysage lointain), au lieu d'une étape après l'autre.
+- Une courte panne d'un serveur est retentée au bout de 5 s, puis 10 s, 20 s… au lieu de 2 minutes.
+- Tracé, altitudes, D+, routes, bâtiments et format du fichier inchangés : pas besoin de reconvertir les anciens parcours.
+
 ## Nouveautés de la 1.19.0 (30 décembre 2026)
 
 - **États-Unis bien plus rapides** : photos et relief de l'USGS sont lus déjà découpés, au lieu du service qui les calcule à la demande
@@ -74,8 +84,8 @@ d'environ 50 km (« … - troncon 01 sur 20.simvelo », etc.). Chargez le premie
 Gardez tous les fichiers d'un même parcours ensemble.
 Chaque tronçon est utilisable dès qu'il est terminé : vous pouvez commencer à rouler pendant que la suite se convertit.
 Si la conversion s'arrête (serveur IGN en panne, PC éteint…), relancez-la sur le même fichier : les tronçons déjà
-faits sont gardés et elle reprend au suivant. Quand un serveur ne répond plus, le convertisseur le réessaie toutes les
-2 minutes et s'arrête avec un message clair au bout d'une heure, au lieu d'attendre indéfiniment.
+faits sont gardés et elle reprend au suivant. Quand un serveur ne répond plus, le convertisseur le réessaie après
+quelques secondes, puis de plus en plus rarement, et s'arrête avec un message clair au bout d'une heure, au lieu d'attendre indéfiniment.
 Pendant une conversion, l'ordinateur ne se met plus en veille tout seul (l'écran peut s'éteindre) : laissez-le branché, capot ouvert.
 
 **Envoi direct dans l'appli** : cliquez **Se connecter…** et entrez l'adresse e-mail de votre compte
